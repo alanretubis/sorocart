@@ -1,20 +1,18 @@
 FROM node:20-alpine
 
-# Install build dependencies for native modules (Prisma, etc.)
+# Install build dependencies for native modules
 RUN apk add --no-cache python3 make g++
 
 WORKDIR /app
 
-# Copy package files first
 COPY package*.json ./
 
-# Install dependencies
-RUN npm install
+# Use --legacy-peer-deps to ignore peer dependency conflicts 
+# and --network-timeout to prevent network-related failures
+RUN npm install --legacy-peer-deps --network-timeout=100000
 
-# Copy the rest of the source code
 COPY . .
 
-# Build the application
 RUN npm run build
 
 EXPOSE 3000
