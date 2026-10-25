@@ -1,6 +1,8 @@
 services:
   app:
-    build: .
+    build:
+      context: .
+      dockerfile: Dockerfile
     ports:
       - "3000:3000"
     environment:
@@ -9,7 +11,6 @@ services:
       - STELLAR_HORIZON_URL=${STELLAR_HORIZON_URL}
       - NEXTAUTH_SECRET=${NEXTAUTH_SECRET}
       - NEXTAUTH_URL=${NEXTAUTH_URL}
-      - PRISMA_BINARY_TARGET=linux-musl-openssl-3.0.x
     volumes:
       - .:/app
       - /app/node_modules
