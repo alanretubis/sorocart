@@ -1,0 +1,24 @@
+# Tech Stack: SoroCart
+
+## Frontend (PWA)
+- **Framework:** Next.js (for robust component architecture and SEO).
+- **State Management:** Zustand (to manage the complex state of the drag-and-drop editor).
+- **Drag & Drop Engine:** dnd-kit (modern, lightweight, and accessible).
+- **Styling:** Tailwind CSS + Shadcn UI (for a professional, modern look and feel).
+- **PWA Capabilities:** next-pwa (Service Worker implementation).
+
+## Blockchain Integration (Stellar)
+- **SDK:** stellar-sdk (JavaScript).
+- **Smart Contracts:** Soroban (Rust) for advanced logic (e.g., order tracking, escrow).
+- **Wallet Connection:** Freighter (Browser extension) and Albedo.
+- **Network:** Stellar Testnet (Development) -> Stellar Mainnet (Production).
+
+## Backend & Infrastructure
+- **Database:** PostgreSQL (via Prisma ORM) to store user profiles, store configurations (JSON layouts), and product metadata.
+- **Authentication:** NextAuth.js (integrating wallet-based authentication via Stellar public keys).
+- **File Storage:** AWS S3 or Cloudinary (for product images and store assets).
+- **API Layer:** Next.js API Routes (Serverless functions).
+
+## Development Environment
+- **Containerization:** Docker & Docker Compose (to orchestrate the App and PostgreSQL database).
+- **Language:** TypeScript (across the entire stack for type safety).
