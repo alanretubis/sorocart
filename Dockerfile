@@ -4,16 +4,14 @@ RUN apk add --no-cache openssl python3 make g++
 
 WORKDIR /app
 
-# Only copy package files to keep the image lean
 COPY package*.json ./
 
-# Install dependencies
-RUN npm install --legacy-peer-deps
+# Install dependencies without running postinstall scripts
+RUN npm install --legacy-peer-deps --ignore-scripts
 
-# Copy the rest of the app
 COPY . .
 
 EXPOSE 3000
 
-# Use 'dev' mode instead of 'start' (which requires a build)
-CMD ["npm", "run", "dev"]
+# Try to generate prisma, but don't crash the container if it fails
+CMD ["sh", "-c", "npx prisma generate || echo 'Prisma generate failed, continuing anyway' && npm run dev"]

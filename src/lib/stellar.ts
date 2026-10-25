@@ -1,4 +1,4 @@
-import StellarSdk from 'stellar-sdk';
+import StellarSdk from @stellar/stellar-sdk;
 
 export const STELLAR_NETWORK = process.env.NEXT_PUBLIC_STELLAR_NETWORK || 'testnet';
 export const HORIZON_URL = process.env.NEXT_PUBLIC_STELLAR_HORIZON_URL || 'https://horizon-testnet.stellar.org';
