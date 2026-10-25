@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { StoreComponent } from '@/types/store';
 import { ComponentRenderer } from './ComponentRenderer';
+import { useStoreLayout } from '@/hooks/useStoreLayout';
 
 interface SortableItemProps {
   id: string;
@@ -26,12 +27,8 @@ const SortableItem = ({ id, component }: SortableItemProps) => {
   );
 };
 
-export const Canvas = () => {
-  const [components, setComponents] = useState<StoreComponent[]>([
-    { id: '1', type: 'HERO', props: { title: 'Hello SoroCart!' }, position: 0 },
-    { id: '2', type: 'PRODUCT_GRID', props: {}, position: 1 },
-    { id: '3', type: 'TEXT_BLOCK', props: { content: 'Quality goods, Stellar payments.' }, position: 2 },
-  ]);
+export const Canvas = ({ publicKey }: { publicKey: string }) => {
+  const { components, setComponents, saveLayout, isLoading } = useStoreLayout(publicKey);
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -41,17 +38,24 @@ export const Canvas = () => {
   const handleDragEnd = (event: any) => {
     const { active, over } = event;
     if (active.id !== over.id) {
-      setComponents((items) => {
-        const oldIndex = items.findIndex((i) => i.id === active.id);
-        const newIndex = items.findIndex((i) => i.id === over.id);
-        return arrayMove(items, oldIndex, newIndex);
-      });
+      const newComponents = [...components];
+      const oldIndex = components.findIndex((i) => i.id === active.id);
+      const newIndex = components.findIndex((i) => i.id === over.id);
+      
+      const updated = arrayMove(newComponents, oldIndex, newIndex);
+      setComponents(updated);
+      saveLayout(updated);
     }
   };
 
+  if (isLoading) return <div className="text-center p-10 text-slate-500">Loading your store layout...</div>;
+
   return (
     <div className="w-full max-w-4xl mx-auto p-8 bg-white shadow-xl rounded-xl border border-slate-200">
-      <h2 className="text-2xl font-bold mb-6 text-slate-800">Store Preview</h2>
+      <div className="flex justify-between items-center mb-6">
+        <h2 className="text-2xl font-bold text-slate-800">Store Preview</h2>
+        <span className="text-xs text-green-600 font-medium bg-green-50 px-2 py-1 rounded border border-green-100">Auto-saving to Cloud</span>
+      </div>
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext items={components} strategy={verticalListSortingStrategy}>
           <div className="flex flex-col gap-4">

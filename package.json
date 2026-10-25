@@ -21,11 +21,13 @@
     "zustand": "latest",
     "@dnd-kit/core": "latest",
     "@dnd-kit/sortable": "latest",
-    "@dnd-kit/utilities": "latest"
+    "@dnd-kit/utilities": "latest",
+    "@prisma/client": "latest"
   },
   "devDependencies": {
     "autoprefixer": "latest",
     "postcss": "latest",
-    "tailwindcss": "latest"
+    "tailwindcss": "latest",
+    "prisma": "latest"
   }
 }
