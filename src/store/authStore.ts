@@ -6,6 +6,7 @@ interface AuthState {
   isConnected: boolean;
   setPublicKey: (key: string | null) => void;
   disconnect: () => void;
+  setMockPublicKey: (key: string) => void;
 }
 
 export const useAuthStore = create<AuthState>()(
@@ -15,6 +16,7 @@ export const useAuthStore = create<AuthState>()(
       isConnected: false,
       setPublicKey: (key) => set({ publicKey: key, isConnected: !!key }),
       disconnect: () => set({ publicKey: null, isConnected: false }),
+      setMockPublicKey: (key) => set({ publicKey: key, isConnected: true }),
     }),
     {
       name: 'sorocart-auth-storage',

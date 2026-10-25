@@ -18,7 +18,7 @@ export default function Home() {
     if (darkMode) root.classList.add('dark'); else root.classList.remove('dark');
   }, [darkMode]);
 
-  const { connectFreighter, handleDisconnect, isLoading } = useStellarWallet();
+  const { connectFreighter, connectMockWallet, handleDisconnect, isLoading } = useStellarWallet();
   const layoutHook = isConnected ? useStoreLayout(publicKey!) : null;
 
   return (
@@ -41,15 +41,23 @@ export default function Home() {
           The decentralized drag-and-drop store creator powered by the Stellar Network.
         </p>
 
-        <div className="mt-8">
+        <div className="mt-8 flex flex-col items-center gap-3">
           {!isConnected ? (
-            <button
-              onClick={connectFreighter}
-              disabled={isLoading}
-              className="px-8 py-3 bg-blue-600 text-white rounded-full font-semibold hover:bg-blue-700 transition-all shadow-lg disabled:bg-blue-400"
-            >
-              {isLoading ? 'Connecting...' : 'Connect Freighter Wallet'}
-            </button>
+            <>
+              <button
+                onClick={connectFreighter}
+                disabled={isLoading}
+                className="px-8 py-3 bg-blue-600 text-white rounded-full font-semibold hover:bg-blue-700 transition-all shadow-lg disabled:bg-blue-400"
+              >
+                {isLoading ? 'Connecting...' : 'Connect Freighter Wallet'}
+              </button>
+              <button
+                onClick={connectMockWallet}
+                className="text-xs text-slate-400 hover:text-blue-500 transition-colors underline underline-offset-4"
+              >
+                Use Mock Wallet (Dev Mode)
+              </button>
+            </>
           ) : (
             <div className="flex items-center gap-4 p-3 bg-white dark:bg-slate-800 rounded-full shadow-sm border border-slate-200 dark:border-slate-700">
               <span className="text-sm font-medium text-slate-500 dark:text-slate-400">Connected:</span>
