@@ -16,7 +16,9 @@
     "@types/node": "latest",
     "@types/react": "latest",
     "@types/react-dom": "latest",
-    "next-pwa": "latest"
+    "next-pwa": "latest",
+    "stellar-sdk": "latest",
+    "zustand": "latest"
   },
   "devDependencies": {
     "autoprefixer": "latest",
