@@ -58,7 +58,7 @@ export default function Home() {
 
             {/* Canvas */}
             <div className="lg:col-span-9">
-              <Canvas />
+              <Canvas publicKey={publicKey!} />
             </div>
           </div>
         )}
