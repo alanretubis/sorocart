@@ -22,7 +22,7 @@ export default function Home() {
   const layoutHook = isConnected ? useStoreLayout(publicKey!) : null;
 
   return (
-    <div className="min-h-screen bg-slate-50 py-12 px-4">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-900 py-12 px-4 transition-colors duration-300">
       <div className="max-w-6xl mx-auto">
         {/* Header with dark mode toggle */}
         <header className="flex items-center justify-between mb-8">
@@ -36,8 +36,8 @@ export default function Home() {
           </button>
         </header>
 
-        <h1 className="text-5xl font-extrabold text-slate-900 mb-4">SoroCart</h1>
-        <p className="text-xl text-slate-600 max-w-2xl">
+        <h1 className="text-5xl font-extrabold text-slate-900 dark:text-white mb-4">SoroCart</h1>
+        <p className="text-xl text-slate-600 dark:text-slate-400 max-w-2xl">
           The decentralized drag-and-drop store creator powered by the Stellar Network.
         </p>
 
@@ -51,9 +51,9 @@ export default function Home() {
               {isLoading ? 'Connecting...' : 'Connect Freighter Wallet'}
             </button>
           ) : (
-            <div className="flex items-center gap-4 p-3 bg-white rounded-full shadow-sm border border-slate-200">
-              <span className="text-sm font-medium text-slate-500">Connected:</span>
-              <span className="font-mono text-xs text-slate-800">{publicKey?.slice(0, 6)}...{publicKey?.slice(-6)}</span>
+            <div className="flex items-center gap-4 p-3 bg-white dark:bg-slate-800 rounded-full shadow-sm border border-slate-200 dark:border-slate-700">
+              <span className="text-sm font-medium text-slate-500 dark:text-slate-400">Connected:</span>
+              <span className="font-mono text-xs text-slate-800 dark:text-slate-200">{publicKey?.slice(0, 6)}...{publicKey?.slice(-6)}</span>
               <button onClick={handleDisconnect} className="text-sm text-red-500 hover:text-red-700 font-medium ml-2">
                 Disconnect
               </button>
