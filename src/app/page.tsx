@@ -3,10 +3,15 @@
 import { useAuthStore } from '@/store/authStore';
 import { useStellarWallet } from '@/hooks/useStellarWallet';
 import { Canvas } from '@/components/builder/Canvas';
+import { ThemeEditor } from '@/components/builder/ThemeEditor';
+import { useStoreLayout } from '@/hooks/useStoreLayout';
 
 export default function Home() {
   const { publicKey, isConnected } = useAuthStore();
   const { connectFreighter, handleDisconnect, isLoading } = useStellarWallet();
+
+  // We only initialize the layout hook if connected
+  const layoutHook = isConnected ? useStoreLayout(publicKey!) : null;
 
   return (
     <main className="min-h-screen bg-slate-50 py-12 px-4">
@@ -41,19 +46,15 @@ export default function Home() {
           </div>
         </div>
 
-        {isConnected && (
+        {isConnected && layoutHook && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-            {/* Sidebar (Mockup for now) */}
-            <div className="lg:col-span-3 p-6 bg-white rounded-2xl shadow-sm border border-slate-200 h-fit">
-              <h3 className="font-bold text-slate-800 mb-4">Components</h3>
-              <div className="flex flex-col gap-2">
-                {['Hero', 'Product Grid', 'Text Block', 'Contact Form'].map(item => (
-                  <div key={item} className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-600 cursor-not-allowed opacity-60">
-                    {item}
-                  </div>
-                ))}
-              </div>
-              <p className="text-[10px] text-slate-400 mt-4 italic">Drag & Drop enabled in canvas</p>
+            {/* Theme Editor Sidebar */}
+            <div className="lg:col-span-3">
+              <ThemeEditor 
+                theme={layoutHook.theme} 
+                setTheme={layoutHook.setTheme} 
+                saveTheme={(t) => layoutHook.saveStore(layoutHook.components, t)}
+              />
             </div>
 
             {/* Canvas */}

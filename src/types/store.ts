@@ -7,12 +7,16 @@ export interface StoreComponent {
   position: number;
 }
 
+export interface StoreTheme {
+  primaryColor: string;
+  backgroundColor: string;
+  textColor: string;
+  fontFamily: 'Inter' | 'Roboto' | 'Open Sans' | 'Montserrat';
+}
+
 export interface StoreLayout {
   id: string;
   owner: string;
   components: StoreComponent[];
-  theme: {
-    primaryColor: string;
-    fontFamily: string;
-  };
+  theme: StoreTheme;
 }

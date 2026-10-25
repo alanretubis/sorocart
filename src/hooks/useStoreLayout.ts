@@ -1,8 +1,14 @@
 import { useState, useEffect } from 'react';
-import { StoreComponent } from '@/types/store';
+import { StoreComponent, StoreTheme } from '@/types/store';
 
 export function useStoreLayout(publicKey: string) {
   const [components, setComponents] = useState<StoreComponent[]>([]);
+  const [theme, setTheme] = useState<StoreTheme>({
+    primaryColor: '#3b82f6',
+    backgroundColor: '#ffffff',
+    textColor: '#1e293b',
+    fontFamily: 'Inter',
+  });
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -13,11 +19,13 @@ export function useStoreLayout(publicKey: string) {
         if (data.layout) {
           setComponents(data.layout);
         } else {
-          // Default layout for new users
           setComponents([
             { id: '1', type: 'HERO', props: { title: 'Welcome to my Store' }, position: 0 },
             { id: '2', type: 'PRODUCT_GRID', props: {}, position: 1 },
           ]);
+        }
+        if (data.theme) {
+          setTheme(data.theme);
         }
       } catch (e) {
         console.error('Failed to load layout', e);
@@ -28,7 +36,7 @@ export function useStoreLayout(publicKey: string) {
     loadLayout();
   }, [publicKey]);
 
-  const saveLayout = async (newComponents: StoreComponent[]) => {
+  const saveStore = async (newComponents: StoreComponent[], newTheme: StoreTheme) => {
     try {
       await fetch('/api/store/layout', {
         method: 'POST',
@@ -36,13 +44,13 @@ export function useStoreLayout(publicKey: string) {
         body: JSON.stringify({
           publicKey,
           layout: newComponents,
-          theme: { primaryColor: '#3b82f6', fontFamily: 'Inter' }
+          theme: newTheme,
         }),
       });
     } catch (e) {
-      console.error('Failed to save layout', e);
+      console.error('Failed to save store', e);
     }
   };
 
-  return { components, setComponents, saveLayout, isLoading };
+  return { components, setComponents, theme, setTheme, saveStore, isLoading };
 }
