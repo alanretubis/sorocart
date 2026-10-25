@@ -63,6 +63,10 @@ export const ThemeEditor = ({ theme, setTheme, saveTheme }: Props) => {
             <option value="Open Sans">Open Sans</option>
             <option value="Montserrat">Montserrat</option>
           </select>
+          <button
+            onClick={() => saveTheme(theme)}
+            className="mt-4 w-full py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition"
+          >Save Theme</button>
         </div>
       </div>
     </div>

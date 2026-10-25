@@ -22,7 +22,7 @@ const SortableItem = ({ id, component, theme }: SortableItemProps) => {
   };
 
   return (
-    <div ref={setNodeRef} style={style} {...attributes} {...listeners} className="cursor-grab active:cursor-grabbing">
+    <div ref={setNodeRef} style={style} {...attributes} {...listeners} className="cursor-grab active:cursor-grabbing transition-transform duration-200 hover:scale-105">
       <div style={{ fontFamily: theme.fontFamily }}>
          <ComponentRenderer component={component} theme={theme} />
       </div>
