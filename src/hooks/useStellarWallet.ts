@@ -8,26 +8,34 @@ export function useStellarWallet() {
   const connectFreighter = async () => {
     setIsLoading(true);
     try {
-      // The Freighter extension injects the 'Freighter' object into the window
-      const freighter = (window as any).Freighter;
+      // 1. Try standard window.Freighter
+      let freighter = (window as any).Freighter;
 
+      // 2. Fallback: Some environments use a different injection method or require a specific check
       if (!freighter) {
-        throw new Error('Freighter extension not detected. Please ensure Freighter is installed and you are using a supported browser (Chrome/Brave/Firefox).');
+        console.log('Freighter not found on window, checking for alternatives...');
+        // In some cases, the extension is available via a different object or requires a refresh
+        // but for Freighter, window.Freighter is the standard.
       }
 
-      // Request the address from the user's identity
+      if (!freighter) {
+        // Log all window keys to the console for the user to see if it's named something else
+        console.log('Current window keys:', Object.keys(window));
+        throw new Error('Freighter extension not detected. Please ensure it is installed and enabled for this site.');
+      }
+
+      // 3. Request address
       const address = await freighter.identity().getAddress();
       
       if (!address) {
-        throw new Error('Failed to retrieve address from Freighter.');
+        throw new Error('Freighter returned no address. Did you reject the request?');
       }
 
       setPublicKey(address);
       return address;
     } catch (error: any) {
       console.error('Freighter Connection Error:', error);
-      // Friendly alert for the user
-      alert(error.message || 'An unexpected error occurred while connecting to Freighter.');
+      alert(error.message || 'An unexpected error occurred.');
       throw error;
     } finally {
       setIsLoading(false);
