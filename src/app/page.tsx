@@ -1,5 +1,8 @@
 'use client';
 
+import { useState, useEffect } from 'react';
+import { SunIcon, MoonIcon } from '@heroicons/react/24/outline';
+
 import { useAuthStore } from '@/store/authStore';
 import { useStellarWallet } from '@/hooks/useStellarWallet';
 import { Canvas } from '@/components/builder/Canvas';
@@ -8,6 +11,16 @@ import { useStoreLayout } from '@/hooks/useStoreLayout';
 
 export default function Home() {
   const { publicKey, isConnected } = useAuthStore();
+  const [darkMode, setDarkMode] = useState(false);
+  // Toggle dark mode class on <html>
+  useEffect(() => {
+    const root = window.document.documentElement;
+    if (darkMode) {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+  }, [darkMode]);
   const { connectFreighter, handleDisconnect, isLoading } = useStellarWallet();
 
   // We only initialize the layout hook if connected
@@ -16,7 +29,18 @@ export default function Home() {
   return (
     <main className="min-h-screen bg-slate-50 py-12 px-4">
       <div className="max-w-6xl mx-auto">
-        <div className="flex flex-col items-center text-center mb-12">
+        {/* Header with logo and dark mode toggle */}
+        <header className="flex items-center justify-between mb-8 px-4">
+          <h2 className="text-2xl font-bold text-slate-800 dark:text-white">SoroCart Builder</h2>
+          <button
+            onClick={() => setDarkMode(!darkMode)}
+            className="p-2 rounded-full bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 transition"
+            aria-label="Toggle dark mode"
+          >
+            {darkMode ? <SunIcon className="h-5 w-5 text-yellow-400" /> : <MoonIcon className="h-5 w-5 text-slate-800" />}
+          </button>
+        </header>
+
           <h1 className="text-5xl font-extrabold text-slate-900 mb-4">SoroCart</h1>
           <p className="text-xl text-slate-600 max-w-2xl">
             The decentralized drag-and-drop store creator powered by the Stellar Network.
