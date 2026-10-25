@@ -8,14 +8,27 @@ export function useStellarWallet() {
   const connectFreighter = async () => {
     setIsLoading(true);
     try {
-      // @ts-ignore - Freighter is injected into window
-      if (typeof window !== 'undefined' && window.Freighter) {
-        const result = await window.Freighter.identity().getAddress();
+      // Log window keys to help debug detection issues
+      console.log('Available window objects:', Object.keys(window).filter(key => 
+        key.toLowerCase().includes('stellar') || key.toLowerCase().includes('freighter')
+      ));
+
+      // Retry logic to allow for injection delay
+      let freighter = (window as any).Freighter;
+      let attempts = 0;
+      while (!freighter && attempts < 5) {
+        await new Promise(resolve => setTimeout(resolve, 100));
+        freighter = (window as any).Freighter;
+        attempts++;
+      }
+
+      if (freighter) {
+        const result = await freighter.identity().getAddress();
         setPublicKey(result);
         return result;
       } else {
-        alert('Freighter wallet not found. Please install the extension!');
-        throw new Error('Freighter wallet not found. Please install the extension.');
+        alert('Freighter wallet not found. Please ensure the extension is installed and enabled.');
+        throw new Error('Freighter wallet not found.');
       }
     } catch (error: any) {
       console.error('Freighter connection failed:', error);
