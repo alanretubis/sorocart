@@ -1,9 +1,14 @@
-FROM node:18-alpine
+FROM node:20-alpine
+
+# Install build dependencies for native modules (Prisma, etc.)
+RUN apk add --no-cache python3 make g++
 
 WORKDIR /app
 
-# Install dependencies first to leverage Docker cache
+# Copy package files first
 COPY package*.json ./
+
+# Install dependencies
 RUN npm install
 
 # Copy the rest of the source code
