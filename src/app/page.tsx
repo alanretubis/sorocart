@@ -8,8 +8,10 @@ import { useStellarWallet } from '@/hooks/useStellarWallet';
 import { Canvas } from '@/components/builder/Canvas';
 import { ThemeEditor } from '@/components/builder/ThemeEditor';
 import { ProductManager } from '@/components/builder/ProductManager';
+import { DashboardSummary } from '@/components/builder/DashboardSummary';
 import { useStoreLayout } from '@/hooks/useStoreLayout';
 import { useProducts } from '@/hooks/useProducts';
+import { useContactSubmissionCount } from '@/hooks/useContactSubmissionCount';
 
 export default function Home() {
   const { publicKey, isConnected } = useAuthStore();
@@ -29,6 +31,7 @@ export default function Home() {
   // Single owner of products state, shared by ProductManager (sidebar) and
   // every PRODUCT_GRID block on the canvas so the preview stays in sync.
   const productsHook = useProducts(isConnected ? publicKey : null);
+  const contactCountHook = useContactSubmissionCount(isConnected ? publicKey : null);
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-900 py-12 px-4 transition-colors duration-300">
@@ -78,6 +81,11 @@ export default function Home() {
         {isConnected && layoutHook && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 mt-8">
             <div className="lg:col-span-3 flex flex-col gap-8">
+              <DashboardSummary
+                productCount={productsHook.products.length}
+                contactSubmissionCount={contactCountHook.count}
+                isLoading={contactCountHook.isLoading}
+              />
               <ThemeEditor theme={layoutHook.theme} setTheme={layoutHook.setTheme} saveTheme={(t) => layoutHook.saveStore(layoutHook.components, t)} />
               <ProductManager
                 products={productsHook.products}
