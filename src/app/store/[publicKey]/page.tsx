@@ -41,7 +41,7 @@ export default function StorefrontPage({ params }: { params: { publicKey: string
             ))}
           </div>
         )}
-        <footer className="mt-12 pt-6 border-t border-slate-200 text-center text-xs text-slate-400">Powered by SoroCart · Built on Stellar</footer>
+        <footer className="mt-12 px-4 py-3 rounded-lg border-t border-slate-200 bg-slate-50 text-center text-xs text-slate-600">Powered by SoroCart · Built on Stellar</footer>
       </div>
     </div>
   );
