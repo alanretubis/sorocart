@@ -27,6 +27,10 @@ export default function Home() {
   }, []);
 
   const { connectFreighter, handleDisconnect, isLoading, error } = useStellarWallet();
+  // Single owner of layout state (components + theme), shared by ThemeEditor
+  // (sidebar) and Canvas. Both must read and save the SAME copy: with separate
+  // hook instances, a theme save would persist stale components (deleting
+  // blocks) and a canvas save would persist a stale theme (reverting presets).
   const layoutHook = useStoreLayout(isConnected ? publicKey : null);
   // Single owner of products state, shared by ProductManager (sidebar) and
   // every PRODUCT_GRID block on the canvas so the preview stays in sync.
@@ -84,9 +88,13 @@ export default function Home() {
               <DashboardSummary
                 productCount={productsHook.products.length}
                 contactSubmissionCount={contactCountHook.count}
-                isLoading={contactCountHook.isLoading}
+                isLoading={contactCountHook.isLoading || productsHook.isLoading}
               />
-              <ThemeEditor theme={layoutHook.theme} setTheme={layoutHook.setTheme} saveTheme={(t) => layoutHook.saveStore(layoutHook.components, t)} />
+              {/* Hidden until the saved layout has loaded: saving a theme before
+                  then would persist the not-yet-loaded (empty) components. */}
+              {!layoutHook.isLoading && (
+                <ThemeEditor theme={layoutHook.theme} setTheme={layoutHook.setTheme} saveTheme={(t) => layoutHook.saveStore(layoutHook.components, t)} />
+              )}
               <ProductManager
                 products={productsHook.products}
                 isLoading={productsHook.isLoading}
@@ -97,6 +105,11 @@ export default function Home() {
             <div className="lg:col-span-9">
               <Canvas
                 publicKey={publicKey!}
+                components={layoutHook.components}
+                setComponents={layoutHook.setComponents}
+                theme={layoutHook.theme}
+                saveStore={layoutHook.saveStore}
+                isLoading={layoutHook.isLoading}
                 products={productsHook.products}
                 productsLoading={productsHook.isLoading}
               />
