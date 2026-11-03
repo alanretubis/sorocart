@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 
 export interface UseStorePublishResult {
   publishedAt: string | null;
+  isLoading: boolean;
   isPublishing: boolean;
   publish: () => Promise<void>;
   error: string | null;
@@ -11,6 +12,7 @@ export interface UseStorePublishResult {
 // useProducts is used; separate calls hold separate state.
 export function useStorePublish(publicKey: string | null): UseStorePublishResult {
   const [publishedAt, setPublishedAt] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
   const [isPublishing, setIsPublishing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -18,19 +20,24 @@ export function useStorePublish(publicKey: string | null): UseStorePublishResult
     // Clear the previous wallet's publish state whenever the key changes.
     setPublishedAt(null);
     setError(null);
-    if (!publicKey) return;
+    if (!publicKey) {
+      setIsLoading(false);
+      return;
+    }
     let cancelled = false;
+    setIsLoading(true);
+    const key = publicKey;
     async function loadPublished() {
       try {
-        const res = await fetch(
-          `/api/store/published?publicKey=${encodeURIComponent(publicKey as string)}`
-        );
+        const res = await fetch(`/api/store/published?publicKey=${encodeURIComponent(key)}`);
         const data = await res.json();
         if (!cancelled && res.ok) {
           setPublishedAt(data.publishedAt ?? null);
         }
       } catch (e) {
         console.error('Failed to load published store', e);
+      } finally {
+        if (!cancelled) setIsLoading(false);
       }
     }
     loadPublished();
@@ -62,5 +69,5 @@ export function useStorePublish(publicKey: string | null): UseStorePublishResult
     }
   };
 
-  return { publishedAt, isPublishing, publish, error };
+  return { publishedAt, isLoading, isPublishing, publish, error };
 }
