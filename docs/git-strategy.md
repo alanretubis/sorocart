@@ -50,6 +50,8 @@ To ensure stability, features will be developed and merged in the following sequ
 - `feature/theme-presets`: One-click starter theme presets in the Theme Editor, as an alternative to configuring colors from scratch.
 - `feature/builder-dashboard`: Basic counts dashboard (products, contact submissions) in the builder.
 
+**Deployment blocker introduced by this phase:** `feature/public-storefront` makes storefront links shareable by design — but every `/api/store/*` write endpoint (`layout` POST, `products` POST/PATCH/DELETE, `contact` POST) still trusts a bare `publicKey` or record id with no ownership check, the same trust model these endpoints had before this phase. Before this phase, an attacker needed to discover those ids themselves; a shared storefront link now hands over the `publicKey` and every product id directly. **Do not publicly deploy or encourage merchants to share `/store/{publicKey}` links until `/api/store/*` writes require proof of wallet ownership** (e.g. a signed-challenge or session scheme tied to the connected Freighter wallet). Testnet/internal use is unaffected.
+
 ### Phase 7: Catalog Depth
 - `feature/product-variants`: Size/color/etc. variants, extending the `Product` model with a variant relation.
 - `feature/variant-picker`: Variant selector on storefront product cards (depends on `product-variants`).
