@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { StoreComponent, StoreTheme } from '@/types/store';
 
-export function useStoreLayout(publicKey: string) {
+export function useStoreLayout(publicKey: string | null) {
   const [components, setComponents] = useState<StoreComponent[]>([]);
   const [theme, setTheme] = useState<StoreTheme>({
     primaryColor: '#3b82f6',
@@ -12,6 +12,10 @@ export function useStoreLayout(publicKey: string) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
+    if (!publicKey) {
+      setIsLoading(false);
+      return;
+    }
     async function loadLayout() {
       try {
         const res = await fetch(`/api/store/layout?publicKey=${publicKey}`);
@@ -37,6 +41,7 @@ export function useStoreLayout(publicKey: string) {
   }, [publicKey]);
 
   const saveStore = async (newComponents: StoreComponent[], newTheme: StoreTheme) => {
+    if (!publicKey) return;
     try {
       await fetch('/api/store/layout', {
         method: 'POST',

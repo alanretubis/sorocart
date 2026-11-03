@@ -23,7 +23,7 @@ export default function Home() {
   }, []);
 
   const { connectFreighter, handleDisconnect, isLoading, error } = useStellarWallet();
-  const layoutHook = isConnected ? useStoreLayout(publicKey!) : null;
+  const layoutHook = useStoreLayout(isConnected ? publicKey : null);
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-900 py-12 px-4 transition-colors duration-300">
