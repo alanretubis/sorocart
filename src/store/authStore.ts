@@ -18,6 +18,7 @@ export const useAuthStore = create<AuthState>()(
     }),
     {
       name: 'sorocart-auth-storage',
+      skipHydration: true,
     }
   )
 );
