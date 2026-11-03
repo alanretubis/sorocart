@@ -4,9 +4,10 @@ import { StoreComponent, StoreTheme } from '@/types/store';
 interface Props {
   component: StoreComponent;
   theme: StoreTheme;
+  publicKey: string;
 }
 
-export const ComponentRenderer = ({ component, theme }: Props) => {
+export const ComponentRenderer = ({ component, theme, publicKey }: Props) => {
   switch (component.type) {
     case 'HERO':
       return (
