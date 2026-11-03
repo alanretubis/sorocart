@@ -119,9 +119,11 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
                 <p className="text-xs text-slate-500">
                   {product.priceAmount} {product.priceAssetCode} · Inventory: {product.inventory}
                 </p>
-                {product.inventory <= product.lowStockThreshold && (
+                {product.inventory === 0 ? (
+                  <span className="text-xs text-red-600 font-medium">Out of stock</span>
+                ) : product.inventory <= product.lowStockThreshold ? (
                   <span className="text-xs text-amber-600 font-medium">Low stock</span>
-                )}
+                ) : null}
               </div>
               <button
                 onClick={() => handleDelete(product.id)}
