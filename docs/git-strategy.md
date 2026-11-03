@@ -43,6 +43,29 @@ To ensure stability, features will be developed and merged in the following sequ
 - `feature/offline-cache`: IndexedDB implementation for store snapshots.
 - `feature/mobile-ux-polish`: Mobile-first UI adjustments and PWA performance tuning.
 
+### Phase 6: Public Storefront & Shopping MVP
+- `feature/public-storefront`: `/store/{publicKey}` route rendering a store's live layout read-only for shoppers. Gates every feature below — no public shopping surface exists yet.
+- `feature/product-search-filter`: Client-side search/filter over the storefront's product grid.
+- `feature/low-stock-indicator`: Inventory threshold field plus a visual low-stock badge in the Product Manager.
+- `feature/theme-presets`: One-click starter theme presets in the Theme Editor, as an alternative to configuring colors from scratch.
+- `feature/builder-dashboard`: Basic counts dashboard (products, contact submissions) in the builder.
+
+### Phase 7: Catalog Depth
+- `feature/product-variants`: Size/color/etc. variants, extending the `Product` model with a variant relation.
+- `feature/variant-picker`: Variant selector on storefront product cards (depends on `product-variants`).
+- `feature/product-reviews`: Customer ratings and reviews on products.
+- `feature/bulk-product-editing`: Bulk price/stock updates across multiple products at once in the Product Manager.
+
+### Phase 8: Transactions
+- `feature/cart-checkout`: Cart state and checkout flow, with new `Order`/`OrderItem` models.
+- `feature/stellar-payment`: Stellar-asset payment at checkout via the existing Freighter wallet integration (depends on `cart-checkout`).
+- `feature/discount-codes`: Discount/coupon codes applied at checkout (depends on `cart-checkout`; inert without it).
+
+Note: this phase's cart/checkout work overlaps with Phase 3's `feature/checkout-flow` and escrow contracts. Phase 3 scopes a Soroban-escrow-based checkout; this phase scopes a simpler cart-and-pay flow. Reconcile the two before starting Phase 8 — they may turn out to be the same work, or Phase 8 may become the frontend half of Phase 3's `checkout-flow`.
+
+### Phase 9: AI-Assisted Tools (optional)
+- `feature/ai-product-copy`: LLM-assisted drafting of product descriptions/titles. Requires a separate decision on LLM provider and API cost before scoping — not just a feature choice like the others on this list.
+
 ## Merge Criteria
 Every feature branch must meet the following before merging into `develop`:
 1. **Linting:** Pass TypeScript and ESLint checks.
