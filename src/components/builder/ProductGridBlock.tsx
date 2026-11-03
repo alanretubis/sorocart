@@ -16,8 +16,15 @@ export const ProductGridBlock = ({ products, isLoading }: Props) => {
 
   if (isLoading) {
     return (
-      <div className="p-10 bg-slate-100 text-center rounded-lg my-4 border border-slate-200">
-        <p className="text-sm text-slate-500">Loading products...</p>
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-4 my-4" role="status">
+        <span className="sr-only">Loading products...</span>
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="p-4 bg-white rounded-lg border border-slate-200 animate-pulse">
+            <div className="w-full h-32 bg-slate-200 rounded mb-2" />
+            <div className="h-4 bg-slate-200 rounded w-3/4 mb-1" />
+            <div className="h-3 bg-slate-200 rounded w-1/2" />
+          </div>
+        ))}
       </div>
     );
   }
@@ -42,6 +49,7 @@ export const ProductGridBlock = ({ products, isLoading }: Props) => {
       {filtered.length === 0 ? (
         <div className="p-10 bg-slate-100 text-center rounded-lg my-4 border border-slate-200">
           <p className="text-sm text-slate-500">No products match your search.</p>
+          <button type="button" onClick={() => setQuery('')} className="mt-2 text-xs text-blue-600 hover:text-blue-700 font-medium">Clear search</button>
         </div>
       ) : (
         <div className="grid grid-cols-2 md:grid-cols-3 gap-4 my-4">
@@ -59,13 +67,18 @@ export const ProductGridBlock = ({ products, isLoading }: Props) => {
                 </div>
               )}
               <p className="font-semibold text-slate-800 truncate">{product.name}</p>
+              {product.description && (
+                <p className="text-xs text-slate-500 mt-1 line-clamp-2 break-words">{product.description}</p>
+              )}
               <p className="text-sm text-slate-600">
-                {product.priceAmount} {product.priceAssetCode}
+                {product.priceAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 7 })} {product.priceAssetCode}
               </p>
               <p className="text-xs text-slate-400">Inventory: {product.inventory}</p>
-              {product.inventory <= product.lowStockThreshold && (
+              {product.inventory === 0 ? (
+                <span className="text-xs text-red-600 font-medium">Out of stock</span>
+              ) : product.inventory <= product.lowStockThreshold ? (
                 <span className="text-xs text-amber-600 font-medium">Low stock</span>
-              )}
+              ) : null}
             </div>
           ))}
         </div>

@@ -14,6 +14,30 @@ interface Props {
   removeProduct: UseProductsResult['removeProduct'];
 }
 
+const validatePrice = (value: string): string | null => {
+  const parsedPrice = Number(value);
+  if (!(Number.isFinite(parsedPrice) && parsedPrice > 0)) {
+    return 'Price must be a number greater than 0';
+  }
+  return null;
+};
+
+const validateInventory = (value: string): string | null => {
+  const parsedInventory = value.trim() === '' ? 0 : Number(value);
+  if (!(Number.isInteger(parsedInventory) && parsedInventory >= 0)) {
+    return 'Inventory must be a whole number of 0 or more';
+  }
+  return null;
+};
+
+const validateLowStockThreshold = (value: string): string | null => {
+  const parsedLowStockThreshold = value.trim() === '' ? 5 : Number(value);
+  if (!(Number.isInteger(parsedLowStockThreshold) && parsedLowStockThreshold >= 0)) {
+    return 'Low stock threshold must be a whole number of 0 or more';
+  }
+  return null;
+};
+
 export const ProductManager = ({ products, isLoading, addProduct, removeProduct }: Props) => {
 
   const [name, setName] = useState('');
@@ -44,6 +68,7 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
   };
 
   const handleDelete = async (productId: string) => {
+    if (!window.confirm('Delete this product? This cannot be undone.')) return;
     setDeleteError(null);
     try {
       await removeProduct(productId);
@@ -56,26 +81,21 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
     e.preventDefault();
     setSubmitError(null);
 
+    const priceValidationError = validatePrice(priceAmount);
+    setPriceError(priceValidationError);
+    if (priceValidationError) return;
+
+    const inventoryValidationError = validateInventory(inventory);
+    setInventoryError(inventoryValidationError);
+    if (inventoryValidationError) return;
+
+    const lowStockThresholdValidationError = validateLowStockThreshold(lowStockThreshold);
+    setLowStockThresholdError(lowStockThresholdValidationError);
+    if (lowStockThresholdValidationError) return;
+
     const parsedPrice = Number(priceAmount);
-    if (!(Number.isFinite(parsedPrice) && parsedPrice > 0)) {
-      setPriceError('Price must be a number greater than 0');
-      return;
-    }
-    setPriceError(null);
-
     const parsedInventory = inventory.trim() === '' ? 0 : Number(inventory);
-    if (!(Number.isInteger(parsedInventory) && parsedInventory >= 0)) {
-      setInventoryError('Inventory must be a whole number of 0 or more');
-      return;
-    }
-    setInventoryError(null);
-
     const parsedLowStockThreshold = lowStockThreshold.trim() === '' ? 5 : Number(lowStockThreshold);
-    if (!(Number.isInteger(parsedLowStockThreshold) && parsedLowStockThreshold >= 0)) {
-      setLowStockThresholdError('Low stock threshold must be a whole number of 0 or more');
-      return;
-    }
-    setLowStockThresholdError(null);
 
     try {
       await addProduct({
@@ -117,11 +137,13 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium text-slate-800 truncate">{product.name}</p>
                 <p className="text-xs text-slate-500">
-                  {product.priceAmount} {product.priceAssetCode} · Inventory: {product.inventory}
+                  {product.priceAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 7 })} {product.priceAssetCode} · Inventory: {product.inventory}
                 </p>
-                {product.inventory <= product.lowStockThreshold && (
+                {product.inventory === 0 ? (
+                  <span className="text-xs text-red-600 font-medium">Out of stock</span>
+                ) : product.inventory <= product.lowStockThreshold ? (
                   <span className="text-xs text-amber-600 font-medium">Low stock</span>
-                )}
+                ) : null}
               </div>
               <button
                 onClick={() => handleDelete(product.id)}
@@ -163,6 +185,7 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
               type="number"
               value={priceAmount}
               onChange={(e) => setPriceAmount(e.target.value)}
+              onBlur={() => setPriceError(validatePrice(priceAmount))}
               required
               className="w-full p-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             />
@@ -195,6 +218,7 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
             type="number"
             value={inventory}
             onChange={(e) => setInventory(e.target.value)}
+            onBlur={() => setInventoryError(validateInventory(inventory))}
             className="w-full p-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
           />
         </div>
@@ -206,6 +230,7 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
             type="number"
             value={lowStockThreshold}
             onChange={(e) => setLowStockThreshold(e.target.value)}
+            onBlur={() => setLowStockThresholdError(validateLowStockThreshold(lowStockThreshold))}
             className="w-full p-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
           />
         </div>
