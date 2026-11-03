@@ -1,0 +1,171 @@
+'use client';
+
+import React, { useState } from 'react';
+import { useProducts } from '@/hooks/useProducts';
+
+interface Props {
+  publicKey: string;
+}
+
+export const ProductManager = ({ publicKey }: Props) => {
+  const { products, isLoading, addProduct, removeProduct } = useProducts(publicKey);
+
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [priceAmount, setPriceAmount] = useState('');
+  const [priceAssetCode, setPriceAssetCode] = useState('XLM');
+  const [imageUrl, setImageUrl] = useState('');
+  const [inventory, setInventory] = useState('0');
+  const [priceError, setPriceError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const resetForm = () => {
+    setName('');
+    setDescription('');
+    setPriceAmount('');
+    setPriceAssetCode('XLM');
+    setImageUrl('');
+    setInventory('0');
+    setPriceError(null);
+    setSubmitError(null);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitError(null);
+
+    const parsedPrice = Number(priceAmount);
+    if (!(Number.isFinite(parsedPrice) && parsedPrice > 0)) {
+      setPriceError('Price must be a number greater than 0');
+      return;
+    }
+    setPriceError(null);
+
+    try {
+      await addProduct({
+        name,
+        description: description.trim() === '' ? null : description,
+        priceAmount: parsedPrice,
+        priceAssetCode: priceAssetCode.trim() === '' ? 'XLM' : priceAssetCode,
+        imageUrl: imageUrl.trim() === '' ? null : imageUrl,
+        inventory: Number(inventory) || 0,
+      });
+      resetForm();
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Failed to add product');
+    }
+  };
+
+  return (
+    <div className="p-6 bg-white rounded-2xl shadow-sm border border-slate-200 h-fit">
+      <h3 className="font-bold text-slate-800 mb-4">Manage Products</h3>
+
+      {isLoading ? (
+        <p className="text-sm text-slate-500">Loading products...</p>
+      ) : products.length === 0 ? (
+        <p className="text-sm text-slate-500 mb-4">No products yet.</p>
+      ) : (
+        <ul className="flex flex-col gap-3 mb-4">
+          {products.map((product) => (
+            <li key={product.id} className="flex items-center gap-3 p-2 bg-slate-50 rounded-lg border border-slate-200">
+              {product.imageUrl ? (
+                <img src={product.imageUrl} alt={product.name} className="w-10 h-10 object-cover rounded" />
+              ) : (
+                <div className="w-10 h-10 bg-slate-200 rounded flex items-center justify-center text-[10px] text-slate-400">
+                  N/A
+                </div>
+              )}
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium text-slate-800 truncate">{product.name}</p>
+                <p className="text-xs text-slate-500">
+                  {product.priceAmount} {product.priceAssetCode} · Inventory: {product.inventory}
+                </p>
+              </div>
+              <button
+                onClick={() => removeProduct(product.id)}
+                className="text-xs text-red-500 hover:text-red-700 font-medium"
+              >
+                Delete
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <form onSubmit={handleSubmit} className="flex flex-col gap-3 border-t border-slate-200 pt-4">
+        <div>
+          <label className="text-xs font-medium text-slate-500 block mb-1">Name</label>
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            required
+            className="w-full p-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+          />
+        </div>
+
+        <div>
+          <label className="text-xs font-medium text-slate-500 block mb-1">Description</label>
+          <input
+            type="text"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            className="w-full p-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+          />
+        </div>
+
+        <div className="flex gap-2">
+          <div className="flex-1">
+            <label className="text-xs font-medium text-slate-500 block mb-1">Price Amount</label>
+            <input
+              type="number"
+              value={priceAmount}
+              onChange={(e) => setPriceAmount(e.target.value)}
+              required
+              className="w-full p-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            />
+          </div>
+          <div className="w-24">
+            <label className="text-xs font-medium text-slate-500 block mb-1">Asset</label>
+            <input
+              type="text"
+              value={priceAssetCode}
+              onChange={(e) => setPriceAssetCode(e.target.value)}
+              className="w-full p-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            />
+          </div>
+        </div>
+        {priceError && <p className="text-xs text-red-500">{priceError}</p>}
+
+        <div>
+          <label className="text-xs font-medium text-slate-500 block mb-1">Image URL</label>
+          <input
+            type="text"
+            value={imageUrl}
+            onChange={(e) => setImageUrl(e.target.value)}
+            className="w-full p-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+          />
+        </div>
+
+        <div>
+          <label className="text-xs font-medium text-slate-500 block mb-1">Inventory</label>
+          <input
+            type="number"
+            value={inventory}
+            onChange={(e) => setInventory(e.target.value)}
+            className="w-full p-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+          />
+        </div>
+
+        {submitError && <p className="text-xs text-red-500">{submitError}</p>}
+
+        <button
+          type="submit"
+          className="mt-1 w-full py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition"
+        >
+          Add Product
+        </button>
+      </form>
+    </div>
+  );
+};

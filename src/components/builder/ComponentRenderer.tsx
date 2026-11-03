@@ -1,5 +1,6 @@
 import React from 'react';
 import { StoreComponent, StoreTheme } from '@/types/store';
+import { ProductGridBlock } from '@/components/builder/ProductGridBlock';
 
 interface Props {
   component: StoreComponent;
@@ -19,12 +20,7 @@ export const ComponentRenderer = ({ component, theme, publicKey }: Props) => {
         </div>
       );
     case 'PRODUCT_GRID':
-      return (
-        <div className="p-10 bg-slate-100 text-center rounded-lg my-4 border border-slate-200" style={{ color: theme.textColor }}>
-          <p className="font-semibold">Product Grid Component</p>
-          <p className="text-sm opacity-70">Configure your items in the product manager</p>
-        </div>
-      );
+      return <ProductGridBlock publicKey={publicKey} />;
     case 'TEXT_BLOCK':
       return (
         <div className="p-10 bg-white border text-center rounded-lg my-4 italic shadow-sm" style={{ color: theme.textColor, borderColor: theme.primaryColor }}>

@@ -7,6 +7,7 @@ import { useAuthStore } from '@/store/authStore';
 import { useStellarWallet } from '@/hooks/useStellarWallet';
 import { Canvas } from '@/components/builder/Canvas';
 import { ThemeEditor } from '@/components/builder/ThemeEditor';
+import { ProductManager } from '@/components/builder/ProductManager';
 import { useStoreLayout } from '@/hooks/useStoreLayout';
 
 export default function Home() {
@@ -72,8 +73,9 @@ export default function Home() {
 
         {isConnected && layoutHook && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 mt-8">
-            <div className="lg:col-span-3">
+            <div className="lg:col-span-3 flex flex-col gap-8">
               <ThemeEditor theme={layoutHook.theme} setTheme={layoutHook.setTheme} saveTheme={(t) => layoutHook.saveStore(layoutHook.components, t)} />
+              <ProductManager publicKey={publicKey!} />
             </div>
             <div className="lg:col-span-9">
               <Canvas publicKey={publicKey!} />
