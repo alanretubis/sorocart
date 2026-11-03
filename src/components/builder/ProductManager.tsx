@@ -18,6 +18,7 @@ export const ProductManager = ({ publicKey }: Props) => {
   const [inventory, setInventory] = useState('0');
   const [priceError, setPriceError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const resetForm = () => {
     setName('');
@@ -28,6 +29,15 @@ export const ProductManager = ({ publicKey }: Props) => {
     setInventory('0');
     setPriceError(null);
     setSubmitError(null);
+  };
+
+  const handleDelete = async (productId: string) => {
+    setDeleteError(null);
+    try {
+      await removeProduct(productId);
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Failed to delete product');
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -60,6 +70,8 @@ export const ProductManager = ({ publicKey }: Props) => {
     <div className="p-6 bg-white rounded-2xl shadow-sm border border-slate-200 h-fit">
       <h3 className="font-bold text-slate-800 mb-4">Manage Products</h3>
 
+      {deleteError && <p className="text-xs text-red-500 mb-2">{deleteError}</p>}
+
       {isLoading ? (
         <p className="text-sm text-slate-500">Loading products...</p>
       ) : products.length === 0 ? (
@@ -82,7 +94,7 @@ export const ProductManager = ({ publicKey }: Props) => {
                 </p>
               </div>
               <button
-                onClick={() => removeProduct(product.id)}
+                onClick={() => handleDelete(product.id)}
                 className="text-xs text-red-500 hover:text-red-700 font-medium"
               >
                 Delete
