@@ -27,7 +27,7 @@ export const ComponentRenderer = ({ component, theme, publicKey, products, produ
       return <ProductGridBlock products={products} isLoading={productsLoading} />;
     case 'TEXT_BLOCK':
       return (
-        <div className="p-10 bg-white border text-center rounded-lg my-4 italic shadow-sm" style={{ color: theme.textColor, borderColor: theme.primaryColor }}>
+        <div className="p-10 border text-center rounded-lg my-4 italic shadow-sm" style={{ backgroundColor: theme.backgroundColor, color: theme.textColor, borderColor: theme.primaryColor }}>
           {component.props.content || 'Custom Text Block'}
         </div>
       );

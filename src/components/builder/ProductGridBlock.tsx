@@ -25,7 +25,7 @@ export const ProductGridBlock = ({ products, isLoading }: Props) => {
   if (products.length === 0) {
     return (
       <div className="p-10 bg-slate-100 text-center rounded-lg my-4 border border-slate-200">
-        <p className="text-sm text-slate-500">No products yet — add some in the Product Manager.</p>
+        <p className="text-sm text-slate-500">No products available yet.</p>
       </div>
     );
   }
@@ -37,7 +37,7 @@ export const ProductGridBlock = ({ products, isLoading }: Props) => {
         placeholder="Search products..."
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        className="w-full mb-4 p-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+        className="w-full mb-4 p-2 text-sm text-slate-800 bg-slate-50 border border-slate-200 rounded-lg"
       />
       {filtered.length === 0 ? (
         <div className="p-10 bg-slate-100 text-center rounded-lg my-4 border border-slate-200">
