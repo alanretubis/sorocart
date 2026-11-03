@@ -1,6 +1,7 @@
 import React from 'react';
 import { StoreComponent, StoreTheme } from '@/types/store';
 import { ProductGridBlock } from '@/components/builder/ProductGridBlock';
+import { ContactFormBlock } from '@/components/builder/ContactFormBlock';
 
 interface Props {
   component: StoreComponent;
@@ -28,11 +29,7 @@ export const ComponentRenderer = ({ component, theme, publicKey }: Props) => {
         </div>
       );
     case 'CONTACT_FORM':
-      return (
-        <div className="p-10 bg-slate-200 text-center rounded-lg my-4" style={{ color: theme.textColor }}>
-          <p className="font-semibold">Contact Form Component</p>
-        </div>
-      );
+      return <ContactFormBlock publicKey={publicKey} />;
     default:
       return <div className="p-4 bg-red-100 text-red-500 rounded-lg my-4">Unknown Component</div>;
   }
