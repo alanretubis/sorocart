@@ -67,7 +67,14 @@ export const ContactFormBlock = ({ publicKey }: Props) => {
   };
 
   return (
-    <div className="p-6 bg-white rounded-2xl shadow-sm border border-slate-200 max-w-md mx-auto my-4">
+    // stopPropagation on keydown is a defensive guard: it keeps Space/Enter typed
+    // in the form's fields from bubbling to any dnd-kit KeyboardSensor listener
+    // on an ancestor (the canvas scopes drag listeners to a handle, but this
+    // block must stay safe regardless of where it is rendered).
+    <div
+      className="p-6 bg-white rounded-2xl shadow-sm border border-slate-200 max-w-md mx-auto my-4"
+      onKeyDown={(e) => e.stopPropagation()}
+    >
       <h3 className="font-bold text-slate-800 mb-4">Contact Us</h3>
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-3">

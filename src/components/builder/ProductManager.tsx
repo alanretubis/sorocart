@@ -1,14 +1,20 @@
 'use client';
 
 import React, { useState } from 'react';
-import { useProducts } from '@/hooks/useProducts';
+import { ProductDTO } from '@/types/product';
+import { UseProductsResult } from '@/hooks/useProducts';
 
+// Products state is owned by a single useProducts() call in src/app/page.tsx
+// and shared with the canvas ProductGridBlock, so adds/deletes here show up
+// in the live preview immediately.
 interface Props {
-  publicKey: string;
+  products: ProductDTO[];
+  isLoading: boolean;
+  addProduct: UseProductsResult['addProduct'];
+  removeProduct: UseProductsResult['removeProduct'];
 }
 
-export const ProductManager = ({ publicKey }: Props) => {
-  const { products, isLoading, addProduct, removeProduct } = useProducts(publicKey);
+export const ProductManager = ({ products, isLoading, addProduct, removeProduct }: Props) => {
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');

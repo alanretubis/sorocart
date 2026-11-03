@@ -1,14 +1,16 @@
 'use client';
 
 import React from 'react';
-import { useProducts } from '@/hooks/useProducts';
+import { ProductDTO } from '@/types/product';
 
+// Products are owned by a single useProducts() call in src/app/page.tsx and
+// passed down, so this grid stays in sync with ProductManager edits.
 interface Props {
-  publicKey: string;
+  products: ProductDTO[];
+  isLoading: boolean;
 }
 
-export const ProductGridBlock = ({ publicKey }: Props) => {
-  const { products, isLoading } = useProducts(publicKey);
+export const ProductGridBlock = ({ products, isLoading }: Props) => {
 
   if (isLoading) {
     return (

@@ -1,10 +1,12 @@
 'use client';
 
 import React from 'react';
-import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
+import { DndContext, DragEndEvent, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { StoreComponent, ComponentType } from '@/types/store';
+import { Bars3Icon } from '@heroicons/react/24/outline';
+import { StoreComponent, ComponentType, StoreTheme } from '@/types/store';
+import { ProductDTO } from '@/types/product';
 import { ComponentRenderer } from './ComponentRenderer';
 import { ComponentPalette } from './ComponentPalette';
 import { useStoreLayout } from '@/hooks/useStoreLayout';
@@ -12,27 +14,49 @@ import { useStoreLayout } from '@/hooks/useStoreLayout';
 interface SortableItemProps {
   id: string;
   component: StoreComponent;
-  theme: any;
+  theme: StoreTheme;
   publicKey: string;
+  products: ProductDTO[];
+  productsLoading: boolean;
   onRemove: (id: string) => void;
 }
 
-const SortableItem = ({ id, component, theme, publicKey, onRemove }: SortableItemProps) => {
+const SortableItem = ({ id, component, theme, publicKey, products, productsLoading, onRemove }: SortableItemProps) => {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id });
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
   };
 
+  // Drag listeners/attributes live ONLY on the handle button below, not on the
+  // whole item, so pointer and Space/Enter key events inside block content
+  // (e.g. ContactFormBlock inputs) and the remove button never reach dnd-kit.
   return (
-    <div ref={setNodeRef} style={style} {...attributes} {...listeners} className="cursor-grab active:cursor-grabbing transition-transform duration-200 hover:scale-105">
-      <div className="flex items-start">
+    <div ref={setNodeRef} style={style}>
+      <div className="flex items-start gap-2">
+        <button
+          type="button"
+          aria-label="Drag to reorder component"
+          className="mt-4 p-1 text-slate-400 hover:text-slate-600 cursor-grab active:cursor-grabbing touch-none rounded"
+          {...attributes}
+          {...listeners}
+        >
+          <Bars3Icon className="h-5 w-5" />
+        </button>
         <div className="flex-1" style={{ fontFamily: theme.fontFamily }}>
-           <ComponentRenderer component={component} theme={theme} publicKey={publicKey} />
+          <ComponentRenderer
+            component={component}
+            theme={theme}
+            publicKey={publicKey}
+            products={products}
+            productsLoading={productsLoading}
+          />
         </div>
         <button
+          type="button"
+          aria-label="Remove component"
           className="text-red-400 hover:text-red-600 text-sm ml-2"
-          onClick={(e) => { e.stopPropagation(); onRemove(id); }}
+          onClick={() => onRemove(id)}
         >
           ×
         </button>
@@ -41,11 +65,19 @@ const SortableItem = ({ id, component, theme, publicKey, onRemove }: SortableIte
   );
 };
 
-export const Canvas = ({ publicKey }: { publicKey: string }) => {
-  const { components, setComponents, theme, setTheme, saveStore, isLoading } = useStoreLayout(publicKey);
+interface CanvasProps {
+  publicKey: string;
+  products: ProductDTO[];
+  productsLoading: boolean;
+}
 
+export const Canvas = ({ publicKey, products, productsLoading }: CanvasProps) => {
+  const { components, setComponents, theme, saveStore, isLoading } = useStoreLayout(publicKey);
+
+  // `distance` constraint: a drag only activates once the pointer has moved
+  // more than 5px from pointerdown, so a plain click never starts a drag.
   const sensors = useSensors(
-    useSensor(PointerSensor),
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
 
@@ -75,9 +107,9 @@ export const Canvas = ({ publicKey }: { publicKey: string }) => {
     saveStore(updated, theme);
   };
 
-  const handleDragEnd = (event: any) => {
+  const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
-    if (active.id !== over.id) {
+    if (over && active.id !== over.id) {
       const newComponents = [...components];
       const oldIndex = components.findIndex((i) => i.id === active.id);
       const newIndex = components.findIndex((i) => i.id === over.id);
@@ -110,6 +142,8 @@ export const Canvas = ({ publicKey }: { publicKey: string }) => {
                 component={comp}
                 theme={theme}
                 publicKey={publicKey}
+                products={products}
+                productsLoading={productsLoading}
                 onRemove={handleRemove}
               />
             ))}

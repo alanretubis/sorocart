@@ -1,5 +1,6 @@
 import React from 'react';
 import { StoreComponent, StoreTheme } from '@/types/store';
+import { ProductDTO } from '@/types/product';
 import { ProductGridBlock } from '@/components/builder/ProductGridBlock';
 import { ContactFormBlock } from '@/components/builder/ContactFormBlock';
 
@@ -7,13 +8,15 @@ interface Props {
   component: StoreComponent;
   theme: StoreTheme;
   publicKey: string;
+  products: ProductDTO[];
+  productsLoading: boolean;
 }
 
-export const ComponentRenderer = ({ component, theme, publicKey }: Props) => {
+export const ComponentRenderer = ({ component, theme, publicKey, products, productsLoading }: Props) => {
   switch (component.type) {
     case 'HERO':
       return (
-        <div 
+        <div
           className="p-10 text-white text-center rounded-lg my-4 shadow-md transition-colors"
           style={{ backgroundColor: theme.primaryColor }}
         >
@@ -21,7 +24,7 @@ export const ComponentRenderer = ({ component, theme, publicKey }: Props) => {
         </div>
       );
     case 'PRODUCT_GRID':
-      return <ProductGridBlock publicKey={publicKey} />;
+      return <ProductGridBlock products={products} isLoading={productsLoading} />;
     case 'TEXT_BLOCK':
       return (
         <div className="p-10 bg-white border text-center rounded-lg my-4 italic shadow-sm" style={{ color: theme.textColor, borderColor: theme.primaryColor }}>
