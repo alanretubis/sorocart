@@ -13,6 +13,7 @@ function toDTO(product: Product): ProductDTO {
     priceAssetCode: product.priceAssetCode,
     imageUrl: product.imageUrl,
     inventory: product.inventory,
+    lowStockThreshold: product.lowStockThreshold,
   };
 }
 
@@ -22,7 +23,7 @@ function isNotFoundError(error: unknown): boolean {
 
 export async function PATCH(request: Request, { params }: { params: { id: string } }) {
   const body = await request.json();
-  const { name, description, priceAmount, priceAssetCode, imageUrl, inventory } = body;
+  const { name, description, priceAmount, priceAssetCode, imageUrl, inventory, lowStockThreshold } = body;
 
   if (priceAmount !== undefined) {
     if (!(typeof priceAmount === 'number' && Number.isFinite(priceAmount) && priceAmount > 0)) {
@@ -36,6 +37,12 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     }
   }
 
+  if (lowStockThreshold !== undefined) {
+    if (!(typeof lowStockThreshold === 'number' && Number.isInteger(lowStockThreshold) && lowStockThreshold >= 0)) {
+      return NextResponse.json({ error: 'lowStockThreshold must be a non-negative integer' }, { status: 400 });
+    }
+  }
+
   const data: Prisma.ProductUpdateInput = {};
   if (name !== undefined) data.name = name;
   if (description !== undefined) data.description = description;
@@ -43,6 +50,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
   if (priceAssetCode !== undefined) data.priceAssetCode = priceAssetCode;
   if (imageUrl !== undefined) data.imageUrl = imageUrl;
   if (inventory !== undefined) data.inventory = inventory;
+  if (lowStockThreshold !== undefined) data.lowStockThreshold = lowStockThreshold;
 
   try {
     const product = await prisma.product.update({

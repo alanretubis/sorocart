@@ -9,7 +9,6 @@ import { StoreComponent, ComponentType, StoreTheme } from '@/types/store';
 import { ProductDTO } from '@/types/product';
 import { ComponentRenderer } from './ComponentRenderer';
 import { ComponentPalette } from './ComponentPalette';
-import { useStoreLayout } from '@/hooks/useStoreLayout';
 
 interface SortableItemProps {
   id: string;
@@ -65,14 +64,32 @@ const SortableItem = ({ id, component, theme, publicKey, products, productsLoadi
   );
 };
 
+// Layout state (components + theme) is owned by a single useStoreLayout() call
+// in src/app/page.tsx and passed down, so the canvas and ThemeEditor always
+// read and persist the same copy of the store. Calling useStoreLayout here as
+// well would create a second, divergent copy and each side's save would
+// overwrite the other's changes.
 interface CanvasProps {
   publicKey: string;
+  components: StoreComponent[];
+  setComponents: (components: StoreComponent[]) => void;
+  theme: StoreTheme;
+  saveStore: (components: StoreComponent[], theme: StoreTheme) => Promise<void>;
+  isLoading: boolean;
   products: ProductDTO[];
   productsLoading: boolean;
 }
 
-export const Canvas = ({ publicKey, products, productsLoading }: CanvasProps) => {
-  const { components, setComponents, theme, saveStore, isLoading } = useStoreLayout(publicKey);
+export const Canvas = ({
+  publicKey,
+  components,
+  setComponents,
+  theme,
+  saveStore,
+  isLoading,
+  products,
+  productsLoading,
+}: CanvasProps) => {
 
   // `distance` constraint: a drag only activates once the pointer has moved
   // more than 5px from pointerdown, so a plain click never starts a drag.

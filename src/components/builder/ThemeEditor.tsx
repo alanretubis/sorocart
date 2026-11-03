@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { StoreTheme } from '@/types/store';
+import { THEME_PRESETS } from '@/lib/themePresets';
 
 interface Props {
   theme: StoreTheme;
@@ -21,6 +22,29 @@ export const ThemeEditor = ({ theme, setTheme, saveTheme }: Props) => {
       <h3 className="font-bold text-slate-800 mb-4">Store Theme</h3>
       
       <div className="flex flex-col gap-4">
+        <div>
+          <label className="text-xs font-medium text-slate-500 block mb-1">Presets</label>
+          <div className="grid grid-cols-2 gap-2">
+            {THEME_PRESETS.map((preset) => (
+              <button
+                key={preset.name}
+                type="button"
+                onClick={() => {
+                  setTheme(preset.theme);
+                  saveTheme(preset.theme);
+                }}
+                className="flex items-center gap-2 p-2 text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 transition"
+              >
+                <span
+                  className="inline-block w-4 h-4 rounded-sm border border-slate-300"
+                  style={{ backgroundColor: preset.theme.primaryColor }}
+                />
+                {preset.name}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div>
           <label className="text-xs font-medium text-slate-500 block mb-1">Primary Color</label>
           <input 

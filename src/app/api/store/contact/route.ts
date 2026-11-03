@@ -57,3 +57,23 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }
+
+export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url);
+  const publicKey = searchParams.get('publicKey');
+
+  if (!publicKey) {
+    return NextResponse.json({ error: 'Public key required' }, { status: 400 });
+  }
+
+  try {
+    const store = await prisma.store.findFirst({ where: { user: { publicKey } } });
+    if (!store) {
+      return NextResponse.json({ count: 0 });
+    }
+    const count = await prisma.contactSubmission.count({ where: { storeId: store.id } });
+    return NextResponse.json({ count });
+  } catch (error) {
+    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+  }
+}

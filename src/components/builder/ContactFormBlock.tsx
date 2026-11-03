@@ -84,7 +84,7 @@ export const ContactFormBlock = ({ publicKey }: Props) => {
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="w-full p-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            className="w-full p-2 text-sm text-slate-800 bg-slate-50 border border-slate-200 rounded-lg"
           />
         </div>
 
@@ -94,7 +94,7 @@ export const ContactFormBlock = ({ publicKey }: Props) => {
             type="text"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="w-full p-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            className="w-full p-2 text-sm text-slate-800 bg-slate-50 border border-slate-200 rounded-lg"
           />
         </div>
 
@@ -103,7 +103,7 @@ export const ContactFormBlock = ({ publicKey }: Props) => {
           <textarea
             value={message}
             onChange={(e) => setMessage(e.target.value)}
-            className="w-full p-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            className="w-full p-2 text-sm text-slate-800 bg-slate-50 border border-slate-200 rounded-lg"
             rows={4}
           />
         </div>

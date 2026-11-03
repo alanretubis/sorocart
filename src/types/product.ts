@@ -6,4 +6,5 @@ export interface ProductDTO {
   priceAssetCode: string;
   imageUrl: string | null;
   inventory: number;
+  lowStockThreshold: number;
 }

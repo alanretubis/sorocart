@@ -12,6 +12,7 @@ function toDTO(product: Product): ProductDTO {
     priceAssetCode: product.priceAssetCode,
     imageUrl: product.imageUrl,
     inventory: product.inventory,
+    lowStockThreshold: product.lowStockThreshold,
   };
 }
 
@@ -44,7 +45,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const body = await request.json();
-  const { publicKey, name, description, priceAmount, priceAssetCode, imageUrl, inventory } = body;
+  const { publicKey, name, description, priceAmount, priceAssetCode, imageUrl, inventory, lowStockThreshold } = body;
 
   if (!publicKey) {
     return NextResponse.json({ error: 'Public key required' }, { status: 400 });
@@ -63,6 +64,14 @@ export async function POST(request: Request) {
   if (inventory !== undefined && inventory !== null) {
     if (!(typeof inventory === 'number' && Number.isInteger(inventory) && inventory >= 0)) {
       return NextResponse.json({ error: 'inventory must be a non-negative integer' }, { status: 400 });
+    }
+  }
+
+  // null/omitted falls back to the default of 5 below; anything else must be a
+  // non-negative integer so it can't reach Prisma's Int column and 500.
+  if (lowStockThreshold !== undefined && lowStockThreshold !== null) {
+    if (!(typeof lowStockThreshold === 'number' && Number.isInteger(lowStockThreshold) && lowStockThreshold >= 0)) {
+      return NextResponse.json({ error: 'lowStockThreshold must be a non-negative integer' }, { status: 400 });
     }
   }
 
@@ -94,6 +103,7 @@ export async function POST(request: Request) {
         priceAssetCode: priceAssetCode ?? 'XLM',
         imageUrl: imageUrl ?? null,
         inventory: inventory ?? 0,
+        lowStockThreshold: lowStockThreshold ?? 5,
       },
     });
 
