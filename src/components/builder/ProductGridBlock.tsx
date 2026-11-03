@@ -16,8 +16,14 @@ export const ProductGridBlock = ({ products, isLoading }: Props) => {
 
   if (isLoading) {
     return (
-      <div className="p-10 bg-slate-100 text-center rounded-lg my-4 border border-slate-200">
-        <p className="text-sm text-slate-500">Loading products...</p>
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-4 my-4">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="p-4 bg-white rounded-lg border border-slate-200 animate-pulse">
+            <div className="w-full h-32 bg-slate-200 rounded mb-2" />
+            <div className="h-4 bg-slate-200 rounded w-3/4 mb-1" />
+            <div className="h-3 bg-slate-200 rounded w-1/2" />
+          </div>
+        ))}
       </div>
     );
   }
