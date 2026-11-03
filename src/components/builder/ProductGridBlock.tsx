@@ -59,8 +59,11 @@ export const ProductGridBlock = ({ products, isLoading }: Props) => {
                 </div>
               )}
               <p className="font-semibold text-slate-800 truncate">{product.name}</p>
+              {product.description && (
+                <p className="text-xs text-slate-500 mt-1">{product.description}</p>
+              )}
               <p className="text-sm text-slate-600">
-                {product.priceAmount} {product.priceAssetCode}
+                {product.priceAmount.toFixed(2)} {product.priceAssetCode}
               </p>
               <p className="text-xs text-slate-400">Inventory: {product.inventory}</p>
               {product.inventory === 0 ? (
