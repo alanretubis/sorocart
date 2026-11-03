@@ -30,6 +30,12 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     }
   }
 
+  if (inventory !== undefined) {
+    if (!(typeof inventory === 'number' && Number.isInteger(inventory) && inventory >= 0)) {
+      return NextResponse.json({ error: 'inventory must be a non-negative integer' }, { status: 400 });
+    }
+  }
+
   const data: Prisma.ProductUpdateInput = {};
   if (name !== undefined) data.name = name;
   if (description !== undefined) data.description = description;

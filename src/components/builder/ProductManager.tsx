@@ -23,6 +23,7 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
   const [imageUrl, setImageUrl] = useState('');
   const [inventory, setInventory] = useState('0');
   const [priceError, setPriceError] = useState<string | null>(null);
+  const [inventoryError, setInventoryError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -34,6 +35,7 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
     setImageUrl('');
     setInventory('0');
     setPriceError(null);
+    setInventoryError(null);
     setSubmitError(null);
   };
 
@@ -57,6 +59,13 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
     }
     setPriceError(null);
 
+    const parsedInventory = inventory.trim() === '' ? 0 : Number(inventory);
+    if (!(Number.isInteger(parsedInventory) && parsedInventory >= 0)) {
+      setInventoryError('Inventory must be a whole number of 0 or more');
+      return;
+    }
+    setInventoryError(null);
+
     try {
       await addProduct({
         name,
@@ -64,7 +73,7 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
         priceAmount: parsedPrice,
         priceAssetCode: priceAssetCode.trim() === '' ? 'XLM' : priceAssetCode,
         imageUrl: imageUrl.trim() === '' ? null : imageUrl,
-        inventory: Number(inventory) || 0,
+        inventory: parsedInventory,
       });
       resetForm();
     } catch (err) {
@@ -174,6 +183,7 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
             className="w-full p-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
           />
         </div>
+        {inventoryError && <p className="text-xs text-red-500">{inventoryError}</p>}
 
         {submitError && <p className="text-xs text-red-500">{submitError}</p>}
 

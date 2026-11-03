@@ -58,6 +58,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'priceAmount must be a positive number' }, { status: 400 });
   }
 
+  // null/omitted falls back to the default of 0 below; anything else must be a
+  // non-negative integer so it can't reach Prisma's Int column and 500.
+  if (inventory !== undefined && inventory !== null) {
+    if (!(typeof inventory === 'number' && Number.isInteger(inventory) && inventory >= 0)) {
+      return NextResponse.json({ error: 'inventory must be a non-negative integer' }, { status: 400 });
+    }
+  }
+
   try {
     // Ensure user exists
     const user = await prisma.user.upsert({
