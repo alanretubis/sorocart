@@ -22,8 +22,10 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
   const [priceAssetCode, setPriceAssetCode] = useState('XLM');
   const [imageUrl, setImageUrl] = useState('');
   const [inventory, setInventory] = useState('0');
+  const [lowStockThreshold, setLowStockThreshold] = useState('5');
   const [priceError, setPriceError] = useState<string | null>(null);
   const [inventoryError, setInventoryError] = useState<string | null>(null);
+  const [lowStockThresholdError, setLowStockThresholdError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -34,8 +36,10 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
     setPriceAssetCode('XLM');
     setImageUrl('');
     setInventory('0');
+    setLowStockThreshold('5');
     setPriceError(null);
     setInventoryError(null);
+    setLowStockThresholdError(null);
     setSubmitError(null);
   };
 
@@ -66,6 +70,13 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
     }
     setInventoryError(null);
 
+    const parsedLowStockThreshold = lowStockThreshold.trim() === '' ? 5 : Number(lowStockThreshold);
+    if (!(Number.isInteger(parsedLowStockThreshold) && parsedLowStockThreshold >= 0)) {
+      setLowStockThresholdError('Low stock threshold must be a whole number of 0 or more');
+      return;
+    }
+    setLowStockThresholdError(null);
+
     try {
       await addProduct({
         name,
@@ -74,6 +85,7 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
         priceAssetCode: priceAssetCode.trim() === '' ? 'XLM' : priceAssetCode,
         imageUrl: imageUrl.trim() === '' ? null : imageUrl,
         inventory: parsedInventory,
+        lowStockThreshold: parsedLowStockThreshold,
       });
       resetForm();
     } catch (err) {
@@ -107,6 +119,9 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
                 <p className="text-xs text-slate-500">
                   {product.priceAmount} {product.priceAssetCode} · Inventory: {product.inventory}
                 </p>
+                {product.inventory <= product.lowStockThreshold && (
+                  <span className="text-xs text-amber-600 font-medium">Low stock</span>
+                )}
               </div>
               <button
                 onClick={() => handleDelete(product.id)}
@@ -184,6 +199,17 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
           />
         </div>
         {inventoryError && <p className="text-xs text-red-500">{inventoryError}</p>}
+
+        <div>
+          <label className="text-xs font-medium text-slate-500 block mb-1">Low Stock Threshold</label>
+          <input
+            type="number"
+            value={lowStockThreshold}
+            onChange={(e) => setLowStockThreshold(e.target.value)}
+            className="w-full p-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+          />
+        </div>
+        {lowStockThresholdError && <p className="text-xs text-red-500">{lowStockThresholdError}</p>}
 
         {submitError && <p className="text-xs text-red-500">{submitError}</p>}
 
