@@ -7,7 +7,9 @@ import { useAuthStore } from '@/store/authStore';
 import { useStellarWallet } from '@/hooks/useStellarWallet';
 import { Canvas } from '@/components/builder/Canvas';
 import { ThemeEditor } from '@/components/builder/ThemeEditor';
+import { ProductManager } from '@/components/builder/ProductManager';
 import { useStoreLayout } from '@/hooks/useStoreLayout';
+import { useProducts } from '@/hooks/useProducts';
 
 export default function Home() {
   const { publicKey, isConnected } = useAuthStore();
@@ -24,6 +26,9 @@ export default function Home() {
 
   const { connectFreighter, handleDisconnect, isLoading, error } = useStellarWallet();
   const layoutHook = useStoreLayout(isConnected ? publicKey : null);
+  // Single owner of products state, shared by ProductManager (sidebar) and
+  // every PRODUCT_GRID block on the canvas so the preview stays in sync.
+  const productsHook = useProducts(isConnected ? publicKey : null);
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-900 py-12 px-4 transition-colors duration-300">
@@ -72,11 +77,21 @@ export default function Home() {
 
         {isConnected && layoutHook && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 mt-8">
-            <div className="lg:col-span-3">
+            <div className="lg:col-span-3 flex flex-col gap-8">
               <ThemeEditor theme={layoutHook.theme} setTheme={layoutHook.setTheme} saveTheme={(t) => layoutHook.saveStore(layoutHook.components, t)} />
+              <ProductManager
+                products={productsHook.products}
+                isLoading={productsHook.isLoading}
+                addProduct={productsHook.addProduct}
+                removeProduct={productsHook.removeProduct}
+              />
             </div>
             <div className="lg:col-span-9">
-              <Canvas publicKey={publicKey!} />
+              <Canvas
+                publicKey={publicKey!}
+                products={productsHook.products}
+                productsLoading={productsHook.isLoading}
+              />
             </div>
           </div>
         )}

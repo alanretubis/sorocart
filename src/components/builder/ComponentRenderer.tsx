@@ -1,16 +1,22 @@
 import React from 'react';
 import { StoreComponent, StoreTheme } from '@/types/store';
+import { ProductDTO } from '@/types/product';
+import { ProductGridBlock } from '@/components/builder/ProductGridBlock';
+import { ContactFormBlock } from '@/components/builder/ContactFormBlock';
 
 interface Props {
   component: StoreComponent;
   theme: StoreTheme;
+  publicKey: string;
+  products: ProductDTO[];
+  productsLoading: boolean;
 }
 
-export const ComponentRenderer = ({ component, theme }: Props) => {
+export const ComponentRenderer = ({ component, theme, publicKey, products, productsLoading }: Props) => {
   switch (component.type) {
     case 'HERO':
       return (
-        <div 
+        <div
           className="p-10 text-white text-center rounded-lg my-4 shadow-md transition-colors"
           style={{ backgroundColor: theme.primaryColor }}
         >
@@ -18,12 +24,7 @@ export const ComponentRenderer = ({ component, theme }: Props) => {
         </div>
       );
     case 'PRODUCT_GRID':
-      return (
-        <div className="p-10 bg-slate-100 text-center rounded-lg my-4 border border-slate-200" style={{ color: theme.textColor }}>
-          <p className="font-semibold">Product Grid Component</p>
-          <p className="text-sm opacity-70">Configure your items in the product manager</p>
-        </div>
-      );
+      return <ProductGridBlock products={products} isLoading={productsLoading} />;
     case 'TEXT_BLOCK':
       return (
         <div className="p-10 bg-white border text-center rounded-lg my-4 italic shadow-sm" style={{ color: theme.textColor, borderColor: theme.primaryColor }}>
@@ -31,11 +32,7 @@ export const ComponentRenderer = ({ component, theme }: Props) => {
         </div>
       );
     case 'CONTACT_FORM':
-      return (
-        <div className="p-10 bg-slate-200 text-center rounded-lg my-4" style={{ color: theme.textColor }}>
-          <p className="font-semibold">Contact Form Component</p>
-        </div>
-      );
+      return <ContactFormBlock publicKey={publicKey} />;
     default:
       return <div className="p-4 bg-red-100 text-red-500 rounded-lg my-4">Unknown Component</div>;
   }

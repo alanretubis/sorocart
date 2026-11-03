@@ -24,4 +24,30 @@ model Store {
   theme       Json     // Stores colors, fonts
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  products    Product[]
+  contactSubmissions ContactSubmission[]
+}
+
+model Product {
+  id             String   @id @default(cuid())
+  storeId        String
+  store          Store    @relation(fields: [storeId], references: [id])
+  name           String
+  description    String?
+  priceAmount    Float
+  priceAssetCode String   @default("XLM")
+  imageUrl       String?
+  inventory      Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model ContactSubmission {
+  id        String   @id @default(cuid())
+  storeId   String
+  store     Store    @relation(fields: [storeId], references: [id])
+  name      String
+  email     String
+  message   String
+  createdAt DateTime @default(now())
 }
