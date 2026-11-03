@@ -16,7 +16,8 @@ export const ProductGridBlock = ({ products, isLoading }: Props) => {
 
   if (isLoading) {
     return (
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-4 my-4">
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-4 my-4" role="status">
+        <span className="sr-only">Loading products...</span>
         {[0, 1, 2].map((i) => (
           <div key={i} className="p-4 bg-white rounded-lg border border-slate-200 animate-pulse">
             <div className="w-full h-32 bg-slate-200 rounded mb-2" />
@@ -67,10 +68,10 @@ export const ProductGridBlock = ({ products, isLoading }: Props) => {
               )}
               <p className="font-semibold text-slate-800 truncate">{product.name}</p>
               {product.description && (
-                <p className="text-xs text-slate-500 mt-1">{product.description}</p>
+                <p className="text-xs text-slate-500 mt-1 line-clamp-2 break-words">{product.description}</p>
               )}
               <p className="text-sm text-slate-600">
-                {product.priceAmount.toFixed(2)} {product.priceAssetCode}
+                {product.priceAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 7 })} {product.priceAssetCode}
               </p>
               <p className="text-xs text-slate-400">Inventory: {product.inventory}</p>
               {product.inventory === 0 ? (

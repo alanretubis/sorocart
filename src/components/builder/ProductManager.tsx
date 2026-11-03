@@ -137,7 +137,7 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium text-slate-800 truncate">{product.name}</p>
                 <p className="text-xs text-slate-500">
-                  {product.priceAmount} {product.priceAssetCode} · Inventory: {product.inventory}
+                  {product.priceAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 7 })} {product.priceAssetCode} · Inventory: {product.inventory}
                 </p>
                 {product.inventory === 0 ? (
                   <span className="text-xs text-red-600 font-medium">Out of stock</span>

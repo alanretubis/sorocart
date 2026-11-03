@@ -139,7 +139,8 @@ export const Canvas = ({
 
   if (isLoading) {
     return (
-      <div className="w-full max-w-4xl mx-auto p-8 flex flex-col gap-4">
+      <div className="w-full max-w-4xl mx-auto p-8 flex flex-col gap-4" role="status">
+        <span className="sr-only">Loading your store layout...</span>
         <div className="h-24 bg-slate-200 rounded-lg animate-pulse" />
         <div className="h-24 bg-slate-200 rounded-lg animate-pulse" />
         <div className="h-24 bg-slate-200 rounded-lg animate-pulse" />
