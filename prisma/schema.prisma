@@ -24,4 +24,19 @@ model Store {
   theme       Json     // Stores colors, fonts
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  products    Product[]
+}
+
+model Product {
+  id             String   @id @default(cuid())
+  storeId        String
+  store          Store    @relation(fields: [storeId], references: [id])
+  name           String
+  description    String?
+  priceAmount    Float
+  priceAssetCode String   @default("XLM")
+  imageUrl       String?
+  inventory      Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 }
