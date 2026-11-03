@@ -2,8 +2,8 @@ FROM node:22-alpine
 RUN apk add --no-cache openssl python3 make g++
 WORKDIR /app
 COPY package*.json ./
-# Install all dependencies (including dev) without running prisma generate
 RUN npm install --legacy-peer-deps
 COPY . .
+RUN npx prisma generate
 EXPOSE 3000
-CMD ["npm","run","dev"]
+CMD ["sh", "-c", "until npx prisma db push --skip-generate; do echo 'Waiting for database...'; sleep 2; done; npm run dev"]
