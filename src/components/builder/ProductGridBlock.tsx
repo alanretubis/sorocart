@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { ProductDTO } from '@/types/product';
 
 // Products are owned by a single useProducts() call in src/app/page.tsx and
@@ -11,6 +11,8 @@ interface Props {
 }
 
 export const ProductGridBlock = ({ products, isLoading }: Props) => {
+  const [query, setQuery] = useState('');
+  const filtered = products.filter((p) => p.name.toLowerCase().includes(query.trim().toLowerCase()));
 
   if (isLoading) {
     return (
@@ -29,27 +31,42 @@ export const ProductGridBlock = ({ products, isLoading }: Props) => {
   }
 
   return (
-    <div className="grid grid-cols-2 md:grid-cols-3 gap-4 my-4">
-      {products.map((product) => (
-        <div key={product.id} className="p-4 bg-white rounded-lg border border-slate-200 shadow-sm">
-          {product.imageUrl ? (
-            <img
-              src={product.imageUrl}
-              alt={product.name}
-              className="w-full h-32 object-cover rounded mb-2"
-            />
-          ) : (
-            <div className="w-full h-32 bg-slate-200 rounded mb-2 flex items-center justify-center">
-              <span className="text-xs text-slate-400">No image</span>
-            </div>
-          )}
-          <p className="font-semibold text-slate-800 truncate">{product.name}</p>
-          <p className="text-sm text-slate-600">
-            {product.priceAmount} {product.priceAssetCode}
-          </p>
-          <p className="text-xs text-slate-400">Inventory: {product.inventory}</p>
+    <div>
+      <input
+        type="text"
+        placeholder="Search products..."
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        className="w-full mb-4 p-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+      />
+      {filtered.length === 0 ? (
+        <div className="p-10 bg-slate-100 text-center rounded-lg my-4 border border-slate-200">
+          <p className="text-sm text-slate-500">No products match your search.</p>
         </div>
-      ))}
+      ) : (
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-4 my-4">
+          {filtered.map((product) => (
+            <div key={product.id} className="p-4 bg-white rounded-lg border border-slate-200 shadow-sm">
+              {product.imageUrl ? (
+                <img
+                  src={product.imageUrl}
+                  alt={product.name}
+                  className="w-full h-32 object-cover rounded mb-2"
+                />
+              ) : (
+                <div className="w-full h-32 bg-slate-200 rounded mb-2 flex items-center justify-center">
+                  <span className="text-xs text-slate-400">No image</span>
+                </div>
+              )}
+              <p className="font-semibold text-slate-800 truncate">{product.name}</p>
+              <p className="text-sm text-slate-600">
+                {product.priceAmount} {product.priceAssetCode}
+              </p>
+              <p className="text-xs text-slate-400">Inventory: {product.inventory}</p>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 };
