@@ -229,7 +229,7 @@ Today a save is queued for every change, so typing would build a long backlog th
 **Interfaces:**
 - Consumes: `normalizeComponents`, `normalizePages`, `normalizeNavigation`, `StoreDraft` (Task 2); the Task 3 responses.
 - Produces:
-  - `useStoreLayout(publicKey)` returns `{ components, theme, pages, navigation, updateDraft: (patch: Partial<StoreDraft>) => void, flushSaves, refreshDraft, isLoading, loadError, retryLoad }`. `setComponents`, `setTheme` and `saveStore` are removed.
+  - `useStoreLayout(publicKey)` returns `{ components, theme, pages, navigation, updateDraft: (patch: Partial<StoreDraft>) => void, flushSaves, refreshDraft, isLoading, loadError, retryLoad, saveError: string | null }`. `setComponents`, `setTheme` and `saveStore` are removed. `saveError` holds the server's message for the latest failed save and clears on the next success; the builder shows it with a Try again button that calls `flushSaves`.
   - `usePublishedStore(publicKey)` also returns `pages` and `navigation`.
   - `Canvas` props: `{ publicKey, components, onChange: (components: StoreComponent[]) => void, theme, pages, isLoading, products, productsLoading }`.
   - `ThemeEditor` props: `{ theme, onChange: (theme: StoreTheme) => void }`.
