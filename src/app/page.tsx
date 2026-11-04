@@ -9,6 +9,7 @@ import { Canvas } from '@/components/builder/Canvas';
 import { ThemeEditor } from '@/components/builder/ThemeEditor';
 import { ProductManager } from '@/components/builder/ProductManager';
 import { DashboardSummary } from '@/components/builder/DashboardSummary';
+import { PublishPanel } from '@/components/builder/PublishPanel';
 import { useStoreLayout } from '@/hooks/useStoreLayout';
 import { useProducts } from '@/hooks/useProducts';
 import { useContactSubmissionCount } from '@/hooks/useContactSubmissionCount';
@@ -85,6 +86,7 @@ export default function Home() {
         {isConnected && layoutHook && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 mt-8">
             <div className="lg:col-span-3 flex flex-col gap-8">
+              <PublishPanel publicKey={publicKey!} />
               <DashboardSummary
                 productCount={productsHook.products.length}
                 contactSubmissionCount={contactCountHook.count}
