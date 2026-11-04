@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { Prisma } from '@prisma/client';
 
+const EMPTY_DRAFT_MESSAGE = 'Add at least one block before publishing.';
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const publicKey = searchParams.get('publicKey');
@@ -43,7 +45,13 @@ export async function POST(request: Request) {
     });
 
     if (!store) {
-      return NextResponse.json({ error: 'Nothing to publish yet' }, { status: 404 });
+      return NextResponse.json({ error: EMPTY_DRAFT_MESSAGE }, { status: 404 });
+    }
+
+    // There's no unpublish yet, so an empty snapshot couldn't be undone and
+    // would tell shoppers the store was never set up.
+    if (!Array.isArray(store.layout) || store.layout.length === 0) {
+      return NextResponse.json({ error: EMPTY_DRAFT_MESSAGE }, { status: 400 });
     }
 
     const publishedAt = new Date();
