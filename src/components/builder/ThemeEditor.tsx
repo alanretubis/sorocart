@@ -1,5 +1,6 @@
 'use client';
 
+import { Card } from '@/components/ui/card';
 import React from 'react';
 import { StoreTheme } from '@/types/store';
 import { THEME_PRESETS } from '@/lib/themePresets';
@@ -28,7 +29,7 @@ export const ThemeEditor = ({ theme, onChange }: Props) => {
   };
 
   return (
-    <div className="p-6 bg-white rounded-2xl shadow-sm border border-slate-200 h-fit">
+    <Card className="p-6 h-fit">
       <h3 className="font-bold text-slate-800 mb-4">Store Theme</h3>
       
       <div className="flex flex-col gap-4">
@@ -83,6 +84,6 @@ export const ThemeEditor = ({ theme, onChange }: Props) => {
           </Button>
         </div>
       </div>
-    </div>
+    </Card>
   );
 };

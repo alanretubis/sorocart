@@ -1,6 +1,8 @@
 'use client';
 
 import React from 'react';
+import { Card } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
 import { ComponentType } from '@/types/store';
 import { MAX_BLOCKS } from '@/lib/storeContent';
 
@@ -19,23 +21,23 @@ const PALETTE_ITEMS: { type: ComponentType; label: string }[] = [
 
 export const ComponentPalette = ({ onAdd, atLimit = false }: ComponentPaletteProps) => {
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 mb-6">
+    <Card className="p-6 mb-6">
       <h3 className="font-bold text-slate-800 mb-4">Add Component</h3>
       <div className="flex flex-wrap gap-2">
         {PALETTE_ITEMS.map(({ type, label }) => (
-          <button
+          <Button
             key={type}
+            type="button"
             onClick={() => onAdd(type)}
             disabled={atLimit}
-            className="px-3 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition text-sm disabled:opacity-50 disabled:cursor-not-allowed"
-          >
+            >
             {label}
-          </button>
+          </Button>
         ))}
       </div>
       {atLimit && (
         <p className="mt-3 text-xs text-slate-500">This page has reached the limit of {MAX_BLOCKS} blocks.</p>
       )}
-    </div>
+    </Card>
   );
 };

@@ -3,6 +3,19 @@
 import React, { useState } from 'react';
 import { ProductDTO } from '@/types/product';
 import { UseProductsResult } from '@/hooks/useProducts';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
 
 // Products state is owned by a single useProducts() call in src/app/page.tsx
 // and shared with the canvas ProductGridBlock, so adds/deletes here show up
@@ -68,7 +81,6 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
   };
 
   const handleDelete = async (productId: string) => {
-    if (!window.confirm('Delete this product? This cannot be undone.')) return;
     setDeleteError(null);
     try {
       await removeProduct(productId);
@@ -114,7 +126,7 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
   };
 
   return (
-    <div className="p-6 bg-white rounded-2xl shadow-sm border border-slate-200 h-fit">
+    <Card className="p-6 h-fit">
       <h3 className="font-bold text-slate-800 mb-4">Manage Products</h3>
 
       {deleteError && <p className="text-xs text-red-500 mb-2">{deleteError}</p>}
@@ -145,12 +157,25 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
                   <span className="text-xs text-amber-600 font-medium">Low stock</span>
                 ) : null}
               </div>
-              <button
-                onClick={() => handleDelete(product.id)}
-                className="text-xs text-red-500 hover:text-red-700 font-medium"
-              >
-                Delete
-              </button>
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button type="button" variant="ghost" size="sm" className="text-xs text-red-500 hover:text-red-700 font-medium">
+                    Delete
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Delete this product?</AlertDialogTitle>
+                    <AlertDialogDescription>This cannot be undone.</AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => handleDelete(product.id)}>
+                      Delete product
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
             </li>
           ))}
         </ul>
@@ -245,6 +270,6 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
           Add Product
         </button>
       </form>
-    </div>
+    </Card>
   );
 };

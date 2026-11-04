@@ -5,6 +5,18 @@ import { StoreDraft } from '@/types/store';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Card } from '@/components/ui/card';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
 import { HOME_PAGE_ID, MAX_PAGES, MAX_TITLE, removePage, slugify } from '@/lib/storeContent';
 
 interface Props {
@@ -19,7 +31,6 @@ const tabClass = (active: boolean) =>
 
 export const PageManager = ({ draft, activePageId, onSelect, onChange }: Props) => {
   const [newTitle, setNewTitle] = useState('');
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const activePage = draft.pages.find((p) => p.id === activePageId);
   // Renaming edits a local copy so an emptied field can show a message and
   // revert, while only non-empty titles reach the draft. Keyed by page so the
@@ -60,13 +71,12 @@ export const PageManager = ({ draft, activePageId, onSelect, onChange }: Props) 
   const handleDelete = () => {
     if (!activePage) return;
     const next = removePage(draft, activePage.id);
-    setConfirmingDelete(false);
     onChange({ components: next.components, pages: next.pages, navigation: next.navigation });
     onSelect(HOME_PAGE_ID);
   };
 
   return (
-    <div className="p-6 bg-white rounded-2xl shadow-sm border border-slate-200 h-fit">
+    <Card className="p-6 h-fit">
       <h3 className="font-bold text-slate-800 mb-4">Pages</h3>
       <div className="flex flex-wrap gap-2 mb-4">
         <Button
@@ -74,7 +84,7 @@ export const PageManager = ({ draft, activePageId, onSelect, onChange }: Props) 
           variant="outline"
           aria-pressed={activePageId === HOME_PAGE_ID}
           className={tabClass(activePageId === HOME_PAGE_ID)}
-          onClick={() => { setConfirmingDelete(false); onSelect(HOME_PAGE_ID); }}
+          onClick={() => { onSelect(HOME_PAGE_ID); }}
         >
           Home
         </Button>
@@ -85,7 +95,7 @@ export const PageManager = ({ draft, activePageId, onSelect, onChange }: Props) 
             variant="outline"
             aria-pressed={activePageId === p.id}
             className={tabClass(activePageId === p.id)}
-            onClick={() => { setConfirmingDelete(false); onSelect(p.id); }}
+            onClick={() => { onSelect(p.id); }}
           >
             {p.title}
           </Button>
@@ -104,25 +114,25 @@ export const PageManager = ({ draft, activePageId, onSelect, onChange }: Props) 
             onBlur={handleRenameBlur}
           />
           {renameEmpty && <p className="text-xs text-red-500">A page needs a title.</p>}
-          {confirmingDelete ? (
-            <div className="flex flex-col gap-2" role="alertdialog" aria-label="Confirm delete">
-              <p className="text-xs text-slate-700">
-                Delete &quot;{activePage.title}&quot;? Its blocks and any links to it are removed.
-              </p>
-              <div className="flex gap-2">
-                <Button type="button" variant="destructive" onClick={handleDelete}>
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button type="button" variant="outline" className="self-start text-red-600 border-red-200 hover:bg-red-50 hover:text-red-600">
+                Delete page
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Delete &quot;{activePage.title}&quot;?</AlertDialogTitle>
+                <AlertDialogDescription>Its blocks and any links to it are removed.</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={handleDelete}>
                   Confirm delete
-                </Button>
-                <Button type="button" variant="outline" onClick={() => setConfirmingDelete(false)}>
-                  Cancel
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <Button type="button" variant="outline" onClick={() => setConfirmingDelete(true)} className="self-start text-red-600 border-red-200 hover:bg-red-50 hover:text-red-600">
-              Delete page
-            </Button>
-          )}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </div>
       )}
 
@@ -140,6 +150,6 @@ export const PageManager = ({ draft, activePageId, onSelect, onChange }: Props) 
         </Button>
         {atLimit && <p className="text-xs text-slate-500">This store has reached the limit of {MAX_PAGES} pages.</p>}
       </form>
-    </div>
+    </Card>
   );
 };

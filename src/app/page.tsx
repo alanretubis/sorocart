@@ -10,6 +10,8 @@ import { ThemeEditor } from '@/components/builder/ThemeEditor';
 import { ProductManager } from '@/components/builder/ProductManager';
 import { DashboardSummary } from '@/components/builder/DashboardSummary';
 import { SaveErrorBanner } from '@/components/builder/SaveErrorBanner';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import { PublishPanel } from '@/components/builder/PublishPanel';
 import { NavigationEditor } from '@/components/builder/NavigationEditor';
 import { PageManager } from '@/components/builder/PageManager';
@@ -163,16 +165,12 @@ export default function Home() {
             </div>
             <div className="lg:col-span-9">
               {layoutHook.loadError ? (
-                <div className="w-full max-w-4xl mx-auto p-8 text-center bg-white rounded-xl border border-slate-200" role="alert">
-                  <p className="text-slate-700 mb-4">We couldn&apos;t load your store. Your saved draft hasn&apos;t been changed.</p>
-                  <button
-                    type="button"
-                    onClick={layoutHook.retryLoad}
-                    className="px-4 py-2 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition"
-                  >
+                <Alert variant="destructive" className="w-full max-w-4xl mx-auto p-8 text-center">
+                  <p className="mb-4">We couldn&apos;t load your store. Your saved draft hasn&apos;t been changed.</p>
+                  <Button type="button" onClick={layoutHook.retryLoad}>
                     Try again
-                  </button>
-                </div>
+                  </Button>
+                </Alert>
               ) : (
                 <>
                 <SaveErrorBanner message={layoutHook.saveError} onRetry={() => { void layoutHook.flushSaves(); }} />

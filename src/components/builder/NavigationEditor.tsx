@@ -1,5 +1,6 @@
 'use client';
 
+import { Card } from '@/components/ui/card';
 import React, { useId } from 'react';
 import { NavLink, StoreNavigation, StorePage } from '@/types/store';
 import { HOME_PAGE_ID, MAX_LABEL, MAX_LINKS } from '@/lib/storeContent';
@@ -58,7 +59,7 @@ export const NavigationEditor = ({ navigation, pages, onChange }: Props) => {
   };
 
   return (
-    <div className="p-6 bg-white rounded-2xl shadow-sm border border-slate-200 h-fit">
+    <Card className="p-6 h-fit">
       <h3 className="font-bold text-slate-800 mb-1">Navigation</h3>
       <p className="text-xs text-slate-500 mb-4">Navigation appears in Preview and on the live store.</p>
       <div role="radiogroup" aria-label="Navigation style" className="flex gap-2 mb-4">
@@ -158,6 +159,6 @@ export const NavigationEditor = ({ navigation, pages, onChange }: Props) => {
           {atLimit && <p className="text-xs text-slate-500">You can add up to {MAX_LINKS} links.</p>}
         </div>
       )}
-    </div>
+    </Card>
   );
 };

@@ -1,4 +1,5 @@
 import { render, screen, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { PageManager } from '@/components/builder/PageManager';
 import { DEFAULT_THEME } from '@/hooks/useStoreLayout';
 import { HOME_PAGE_ID, MAX_PAGES, MAX_TITLE, createComponent } from '@/lib/storeContent';
@@ -102,18 +103,30 @@ test('Home has no rename or delete control', () => {
   expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument();
 });
 
-test('deleting asks for confirmation first; cancel changes nothing', () => {
+test('deleting opens a titled dialog; cancel changes nothing and returns focus to Delete', async () => {
   const { onChange, onSelect } = setup(makeDraft([page('p1', 'About', 'about')]), 'p1');
-  fireEvent.click(screen.getByRole('button', { name: 'Delete page' }));
+  const trigger = screen.getByRole('button', { name: 'Delete page' });
+  await userEvent.click(trigger);
   expect(onChange).not.toHaveBeenCalled();
-  expect(screen.getByText(/Delete "About"\?/)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  const dialog = await screen.findByRole('alertdialog', { name: 'Delete "About"?' });
+  expect(dialog).toHaveTextContent('Its blocks and any links to it are removed.');
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(onChange).not.toHaveBeenCalled();
   expect(onSelect).not.toHaveBeenCalled();
-  expect(screen.queryByText(/Delete "About"\?/)).not.toBeInTheDocument();
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  expect(trigger).toHaveFocus();
 });
 
-test('deleting uses removePage and returns selection to Home', () => {
+test('Escape cancels the delete dialog', async () => {
+  const { onChange } = setup(makeDraft([page('p1', 'About', 'about')]), 'p1');
+  await userEvent.click(screen.getByRole('button', { name: 'Delete page' }));
+  await screen.findByRole('alertdialog');
+  await userEvent.keyboard('{Escape}');
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+test('deleting uses removePage and returns selection to Home', async () => {
   const draft = makeDraft([page('p1', 'About', 'about')]);
   draft.components = [
     {
@@ -123,8 +136,9 @@ test('deleting uses removePage and returns selection to Home', () => {
   ];
   draft.navigation = { style: 'navbar', brand: '', links: [{ id: 'l1', label: 'About', target: { kind: 'page', pageId: 'p1' } }] };
   const { onChange, onSelect } = setup(draft, 'p1');
-  fireEvent.click(screen.getByRole('button', { name: 'Delete page' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm delete' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Delete page' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Confirm delete' }));
+  expect(onChange).toHaveBeenCalledTimes(1);
   const patch = onChange.mock.calls[0][0];
   expect(patch.pages).toEqual([]);
   expect(patch.navigation.links).toEqual([]);

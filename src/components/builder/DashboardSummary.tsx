@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { Card } from '@/components/ui/card';
 
 interface Props {
   productCount: number;
@@ -10,7 +11,7 @@ interface Props {
 
 export const DashboardSummary = ({ productCount, contactSubmissionCount, isLoading }: Props) => {
   return (
-    <div className="p-6 bg-white rounded-2xl shadow-sm border border-slate-200 h-fit">
+    <Card className="p-6 h-fit">
       <h3 className="font-bold text-slate-800 mb-4">Dashboard</h3>
 
       <div className="grid grid-cols-2 gap-3">
@@ -31,6 +32,6 @@ export const DashboardSummary = ({ productCount, contactSubmissionCount, isLoadi
           )}
         </div>
       </div>
-    </div>
+    </Card>
   );
 };
