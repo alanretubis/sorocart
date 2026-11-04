@@ -1,6 +1,18 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
+import { Button } from '@/components/ui/button';
+
+// The storefront is themed by its owner, not by the shadcn tokens, so the
+// controls override the primitives' token colours, size and radius with the
+// storefront's long-standing look. Only the keyboard focus ring is new; it is a
+// blue ring with a white offset so it shows on light and dark backgrounds.
+const FOCUS_RING = 'focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white';
+const FIELD = `inline-block h-auto w-full p-2 text-sm md:text-sm text-slate-800 bg-slate-50 border-slate-200 rounded-lg shadow-none ${FOCUS_RING}`;
+const LABEL = 'block mb-1 text-xs leading-4 font-medium text-slate-500';
 
 interface Props {
   publicKey: string;
@@ -13,6 +25,7 @@ type SubmissionStatus = 'idle' | 'submitting' | 'success' | 'error';
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const ContactFormBlock = ({ publicKey, heading, intro }: Props) => {
+  const fieldId = useId();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
@@ -82,31 +95,34 @@ export const ContactFormBlock = ({ publicKey, heading, intro }: Props) => {
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-3">
         <div>
-          <label className="text-xs font-medium text-slate-500 block mb-1">Name</label>
-          <input
+          <Label htmlFor={`${fieldId}-name`} className={LABEL}>Name</Label>
+          <Input
+            id={`${fieldId}-name`}
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="w-full p-2 text-sm text-slate-800 bg-slate-50 border border-slate-200 rounded-lg"
+            className={FIELD}
           />
         </div>
 
         <div>
-          <label className="text-xs font-medium text-slate-500 block mb-1">Email</label>
-          <input
+          <Label htmlFor={`${fieldId}-email`} className={LABEL}>Email</Label>
+          <Input
+            id={`${fieldId}-email`}
             type="text"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="w-full p-2 text-sm text-slate-800 bg-slate-50 border border-slate-200 rounded-lg"
+            className={FIELD}
           />
         </div>
 
         <div>
-          <label className="text-xs font-medium text-slate-500 block mb-1">Message</label>
-          <textarea
+          <Label htmlFor={`${fieldId}-message`} className={LABEL}>Message</Label>
+          <Textarea
+            id={`${fieldId}-message`}
             value={message}
             onChange={(e) => setMessage(e.target.value)}
-            className="w-full p-2 text-sm text-slate-800 bg-slate-50 border border-slate-200 rounded-lg"
+            className={FIELD}
             rows={4}
           />
         </div>
@@ -119,13 +135,13 @@ export const ContactFormBlock = ({ publicKey, heading, intro }: Props) => {
           <p className="text-xs text-green-600">Message sent. Thank you!</p>
         )}
 
-        <button
+        <Button
           type="submit"
           disabled={status === 'submitting'}
-          className="mt-1 w-full py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition disabled:opacity-60"
+          className={`mt-1 h-auto w-full px-0 py-2 text-base font-normal bg-blue-600 text-white rounded shadow-none hover:bg-blue-700 transition disabled:opacity-60 ${FOCUS_RING}`}
         >
           {status === 'submitting' ? 'Sending...' : 'Send Message'}
-        </button>
+        </Button>
       </form>
     </div>
   );
