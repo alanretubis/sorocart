@@ -127,7 +127,7 @@ export interface StoreDraft { components: StoreComponent[]; theme: StoreTheme; p
   - `removePage(draft: StoreDraft, pageId: string): StoreDraft`
   - `validateContent(input: { layout: unknown; pages?: unknown; navigation?: unknown }): { ok: true; layout: StoreComponent[]; pages?: StorePage[]; navigation?: StoreNavigation | null } | { ok: false; error: string }`
 
-Limits: 20 pages, 40 blocks per page, 12 links. Lengths: labels and brand 40, titles and headings 120, subtitle and intro 240, content 5000. When `pages` or `navigation` is absent from the input, it stays absent in the result.
+Limits: 20 pages, 100 blocks per page, 12 links. Export the limits so the UI can stop owners reaching them; the block palette disables its Add buttons at the limit. Lengths: labels and brand 40, titles and headings 120, subtitle and intro 240, content 5000. When `pages` or `navigation` is absent from the input, it stays absent in the result.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -241,9 +241,11 @@ Today a save is queued for every change, so typing would build a long backlog th
 - `flushSaves right after an update includes that update`
 - `a failed save followed by flushSaves retries the latest draft once`
 - `updateDraft sends nothing after a failed load`
-- `changing publicKey drops the previous wallet's draft and pending save`
+- `changing publicKey lets the previous wallet's pending save finish under its own key, without touching the new draft`
+- `reconnecting the same wallet loads the draft only after its previous saves finish`
+- `a rejected save exposes the server's message in saveError, and the next success clears it`
 - `a patch to theme keeps a components change made just before it`
-- `a legacy layout loads with normalized props and the save doesn't change the title`
+- `a legacy layout loads with normalized props, the save doesn't change the title, and the POST body passes the real validateContent`
 
 - [ ] **Step 2: Run the tests and confirm they fail.**
 
