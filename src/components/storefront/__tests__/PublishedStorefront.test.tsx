@@ -1,0 +1,62 @@
+import { render, screen } from '@testing-library/react';
+import { PublishedStorefront } from '@/components/storefront/PublishedStorefront';
+import { DEFAULT_THEME } from '@/hooks/useStoreLayout';
+import { createComponent } from '@/lib/storeContent';
+import { StoreComponent, StorePage } from '@/types/store';
+
+const mockPublished = jest.fn();
+jest.mock('@/hooks/usePublishedStore', () => ({ usePublishedStore: (k: string) => mockPublished(k) }));
+jest.mock('@/hooks/useProducts', () => ({ useProducts: () => ({ products: [], isLoading: false }) }));
+
+const text = (id: string, content: string): StoreComponent => ({
+  ...createComponent('TEXT_BLOCK', id, 0),
+  props: { heading: '', content },
+}) as StoreComponent;
+
+const state = (components: StoreComponent[], pages: StorePage[], extra = {}) =>
+  mockPublished.mockReturnValue({ components, theme: DEFAULT_THEME, pages, navigation: null, isLoading: false, error: false, ...extra });
+
+const about: StorePage = { id: 'p1', title: 'About', slug: 'about', components: [text('a1', 'About body')] };
+
+test('Home shows the home blocks', () => {
+  state([text('h1', 'Home body')], [about]);
+  render(<PublishedStorefront publicKey="GABC" />);
+  expect(screen.getByText('Home body')).toBeInTheDocument();
+});
+
+test('an extra page shows its own blocks', () => {
+  state([text('h1', 'Home body')], [about]);
+  render(<PublishedStorefront publicKey="GABC" slug="about" />);
+  expect(screen.getByText('About body')).toBeInTheDocument();
+  expect(screen.queryByText('Home body')).not.toBeInTheDocument();
+});
+
+test('a published store with an unknown slug shows the not-found message', () => {
+  state([text('h1', 'Home body')], [about]);
+  render(<PublishedStorefront publicKey="GABC" slug="nope" />);
+  expect(screen.getByText("We couldn't find that page.")).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Back to home' })).toHaveAttribute('href', '/store/GABC');
+});
+
+test('a store with no published snapshot at an extra-page address says it is not set up', () => {
+  state([], []);
+  render(<PublishedStorefront publicKey="GABC" slug="about" />);
+  expect(screen.getByText("This store hasn't been set up yet.")).toBeInTheDocument();
+  expect(screen.queryByText("We couldn't find that page.")).not.toBeInTheDocument();
+});
+
+test('a published store with empty Home but pages still resolves its pages', () => {
+  state([], [about]);
+  render(<PublishedStorefront publicKey="GABC" slug="nope" />);
+  expect(screen.getByText("We couldn't find that page.")).toBeInTheDocument();
+});
+
+test('keeps the loading and error states', () => {
+  state([], [], { isLoading: true });
+  const { unmount } = render(<PublishedStorefront publicKey="GABC" />);
+  expect(screen.getByText('Loading store...')).toBeInTheDocument();
+  unmount();
+  state([], [], { error: true });
+  render(<PublishedStorefront publicKey="GABC" />);
+  expect(screen.getByText(/temporarily unavailable/)).toBeInTheDocument();
+});

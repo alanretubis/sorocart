@@ -158,6 +158,8 @@ test('through StorefrontView the hero button is a real link', () => {
       productsLoading={false}
       pages={pages}
       basePath="/store/GABC"
+      pageNotFound={false}
+      activeSlug={null}
     />,
   );
   expect(screen.getByRole('link', { name: 'Go' })).toHaveAttribute('href', '/store/GABC/about');

@@ -1,0 +1,83 @@
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { PreviewStorefront } from '@/components/storefront/PreviewStorefront';
+import { DEFAULT_THEME } from '@/hooks/useStoreLayout';
+import { createComponent } from '@/lib/storeContent';
+import { StoreComponent, StorePage } from '@/types/store';
+
+const mockLayout = jest.fn();
+const mockPublish = jest.fn();
+jest.mock('@/hooks/useStoreLayout', () => ({
+  ...jest.requireActual('@/hooks/useStoreLayout'),
+  useStoreLayout: (k: string) => mockLayout(k),
+}));
+jest.mock('@/hooks/useProducts', () => ({ useProducts: () => ({ products: [], isLoading: false }) }));
+jest.mock('@/hooks/useStorePublish', () => ({
+  useStorePublish: () => ({ error: null, publish: mockPublish }),
+}));
+
+const text = (id: string, content: string): StoreComponent => ({
+  ...createComponent('TEXT_BLOCK', id, 0),
+  props: { heading: '', content },
+}) as StoreComponent;
+
+const about: StorePage = { id: 'p1', title: 'About', slug: 'about', components: [text('a1', 'About draft')] };
+
+const refreshDraft = jest.fn();
+const layout = (components: StoreComponent[], pages: StorePage[], extra = {}) =>
+  mockLayout.mockReturnValue({
+    components, theme: DEFAULT_THEME, pages, isLoading: false, loadError: false, retryLoad: jest.fn(), refreshDraft, ...extra,
+  });
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  refreshDraft.mockResolvedValue('unchanged');
+  mockPublish.mockResolvedValue(true);
+});
+
+test('shows the banner and the draft of an extra page', () => {
+  layout([text('h1', 'Home draft')], [about]);
+  render(<PreviewStorefront publicKey="GABC" slug="about" />);
+  expect(screen.getByText(/this is your draft/)).toBeInTheDocument();
+  expect(screen.getByText('About draft')).toBeInTheDocument();
+});
+
+test('a deleted page shows the not-found message linking to the preview home', () => {
+  layout([text('h1', 'Home draft')], []);
+  render(<PreviewStorefront publicKey="GABC" slug="about" />);
+  expect(screen.getByText("We couldn't find that page.")).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Back to home' })).toHaveAttribute('href', '/store/GABC/preview');
+});
+
+test('publishing refetches first, then shows the notice with a link to this live page', async () => {
+  layout([text('h1', 'Home draft')], [about]);
+  render(<PreviewStorefront publicKey="GABC" slug="about" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Publish Now' }));
+  await waitFor(() => expect(screen.getByText(/Published\./)).toBeInTheDocument());
+  expect(refreshDraft).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('link', { name: 'View live store' })).toHaveAttribute('href', '/store/GABC/about');
+});
+
+test('the live link goes Home when the page no longer exists', async () => {
+  layout([text('h1', 'Home draft')], []);
+  render(<PreviewStorefront publicKey="GABC" slug="about" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Publish Now' }));
+  await waitFor(() => expect(screen.getByText(/Published\./)).toBeInTheDocument());
+  expect(screen.getByRole('link', { name: 'View live store' })).toHaveAttribute('href', '/store/GABC');
+});
+
+test('shows the draft-changed notice and publishes nothing', async () => {
+  refreshDraft.mockResolvedValue('changed');
+  layout([text('h1', 'Home draft')], [about]);
+  render(<PreviewStorefront publicKey="GABC" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Publish Now' }));
+  await waitFor(() => expect(screen.getByText(/Your draft changed/)).toBeInTheDocument());
+  expect(mockPublish).not.toHaveBeenCalled();
+});
+
+test('a load error offers Try again', () => {
+  const retryLoad = jest.fn();
+  layout([], [], { loadError: true, retryLoad });
+  render(<PreviewStorefront publicKey="GABC" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(retryLoad).toHaveBeenCalled();
+});

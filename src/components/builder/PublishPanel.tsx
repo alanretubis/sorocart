@@ -9,9 +9,11 @@ interface Props {
   // False until the draft has loaded successfully. What's on screen before then
   // isn't known to match the saved draft, so publishing must wait.
   canPublish: boolean;
+  // Slug of the page being edited; omitted for Home.
+  previewSlug?: string;
 }
 
-export const PublishPanel = ({ publicKey, flushDraft, canPublish }: Props) => {
+export const PublishPanel = ({ publicKey, flushDraft, canPublish, previewSlug }: Props) => {
   const { publishedAt, isLoading, statusError, isPublishing, publish, error } = useStorePublish(publicKey, flushDraft);
 
   return (
@@ -32,7 +34,7 @@ export const PublishPanel = ({ publicKey, flushDraft, canPublish }: Props) => {
 
       <div className="flex gap-2">
         <a
-          href={`/store/${publicKey}/preview`}
+          href={`/store/${publicKey}/preview${previewSlug ? `/${previewSlug}` : ''}`}
           target="_blank"
           rel="noopener noreferrer"
           className="flex-1 py-2 text-center text-sm font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 transition"

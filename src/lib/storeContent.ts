@@ -131,6 +131,18 @@ export function slugify(title: string, taken: string[]): string {
   }
 }
 
+// Which blocks an address shows. No slug is Home. A slug with no matching page
+// is not found.
+export function selectPage(
+  components: StoreComponent[],
+  pages: StorePage[],
+  slug: string | undefined,
+): { components: StoreComponent[]; pageNotFound: boolean } {
+  if (!slug) return { components, pageNotFound: false };
+  const page = pages.find((p) => p.slug === slug);
+  return page ? { components: page.components, pageNotFound: false } : { components: [], pageNotFound: true };
+}
+
 export function resolveLink(
   target: LinkTarget,
   pages: StorePage[],
