@@ -1,0 +1,48 @@
+import { PrismaClient } from '@prisma/client';
+import { resolveTestDatabaseUrl } from './test-db-url';
+
+let client: PrismaClient | undefined;
+
+// Created lazily, and only through the guarded URL (throws unless the database is `sorocart_test`).
+function db(): PrismaClient {
+  if (!client) {
+    client = new PrismaClient({ datasources: { db: { url: resolveTestDatabaseUrl() } } });
+  }
+  return client;
+}
+
+export async function disconnectDb(): Promise<void> {
+  if (client) {
+    const c = client;
+    client = undefined;
+    await c.$disconnect();
+  }
+}
+
+/** Deletes every row belonging to the owner. Tolerates a missing owner. */
+export async function deleteOwner(publicKey: string): Promise<void> {
+  const prisma = db();
+  await prisma.$transaction([
+    prisma.contactSubmission.deleteMany({ where: { store: { user: { publicKey } } } }),
+    prisma.product.deleteMany({ where: { store: { user: { publicKey } } } }),
+    prisma.store.deleteMany({ where: { user: { publicKey } } }),
+    prisma.user.deleteMany({ where: { publicKey } }),
+  ]);
+}
+
+/** Number of rows (user, store, products, submissions) that still belong to the owner. */
+export async function ownerRowCount(publicKey: string): Promise<number> {
+  const prisma = db();
+  const [users, stores, products, submissions] = await Promise.all([
+    prisma.user.count({ where: { publicKey } }),
+    prisma.store.count({ where: { user: { publicKey } } }),
+    prisma.product.count({ where: { store: { user: { publicKey } } } }),
+    prisma.contactSubmission.count({ where: { store: { user: { publicKey } } } }),
+  ]);
+  return users + stores + products + submissions;
+}
+
+/** Number of users whose key starts with GTEST (leak check). */
+export async function leakedTestUsers(): Promise<number> {
+  return db().user.count({ where: { publicKey: { startsWith: 'GTEST' } } });
+}

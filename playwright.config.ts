@@ -1,12 +1,9 @@
 import { defineConfig } from '@playwright/test';
-import { assertTestDatabaseUrl } from './tests/e2e/helpers/test-db-url';
+import { resolveTestDatabaseUrl } from './tests/e2e/helpers/test-db-url';
 
 const PORT = 3100;
 // Throws at load time unless the URL targets exactly `sorocart_test`.
-const TEST_DATABASE_URL = assertTestDatabaseUrl(
-  process.env.E2E_DATABASE_URL ??
-    'postgresql://postgres:postgres@localhost:5432/sorocart_test?schema=public',
-);
+const TEST_DATABASE_URL = resolveTestDatabaseUrl();
 
 // The e2e app is built into its own directory so it never touches the
 // development build in `.next` (the dev server on port 3000 keeps running).

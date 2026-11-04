@@ -1,4 +1,7 @@
 export const TEST_DATABASE_NAME = 'sorocart_test';
+export const DEFAULT_TEST_DATABASE_URL =
+  'postgresql://postgres:postgres@localhost:5432/sorocart_test?schema=public';
+
 
 /**
  * Returns `url` unchanged if it points at exactly the `sorocart_test` database,
@@ -35,4 +38,9 @@ export function assertTestDatabaseUrl(url: string): string {
     return refuse('a "/" appears after a "?" (ambiguous credentials or query)');
   }
   return url;
+}
+
+/** The guarded URL every e2e consumer (config, db helper) uses: E2E_DATABASE_URL or the default. */
+export function resolveTestDatabaseUrl(): string {
+  return assertTestDatabaseUrl(process.env.E2E_DATABASE_URL ?? DEFAULT_TEST_DATABASE_URL);
 }
