@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
+import { BlockLayout } from '@/types/store';
+import { backgroundOf, cornersClass, paddingClass, readableTextOn } from '@/lib/blockLayout';
 import { ProductDTO } from '@/types/product';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -18,9 +20,14 @@ interface Props {
   isLoading: boolean;
   heading: string;
   showSearch: boolean;
+  layout?: BlockLayout;
 }
 
-export const ProductGridBlock = ({ products, isLoading, heading, showSearch }: Props) => {
+export const ProductGridBlock = ({ products, isLoading, heading, showSearch, layout }: Props) => {
+  const background = layout ? backgroundOf(layout) : null;
+  // The grid has no padding or radius of its own; an owner's choice adds one.
+  const boxClass = layout ? `${paddingClass(layout, '')} ${cornersClass(layout, '')}`.trim() : '';
+  const boxStyle = background ? { backgroundColor: background, color: readableTextOn(background) } : undefined;
   const [query, setQuery] = useState('');
   // With the search box hidden, a query typed earlier must not keep filtering.
   const activeQuery = showSearch ? query.trim().toLowerCase() : '';
@@ -29,7 +36,7 @@ export const ProductGridBlock = ({ products, isLoading, heading, showSearch }: P
 
   if (isLoading) {
     return (
-      <div>
+      <div className={boxClass || undefined} style={boxStyle}>
         {title}
         <div className="grid grid-cols-2 md:grid-cols-3 gap-4 my-4" role="status">
           <span className="sr-only">Loading products...</span>
@@ -47,7 +54,7 @@ export const ProductGridBlock = ({ products, isLoading, heading, showSearch }: P
 
   if (products.length === 0) {
     return (
-      <div>
+      <div className={boxClass || undefined} style={boxStyle}>
         {title}
         <div className="p-10 bg-slate-100 text-center rounded-lg my-4 border border-slate-200">
           <p className="text-sm text-slate-500">No products available yet.</p>
@@ -57,7 +64,7 @@ export const ProductGridBlock = ({ products, isLoading, heading, showSearch }: P
   }
 
   return (
-    <div>
+    <div className={boxClass || undefined} style={boxStyle}>
       {title}
       {showSearch && (
         <Input

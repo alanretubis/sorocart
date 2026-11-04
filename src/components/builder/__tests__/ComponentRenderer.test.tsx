@@ -196,3 +196,83 @@ test('the grid search input keeps its bottom spacing', () => {
   );
   expect(screen.getByPlaceholderText('Search products...')).toHaveClass('mb-4');
 });
+
+describe('grid cell and appearance', () => {
+  const withLayout = (c: StoreComponent, layout: Partial<NonNullable<StoreComponent['layout']>>): StoreComponent => ({
+    ...c,
+    layout: { span: 12, minHeight: 'auto', padding: 'default', background: null, corners: 'default', ...layout },
+  });
+  const cell = (container: HTMLElement) => container.firstElementChild as HTMLElement;
+  const box = (container: HTMLElement) => cell(container).firstElementChild as HTMLElement;
+
+  test('a legacy block sits in a full-width cell with no extras', () => {
+    const { container } = renderBlock(hero());
+    expect(cell(container)).toHaveClass('col-span-12');
+    expect(cell(container).className).not.toMatch(/md:|min-h-/);
+    expect(cell(container).getAttribute('style')).toBeNull();
+  });
+
+  test.each([
+    [3, 'md:col-span-3'],
+    [4, 'md:col-span-4'],
+    [6, 'md:col-span-6'],
+    [8, 'md:col-span-8'],
+    [9, 'md:col-span-9'],
+  ] as const)('span %i uses %s', (span, cls) => {
+    const { container } = renderBlock(withLayout(hero(), { span }));
+    expect(cell(container)).toHaveClass('col-span-12', cls);
+  });
+
+  test('minHeight md adds min-h-80', () => {
+    const { container } = renderBlock(withLayout(hero(), { minHeight: 'md' }));
+    expect(cell(container)).toHaveClass('min-h-80');
+  });
+
+  test('padding none removes the hero p-10; corners square removes rounded-lg', () => {
+    const { container } = renderBlock(withLayout(hero(), { padding: 'none', corners: 'square' }));
+    expect(box(container)).toHaveClass('p-0', 'rounded-none');
+    expect(box(container)).not.toHaveClass('p-10');
+    expect(box(container)).not.toHaveClass('rounded-lg');
+  });
+
+  test('a background sets backgroundColor and the readable text colour', () => {
+    const base = createComponent('TEXT_BLOCK', 't', 0);
+    const light = renderBlock(withLayout(base, { background: '#ffffff' }));
+    expect(box(light.container)).toHaveStyle({ backgroundColor: '#ffffff', color: '#0f172a' });
+    const dark = renderBlock(withLayout(base, { background: '#000000' }));
+    expect(box(dark.container)).toHaveStyle({ backgroundColor: '#000000', color: '#ffffff' });
+  });
+
+  test('the hero text follows the theme primary: dark on Sunset orange, white on a dark primary', () => {
+    const { container } = render(
+      <ComponentRenderer component={hero()} theme={{ ...theme, primaryColor: '#f97316' }} publicKey="G" products={[]} productsLoading={false} pages={pages} basePath="/s" />,
+    );
+    expect(box(container)).toHaveStyle({ color: '#0f172a' });
+    const dark = render(
+      <ComponentRenderer component={hero()} theme={{ ...theme, primaryColor: '#1e293b' }} publicKey="G" products={[]} productsLoading={false} pages={pages} basePath="/s" />,
+    );
+    expect(box(dark.container)).toHaveStyle({ color: '#ffffff' });
+  });
+
+  test('the hero button stays readable on a light hero', () => {
+    const { container } = renderBlock(withLayout(hero({ buttonLabel: 'Go', buttonLink: link({ kind: 'url', href: 'https://x.com' }) }), { background: '#ffffff' }));
+    expect(screen.getByRole('link', { name: 'Go' })).toHaveStyle({ backgroundColor: '#0f172a', color: '#ffffff' });
+    expect(container).toBeTruthy();
+  });
+
+  test('an invalid stored layout renders as col-span-12 without throwing', () => {
+    const bad = { ...hero(), layout: { span: 5, minHeight: 'huge', padding: 'x', background: 'red', corners: 'y' } } as unknown as StoreComponent;
+    const { container } = renderBlock(bad);
+    expect(cell(container)).toHaveClass('col-span-12');
+    expect(cell(container).className).not.toMatch(/md:|min-h-/);
+  });
+
+  test('product grid and contact form honour padding, corners and background', () => {
+    const grid = renderBlock(withLayout(createComponent('PRODUCT_GRID', 'g', 0), { padding: 'compact', background: '#000000' }));
+    expect(box(grid.container)).toHaveClass('p-4');
+    expect(box(grid.container)).toHaveStyle({ backgroundColor: '#000000' });
+    const form = renderBlock(withLayout(createComponent('CONTACT_FORM', 'c', 0), { padding: 'none', corners: 'square' }));
+    expect(box(form.container)).toHaveClass('p-0', 'rounded-none');
+    expect(box(form.container)).not.toHaveClass('p-6');
+  });
+});

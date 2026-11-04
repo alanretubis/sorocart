@@ -7,6 +7,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { Bars3Icon } from '@heroicons/react/24/outline';
 import { StoreComponent, ComponentType, StorePage, StoreTheme } from '@/types/store';
 import { ProductDTO } from '@/types/product';
+import { blockClasses, layoutOf } from '@/lib/blockLayout';
 import { createComponent, MAX_BLOCKS } from '@/lib/storeContent';
 import { ComponentRenderer } from './ComponentRenderer';
 import { ComponentPalette } from './ComponentPalette';
@@ -46,7 +47,7 @@ const SortableItem = ({ id, component, theme, publicKey, products, productsLoadi
   // whole item, so pointer and Space/Enter key events inside block content
   // (e.g. ContactFormBlock inputs) and the remove button never reach dnd-kit.
   return (
-    <div ref={setNodeRef} style={style}>
+    <div ref={setNodeRef} style={style} className={blockClasses(layoutOf(component))}>
       <div className="flex items-start gap-2">
         <button
           type="button"
@@ -57,7 +58,7 @@ const SortableItem = ({ id, component, theme, publicKey, products, productsLoadi
         >
           <Bars3Icon className="h-5 w-5" />
         </button>
-        <div className="flex-1" style={{ fontFamily: theme.fontFamily }}>
+        <div className="flex-1 min-w-0 self-stretch flex flex-col [&>*]:flex-1 [&>*]:w-full" style={{ fontFamily: theme.fontFamily }}>
           <ComponentRenderer
             component={component}
             theme={theme}
@@ -67,6 +68,7 @@ const SortableItem = ({ id, component, theme, publicKey, products, productsLoadi
             pages={pages}
             basePath={basePath}
             interactive={false}
+            wrap={false}
           />
         </div>
         <button
@@ -196,7 +198,7 @@ export const Canvas = ({
       <ComponentPalette onAdd={handleAdd} atLimit={components.length >= MAX_BLOCKS} />
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext items={components} strategy={verticalListSortingStrategy}>
-          <div className="flex flex-col gap-4">
+          <div className="grid grid-cols-12 gap-4">
             {components.map((comp, index) => (
               <SortableItem
                 key={comp.id}

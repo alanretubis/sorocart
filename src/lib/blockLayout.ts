@@ -54,3 +54,60 @@ export function nearestSpan(n: number): BlockSpan {
   for (const s of SPANS) if (Math.abs(s - n) < Math.abs(best - n)) best = s;
   return best;
 }
+
+// Every class below is a literal so Tailwind's scanner emits it. Never build a
+// class name from a variable. Below `md` every block is full width.
+const SPAN_CLASSES: Record<string, string> = {
+  '3': 'col-span-12 md:col-span-3',
+  '4': 'col-span-12 md:col-span-4',
+  '6': 'col-span-12 md:col-span-6',
+  '8': 'col-span-12 md:col-span-8',
+  '9': 'col-span-12 md:col-span-9',
+  '12': 'col-span-12',
+};
+
+// A non-auto height also lets the block's own box grow to fill the cell. The
+// cell itself is always a flex column, as the old block list was, so blocks keep
+// their width behaviour (the contact form shrinks to its content).
+const MIN_HEIGHT_CLASSES: Record<string, string> = {
+  sm: 'min-h-48 [&>*]:flex-1',
+  md: 'min-h-80 [&>*]:flex-1',
+  lg: 'min-h-[32rem] [&>*]:flex-1',
+};
+
+const PADDING_CLASSES: Record<string, string> = {
+  none: 'p-0',
+  compact: 'p-4',
+  spacious: 'p-16',
+};
+
+const CORNER_CLASSES: Record<string, string> = {
+  square: 'rounded-none',
+  rounded: 'rounded-2xl',
+};
+
+// Lookups fall back to the defaults, so a stored layout that bypassed
+// validation (an unknown span, say) still renders as a full-width block.
+export function blockClasses(layout: BlockLayout): string {
+  const span = SPAN_CLASSES[String(layout.span)] ?? SPAN_CLASSES['12'];
+  const height = MIN_HEIGHT_CLASSES[String(layout.minHeight)] ?? '';
+  return `flex flex-col min-w-0 ${span} ${height}`.trim();
+}
+
+export function paddingClass(layout: BlockLayout, fallback: string): string {
+  return PADDING_CLASSES[String(layout.padding)] ?? fallback;
+}
+
+export function cornersClass(layout: BlockLayout, fallback: string): string {
+  return CORNER_CLASSES[String(layout.corners)] ?? fallback;
+}
+
+// The owner's background, or null when none is set or it is not a #rrggbb colour.
+export function backgroundOf(layout: BlockLayout): string | null {
+  return layout.background && HEX_COLOR.test(layout.background) ? layout.background : null;
+}
+
+export function contrastRatio(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
