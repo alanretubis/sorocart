@@ -5,7 +5,7 @@ import { DndContext, DragEndEvent, closestCenter, KeyboardSensor, PointerSensor,
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Bars3Icon } from '@heroicons/react/24/outline';
-import { StoreComponent, ComponentType, StoreTheme } from '@/types/store';
+import { StoreComponent, ComponentType, StorePage, StoreTheme } from '@/types/store';
 import { ProductDTO } from '@/types/product';
 import { createComponent } from '@/lib/storeContent';
 import { ComponentRenderer } from './ComponentRenderer';
@@ -65,7 +65,7 @@ const SortableItem = ({ id, component, theme, publicKey, products, productsLoadi
   );
 };
 
-// Layout state (components + theme) is owned by a single useStoreLayout() call
+// Draft state (components, theme, pages) is owned by a single useStoreLayout() call
 // in src/app/page.tsx and passed down, so the canvas and ThemeEditor always
 // read and persist the same copy of the store. Calling useStoreLayout here as
 // well would create a second, divergent copy and each side's save would
@@ -73,9 +73,10 @@ const SortableItem = ({ id, component, theme, publicKey, products, productsLoadi
 interface CanvasProps {
   publicKey: string;
   components: StoreComponent[];
-  setComponents: (components: StoreComponent[]) => void;
+  onChange: (components: StoreComponent[]) => void;
   theme: StoreTheme;
-  saveStore: (components: StoreComponent[], theme: StoreTheme) => Promise<void>;
+  // Not used yet; page editing arrives in a later task.
+  pages: StorePage[];
   isLoading: boolean;
   products: ProductDTO[];
   productsLoading: boolean;
@@ -84,9 +85,8 @@ interface CanvasProps {
 export const Canvas = ({
   publicKey,
   components,
-  setComponents,
+  onChange,
   theme,
-  saveStore,
   isLoading,
   products,
   productsLoading,
@@ -102,14 +102,12 @@ export const Canvas = ({
   const handleAdd = (type: ComponentType) => {
     const newComponent = createComponent(type, crypto.randomUUID(), components.length);
     const updated = [...components, newComponent];
-    setComponents(updated);
-    saveStore(updated, theme);
+    onChange(updated);
   };
 
   const handleRemove = (id: string) => {
     const updated = components.filter((c) => c.id !== id);
-    setComponents(updated);
-    saveStore(updated, theme);
+    onChange(updated);
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
@@ -120,8 +118,7 @@ export const Canvas = ({
       const newIndex = components.findIndex((i) => i.id === over.id);
       
       const updated = arrayMove(newComponents, oldIndex, newIndex);
-      setComponents(updated);
-      saveStore(updated, theme);
+      onChange(updated);
     }
   };
 

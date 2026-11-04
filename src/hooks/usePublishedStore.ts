@@ -1,10 +1,13 @@
 import { useState, useEffect } from 'react';
-import { StoreComponent, StoreTheme } from '@/types/store';
+import { StoreComponent, StoreNavigation, StorePage, StoreTheme } from '@/types/store';
+import { normalizeNavigation, normalizePages } from '@/lib/storeContent';
 import { DEFAULT_THEME } from '@/hooks/useStoreLayout';
 
 export function usePublishedStore(publicKey: string | null) {
   const [components, setComponents] = useState<StoreComponent[]>([]);
   const [theme, setTheme] = useState<StoreTheme>(DEFAULT_THEME);
+  const [pages, setPages] = useState<StorePage[]>([]);
+  const [navigation, setNavigation] = useState<StoreNavigation | null>(null);
   // The publicKey whose published snapshot loaded successfully, and the one
   // whose load failed. isLoading and error are derived from them rather than
   // stored separately so both are right on the very first render for a new
@@ -19,6 +22,8 @@ export function usePublishedStore(publicKey: string | null) {
     // back through the loading state instead of showing stale data.
     setComponents([]);
     setTheme(DEFAULT_THEME);
+    setPages([]);
+    setNavigation(null);
     setLoadedKey(null);
     setFailedKey(null);
     if (!publicKey) return;
@@ -34,6 +39,8 @@ export function usePublishedStore(publicKey: string | null) {
         // have never been published, and any missing field must keep its
         // default value.
         setTheme({ ...DEFAULT_THEME, ...(data.theme ?? {}) });
+        setPages(normalizePages(data.pages));
+        setNavigation(normalizeNavigation(data.navigation));
         setLoadedKey(key);
       } catch (e) {
         if (cancelled) return;
@@ -47,5 +54,5 @@ export function usePublishedStore(publicKey: string | null) {
     };
   }, [publicKey]);
 
-  return { components, theme, isLoading, error };
+  return { components, theme, pages, navigation, isLoading, error };
 }

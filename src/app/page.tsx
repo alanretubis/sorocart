@@ -28,10 +28,10 @@ export default function Home() {
   }, []);
 
   const { connectFreighter, handleDisconnect, isLoading, error } = useStellarWallet();
-  // Single owner of layout state (components + theme), shared by ThemeEditor
+  // Single owner of the draft (components, theme, pages, navigation), shared by ThemeEditor
   // (sidebar) and Canvas. Both must read and save the SAME copy: with separate
-  // hook instances, a theme save would persist stale components (deleting
-  // blocks) and a canvas save would persist a stale theme (reverting presets).
+  // hook instances, a theme edit would persist stale components (deleting
+  // blocks) and a canvas edit would persist a stale theme (reverting presets).
   const layoutHook = useStoreLayout(isConnected ? publicKey : null);
   // Single owner of products state, shared by ProductManager (sidebar) and
   // every PRODUCT_GRID block on the canvas so the preview stays in sync.
@@ -99,7 +99,7 @@ export default function Home() {
               {/* Hidden until the saved layout has loaded: saving a theme before
                   then would persist the not-yet-loaded (empty) components. */}
               {!layoutHook.isLoading && !layoutHook.loadError && (
-                <ThemeEditor theme={layoutHook.theme} setTheme={layoutHook.setTheme} saveTheme={(t) => layoutHook.saveStore(layoutHook.components, t)} />
+                <ThemeEditor theme={layoutHook.theme} onChange={(theme) => layoutHook.updateDraft({ theme })} />
               )}
               <ProductManager
                 products={productsHook.products}
@@ -124,9 +124,9 @@ export default function Home() {
                 <Canvas
                   publicKey={publicKey!}
                   components={layoutHook.components}
-                  setComponents={layoutHook.setComponents}
+                  onChange={(components) => layoutHook.updateDraft({ components })}
                   theme={layoutHook.theme}
-                  saveStore={layoutHook.saveStore}
+                  pages={layoutHook.pages}
                   isLoading={layoutHook.isLoading}
                   products={productsHook.products}
                   productsLoading={productsHook.isLoading}

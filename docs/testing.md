@@ -54,9 +54,9 @@ const renderCanvas = () =>
     <Canvas
       publicKey="GABC123"
       components={components}
-      setComponents={jest.fn()}
+      onChange={jest.fn()}
       theme={THEME_PRESETS[0].theme}
-      saveStore={jest.fn().mockResolvedValue(undefined)}
+      pages={[]}
       isLoading={false}
       products={[]}
       productsLoading={false}

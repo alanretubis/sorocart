@@ -6,15 +6,12 @@ import { THEME_PRESETS } from '@/lib/themePresets';
 
 interface Props {
   theme: StoreTheme;
-  setTheme: (theme: StoreTheme) => void;
-  saveTheme: (theme: StoreTheme) => void;
+  onChange: (theme: StoreTheme) => void;
 }
 
-export const ThemeEditor = ({ theme, setTheme, saveTheme }: Props) => {
-  const updateTheme = (key: keyof StoreTheme, value: any) => {
-    const newTheme = { ...theme, [key]: value };
-    setTheme(newTheme);
-    saveTheme(newTheme);
+export const ThemeEditor = ({ theme, onChange }: Props) => {
+  const updateTheme = <K extends keyof StoreTheme>(key: K, value: StoreTheme[K]) => {
+    onChange({ ...theme, [key]: value });
   };
 
   return (
@@ -29,10 +26,7 @@ export const ThemeEditor = ({ theme, setTheme, saveTheme }: Props) => {
               <button
                 key={preset.name}
                 type="button"
-                onClick={() => {
-                  setTheme(preset.theme);
-                  saveTheme(preset.theme);
-                }}
+                onClick={() => onChange(preset.theme)}
                 className="flex items-center gap-2 p-2 text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 transition"
               >
                 <span
@@ -79,7 +73,7 @@ export const ThemeEditor = ({ theme, setTheme, saveTheme }: Props) => {
           <label className="text-xs font-medium text-slate-500 block mb-1">Typography</label>
           <select 
             value={theme.fontFamily} 
-            onChange={(e) => updateTheme('fontFamily', e.target.value)}
+            onChange={(e) => updateTheme('fontFamily', e.target.value as StoreTheme['fontFamily'])}
             className="w-full p-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
           >
             <option value="Inter">Inter</option>
@@ -88,7 +82,7 @@ export const ThemeEditor = ({ theme, setTheme, saveTheme }: Props) => {
             <option value="Montserrat">Montserrat</option>
           </select>
           <button
-            onClick={() => saveTheme(theme)}
+            onClick={() => onChange(theme)}
             className="mt-4 w-full py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition"
           >Save Theme</button>
         </div>
