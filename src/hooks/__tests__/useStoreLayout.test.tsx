@@ -1,6 +1,7 @@
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useStoreLayout, DEFAULT_THEME } from '@/hooks/useStoreLayout';
 import { StoreComponent, StoreTheme } from '@/types/store';
+import { validateContent } from '@/lib/storeContent';
 
 interface PostCall {
   body: {
@@ -10,7 +11,8 @@ interface PostCall {
     pages: unknown[];
     navigation: unknown;
   };
-  respond: (ok: boolean) => void;
+  respond: (ok: boolean, error?: string) => void;
+  fail: () => void;
 }
 
 type GetResult = { ok: boolean; json?: unknown };
@@ -22,10 +24,12 @@ function mockFetch(gets: Record<string, GetResult>) {
   const state = { autoPost: false, gets };
   const fn = jest.fn(async (url: string, init?: RequestInit) => {
     if (init?.method === 'POST') {
-      return new Promise<Response>((resolve) => {
+      return new Promise<Response>((resolve, reject) => {
         const call: PostCall = {
           body: JSON.parse(init.body as string),
-          respond: (ok) => resolve({ ok, status: ok ? 200 : 500, json: async () => ({}) } as Response),
+          respond: (ok, error) =>
+            resolve({ ok, status: ok ? 200 : 400, json: async () => (error ? { error } : {}) } as Response),
+          fail: () => reject(new Error('network')),
         };
         posts.push(call);
         if (state.autoPost) call.respond(true);
@@ -88,23 +92,26 @@ describe('loading', () => {
     expect(result.current.components).toHaveLength(1);
   });
 
-  test('a legacy layout loads with normalized props and the save keeps the title', async () => {
+  test('a legacy layout loads with normalized props, the save doesn\'t change the title, and the POST body passes the real validateContent', async () => {
     const legacy = {
       layout: [
         { id: 'h', type: 'HERO', position: 0, props: { title: 'My Shop' } },
-        { id: 'c', type: 'CONTACT_FORM', position: 1, props: {} },
+        { id: 't', type: 'TEXT_BLOCK', position: 1, props: { content: 'Hello' } },
+        { id: 'g', type: 'PRODUCT_GRID', position: 2, props: {} },
+        { id: 'c', type: 'CONTACT_FORM', position: 3, props: {} },
       ],
       theme: {},
     };
     const { result, net } = await renderLoaded('K1', { K1: { ok: true, json: legacy } });
     expect(result.current.components[0]).toEqual(hero('h', 'My Shop'));
-    expect(result.current.components[1].props).toEqual({ heading: 'Contact Us', intro: '' });
+    expect(result.current.components[3].props).toEqual({ heading: 'Contact Us', intro: '' });
     expect(result.current.pages).toEqual([]);
     expect(result.current.navigation).toBeNull();
     act(() => result.current.updateDraft({ theme: red }));
     expect(net.posts[0].body.layout[0]).toEqual(hero('h', 'My Shop'));
     expect(net.posts[0].body.pages).toEqual([]);
     expect(net.posts[0].body.navigation).toBeNull();
+    expect(validateContent(net.posts[0].body)).toMatchObject({ ok: true });
   });
 });
 
@@ -279,7 +286,7 @@ describe('flushSaves', () => {
 });
 
 describe('changing wallets', () => {
-  test('changing publicKey drops the previous wallet\'s draft and pending save', async () => {
+  test('changing publicKey lets the previous wallet\'s pending save finish under its own key, without touching the new draft', async () => {
     const { result, net, rerender } = await renderLoaded('K1', {
       K1: loaded(),
       K2: loaded({ layout: [hero('k2', 'Two')] }),
@@ -293,10 +300,17 @@ describe('changing wallets', () => {
     expect(result.current.components).toEqual([hero('k2', 'Two')]);
     expect(result.current.theme).toEqual(DEFAULT_THEME);
     await act(async () => net.posts[0].respond(true));
-    await act(async () => {});
-    // the pending payload for K1 was never sent
-    expect(net.posts).toHaveLength(1);
+    // the pending payload for K1 is still sent, under K1
+    await waitFor(() => expect(net.posts).toHaveLength(2));
+    expect(net.posts[1].body.publicKey).toBe('K1');
+    expect(net.posts[1].body.layout).toEqual([hero('p', 'Pending')]);
+    // a late failure for K1 changes nothing for K2
+    await act(async () => net.posts[1].respond(false, 'K1 broke'));
     expect(result.current.components).toEqual([hero('k2', 'Two')]);
+    expect(result.current.theme).toEqual(DEFAULT_THEME);
+    expect(result.current.saveError).toBeNull();
+    await expect(result.current.flushSaves()).resolves.toBe(true);
+    expect(net.posts).toHaveLength(2);
   });
 
   test('a save in flight for the previous wallet does not block or affect the new wallet', async () => {
@@ -315,6 +329,66 @@ describe('changing wallets', () => {
     await act(async () => net.posts[0].respond(false)); // K1 fails late
     await act(async () => net.posts[1].respond(true));
     await expect(p).resolves.toBe(true);
+    expect(result.current.saveError).toBeNull();
+  });
+
+  test('reconnecting the same wallet loads the draft only after its previous saves finish', async () => {
+    const { result, net, rerender } = await renderLoaded();
+    const gets = () => net.fn.mock.calls.filter(([, init]) => init?.method !== 'POST').length;
+    act(() => result.current.updateDraft({ theme: red }));
+    act(() => result.current.updateDraft({ components: [hero('p', 'Pending')] }));
+    rerender({ k: null });
+    rerender({ k: 'K1' });
+    expect(result.current.isLoading).toBe(true);
+    await act(async () => {});
+    expect(gets()).toBe(1);
+    await act(async () => net.posts[0].respond(true));
+    await waitFor(() => expect(net.posts).toHaveLength(2));
+    await act(async () => {});
+    expect(gets()).toBe(1); // still waiting on the pending save
+    net.state.gets.K1 = loaded({ layout: [hero('p', 'Pending')], theme: red });
+    await act(async () => net.posts[1].respond(true));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(gets()).toBe(2);
+    expect(result.current.components).toEqual([hero('p', 'Pending')]);
+    expect(result.current.theme).toEqual(red);
+  });
+});
+
+describe('saveError', () => {
+  test('a rejected save exposes the server\'s message in saveError, and the next success clears it', async () => {
+    const { result, net } = await renderLoaded();
+    expect(result.current.saveError).toBeNull();
+    act(() => result.current.updateDraft({ theme: red }));
+    await act(async () => net.posts[0].respond(false, 'Too many blocks'));
+    expect(result.current.saveError).toBe('Too many blocks');
+    act(() => result.current.updateDraft({ theme: DEFAULT_THEME }));
+    await act(async () => net.posts[1].respond(true));
+    expect(result.current.saveError).toBeNull();
+  });
+
+  test('a network failure or missing message gives the generic message', async () => {
+    const { result, net } = await renderLoaded();
+    act(() => result.current.updateDraft({ theme: red }));
+    await act(async () => net.posts[0].fail());
+    expect(result.current.saveError).toBe("Your latest changes couldn't be saved.");
+    act(() => result.current.updateDraft({ theme: DEFAULT_THEME }));
+    await act(async () => net.posts[1].respond(false));
+    expect(result.current.saveError).toBe("Your latest changes couldn't be saved.");
+  });
+
+  test('flushSaves after a failure retries and clears saveError on success', async () => {
+    const { result, net } = await renderLoaded();
+    act(() => result.current.updateDraft({ theme: red }));
+    await act(async () => net.posts[0].respond(false, 'nope'));
+    let p!: Promise<boolean>;
+    act(() => {
+      p = result.current.flushSaves();
+    });
+    await waitFor(() => expect(net.posts).toHaveLength(2));
+    await act(async () => net.posts[1].respond(true));
+    await expect(p).resolves.toBe(true);
+    expect(result.current.saveError).toBeNull();
   });
 });
 

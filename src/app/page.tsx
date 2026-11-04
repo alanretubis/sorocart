@@ -9,6 +9,7 @@ import { Canvas } from '@/components/builder/Canvas';
 import { ThemeEditor } from '@/components/builder/ThemeEditor';
 import { ProductManager } from '@/components/builder/ProductManager';
 import { DashboardSummary } from '@/components/builder/DashboardSummary';
+import { SaveErrorBanner } from '@/components/builder/SaveErrorBanner';
 import { PublishPanel } from '@/components/builder/PublishPanel';
 import { useStoreLayout } from '@/hooks/useStoreLayout';
 import { useProducts } from '@/hooks/useProducts';
@@ -121,6 +122,8 @@ export default function Home() {
                   </button>
                 </div>
               ) : (
+                <>
+                <SaveErrorBanner message={layoutHook.saveError} onRetry={() => { void layoutHook.flushSaves(); }} />
                 <Canvas
                   publicKey={publicKey!}
                   components={layoutHook.components}
@@ -131,6 +134,7 @@ export default function Home() {
                   products={productsHook.products}
                   productsLoading={productsHook.isLoading}
                 />
+                </>
               )}
             </div>
           </div>

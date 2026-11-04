@@ -1,5 +1,8 @@
 import {
   HOME_PAGE_ID,
+  MAX_BLOCKS,
+  MAX_LINKS,
+  MAX_PAGES,
   createComponent,
   normalizeComponents,
   normalizeNavigation,
@@ -198,11 +201,14 @@ describe('validateContent', () => {
     bad({ layout: [{ id: 'x', type: 'NOPE', props: {}, position: 0 }] });
     bad({ layout, pages: [{ id: 'p', title: 'P', slug: 'p', components: [{ id: 'x', type: 'NOPE', props: {}, position: 0 }] }] });
   });
+  test('exports the count limits', () => {
+    expect([MAX_PAGES, MAX_BLOCKS, MAX_LINKS]).toEqual([20, 100, 12]);
+  });
   test('rejects count limits', () => {
     const many = (n: number) => Array.from({ length: n }, (_, i) => createComponent('TEXT_BLOCK', `b${i}`, i));
-    expect(validateContent({ layout: many(40) }).ok).toBe(true);
-    bad({ layout: many(41) });
-    bad({ layout, pages: [page('p', 'p', many(41))] });
+    expect(validateContent({ layout: many(100) }).ok).toBe(true);
+    bad({ layout: many(101) });
+    bad({ layout, pages: [page('p', 'p', many(101))] });
     const pages = (n: number) => Array.from({ length: n }, (_, i) => page(`p${i}`, `s${i}`));
     expect(validateContent({ layout, pages: pages(20) }).ok).toBe(true);
     bad({ layout, pages: pages(21) });

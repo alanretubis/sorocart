@@ -11,9 +11,9 @@ import {
 export const HOME_PAGE_ID = 'home';
 
 const RESERVED_SLUGS = ['preview'];
-const MAX_PAGES = 20;
-const MAX_BLOCKS = 40;
-const MAX_LINKS = 12;
+export const MAX_PAGES = 20;
+export const MAX_BLOCKS = 100;
+export const MAX_LINKS = 12;
 const MAX_LABEL = 40;
 const MAX_TITLE = 120;
 const MAX_SUBTITLE = 240;

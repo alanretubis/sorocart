@@ -7,7 +7,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { Bars3Icon } from '@heroicons/react/24/outline';
 import { StoreComponent, ComponentType, StorePage, StoreTheme } from '@/types/store';
 import { ProductDTO } from '@/types/product';
-import { createComponent } from '@/lib/storeContent';
+import { createComponent, MAX_BLOCKS } from '@/lib/storeContent';
 import { ComponentRenderer } from './ComponentRenderer';
 import { ComponentPalette } from './ComponentPalette';
 
@@ -142,7 +142,7 @@ export const Canvas = ({
         <h2 className="text-2xl font-bold" style={{ color: theme.textColor }}>Store Preview</h2>
         <span className="text-xs text-green-600 font-medium bg-green-50 px-2 py-1 rounded border border-green-100">Draft auto-saving</span>
       </div>
-      <ComponentPalette onAdd={handleAdd} />
+      <ComponentPalette onAdd={handleAdd} atLimit={components.length >= MAX_BLOCKS} />
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext items={components} strategy={verticalListSortingStrategy}>
           <div className="flex flex-col gap-4">
