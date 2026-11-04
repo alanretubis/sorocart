@@ -9,7 +9,12 @@ import { Canvas } from '@/components/builder/Canvas';
 import { ThemeEditor } from '@/components/builder/ThemeEditor';
 import { ProductManager } from '@/components/builder/ProductManager';
 import { DashboardSummary } from '@/components/builder/DashboardSummary';
+import { SaveErrorBanner } from '@/components/builder/SaveErrorBanner';
 import { PublishPanel } from '@/components/builder/PublishPanel';
+import { NavigationEditor } from '@/components/builder/NavigationEditor';
+import { PageManager } from '@/components/builder/PageManager';
+import { HOME_PAGE_ID } from '@/lib/storeContent';
+import { StoreComponent, StoreDraft } from '@/types/store';
 import { useStoreLayout } from '@/hooks/useStoreLayout';
 import { useProducts } from '@/hooks/useProducts';
 import { useContactSubmissionCount } from '@/hooks/useContactSubmissionCount';
@@ -28,15 +33,47 @@ export default function Home() {
   }, []);
 
   const { connectFreighter, handleDisconnect, isLoading, error } = useStellarWallet();
-  // Single owner of layout state (components + theme), shared by ThemeEditor
+  // Single owner of the draft (components, theme, pages, navigation), shared by ThemeEditor
   // (sidebar) and Canvas. Both must read and save the SAME copy: with separate
-  // hook instances, a theme save would persist stale components (deleting
-  // blocks) and a canvas save would persist a stale theme (reverting presets).
+  // hook instances, a theme edit would persist stale components (deleting
+  // blocks) and a canvas edit would persist a stale theme (reverting presets).
   const layoutHook = useStoreLayout(isConnected ? publicKey : null);
   // Single owner of products state, shared by ProductManager (sidebar) and
   // every PRODUCT_GRID block on the canvas so the preview stays in sync.
   const productsHook = useProducts(isConnected ? publicKey : null);
   const contactCountHook = useContactSubmissionCount(isConnected ? publicKey : null);
+
+  // The page being edited. A page that is gone (deleted, or missing after the
+  // draft changed) falls back to Home, so nothing ever indexes a missing page.
+  const [selectedPageId, setSelectedPageId] = useState(HOME_PAGE_ID);
+  const activePage = layoutHook.pages.find((p) => p.id === selectedPageId);
+  const activePageId = activePage ? activePage.id : HOME_PAGE_ID;
+  const activeComponents = activePage ? activePage.components : layoutHook.components;
+
+  useEffect(() => {
+    setSelectedPageId(HOME_PAGE_ID);
+  }, [publicKey]);
+
+  useEffect(() => {
+    if (!layoutHook.isLoading && selectedPageId !== activePageId) setSelectedPageId(HOME_PAGE_ID);
+  }, [layoutHook.isLoading, selectedPageId, activePageId]);
+
+  const draft: StoreDraft = {
+    components: layoutHook.components,
+    theme: layoutHook.theme,
+    pages: layoutHook.pages,
+    navigation: layoutHook.navigation,
+  };
+
+  const handleCanvasChange = (components: StoreComponent[]) => {
+    if (!activePage) {
+      layoutHook.updateDraft({ components });
+    } else {
+      layoutHook.updateDraft({
+        pages: layoutHook.pages.map((p) => (p.id === activePage.id ? { ...p, components } : p)),
+      });
+    }
+  };
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-900 py-12 px-4 transition-colors duration-300">
@@ -90,7 +127,23 @@ export default function Home() {
                 publicKey={publicKey!}
                 flushDraft={layoutHook.flushSaves}
                 canPublish={!layoutHook.isLoading && !layoutHook.loadError}
+                previewSlug={activePage?.slug}
               />
+              {!layoutHook.isLoading && !layoutHook.loadError && (
+                <PageManager
+                  draft={draft}
+                  activePageId={activePageId}
+                  onSelect={setSelectedPageId}
+                  onChange={layoutHook.updateDraft}
+                />
+              )}
+              {!layoutHook.isLoading && !layoutHook.loadError && (
+                <NavigationEditor
+                  navigation={layoutHook.navigation}
+                  pages={layoutHook.pages}
+                  onChange={(navigation) => layoutHook.updateDraft({ navigation })}
+                />
+              )}
               <DashboardSummary
                 productCount={productsHook.products.length}
                 contactSubmissionCount={contactCountHook.count}
@@ -99,7 +152,7 @@ export default function Home() {
               {/* Hidden until the saved layout has loaded: saving a theme before
                   then would persist the not-yet-loaded (empty) components. */}
               {!layoutHook.isLoading && !layoutHook.loadError && (
-                <ThemeEditor theme={layoutHook.theme} setTheme={layoutHook.setTheme} saveTheme={(t) => layoutHook.saveStore(layoutHook.components, t)} />
+                <ThemeEditor theme={layoutHook.theme} onChange={(theme) => layoutHook.updateDraft({ theme })} />
               )}
               <ProductManager
                 products={productsHook.products}
@@ -121,16 +174,25 @@ export default function Home() {
                   </button>
                 </div>
               ) : (
+                <>
+                <SaveErrorBanner message={layoutHook.saveError} onRetry={() => { void layoutHook.flushSaves(); }} />
+                {!layoutHook.isLoading && (
+                  <h3 className="mb-3 text-lg font-semibold text-slate-800 dark:text-white">
+                    Editing: {activePage ? activePage.title : 'Home'}
+                  </h3>
+                )}
                 <Canvas
+                  key={activePageId}
                   publicKey={publicKey!}
-                  components={layoutHook.components}
-                  setComponents={layoutHook.setComponents}
+                  components={activeComponents}
+                  onChange={handleCanvasChange}
                   theme={layoutHook.theme}
-                  saveStore={layoutHook.saveStore}
+                  pages={layoutHook.pages}
                   isLoading={layoutHook.isLoading}
                   products={productsHook.products}
                   productsLoading={productsHook.isLoading}
                 />
+                </>
               )}
             </div>
           </div>

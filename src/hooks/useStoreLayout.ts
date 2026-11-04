@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
-import { StoreComponent, StoreTheme } from '@/types/store';
+import { StoreDraft, StoreTheme } from '@/types/store';
+import { normalizeComponents, normalizeNavigation, normalizePages } from '@/lib/storeContent';
 
 export const DEFAULT_THEME: StoreTheme = {
   primaryColor: '#3b82f6',
@@ -8,30 +9,102 @@ export const DEFAULT_THEME: StoreTheme = {
   fontFamily: 'Inter',
 };
 
+const EMPTY_DRAFT: StoreDraft = { components: [], theme: DEFAULT_THEME, pages: [], navigation: null };
+
 export type DraftRefreshResult = 'unchanged' | 'changed' | 'failed';
 
 interface DraftResponse {
-  layout?: StoreComponent[] | null;
+  layout?: unknown;
   theme?: Partial<StoreTheme> | null;
+  pages?: unknown;
+  navigation?: unknown;
+}
+
+// One normalization for every draft, whether it came from the server or from
+// what is on screen, so comparing the two never reads a legacy or sparse draft
+// as changed just because of its shape.
+function normalizeDraft(raw: {
+  components?: unknown;
+  theme?: Partial<StoreTheme> | null;
+  pages?: unknown;
+  navigation?: unknown;
+}): StoreDraft {
+  return {
+    components: normalizeComponents(raw.components),
+    // Merge over defaults: the API returns `theme: {}` for stores that have
+    // never been saved, and any missing field must keep its default value.
+    theme: { ...DEFAULT_THEME, ...(raw.theme ?? {}) },
+    pages: normalizePages(raw.pages),
+    navigation: normalizeNavigation(raw.navigation),
+  };
 }
 
 // Throws on a non-2xx response or a network failure, so a failed request can
 // never be mistaken for an empty draft.
-async function fetchDraft(publicKey: string): Promise<{ components: StoreComponent[]; theme: StoreTheme }> {
+async function fetchDraft(publicKey: string): Promise<StoreDraft> {
   const res = await fetch(`/api/store/layout?publicKey=${encodeURIComponent(publicKey)}`);
   if (!res.ok) throw new Error(`Layout request failed with status ${res.status}`);
   const data: DraftResponse = await res.json();
-  return {
-    components: data.layout ?? [],
-    // Merge over defaults: the API returns `theme: {}` for stores that have
-    // never been saved, and any missing field must keep its default value.
-    theme: { ...DEFAULT_THEME, ...(data.theme ?? {}) },
-  };
+  return normalizeDraft({
+    components: data.layout,
+    theme: data.theme,
+    pages: data.pages,
+    navigation: data.navigation,
+  });
+}
+
+const GENERIC_SAVE_ERROR = "Your latest changes couldn't be saved.";
+
+interface SaveSession {
+  key: string | null;
+  inFlight: boolean;
+  pending: string | null;
+  latest: string | null;
+  // Result of the most recent finished save, which is the one carrying the
+  // latest draft once nothing is in flight or pending.
+  lastOk: boolean;
+  waiters: Array<() => void>;
+}
+
+const newSession = (key: string | null): SaveSession => ({
+  key,
+  inFlight: false,
+  pending: null,
+  latest: null,
+  lastOk: true,
+  waiters: [],
+});
+const isBusy = (s: SaveSession) => s.inFlight || s.pending !== null;
+const wakeWaiters = (s: SaveSession) => {
+  const waiters = s.waiters;
+  s.waiters = [];
+  waiters.forEach((w) => w());
+};
+
+async function postDraft(body: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const res = await fetch('/api/store/layout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+    });
+    if (res.ok) return { ok: true };
+    console.error('Failed to save store', res.status);
+    const data: unknown = await res.json().catch(() => null);
+    const message =
+      typeof data === 'object' && data !== null && 'error' in data ? (data as { error: unknown }).error : null;
+    return { ok: false, error: typeof message === 'string' && message ? message : GENERIC_SAVE_ERROR };
+  } catch (e) {
+    console.error('Failed to save store', e);
+    return { ok: false, error: GENERIC_SAVE_ERROR };
+  }
 }
 
 export function useStoreLayout(publicKey: string | null) {
-  const [components, setComponents] = useState<StoreComponent[]>([]);
-  const [theme, setTheme] = useState<StoreTheme>(DEFAULT_THEME);
+  const [draft, setDraft] = useState<StoreDraft>(EMPTY_DRAFT);
+  // The latest draft, so a patch is always applied to the newest values and
+  // never to a stale render's copy.
+  const draftRef = useRef<StoreDraft>(EMPTY_DRAFT);
   // The publicKey whose layout loaded successfully, and the one whose load
   // failed. isLoading and loadError are derived from them rather than stored
   // separately so both are right on the very first render for a new publicKey.
@@ -45,33 +118,58 @@ export function useStoreLayout(publicKey: string | null) {
   const isLoading = publicKey !== null && loadedKey !== publicKey && failedKey !== publicKey;
   const loadError = publicKey !== null && failedKey === publicKey;
 
-  // Saves are serialized through a promise queue so they reach the server in
-  // order. Each queued save resolves to true only when the server accepted it.
-  // Every save is a full snapshot, so only the latest result matters.
-  const queueRef = useRef<Promise<boolean>>(Promise.resolve(true));
-  const latestPayloadRef = useRef<string | null>(null);
+  // Saves are coalesced: at most one POST is in flight and at most one payload
+  // waits behind it. A new edit replaces the waiting payload, so typing never
+  // builds a backlog. Every payload is the full draft, so the last one sent
+  // is the only result that matters.
+  //
+  // All of that state lives in a per-key session. When the key changes the old
+  // session keeps draining its pending payload under its own key (so the
+  // previous wallet's last edits are not lost) but, because the pump only
+  // touches the session it was given, it cannot affect the new session's
+  // state, draft, saveError or flush result.
+  const sessionRef = useRef<SaveSession | null>(null);
+  // Sessions that still have a save in flight or pending.
+  const busySessionsRef = useRef<Set<SaveSession>>(new Set());
+  // Bumped whenever the key (or load attempt) changes, so refreshDraft can
+  // tell that its answer is for a draft that is no longer on screen.
+  const epochRef = useRef(0);
   // Write gate, mirroring loadedKey. A ref so that a callback captured before
   // the key changed still sees the current state when it finally runs.
   const loadedKeyRef = useRef<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     // Nothing from the previous wallet (or the previous attempt) may carry
-    // over. An in-flight save keeps its own key in its body and just finishes.
+    // over into the new session.
+    epochRef.current += 1;
     loadedKeyRef.current = null;
-    queueRef.current = Promise.resolve(true);
-    latestPayloadRef.current = null;
-    setComponents([]);
-    setTheme(DEFAULT_THEME);
+    const previous = sessionRef.current;
+    const session = newSession(publicKey);
+    sessionRef.current = session;
+    if (previous) wakeWaiters(previous); // let its flushSaves calls return false
+    draftRef.current = EMPTY_DRAFT;
+    setDraft(EMPTY_DRAFT);
+    setSaveError(null);
     setLoadedKey(null);
     setFailedKey(null);
     if (!publicKey) return;
     let cancelled = false;
     async function loadLayout(key: string) {
       try {
-        const draft = await fetchDraft(key);
+        // A reconnect must not read a draft older than the saves this hook
+        // just made for the same wallet. Stays in the loading state meanwhile.
+        for (const busy of Array.from(busySessionsRef.current)) {
+          while (busy.key === key && isBusy(busy)) {
+            if (cancelled) return;
+            await new Promise<void>((resolve) => busy.waiters.push(resolve));
+          }
+        }
         if (cancelled) return;
-        setComponents(draft.components);
-        setTheme(draft.theme);
+        const loadedDraft = await fetchDraft(key);
+        if (cancelled) return;
+        draftRef.current = loadedDraft;
+        setDraft(loadedDraft);
         loadedKeyRef.current = key;
         setLoadedKey(key);
       } catch (e) {
@@ -86,75 +184,115 @@ export function useStoreLayout(publicKey: string | null) {
     };
   }, [publicKey, loadAttempt]);
 
+  // Warn before the tab closes while this session has a save in flight,
+  // pending or failed. Reads the session at event time, so one listener covers
+  // every key; sessions left over from a previous wallet are not counted.
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      const session = sessionRef.current;
+      if (session && (isBusy(session) || !session.lastOk)) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, []);
+
   const retryLoad = () => {
     if (!loadError) return;
     setFailedKey(null);
     setLoadAttempt((n) => n + 1);
   };
 
-  const enqueueSave = (body: string): Promise<boolean> => {
-    const next = queueRef.current.then(async () => {
-      try {
-        const res = await fetch('/api/store/layout', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body,
-        });
-        if (!res.ok) {
-          console.error('Failed to save store', res.status);
-          return false;
-        }
-        return true;
-      } catch (e) {
-        console.error('Failed to save store', e);
-        return false;
+  // Sends the session's pending payload, then whatever replaced it meanwhile,
+  // until nothing is left. Only one pump runs per session at a time.
+  const pump = async (session: SaveSession) => {
+    if (session.inFlight) return;
+    session.inFlight = true;
+    busySessionsRef.current.add(session);
+    try {
+      while (session.pending !== null) {
+        const body = session.pending;
+        session.pending = null;
+        const result = await postDraft(body);
+        session.lastOk = result.ok;
+        if (sessionRef.current === session) setSaveError(result.ok ? null : result.error);
       }
-    });
-    queueRef.current = next;
-    return next;
+    } finally {
+      session.inFlight = false;
+      busySessionsRef.current.delete(session);
+      wakeWaiters(session);
+    }
   };
 
-  // No-op until this key has loaded successfully: anything on screen before
-  // then is not the owner's draft, so it must not overwrite it.
-  const saveStore = async (newComponents: StoreComponent[], newTheme: StoreTheme) => {
-    if (!publicKey || loadedKeyRef.current !== publicKey) return;
-    const body = JSON.stringify({
-      publicKey,
-      layout: newComponents,
-      theme: newTheme,
-    });
-    latestPayloadRef.current = body;
-    await enqueueSave(body);
+  const queueSave = (session: SaveSession, body: string) => {
+    session.latest = body;
+    session.pending = body;
+    void pump(session);
   };
 
-  // Waits for pending saves and returns the latest save's result. If that
-  // failed, re-queues the latest payload once so a retry (e.g. clicking
-  // Publish again) can recover. Resolves true when nothing has been saved, and
-  // false when this key has no successful load (including if the key changes
-  // while waiting).
+  // Applies a patch to the latest draft and saves it. Does nothing at all
+  // until this key has loaded successfully: anything on screen before then is
+  // not the owner's draft, so it must not overwrite it.
+  const updateDraft = (patch: Partial<StoreDraft>) => {
+    const session = sessionRef.current;
+    if (!publicKey || !session || session.key !== publicKey || loadedKeyRef.current !== publicKey) return;
+    const defined = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
+    const next: StoreDraft = { ...draftRef.current, ...defined };
+    draftRef.current = next;
+    setDraft(next);
+    queueSave(
+      session,
+      JSON.stringify({
+        publicKey,
+        layout: next.components,
+        theme: next.theme,
+        pages: next.pages,
+        navigation: next.navigation,
+      }),
+    );
+  };
+
+  const waitForIdle = async (session: SaveSession) => {
+    while (sessionRef.current === session && isBusy(session)) {
+      await new Promise<void>((resolve) => session.waiters.push(resolve));
+    }
+  };
+
+  // Waits until nothing is in flight or pending and returns the result of the
+  // save carrying the latest draft (an older failure followed by a newer
+  // success is a success). If that failed, re-sends the latest payload once so
+  // a retry (e.g. clicking Publish again) can recover. Resolves true when
+  // nothing has been saved, and false when this key has no successful load
+  // (including if the key changes while waiting).
   const flushSaves = async (): Promise<boolean> => {
-    if (!publicKey || loadedKeyRef.current !== publicKey) return false;
-    const ok = await queueRef.current;
-    if (loadedKeyRef.current !== publicKey) return false;
-    if (ok || latestPayloadRef.current === null) return true;
-    return enqueueSave(latestPayloadRef.current);
+    const session = sessionRef.current;
+    if (!publicKey || !session || session.key !== publicKey || loadedKeyRef.current !== publicKey) return false;
+    await waitForIdle(session);
+    if (sessionRef.current !== session) return false;
+    if (session.lastOk || session.latest === null) return true;
+    queueSave(session, session.latest);
+    await waitForIdle(session);
+    if (sessionRef.current !== session) return false;
+    return session.lastOk;
   };
 
+  // Replaces the draft: must not be called from an editor with unsaved changes.
   // Refetches the draft and compares it with what is currently rendered,
-  // swapping in the new draft if it differs. Both sides have been through
-  // fetchDraft's theme merge, so a sparse saved theme doesn't count as changed.
+  // swapping in the new draft if it differs. Both sides go through
+  // normalizeDraft, so a legacy or sparse draft doesn't count as changed.
   // A failed refetch leaves the rendered draft alone.
   const refreshDraft = async (): Promise<DraftRefreshResult> => {
     if (!publicKey || loadedKeyRef.current !== publicKey) return 'failed';
+    const epoch = epochRef.current;
     try {
       const latest = await fetchDraft(publicKey);
-      if (loadedKeyRef.current !== publicKey) return 'failed';
-      const unchanged =
-        JSON.stringify(latest.components) === JSON.stringify(components) &&
-        JSON.stringify(latest.theme) === JSON.stringify(theme);
-      if (unchanged) return 'unchanged';
-      setComponents(latest.components);
-      setTheme(latest.theme);
+      if (epoch !== epochRef.current || loadedKeyRef.current !== publicKey) return 'failed';
+      const current = normalizeDraft(draftRef.current);
+      if (JSON.stringify(latest) === JSON.stringify(current)) return 'unchanged';
+      draftRef.current = latest;
+      setDraft(latest);
       return 'changed';
     } catch (e) {
       console.error('Failed to refresh draft', e);
@@ -163,11 +301,12 @@ export function useStoreLayout(publicKey: string | null) {
   };
 
   return {
-    components,
-    setComponents,
-    theme,
-    setTheme,
-    saveStore,
+    components: draft.components,
+    theme: draft.theme,
+    pages: draft.pages,
+    navigation: draft.navigation,
+    updateDraft,
+    saveError,
     flushSaves,
     refreshDraft,
     isLoading,

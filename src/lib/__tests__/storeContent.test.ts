@@ -1,0 +1,262 @@
+import {
+  HOME_PAGE_ID,
+  MAX_BLOCKS,
+  MAX_LINKS,
+  MAX_PAGES,
+  createComponent,
+  normalizeComponents,
+  normalizeNavigation,
+  normalizePages,
+  removePage,
+  resolveLink,
+  safeHref,
+  slugify,
+  validateContent,
+} from '@/lib/storeContent';
+import { StoreComponent, StoreDraft, StorePage } from '@/types/store';
+import { THEME_PRESETS } from '@/lib/themePresets';
+
+const theme = THEME_PRESETS[0].theme;
+const hero = (id: string, buttonLink: unknown = null): StoreComponent =>
+  ({
+    id,
+    position: 0,
+    type: 'HERO',
+    props: { title: 'T', subtitle: '', buttonLabel: 'Go', buttonLink, align: 'center' },
+  }) as StoreComponent;
+const page = (id: string, slug: string, components: StoreComponent[] = []): StorePage => ({
+  id,
+  title: id,
+  slug,
+  components,
+});
+const heroProps = (c: StoreComponent) => (c.type === 'HERO' ? c.props : null);
+
+test('legacy hero keeps its title and gains empty settings', () => {
+  expect(normalizeComponents([{ id: 'h', type: 'HERO', props: { title: 'Mine' }, position: 0 }])[0].props).toEqual({
+    title: 'Mine',
+    subtitle: '',
+    buttonLabel: '',
+    buttonLink: null,
+    align: 'center',
+  });
+});
+
+test('normalizeComponents keeps id and position, drops unknown types and never invents text', () => {
+  const out = normalizeComponents([
+    { id: 'a', type: 'HERO', position: 3 },
+    { id: 'b', type: 'TEXT_BLOCK', props: {}, position: 1 },
+    { id: 'c', type: 'NOPE', props: {}, position: 2 },
+  ]);
+  expect(out).toHaveLength(2);
+  expect(out[0]).toMatchObject({ id: 'a', position: 3 });
+  expect(heroProps(out[0])?.title).toBe('');
+  expect(out[1].props).toEqual({ heading: '', content: '' });
+});
+
+test('contact heading: missing or non-string becomes Contact Us, explicit empty stays empty', () => {
+  const heading = (props: unknown) =>
+    normalizeComponents([{ id: 'c', type: 'CONTACT_FORM', props, position: 0 }])[0].props;
+  expect(heading({})).toEqual({ heading: 'Contact Us', intro: '' });
+  expect(heading({ heading: 5 })).toEqual({ heading: 'Contact Us', intro: '' });
+  expect(normalizeComponents([{ id: 'c', type: 'CONTACT_FORM', position: 0 }])[0].props).toEqual({ heading: 'Contact Us', intro: '' });
+  expect(heading({ heading: '' })).toEqual({ heading: '', intro: '' });
+  expect(heading({ heading: 'Hi' })).toEqual({ heading: 'Hi', intro: '' });
+});
+
+test('createComponent supplies starter text', () => {
+  expect(createComponent('HERO', 'x', 0).props).toEqual({
+    title: 'New Hero Title',
+    subtitle: '',
+    buttonLabel: '',
+    buttonLink: null,
+    align: 'center',
+  });
+  expect(createComponent('TEXT_BLOCK', 'x', 1).props).toEqual({ heading: '', content: 'Edit this text...' });
+  expect(createComponent('PRODUCT_GRID', 'x', 2).props).toEqual({ heading: '', showSearch: true });
+  expect(createComponent('CONTACT_FORM', 'x', 3)).toEqual({
+    id: 'x',
+    position: 3,
+    type: 'CONTACT_FORM',
+    props: { heading: 'Contact Us', intro: '' },
+  });
+});
+
+test('normalizePages and normalizeNavigation survive junk input', () => {
+  for (const junk of [null, undefined, 5, 'x', {}, [null, 1, 'a', {}]]) {
+    expect(normalizePages(junk)).toEqual([]);
+  }
+  for (const junk of [null, undefined, 5, 'x', [], [1]]) {
+    expect(normalizeNavigation(junk)).toBeNull();
+  }
+  expect(normalizePages([{ id: 'p', title: 'P', slug: 'p', components: 'bad' }])).toEqual([{ ...page('p', 'p'), title: 'P' }]);
+  expect(normalizeNavigation({ style: 'weird', brand: 3, links: 'bad' })).toEqual({
+    style: 'navbar',
+    brand: '',
+    links: [],
+  });
+});
+
+test('safeHref allows only web and mail links', () => {
+  expect(safeHref(' https://a.example/x ')).toBe('https://a.example/x');
+  expect(safeHref('mailto:a@b.example')).toBe('mailto:a@b.example');
+  for (const bad of ['javascript:alert(1)', 'JaVaScRiPt:alert(1)', 'java\tscript:alert(1)', 'java\nscript:alert(1)', 'data:text/html,x', '/x', 'a.example', '']) {
+    expect(safeHref(bad)).toBeNull();
+  }
+});
+
+test('safeHref rejects addresses that would not work', () => {
+  for (const bad of ['http:x', 'https:evil.com', 'https:///x', 'mailto:', 'mailto:  ', 'https://']) {
+    expect(safeHref(bad)).toBeNull();
+  }
+  for (const ok of ['https://example.com', 'http://localhost:3000/x', 'mailto:a@b.co']) {
+    expect(safeHref(ok)).toBe(ok);
+  }
+});
+
+test('slugify is unique, reserves preview and survives non-latin titles', () => {
+  expect(slugify('About Us!', [])).toBe('about-us');
+  expect(slugify('About Us', ['about-us'])).toBe('about-us-2');
+  expect(slugify('Preview', [])).toBe('preview-2');
+  expect(slugify('关于', [])).toBe('page');
+  expect(slugify('关于', ['page'])).toBe('page-2');
+});
+
+test('resolveLink hides links to missing pages and unsafe URLs', () => {
+  const pages = [page('p1', 'about')];
+  expect(resolveLink({ kind: 'page', pageId: 'p1' }, pages, '/store/K')).toEqual({ href: '/store/K/about', external: false });
+  expect(resolveLink({ kind: 'page', pageId: HOME_PAGE_ID }, pages, '/store/K')).toEqual({ href: '/store/K', external: false });
+  expect(resolveLink({ kind: 'page', pageId: 'gone' }, pages, '/store/K')).toBeNull();
+  expect(resolveLink({ kind: 'url', href: 'javascript:alert(1)' }, pages, '/store/K')).toBeNull();
+  expect(resolveLink({ kind: 'url', href: 'https://a.example' }, pages, '/store/K')).toEqual({ href: 'https://a.example', external: true });
+});
+
+test('removePage removes the page plus nav links and hero buttons pointing at it', () => {
+  const to = { kind: 'page', pageId: 'p1' };
+  const keep = { kind: 'url', href: 'https://a.example' };
+  const draft: StoreDraft = {
+    components: [hero('h-home', to)],
+    theme,
+    pages: [page('p1', 'about'), page('p2', 'faq', [hero('h-other', to), hero('h-keep', keep)])],
+    navigation: {
+      style: 'navbar',
+      brand: 'B',
+      links: [
+        { id: 'l1', label: 'About', target: { kind: 'page', pageId: 'p1' } },
+        { id: 'l2', label: 'FAQ', target: { kind: 'page', pageId: 'p2' } },
+      ],
+    },
+  };
+  const out = removePage(draft, 'p1');
+  expect(out.pages.map((p) => p.id)).toEqual(['p2']);
+  expect(out.navigation?.links.map((l) => l.id)).toEqual(['l2']);
+  expect(heroProps(out.components[0])?.buttonLink).toBeNull();
+  expect(heroProps(out.pages[0].components[0])?.buttonLink).toBeNull();
+  expect(heroProps(out.pages[0].components[1])?.buttonLink).toEqual(keep);
+  expect(draft.pages).toHaveLength(2);
+  expect(removePage({ ...draft, navigation: null }, 'p1').navigation).toBeNull();
+});
+
+describe('validateContent', () => {
+  const layout = [createComponent('TEXT_BLOCK', 't', 0)];
+  const long = (n: number) => 'x'.repeat(n);
+  const heroWith = (over: Record<string, unknown>) => [
+    { ...createComponent('HERO', 'h', 0), props: { ...createComponent('HERO', 'h', 0).props, ...over } },
+  ];
+  const nav = (over: Record<string, unknown>) => ({ style: 'navbar', brand: 'B', links: [], ...over });
+  const link = (i: number, over: Record<string, unknown> = {}) => ({
+    id: `l${i}`,
+    label: 'L',
+    target: { kind: 'page', pageId: 'home' },
+    ...over,
+  });
+  const bad = (input: Parameters<typeof validateContent>[0]) => expect(validateContent(input).ok).toBe(false);
+
+  test('accepts a valid draft and returns normalized values', () => {
+    const r = validateContent({ layout, pages: [page('p', 'about', [createComponent('TEXT_BLOCK', 'other', 0)])], navigation: nav({ links: [link(1)] }) });
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.pages).toHaveLength(1);
+      expect(r.navigation?.links).toHaveLength(1);
+    }
+  });
+  test('accepts a legacy layout with no pages or navigation', () => {
+    const r = validateContent({ layout: [{ id: 'h', type: 'HERO', props: { title: 'Mine' }, position: 0 }] });
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect('pages' in r).toBe(false);
+      expect('navigation' in r).toBe(false);
+    }
+  });
+  test('explicit null navigation is kept', () => {
+    const r = validateContent({ layout, navigation: null });
+    expect(r.ok && r.navigation).toBeNull();
+    expect(r.ok && 'navigation' in r).toBe(true);
+  });
+  test('rejects non-array layout, pages and bad navigation shapes', () => {
+    bad({ layout: 'x' });
+    bad({ layout, pages: 'x' });
+    bad({ layout, navigation: 'x' });
+  });
+  test('rejects unsafe nav URL', () => {
+    bad({ layout, navigation: nav({ links: [link(1, { target: { kind: 'url', href: 'javascript:alert(1)' } })] }) });
+  });
+  test('rejects unsafe hero button URL on home and on a page', () => {
+    const evil = { kind: 'url', href: 'java\tscript:alert(1)' };
+    bad({ layout: heroWith({ buttonLink: evil }) });
+    bad({ layout, pages: [page('p', 'a', heroWith({ buttonLink: evil }) as StoreComponent[])] });
+  });
+  test('rejects unknown block type', () => {
+    bad({ layout: [{ id: 'x', type: 'NOPE', props: {}, position: 0 }] });
+    bad({ layout, pages: [{ id: 'p', title: 'P', slug: 'p', components: [{ id: 'x', type: 'NOPE', props: {}, position: 0 }] }] });
+  });
+  test('exports the count limits', () => {
+    expect([MAX_PAGES, MAX_BLOCKS, MAX_LINKS]).toEqual([20, 100, 12]);
+  });
+  test('rejects count limits', () => {
+    const many = (n: number) => Array.from({ length: n }, (_, i) => createComponent('TEXT_BLOCK', `b${i}`, i));
+    expect(validateContent({ layout: many(100) }).ok).toBe(true);
+    bad({ layout: many(101) });
+    bad({ layout, pages: [page('p', 'p', many(101))] });
+    const pages = (n: number) => Array.from({ length: n }, (_, i) => page(`p${i}`, `s${i}`));
+    expect(validateContent({ layout, pages: pages(20) }).ok).toBe(true);
+    bad({ layout, pages: pages(21) });
+    const links = (n: number) => Array.from({ length: n }, (_, i) => link(i));
+    expect(validateContent({ layout, navigation: nav({ links: links(12) }) }).ok).toBe(true);
+    bad({ layout, navigation: nav({ links: links(13) }) });
+  });
+  test('rejects length limits', () => {
+    bad({ layout, navigation: nav({ brand: long(41) }) });
+    bad({ layout, navigation: nav({ links: [link(1, { label: long(41) })] }) });
+    bad({ layout: heroWith({ buttonLabel: long(41) }) });
+    bad({ layout, pages: [{ ...page('p', 'p'), title: long(121) }] });
+    bad({ layout: heroWith({ title: long(121) }) });
+    bad({ layout: [{ ...createComponent('TEXT_BLOCK', 't', 0), props: { heading: long(121), content: '' } }] });
+    bad({ layout: [{ ...createComponent('PRODUCT_GRID', 't', 0), props: { heading: long(121), showSearch: true } }] });
+    bad({ layout: [{ ...createComponent('CONTACT_FORM', 't', 0), props: { heading: long(121), intro: '' } }] });
+    bad({ layout: heroWith({ subtitle: long(241) }) });
+    bad({ layout: [{ ...createComponent('CONTACT_FORM', 't', 0), props: { heading: '', intro: long(241) } }] });
+    bad({ layout: [{ ...createComponent('TEXT_BLOCK', 't', 0), props: { heading: '', content: long(5001) } }] });
+    expect(
+      validateContent({ layout: [{ ...createComponent('TEXT_BLOCK', 't', 0), props: { heading: '', content: long(5000) } }] }).ok,
+    ).toBe(true);
+  });
+  test('rejects duplicate page ids, the home id, duplicate block ids and duplicate nav link ids', () => {
+    const err = (input: Parameters<typeof validateContent>[0]) => {
+      const r = validateContent(input);
+      return r.ok ? null : r.error;
+    };
+    expect(err({ layout, pages: [page('a', 'a'), page('a', 'b')] })).toMatch(/duplicate page id/);
+    expect(err({ layout, pages: [page(HOME_PAGE_ID, 'a')] })).toMatch(/page id "home" is reserved/);
+    const b = (id: string) => createComponent('TEXT_BLOCK', id, 0);
+    expect(err({ layout: [b('x'), b('x')] })).toMatch(/duplicate block id/);
+    expect(err({ layout: [b('x')], pages: [page('p', 'p', [b('x')])] })).toMatch(/duplicate block id/);
+    expect(err({ layout, pages: [page('p', 'p', [b('y')]), page('q', 'q', [b('y')])] })).toMatch(/duplicate block id/);
+    expect(err({ layout, navigation: nav({ links: [link(1), link(1)] }) })).toMatch(/duplicate navigation link id/);
+    expect(validateContent({ layout: [b('x')], pages: [page('p', 'p', [b('y')])], navigation: nav({ links: [link(1), link(2)] }) }).ok).toBe(true);
+  });
+  test('rejects duplicate and reserved slugs', () => {
+    bad({ layout, pages: [page('a', 'same'), page('b', 'same')] });
+    bad({ layout, pages: [page('a', 'preview')] });
+  });
+});

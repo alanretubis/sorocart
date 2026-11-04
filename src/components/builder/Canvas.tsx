@@ -1,14 +1,23 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { DndContext, DragEndEvent, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Bars3Icon } from '@heroicons/react/24/outline';
-import { StoreComponent, ComponentType, StoreTheme } from '@/types/store';
+import { StoreComponent, ComponentType, StorePage, StoreTheme } from '@/types/store';
 import { ProductDTO } from '@/types/product';
+import { createComponent, MAX_BLOCKS } from '@/lib/storeContent';
 import { ComponentRenderer } from './ComponentRenderer';
 import { ComponentPalette } from './ComponentPalette';
+import { BlockSettings } from './BlockSettings';
+
+const BLOCK_NAMES: Record<ComponentType, string> = {
+  HERO: 'hero',
+  PRODUCT_GRID: 'product grid',
+  TEXT_BLOCK: 'text',
+  CONTACT_FORM: 'contact form',
+};
 
 interface SortableItemProps {
   id: string;
@@ -17,10 +26,15 @@ interface SortableItemProps {
   publicKey: string;
   products: ProductDTO[];
   productsLoading: boolean;
+  pages: StorePage[];
+  basePath: string;
+  isOpen: boolean;
+  onToggle: (id: string) => void;
+  onUpdate: (component: StoreComponent) => void;
   onRemove: (id: string) => void;
 }
 
-const SortableItem = ({ id, component, theme, publicKey, products, productsLoading, onRemove }: SortableItemProps) => {
+const SortableItem = ({ id, component, theme, publicKey, products, productsLoading, pages, basePath, isOpen, onToggle, onUpdate, onRemove }: SortableItemProps) => {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id });
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -49,8 +63,20 @@ const SortableItem = ({ id, component, theme, publicKey, products, productsLoadi
             publicKey={publicKey}
             products={products}
             productsLoading={productsLoading}
+            pages={pages}
+            basePath={basePath}
+            interactive={false}
           />
         </div>
+        <button
+          type="button"
+          aria-expanded={isOpen}
+          aria-label={`Edit ${BLOCK_NAMES[component.type]} block`}
+          className="mt-4 px-2 py-1 text-xs font-medium text-blue-600 hover:text-blue-700 border border-blue-200 rounded"
+          onClick={() => onToggle(id)}
+        >
+          Edit
+        </button>
         <button
           type="button"
           aria-label="Remove component"
@@ -60,11 +86,16 @@ const SortableItem = ({ id, component, theme, publicKey, products, productsLoadi
           ×
         </button>
       </div>
+      {isOpen && (
+        <div className="ml-9">
+          <BlockSettings component={component} pages={pages} onChange={onUpdate} />
+        </div>
+      )}
     </div>
   );
 };
 
-// Layout state (components + theme) is owned by a single useStoreLayout() call
+// Draft state (components, theme, pages) is owned by a single useStoreLayout() call
 // in src/app/page.tsx and passed down, so the canvas and ThemeEditor always
 // read and persist the same copy of the store. Calling useStoreLayout here as
 // well would create a second, divergent copy and each side's save would
@@ -72,9 +103,9 @@ const SortableItem = ({ id, component, theme, publicKey, products, productsLoadi
 interface CanvasProps {
   publicKey: string;
   components: StoreComponent[];
-  setComponents: (components: StoreComponent[]) => void;
+  onChange: (components: StoreComponent[]) => void;
   theme: StoreTheme;
-  saveStore: (components: StoreComponent[], theme: StoreTheme) => Promise<void>;
+  pages: StorePage[];
   isLoading: boolean;
   products: ProductDTO[];
   productsLoading: boolean;
@@ -83,13 +114,17 @@ interface CanvasProps {
 export const Canvas = ({
   publicKey,
   components,
-  setComponents,
+  onChange,
   theme,
-  saveStore,
+  pages,
   isLoading,
   products,
   productsLoading,
 }: CanvasProps) => {
+  // Only one block's settings are open at a time. The block keeps its key, so
+  // editing never remounts it and typing keeps focus and cursor position.
+  const [openId, setOpenId] = useState<string | null>(null);
+  const basePath = `/store/${publicKey}`;
 
   // `distance` constraint: a drag only activates once the pointer has moved
   // more than 5px from pointerdown, so a plain click never starts a drag.
@@ -98,31 +133,24 @@ export const Canvas = ({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
 
-  const defaultPropsFor = (type: ComponentType): any => {
-    switch (type) {
-      case 'HERO': return { title: 'New Hero Title' };
-      case 'TEXT_BLOCK': return { content: 'Edit this text...' };
-      default: return {};
-    }
-  };
-
   const handleAdd = (type: ComponentType) => {
-    const newComponent: StoreComponent = {
-      id: crypto.randomUUID(),
-      type,
-      props: defaultPropsFor(type),
-      position: components.length,
-    };
+    const newComponent = createComponent(type, crypto.randomUUID(), components.length);
     const updated = [...components, newComponent];
-    setComponents(updated);
-    saveStore(updated, theme);
+    setOpenId(newComponent.id);
+    onChange(updated);
   };
 
   const handleRemove = (id: string) => {
     const updated = components.filter((c) => c.id !== id);
-    setComponents(updated);
-    saveStore(updated, theme);
+    if (openId === id) setOpenId(null);
+    onChange(updated);
   };
+
+  const handleUpdate = (component: StoreComponent) => {
+    onChange(components.map((c) => (c.id === component.id ? component : c)));
+  };
+
+  const handleToggle = (id: string) => setOpenId((current) => (current === id ? null : id));
 
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
@@ -132,8 +160,7 @@ export const Canvas = ({
       const newIndex = components.findIndex((i) => i.id === over.id);
       
       const updated = arrayMove(newComponents, oldIndex, newIndex);
-      setComponents(updated);
-      saveStore(updated, theme);
+      onChange(updated);
     }
   };
 
@@ -157,7 +184,7 @@ export const Canvas = ({
         <h2 className="text-2xl font-bold" style={{ color: theme.textColor }}>Store Preview</h2>
         <span className="text-xs text-green-600 font-medium bg-green-50 px-2 py-1 rounded border border-green-100">Draft auto-saving</span>
       </div>
-      <ComponentPalette onAdd={handleAdd} />
+      <ComponentPalette onAdd={handleAdd} atLimit={components.length >= MAX_BLOCKS} />
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext items={components} strategy={verticalListSortingStrategy}>
           <div className="flex flex-col gap-4">
@@ -170,6 +197,11 @@ export const Canvas = ({
                 publicKey={publicKey}
                 products={products}
                 productsLoading={productsLoading}
+                pages={pages}
+                basePath={basePath}
+                isOpen={openId === comp.id}
+                onToggle={handleToggle}
+                onUpdate={handleUpdate}
                 onRemove={handleRemove}
               />
             ))}

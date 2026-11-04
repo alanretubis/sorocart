@@ -2,9 +2,12 @@
 
 import React from 'react';
 import { ComponentType } from '@/types/store';
+import { MAX_BLOCKS } from '@/lib/storeContent';
 
 interface ComponentPaletteProps {
   onAdd: (type: ComponentType) => void;
+  // The current page is at its block limit.
+  atLimit?: boolean;
 }
 
 const PALETTE_ITEMS: { type: ComponentType; label: string }[] = [
@@ -14,7 +17,7 @@ const PALETTE_ITEMS: { type: ComponentType; label: string }[] = [
   { type: 'CONTACT_FORM', label: 'Add Contact Form' },
 ];
 
-export const ComponentPalette = ({ onAdd }: ComponentPaletteProps) => {
+export const ComponentPalette = ({ onAdd, atLimit = false }: ComponentPaletteProps) => {
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 mb-6">
       <h3 className="font-bold text-slate-800 mb-4">Add Component</h3>
@@ -23,12 +26,16 @@ export const ComponentPalette = ({ onAdd }: ComponentPaletteProps) => {
           <button
             key={type}
             onClick={() => onAdd(type)}
-            className="px-3 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition text-sm"
+            disabled={atLimit}
+            className="px-3 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition text-sm disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {label}
           </button>
         ))}
       </div>
+      {atLimit && (
+        <p className="mt-3 text-xs text-slate-500">This page has reached the limit of {MAX_BLOCKS} blocks.</p>
+      )}
     </div>
   );
 };

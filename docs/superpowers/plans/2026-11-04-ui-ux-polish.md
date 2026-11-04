@@ -2,13 +2,13 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Close the quick-win gaps found in the Shopify/WooCommerce UI/UX review — stock-status wording, missing product description/price formatting, text-only loading states, a dead-end search empty state, no storefront chrome, and no delete confirmation — without touching anything already tracked for a later phase (admin navigation rework, product table/bulk-edit, image upload, sales dashboard all stay out of scope).
+**Goal:** Close the quick-win gaps found in the UI/UX review — stock-status wording, missing product description/price formatting, text-only loading states, a dead-end search empty state, no storefront chrome, and no delete confirmation — without touching anything already tracked for a later phase (admin navigation rework, product table/bulk-edit, image upload, sales dashboard all stay out of scope).
 
 **Architecture:** Every change here is additive polish to existing, already-shipped components (`ProductGridBlock`, `ProductManager`, the storefront page, `Canvas`) — no new Prisma fields, no new API routes, no new pages. The one deliberate scope cut: "storefront chrome" is limited to a minimal footer. A header with an owner-settable store name would need a new `Store.name` editing UI and is out of scope for a polish pass — tracked as a future "store settings" feature, not built here.
 
 **Tech Stack:** Next.js 14, Tailwind. No new dependencies.
 
-**Spec:** The UI/UX review discussed in chat (comparing SoroCart's storefront and builder against Shopify/WooCommerce conventions, grounded against the `ui-ux-pro-max` skill's guideline database) plus `AGENTS.md`.
+**Spec:** The UI/UX review discussed in chat (comparing SoroCart's storefront and builder against common e-commerce conventions, grounded against the `ui-ux-pro-max` skill's guideline database) plus `AGENTS.md`.
 
 ## Global Constraints
 

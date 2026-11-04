@@ -1,9 +1,10 @@
 'use client';
 
 import React from 'react';
-import { StoreComponent, StoreTheme } from '@/types/store';
+import { StoreComponent, StoreNavigation as StoreNavigationConfig, StorePage, StoreTheme } from '@/types/store';
 import { ProductDTO } from '@/types/product';
 import { ComponentRenderer } from '@/components/builder/ComponentRenderer';
+import { StoreNavigation } from '@/components/storefront/StoreNavigation';
 
 interface Props {
   components: StoreComponent[];
@@ -11,17 +12,35 @@ interface Props {
   publicKey: string;
   products: ProductDTO[];
   productsLoading: boolean;
+  pages: StorePage[];
+  basePath: string;
+  // True when the address names a page that doesn't exist. `components` always
+  // means the blocks of the page being shown.
+  pageNotFound: boolean;
+  // Slug of the page being shown; null means Home.
+  activeSlug: string | null;
+  navigation: StoreNavigationConfig | null;
 }
 
-export function StorefrontView({ components, theme, publicKey, products, productsLoading }: Props) {
+export function StorefrontView({ components, theme, publicKey, products, productsLoading, pages, basePath, pageNotFound, activeSlug, navigation }: Props) {
   return (
     <div
-      className="min-h-screen w-full transition-colors duration-300"
+      className={`min-h-screen w-full transition-colors duration-300 ${navigation?.style === 'sidebar' ? 'flex flex-col md:flex-row' : ''}`}
       style={{ backgroundColor: theme.backgroundColor, color: theme.textColor }}
     >
-      <div className="max-w-4xl mx-auto p-8" style={{ fontFamily: theme.fontFamily }}>
-        {components.length === 0 ? (
-          <div className="text-center p-10 text-slate-500">This store hasn&apos;t been set up yet.</div>
+      <StoreNavigation navigation={navigation} pages={pages} basePath={basePath} activeSlug={activeSlug} theme={theme} />
+      <div className="max-w-4xl mx-auto p-8 w-full min-w-0 break-words" style={{ fontFamily: theme.fontFamily }}>
+        {pageNotFound ? (
+          <div className="text-center p-10 text-slate-500">
+            <p>We couldn&apos;t find that page.</p>
+            <a href={basePath} className="mt-4 inline-block font-medium underline">
+              Back to home
+            </a>
+          </div>
+        ) : components.length === 0 ? (
+          <div className="text-center p-10 text-slate-500">
+            {activeSlug === null ? "This store hasn't been set up yet." : "This page doesn't have any content yet."}
+          </div>
         ) : (
           <div className="flex flex-col gap-4">
             {components.map((component) => (
@@ -32,6 +51,8 @@ export function StorefrontView({ components, theme, publicKey, products, product
                 publicKey={publicKey}
                 products={products}
                 productsLoading={productsLoading}
+                pages={pages}
+                basePath={basePath}
               />
             ))}
           </div>
