@@ -113,9 +113,13 @@ afterEach(() => restoreRect?.());
 beforeAll(() => {
   class PointerEventStub extends MouseEvent {
     pointerId: number;
+    pointerType: string;
+    isPrimary: boolean;
     constructor(type: string, init: PointerEventInit = {}) {
       super(type, init);
       this.pointerId = init.pointerId ?? 1;
+      this.pointerType = init.pointerType ?? 'mouse';
+      this.isPrimary = init.isPrimary ?? true;
     }
   }
   Object.defineProperty(window, 'PointerEvent', { value: PointerEventStub, configurable: true });
@@ -177,14 +181,17 @@ test('resizing by keyboard changes only that block\'s span and leaves the order 
   expect(next[1]).toEqual({ ...blocks[1], layout: { ...DEFAULT_LAYOUT, span: 9 } });
 });
 
-test('dragging the resize handle changes only that block\'s span and never starts a reorder', () => {
+test('dragging the resize handle changes only that block\'s span, keeps the order, and no block is picked up', () => {
   const onChange = jest.fn();
   const blocks = three();
-  renderWith(blocks, onChange);
+  const { container } = renderWith(blocks, onChange);
   const handle = screen.getByRole('slider', { name: 'Resize hero block' });
   fireEvent.pointerDown(handle, { clientX: 1200, pointerId: 1, button: 0, isPrimary: true });
-  fireEvent.pointerMove(handle, { clientX: 1000, pointerId: 1 });
-  fireEvent.pointerMove(handle, { clientX: 600, pointerId: 1 });
+  fireEvent.pointerMove(handle, { clientX: 1000, pointerId: 1, buttons: 1 });
+  fireEvent.pointerMove(handle, { clientX: 600, pointerId: 1, buttons: 1 });
+  // Mid-drag: no cell is the faded drag placeholder and the drag overlay is empty.
+  expect(container.querySelector('[data-block-cell].opacity-50')).toBeNull();
+  expect(document.querySelector('[data-block-overlay]')).toBeNull();
   fireEvent.pointerUp(handle, { clientX: 600, pointerId: 1 });
   const spans = onChange.mock.calls.map((c) => (c[0] as StoreComponent[])[0].layout?.span);
   expect(spans).toEqual([9, 6]);
@@ -243,7 +250,7 @@ test('a failed save leaves the resized block at its new span on screen', () => {
   expect(container.querySelectorAll('[data-block-cell]')[1]).toHaveClass('md:col-span-3');
 });
 
-test('the settings panel opens on its own full row after its block, outside the draggable cell', async () => {
+test('the settings panel opens on its own full row after its block\'s row, outside the draggable cell', async () => {
   const { container } = renderWith([sized(createComponent('HERO', 'h', 0), 4), sized(createComponent('TEXT_BLOCK', 't', 1), 4)]);
   const edit = screen.getByRole('button', { name: 'Edit hero block' });
   await userEvent.click(edit);
@@ -255,7 +262,8 @@ test('the settings panel opens on its own full row after its block, outside the 
   const cells = Array.from(container.querySelectorAll('[data-block-cell]'));
   expect(cells.some((cell) => cell.contains(panel))).toBe(false);
   const children = Array.from(panel.parentElement?.children ?? []);
-  expect(children.indexOf(panel)).toBe(children.indexOf(cells[0]) + 1);
+  // Both Thirds share a row, so the panel follows the second one (the row's end).
+  expect(children.indexOf(panel)).toBe(children.indexOf(cells[1]) + 1);
 });
 
 test('typing in an open block\'s field keeps focus and never starts a drag', async () => {
@@ -272,4 +280,63 @@ test('typing in an open block\'s field keeps focus and never starts a drag', asy
   expect(title).toHaveFocus();
   expect(title).toHaveValue('a b');
   expect(document.body).not.toHaveTextContent(/picked up/i);
+});
+
+describe('the settings panel goes after the last block of its row', () => {
+  const half = (id: string, i: number) => sized(createComponent('TEXT_BLOCK', id, i), 6);
+  const third = (id: string, i: number) => sized(createComponent('TEXT_BLOCK', id, i), 4);
+  const full = (id: string, i: number) => createComponent('HERO', id, i);
+  // The grid's children in order, cells by their slider's block index and the panel as 'panel'.
+  const order = (container: HTMLElement) => {
+    const grid = container.querySelector('[data-block-grid]') as HTMLElement;
+    const cells = Array.from(grid.querySelectorAll(':scope > [data-block-cell]'));
+    return Array.from(grid.children).map((el) => (el.hasAttribute('data-block-panel') ? 'panel' : `cell${cells.indexOf(el)}`));
+  };
+  const open = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+
+  test('Half A + Half B with A open: the panel follows B', async () => {
+    const { container } = renderWith([half('a', 0), half('b', 1)]);
+    await open('Edit text block 1');
+    expect(order(container)).toEqual(['cell0', 'cell1', 'panel']);
+  });
+
+  test('three Thirds with the first open: the panel follows the third', async () => {
+    const { container } = renderWith([third('a', 0), third('b', 1), third('c', 2), third('d', 3)]);
+    await open('Edit text block 1');
+    expect(order(container)).toEqual(['cell0', 'cell1', 'cell2', 'panel', 'cell3']);
+  });
+
+  test('a Half then a Full block with the Half open: the panel directly follows the Half', async () => {
+    const { container } = renderWith([half('a', 0), full('b', 1)]);
+    await open('Edit text block');
+    expect(order(container)).toEqual(['cell0', 'panel', 'cell1']);
+  });
+
+  test('opening the last block of a row puts the panel right after it', async () => {
+    const { container } = renderWith([half('a', 0), half('b', 1), half('c', 2)]);
+    await open('Edit text block 2');
+    expect(order(container)).toEqual(['cell0', 'cell1', 'panel', 'cell2']);
+    await open('Edit text block 3');
+    expect(order(container)).toEqual(['cell0', 'cell1', 'cell2', 'panel']);
+  });
+
+  test('when a width change moves the panel, the focused field keeps focus', async () => {
+    const onChange = jest.fn();
+    const blocks = [half('a', 0), half('b', 1)];
+    const { container, rerender } = renderWith(blocks, onChange);
+    await open('Edit text block 1');
+    const heading = screen.getByLabelText('Heading');
+    heading.focus();
+    const wider = [{ ...blocks[0], layout: undefined }, blocks[1]];
+    delete wider[0].layout;
+    rerender(<Canvas publicKey="GABC" components={wider} onChange={onChange} theme={theme} pages={[]} isLoading={false} products={[]} productsLoading={false} />);
+    expect(order(container)).toEqual(['cell0', 'panel', 'cell1']);
+    expect(screen.getByLabelText('Heading')).toBe(heading);
+    expect(heading).toHaveFocus();
+    // And back: this time the panel's own node moves to after B.
+    rerender(<Canvas publicKey="GABC" components={blocks} onChange={onChange} theme={theme} pages={[]} isLoading={false} products={[]} productsLoading={false} />);
+    expect(order(container)).toEqual(['cell0', 'cell1', 'panel']);
+    expect(screen.getByLabelText('Heading')).toBe(heading);
+    expect(heading).toHaveFocus();
+  });
 });

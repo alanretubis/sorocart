@@ -7,12 +7,12 @@ import { CSS } from '@dnd-kit/utilities';
 import { Bars3Icon } from '@heroicons/react/24/outline';
 import { BlockSpan, StoreComponent, ComponentType, StorePage, StoreTheme } from '@/types/store';
 import { ProductDTO } from '@/types/product';
-import { blockClasses, layoutOf, withLayout } from '@/lib/blockLayout';
+import { blockClasses, layoutOf, rowEnd, withLayout } from '@/lib/blockLayout';
 import { createComponent, MAX_BLOCKS } from '@/lib/storeContent';
 import { ComponentRenderer } from './ComponentRenderer';
 import { ComponentPalette } from './ComponentPalette';
 import { BlockSettings } from './BlockSettings';
-import { GRID_ATTR, ResizeHandle } from './ResizeHandle';
+import { ResizeHandle } from './ResizeHandle';
 
 const BLOCK_NAMES: Record<ComponentType, string> = {
   HERO: 'hero',
@@ -175,6 +175,10 @@ export const Canvas = ({
     return same.length > 1 ? `${base} ${components.slice(0, index).filter((c) => c.type === comp.type).length + 1}` : base;
   };
 
+  const openIndex = components.findIndex((c) => c.id === openId);
+  const open = openIndex === -1 ? undefined : components[openIndex];
+  const panelAfter = openIndex === -1 ? -1 : rowEnd(components.map((c) => layoutOf(c).span), openIndex);
+
   const handleToggle = (id: string) => setOpenId((current) => (current === id ? null : id));
 
   // Same path as the Layout tab: the whole component goes through handleUpdate.
@@ -226,35 +230,37 @@ export const Canvas = ({
         onDragCancel={() => setActiveId(null)}
       >
         <SortableContext items={components} strategy={rectSortingStrategy}>
-          <div className="grid grid-cols-12 gap-4" {...{ [GRID_ATTR]: '' }}>
-            {components.map((comp, index) => (
-              <React.Fragment key={comp.id}>
-                <SortableItem
-                  id={comp.id}
-                  component={comp}
-                  theme={theme}
-                  publicKey={publicKey}
-                  products={products}
-                  productsLoading={productsLoading}
-                  pages={pages}
-                  basePath={basePath}
-                  name={`${BLOCK_NAMES[comp.type]} block`}
-                  editName={editName(comp, index)}
-                  isOpen={openId === comp.id}
-                  onToggle={handleToggle}
-                  onResize={handleResize}
-                  onRemove={handleRemove}
-                />
-                {/* The settings panel is its own full-width grid row, right after its
-                    block, so narrow blocks still get a roomy editor. It is not part of
-                    the sortable cell, so it can never be dragged. */}
-                {openId === comp.id && (
-                  <div data-block-panel="" className="col-span-12 pl-9">
-                    <BlockSettings component={comp} pages={pages} onChange={handleUpdate} />
-                  </div>
-                )}
-              </React.Fragment>
-            ))}
+          <div className="grid grid-cols-12 gap-4" data-block-grid="">
+            {/* One flat keyed list (not a list of pairs), so a block or the panel
+                moves between positions without remounting. */}
+            {components.flatMap((comp, index) => [
+              <SortableItem
+                key={comp.id}
+                id={comp.id}
+                component={comp}
+                theme={theme}
+                publicKey={publicKey}
+                products={products}
+                productsLoading={productsLoading}
+                pages={pages}
+                basePath={basePath}
+                name={`${BLOCK_NAMES[comp.type]} block`}
+                editName={editName(comp, index)}
+                isOpen={openId === comp.id}
+                onToggle={handleToggle}
+                onResize={handleResize}
+                onRemove={handleRemove}
+              />,
+              // The settings panel is its own full-width grid row after the last
+              // block of the open block's row, so it never splits a shared row and
+              // narrow blocks still get a roomy editor. It is not a sortable cell,
+              // so it can never be dragged.
+              open && index === panelAfter ? (
+                <div key={`settings-${open.id}`} data-block-panel="" className="col-span-12 pl-9">
+                  <BlockSettings component={open} pages={pages} onChange={handleUpdate} />
+                </div>
+              ) : null,
+            ])}
           </div>
         </SortableContext>
         {/* The overlay follows the pointer at the dragged block's own size while the

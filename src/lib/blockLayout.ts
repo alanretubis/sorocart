@@ -31,6 +31,22 @@ export function withLayout(c: StoreComponent, layout: BlockLayout): StoreCompone
   return rest;
 }
 
+// Index of the last block in the grid row that holds block `index`, at md and
+// up. Rows fill left to right and a block that would pass 12 columns starts a
+// new row, as CSS grid auto-placement does with these spans.
+export function rowEnd(spans: readonly number[], index: number): number {
+  let used = 0;
+  for (let i = 0; i < spans.length; i++) {
+    const span = Math.min(Math.max(spans[i], 1), 12);
+    if (used + span > 12) {
+      if (i > index) return i - 1;
+      used = 0;
+    }
+    used += span;
+  }
+  return spans.length - 1;
+}
+
 const luminance = (hex: string): number => {
   const [r, g, b] = [1, 3, 5].map((i) => {
     const v = parseInt(hex.slice(i, i + 2), 16) / 255;

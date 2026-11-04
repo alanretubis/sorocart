@@ -1,4 +1,4 @@
-import { DEFAULT_LAYOUT, SPANS, isDefaultLayout, layoutOf, nearestSpan, readableTextOn } from '@/lib/blockLayout';
+import { DEFAULT_LAYOUT, SPANS, isDefaultLayout, layoutOf, nearestSpan, readableTextOn, rowEnd, withLayout } from '@/lib/blockLayout';
 import { createComponent } from '@/lib/storeContent';
 import { THEME_PRESETS } from '@/lib/themePresets';
 
@@ -88,4 +88,36 @@ describe('grid classes', () => {
     expect(cornersClass({ ...DEFAULT_LAYOUT, corners: 'square' }, 'rounded-lg')).toBe('rounded-none');
     expect(cornersClass({ ...DEFAULT_LAYOUT, corners: 'rounded' }, 'rounded-lg')).toBe('rounded-2xl');
   });
+});
+
+describe('withLayout', () => {
+  test('a default layout leaves no layout key, without mutating the input', () => {
+    const c = { ...createComponent('HERO', 'h', 0), layout: { ...DEFAULT_LAYOUT, span: 6 as const } };
+    const snapshot = JSON.parse(JSON.stringify(c));
+    const out = withLayout(c, { ...DEFAULT_LAYOUT });
+    expect('layout' in out).toBe(false);
+    expect(out).toEqual({ ...createComponent('HERO', 'h', 0) });
+    expect(c).toEqual(snapshot);
+    expect(out).not.toBe(c);
+  });
+
+  test('a non-default layout is kept, without mutating the input', () => {
+    const c = createComponent('TEXT_BLOCK', 't', 1);
+    const layout = { ...DEFAULT_LAYOUT, span: 4 as const, padding: 'compact' as const };
+    const out = withLayout(c, layout);
+    expect(out.layout).toEqual(layout);
+    expect(out.props).toBe(c.props);
+    expect('layout' in c).toBe(false);
+  });
+});
+
+test('rowEnd finds the last block of a block\'s grid row', () => {
+  expect(rowEnd([6, 6], 0)).toBe(1);
+  expect(rowEnd([4, 4, 4, 4], 0)).toBe(2);
+  expect(rowEnd([4, 4, 4, 4], 3)).toBe(3);
+  expect(rowEnd([6, 12], 0)).toBe(0);
+  expect(rowEnd([6, 6, 6], 1)).toBe(1);
+  expect(rowEnd([6, 6, 6], 2)).toBe(2);
+  expect(rowEnd([8, 6, 6], 1)).toBe(2);
+  expect(rowEnd([3, 9, 12], 1)).toBe(1);
 });

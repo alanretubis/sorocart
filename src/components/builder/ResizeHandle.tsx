@@ -60,6 +60,8 @@ export const ResizeHandle = ({ span, label, onResize }: Props) => {
   const drag = useRef<Drag | null>(null);
   const [dragSpan, setDragSpan] = useState<BlockSpan | null>(null);
 
+  // Ends on pointerup/cancel, and also when the browser drops the capture
+  // without either (window blur, app switch), so a drag can never get stuck.
   const end = (e: React.PointerEvent<HTMLDivElement>) => {
     const d = drag.current;
     if (!d || d.pointerId !== e.pointerId) return;
@@ -88,7 +90,8 @@ export const ResizeHandle = ({ span, label, onResize }: Props) => {
       }}
       onPointerDown={(e) => {
         e.stopPropagation();
-        if (e.button !== 0) return;
+        // One drag at a time: a second finger or a stray pointerdown never restarts it.
+        if (e.button !== 0 || !e.isPrimary || drag.current) return;
         const grid = e.currentTarget.closest(`[${GRID_ATTR}]`);
         const step = grid ? columnStep(grid) : null;
         if (!step) return;
@@ -100,6 +103,11 @@ export const ResizeHandle = ({ span, label, onResize }: Props) => {
       onPointerMove={(e) => {
         const d = drag.current;
         if (!d || d.pointerId !== e.pointerId) return;
+        // A mouse moving with no button down means the release was missed.
+        if (e.pointerType === 'mouse' && e.buttons === 0) {
+          end(e);
+          return;
+        }
         const next = nearestSpan(d.startSpan + (e.clientX - d.startX) / d.step);
         if (next === d.last) return;
         d.last = next;
@@ -108,6 +116,7 @@ export const ResizeHandle = ({ span, label, onResize }: Props) => {
       }}
       onPointerUp={end}
       onPointerCancel={end}
+      onLostPointerCapture={end}
     >
       <span
         aria-hidden="true"
