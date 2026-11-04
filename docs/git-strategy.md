@@ -74,6 +74,12 @@ Note: this phase's cart/checkout work overlaps with Phase 3's `feature/checkout-
 
 Note: numbered after Phase 9 but independent of Phases 7–9, so it can be built first. It adds pages and links to the same unauthenticated `/api/store/*` write endpoints, so the Phase 6 deployment blocker still applies.
 
+### Phase 11: UI Framework and Layout Controls
+- `feature/shadcn-ui`: Adopt shadcn/ui (Radix primitives on Tailwind) for the builder's forms, dialogs, alerts and toasts, and for the storefront's controls without changing the storefront's look. No data changes.
+- `feature/layout-controls`: Per-block size and appearance (width on a 12-column grid, minimum height, padding, background, corners) and drag-and-drop to place, resize and insert blocks and to reorder pages and navigation links. Depends on `feature/shadcn-ui`. Plan: `docs/superpowers/plans/2026-11-04-ui-framework-and-layout-controls.md`.
+
+Note: depends on Phase 10 (`feature/store-customization`). Layout settings live inside the existing block JSON, so there is no schema change. The Phase 6 deployment blocker still applies.
+
 ## Merge Criteria
 Every feature branch must meet the following before merging into `develop`:
 1. **Linting:** Pass TypeScript and ESLint checks.
