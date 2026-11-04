@@ -69,6 +69,11 @@ Note: this phase's cart/checkout work overlaps with Phase 3's `feature/checkout-
 ### Phase 9: AI-Assisted Tools (optional)
 - `feature/ai-product-copy`: LLM-assisted drafting of product descriptions/titles. Requires a separate decision on LLM provider and API cost before scoping — not just a feature choice like the others on this list.
 
+### Phase 10: Store Customization
+- `feature/store-customization`: Owner-configurable storefronts. Editable settings for every block (text, headings, buttons and links, alignment), multiple pages per store (`/store/{publicKey}/{slug}`), and a configurable navbar or sidebar linking to those pages or to outside addresses. All of it goes through the existing draft, preview and publish flow. Plan: `docs/superpowers/plans/2026-11-04-store-customization.md`.
+
+Note: numbered after Phase 9 but independent of Phases 7–9, so it can be built first. It adds pages and links to the same unauthenticated `/api/store/*` write endpoints, so the Phase 6 deployment blocker still applies.
+
 ## Merge Criteria
 Every feature branch must meet the following before merging into `develop`:
 1. **Linting:** Pass TypeScript and ESLint checks.

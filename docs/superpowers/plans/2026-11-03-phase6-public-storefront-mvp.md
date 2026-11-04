@@ -8,7 +8,7 @@
 
 **Tech Stack:** Next.js 14 App Router (new dynamic route), Prisma/PostgreSQL, Tailwind. No new dependencies.
 
-**Spec:** `docs/git-strategy.md` Phase 6 (added in this conversation), plus the Shopify/WooCommerce feature research discussed with the user (public storefront gates the rest; search/filter is client-side over an already-fetched list; low-stock and dashboard are small, additive).
+**Spec:** `docs/git-strategy.md` Phase 6 (added in this conversation), plus the feature research discussed with the user (public storefront gates the rest; search/filter is client-side over an already-fetched list; low-stock and dashboard are small, additive).
 
 ## Global Constraints
 
@@ -140,7 +140,7 @@ In both `src/app/api/store/products/route.ts` and `src/app/api/store/products/[i
 
 In `src/components/builder/ProductManager.tsx`: add a `lowStockThreshold` text input (default value `'5'`) next to the existing `inventory` input, with the same client-side validation shape already used for `inventory` (non-negative integer, inline error on failure, blocking submit) — reuse the existing `inventoryError`-style pattern with a new `lowStockThresholdError` state. Pass the parsed value into `addProduct`. In the product list item, add a small badge (e.g. `<span className="text-xs text-amber-600 font-medium">Low stock</span>`) shown when `product.inventory <= product.lowStockThreshold`.
 
-In `src/components/builder/ProductGridBlock.tsx`: add the same badge (same condition, same visual treatment) to each product card, next to the existing inventory line — this is deliberately shown to shoppers too (a common Shopify/WooCommerce urgency pattern), not just store owners.
+In `src/components/builder/ProductGridBlock.tsx`: add the same badge (same condition, same visual treatment) to each product card, next to the existing inventory line — this is deliberately shown to shoppers too (a common e-commerce urgency pattern), not just store owners.
 
 - [ ] **Step 6: Verify types**
 
