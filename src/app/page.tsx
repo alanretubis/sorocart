@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { SunIcon, MoonIcon } from '@heroicons/react/24/outline';
 
 import { useAuthStore } from '@/store/authStore';
@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { PublishPanel } from '@/components/builder/PublishPanel';
 import { NavigationEditor } from '@/components/builder/NavigationEditor';
 import { PageManager } from '@/components/builder/PageManager';
+import { StartingPoint, isEmptyDraft } from '@/components/builder/StartingPoint';
 import { Toaster } from '@/components/ui/sonner';
 import { HOME_PAGE_ID } from '@/lib/storeContent';
 import { StoreComponent, StoreDraft } from '@/types/store';
@@ -66,6 +67,17 @@ export default function Home() {
     theme: layoutHook.theme,
     pages: layoutHook.pages,
     navigation: layoutHook.navigation,
+  };
+
+  const storeIsEmpty = isEmptyDraft(draft);
+  // The starting point may only act on the owner's loaded draft.
+  const draftReady = !layoutHook.isLoading && !layoutHook.loadError;
+  const editingHeading = useRef<HTMLHeadingElement>(null);
+
+  // A template replaces the whole draft in one update, so it is one save.
+  const applyTemplate = (next: StoreDraft) => {
+    layoutHook.updateDraft({ components: next.components, theme: next.theme, pages: next.pages, navigation: next.navigation });
+    setSelectedPageId(HOME_PAGE_ID);
   };
 
   const handleCanvasChange = (components: StoreComponent[]) => {
@@ -176,9 +188,17 @@ export default function Home() {
                 <>
                 <SaveErrorBanner message={layoutHook.saveError} onRetry={() => { void layoutHook.flushSaves(); }} />
                 {!layoutHook.isLoading && (
-                  <h3 className="mb-3 text-lg font-semibold text-slate-800 dark:text-white">
-                    Editing: {activePage ? activePage.title : 'Home'}
-                  </h3>
+                  <>
+                    {storeIsEmpty && <StartingPoint ready={draftReady} isEmpty onApply={applyTemplate} focusAfterApply={editingHeading} />}
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                      <h3 ref={editingHeading} tabIndex={-1} className="text-lg font-semibold text-slate-800 dark:text-white focus:outline-none">
+                        Editing: {activePage ? activePage.title : 'Home'}
+                      </h3>
+                      {!storeIsEmpty && (
+                        <StartingPoint ready={draftReady} isEmpty={false} onApply={applyTemplate} focusAfterApply={editingHeading} />
+                      )}
+                    </div>
+                  </>
                 )}
                 <Canvas
                   key={activePageId}

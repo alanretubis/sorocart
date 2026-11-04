@@ -1,6 +1,6 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { PreviewStorefront } from '@/components/storefront/PreviewStorefront';
-import { DEFAULT_THEME } from '@/hooks/useStoreLayout';
+import { DEFAULT_THEME } from '@/lib/themePresets';
 import { createComponent } from '@/lib/storeContent';
 import { StoreComponent, StorePage } from '@/types/store';
 

@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { BlockLayout, BlockSpan, StoreComponent, StorePage } from '@/types/store';
 import { CORNERS, DEFAULT_LAYOUT, HEX_COLOR, MIN_HEIGHTS, PADDINGS, SPANS, isDefaultLayout, layoutOf, withLayout } from '@/lib/blockLayout';
-import { MAX_CONTENT, MAX_LABEL, MAX_SUBTITLE, MAX_TITLE, resolveLink } from '@/lib/storeContent';
+import { GRID_COLUMNS, MAX_CONTENT, MAX_LABEL, MAX_SUBTITLE, MAX_TITLE, resolveLink } from '@/lib/storeContent';
 import { LinkPicker } from './LinkPicker';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -227,6 +227,14 @@ export const BlockSettings = ({ component, pages, onChange }: Props) => {
     }
     case 'PRODUCT_GRID': {
       const { props } = component;
+      // Default stores no key at all, so the grid keeps its original columns.
+      const setColumns = (value: string) => {
+        const columns = GRID_COLUMNS.find((c) => String(c) === value);
+        const next = { ...props };
+        if (columns === undefined) delete next.columns;
+        else next.columns = columns;
+        onChange({ ...component, props: next });
+      };
       fields = (
         <>
           <TextField id={fid('heading')} label="Heading" value={props.heading} max={MAX_TITLE} onChange={(heading) => onChange({ ...component, props: { ...props, heading } })} />
@@ -237,6 +245,20 @@ export const BlockSettings = ({ component, pages, onChange }: Props) => {
               onCheckedChange={(showSearch) => onChange({ ...component, props: { ...props, showSearch } })}
             />
             <Label htmlFor={fid('search')} className="text-sm text-slate-700">Show search box</Label>
+          </div>
+          <div>
+            <Label htmlFor={fid('columns')} className={labelClass}>Columns</Label>
+            <Select value={props.columns === undefined ? 'default' : String(props.columns)} onValueChange={setColumns}>
+              <SelectTrigger id={fid('columns')} className={fieldClass}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="default">Default</SelectItem>
+                {GRID_COLUMNS.map((c) => (
+                  <SelectItem key={c} value={String(c)}>{`${c} columns`}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
         </>
       );

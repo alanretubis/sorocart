@@ -1,6 +1,7 @@
 import {
   BlockLayout,
   ComponentType,
+  GridColumns,
   LinkTarget,
   NavLink,
   StoreComponent,
@@ -27,6 +28,9 @@ const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const BLOCK_TYPES: ComponentType[] = ['HERO', 'PRODUCT_GRID', 'TEXT_BLOCK', 'CONTACT_FORM'];
 const isBlockType = (v: unknown): v is ComponentType => BLOCK_TYPES.includes(v as ComponentType);
+
+export const GRID_COLUMNS: readonly GridColumns[] = [2, 3, 4, 5];
+export const isGridColumns = (v: unknown): v is GridColumns => GRID_COLUMNS.some((c) => c === v);
 
 export function createComponent(type: ComponentType, id: string, position: number): StoreComponent {
   switch (type) {
@@ -111,7 +115,12 @@ function normalizeBase(raw: unknown, index: number): StoreComponent | null {
         id,
         position,
         type: 'PRODUCT_GRID',
-        props: { heading: str(p.heading), showSearch: typeof p.showSearch === 'boolean' ? p.showSearch : true },
+        props: {
+          heading: str(p.heading),
+          showSearch: typeof p.showSearch === 'boolean' ? p.showSearch : true,
+          // Kept only when allowed; a missing or invalid count is left out, never defaulted.
+          ...(isGridColumns(p.columns) ? { columns: p.columns } : {}),
+        },
       };
     case 'CONTACT_FORM':
       return { id, position, type: 'CONTACT_FORM', props: { heading: typeof p.heading === 'string' ? p.heading : 'Contact Us', intro: str(p.intro) } };
@@ -259,9 +268,14 @@ function checkBlocks(raw: unknown, where: string): { error: string } | { blocks:
         if (tooLong(b.props.heading, MAX_TITLE)) return { error: `${where}: text heading is too long` };
         if (tooLong(b.props.content, MAX_CONTENT)) return { error: `${where}: text content is too long` };
         break;
-      case 'PRODUCT_GRID':
+      case 'PRODUCT_GRID': {
         if (tooLong(b.props.heading, MAX_TITLE)) return { error: `${where}: product grid heading is too long` };
+        // Normalizing drops an invalid count, so check what was sent.
+        const rawProps = (raw[i] as Obj).props;
+        if (isObj(rawProps) && rawProps.columns !== undefined && !isGridColumns(rawProps.columns))
+          return { error: `${where}: block "${b.id}" has an invalid column count` };
         break;
+      }
       case 'CONTACT_FORM':
         if (tooLong(b.props.heading, MAX_TITLE)) return { error: `${where}: contact heading is too long` };
         if (tooLong(b.props.intro, MAX_SUBTITLE)) return { error: `${where}: contact intro is too long` };

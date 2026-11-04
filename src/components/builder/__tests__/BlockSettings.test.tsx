@@ -119,7 +119,7 @@ describe('every field has an associated label and a length limit', () => {
   const cases: Array<[string, StoreComponent, string[]]> = [
     ['HERO', createComponent('HERO', 'h', 0), ['Title', 'Subtitle', 'Button label', 'Link', 'Alignment']],
     ['TEXT_BLOCK', createComponent('TEXT_BLOCK', 't', 0), ['Heading', 'Text']],
-    ['PRODUCT_GRID', createComponent('PRODUCT_GRID', 'g', 0), ['Heading', 'Show search box']],
+    ['PRODUCT_GRID', createComponent('PRODUCT_GRID', 'g', 0), ['Heading', 'Show search box', 'Columns']],
     ['CONTACT_FORM', createComponent('CONTACT_FORM', 'c', 0), ['Heading', 'Intro']],
   ];
   test.each(cases)('%s', (_name, component, labels) => {
@@ -327,5 +327,44 @@ describe('Layout tab', () => {
     await userEvent.type(title, '!');
     expect(title).toHaveFocus();
     expect(title).toHaveValue('Kept!');
+  });
+});
+
+describe('product grid columns', () => {
+  const grid = () => {
+    const g = createComponent('PRODUCT_GRID', 'g', 0);
+    if (g.type !== 'PRODUCT_GRID') throw new Error('unreachable');
+    return g;
+  };
+
+  test('the Content tab has a Columns select with Default and 2 to 5', async () => {
+    render(<BlockSettings component={grid()} pages={pages} onChange={jest.fn()} />);
+    const trigger = screen.getByRole('combobox', { name: 'Columns' });
+    expect(trigger).toHaveTextContent('Default');
+    await userEvent.click(trigger);
+    const options = await screen.findAllByRole('option');
+    expect(options.map((o) => o.textContent)).toEqual(['Default', '2 columns', '3 columns', '4 columns', '5 columns']);
+  });
+
+  test('choosing 4 columns reports props.columns 4', async () => {
+    const onChange = jest.fn();
+    const g = grid();
+    render(<BlockSettings component={g} pages={pages} onChange={onChange} />);
+    await chooseOption('Columns', '4 columns');
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith({ ...g, props: { ...g.props, columns: 4 } });
+  });
+
+  test('choosing Default removes the key', async () => {
+    const onChange = jest.fn();
+    const g = grid();
+    const withColumns = { ...g, props: { ...g.props, columns: 5 as const } };
+    render(<BlockSettings component={withColumns} pages={pages} onChange={onChange} />);
+    expect(screen.getByRole('combobox', { name: 'Columns' })).toHaveTextContent('5 columns');
+    await chooseOption('Columns', 'Default');
+    expect(onChange).toHaveBeenCalledTimes(1);
+    const next = onChange.mock.calls[0][0];
+    expect(next).toEqual(g);
+    expect('columns' in next.props).toBe(false);
   });
 });

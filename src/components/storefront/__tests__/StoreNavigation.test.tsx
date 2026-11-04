@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { StoreNavigation } from '@/components/storefront/StoreNavigation';
-import { DEFAULT_THEME } from '@/hooks/useStoreLayout';
+import { DEFAULT_THEME } from '@/lib/themePresets';
 import { StoreNavigation as Nav, StorePage } from '@/types/store';
 
 const pages: StorePage[] = [{ id: 'p1', title: 'About', slug: 'about', components: [] }];

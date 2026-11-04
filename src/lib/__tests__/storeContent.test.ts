@@ -309,3 +309,47 @@ describe('block layout', () => {
     expect(validateContent({ layout: [raw()] }).ok).toBe(true);
   });
 });
+
+describe('product grid columns', () => {
+  const grid = (columns?: unknown) => ({
+    id: 'g1',
+    position: 0,
+    type: 'PRODUCT_GRID',
+    props: columns === undefined ? { heading: 'H', showSearch: true } : { heading: 'H', showSearch: true, columns },
+  });
+
+  test('normalize keeps 2 to 5 and never writes a default', () => {
+    for (const columns of [2, 3, 4, 5]) {
+      const [c] = normalizeComponents([grid(columns)]);
+      expect(c.type === 'PRODUCT_GRID' && c.props.columns).toBe(columns);
+    }
+    const [plain] = normalizeComponents([grid()]);
+    expect(plain.props).toEqual({ heading: 'H', showSearch: true });
+    expect('columns' in plain.props).toBe(false);
+  });
+
+  test('normalize drops a column count that is not allowed', () => {
+    for (const columns of [6, 1, 0, '4', null, 4.5]) {
+      const [c] = normalizeComponents([grid(columns)]);
+      expect('columns' in c.props).toBe(false);
+    }
+  });
+
+  test('validateContent rejects other column counts and names the block', () => {
+    for (const columns of [6, 1, '4', null]) {
+      const r = validateContent({ layout: [grid(columns)] });
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.error).toMatch(/g1/);
+    }
+    const onPage = validateContent({ layout: [], pages: [{ id: 'p', title: 'P', slug: 'p', components: [grid(6)] }] });
+    expect(onPage.ok).toBe(false);
+  });
+
+  test('validateContent accepts 2 to 5 and no column count', () => {
+    for (const columns of [undefined, 2, 3, 4, 5]) {
+      const r = validateContent({ layout: [grid(columns)] });
+      expect(r.ok).toBe(true);
+      if (r.ok) expect(r.layout).toEqual(normalizeComponents([grid(columns)]));
+    }
+  });
+});
