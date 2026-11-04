@@ -1,13 +1,15 @@
 import { defineConfig } from '@playwright/test';
+import { assertTestDatabaseUrl } from './tests/e2e/helpers/test-db-url';
 
 const PORT = 3100;
-const TEST_DATABASE_URL =
+// Throws at load time unless the URL targets exactly `sorocart_test`.
+const TEST_DATABASE_URL = assertTestDatabaseUrl(
   process.env.E2E_DATABASE_URL ??
-  'postgresql://postgres:postgres@localhost:5432/sorocart_test?schema=public';
+    'postgresql://postgres:postgres@localhost:5432/sorocart_test?schema=public',
+);
 
 // The e2e app is built into its own directory so it never touches the
 // development build in `.next` (the dev server on port 3000 keeps running).
-const serverEnv = `NEXT_DIST_DIR=.next-e2e DATABASE_URL='${TEST_DATABASE_URL}'`;
 
 export default defineConfig({
   testDir: 'tests/e2e',
@@ -19,6 +21,7 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     reducedMotion: 'reduce',
+    serviceWorkers: 'block',
   },
   projects: [
     {
@@ -36,9 +39,11 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `${serverEnv} npx next build && ${serverEnv} npx next start -p ${PORT}`,
+    command: `npx next build && npx next start -p ${PORT}`,
+    env: { NEXT_DIST_DIR: '.next-e2e', DATABASE_URL: TEST_DATABASE_URL },
     url: `http://localhost:${PORT}`,
-    reuseExistingServer: !process.env.CI,
+    // Opt-in: a server already on this port may have been built against another database.
+    reuseExistingServer: process.env.E2E_REUSE_SERVER === '1' && !process.env.CI,
     timeout: 300_000,
   },
 });

@@ -174,13 +174,13 @@ After dependency changes, rebuild with `docker compose up --build -d -V app` bec
 Jest (jsdom) cannot check layout, real pointer input or scrolling, so `tests/e2e/*.spec.ts` run the real app in Chromium. They run on the **host** (not in the `app` container), against a production build served on port 3100 and an isolated Postgres database.
 
 ```bash
+npx playwright install chromium   # once per machine (CI uses `npx playwright install --with-deps chromium`)
 docker compose up -d db        # Postgres must be running (port 5432 is published)
 scripts/test-db.sh             # creates sorocart_test if missing, then `prisma db push` into it
 npm run test:e2e               # headless, `desktop` (1280x800) and `mobile` (375x667 touch) projects
 npm run test:e2e:ui            # Playwright UI mode
-npx playwright install chromium   # once per machine
 ```
 
-- `scripts/test-db.sh` refuses to run unless the target database is exactly `sorocart_test`. Override the connection with `E2E_DATABASE_URL` (default `postgresql://postgres:postgres@localhost:5432/sorocart_test?schema=public`). The development database `sorocart` is never touched.
-- Isolation from the dev app: Playwright builds into `.next-e2e` (`NEXT_DIST_DIR`) and serves on port 3100, so the dev server on port 3000 and its `.next` build keep running. Locally an already-running server on 3100 is reused; CI always starts a fresh one.
-- Artifacts (traces, failure screenshots, review screenshots) go to `test-results/` and `playwright-report/`. They are git-ignored and **never committed**; there are no baseline images or pixel comparisons. Tests assert layout, computed styles and behaviour instead.
+- `scripts/test-db.sh` refuses to run unless the target database is exactly `sorocart_test`. Override the connection with `E2E_DATABASE_URL` (default `postgresql://postgres:postgres@localhost:5432/sorocart_test?schema=public`). `playwright.config.ts` enforces the same rule (`tests/e2e/helpers/test-db-url.ts`) and throws at load time for any other database name. The development database `sorocart` is never touched.
+- Isolation from the dev app: Playwright builds into `.next-e2e` (`NEXT_DIST_DIR`) and serves on port 3100, so the dev server on port 3000 and its `.next` build keep running. A server already listening on 3100 is NOT reused by default, because it may have been built against another database. Set `E2E_REUSE_SERVER=1` to reuse one locally for faster reruns, only if you started it yourself against `sorocart_test`; CI always starts a fresh one.
+- Artifacts (traces, failure screenshots) and review screenshots are saved under `test-results/` (reports in `playwright-report/`). They are git-ignored and **never committed**; there are no baseline images or pixel comparisons. Tests assert layout, computed styles and behaviour instead.

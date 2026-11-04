@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-const UNKNOWN_STORE_KEY = 'GTESTNOSUCHSTORE'.padEnd(56, 'A');
+const UNKNOWN_STORE_KEY = `GTESTNOSUCHSTORE${'A'.repeat(40)}`;
 
 test('home page loads with the SoroCart heading and no console errors', async ({ page }) => {
   const problems: string[] = [];
@@ -17,7 +17,6 @@ test('home page loads with the SoroCart heading and no console errors', async ({
 });
 
 test('an unknown public store shows the not-set-up message', async ({ page }) => {
-  expect(UNKNOWN_STORE_KEY).toHaveLength(56);
   await page.goto(`/store/${UNKNOWN_STORE_KEY}`);
   await expect(page.getByText("This store hasn't been set up yet.")).toBeVisible();
 });
