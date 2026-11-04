@@ -199,3 +199,133 @@ describe('in the Canvas', () => {
     expect(edits[1]).toHaveAttribute('aria-expanded', 'false');
   });
 });
+
+describe('Layout tab', () => {
+  const openLayout = async () => userEvent.click(screen.getByRole('tab', { name: 'Layout' }));
+  const withLayout = (c: StoreComponent, layout: NonNullable<StoreComponent['layout']>): StoreComponent => ({ ...c, layout });
+  const blocks: Array<[string, StoreComponent]> = [
+    ['HERO', createComponent('HERO', 'h', 0)],
+    ['TEXT_BLOCK', createComponent('TEXT_BLOCK', 't', 0)],
+    ['PRODUCT_GRID', createComponent('PRODUCT_GRID', 'g', 0)],
+    ['CONTACT_FORM', createComponent('CONTACT_FORM', 'c', 0)],
+  ];
+
+  test('has Content and Layout tabs, Content first', () => {
+    render(<BlockSettings component={blocks[0][1]} pages={pages} onChange={jest.fn()} />);
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((t) => t.textContent)).toEqual(['Content', 'Layout']);
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByLabelText('Title')).toBeVisible();
+  });
+
+  test('shows width, height, padding, corners and background controls', async () => {
+    render(<BlockSettings component={blocks[0][1]} pages={pages} onChange={jest.fn()} />);
+    await openLayout();
+    expect(screen.getByRole('combobox', { name: 'Width' })).toHaveTextContent('Full width (12 of 12)');
+    await userEvent.click(screen.getByRole('combobox', { name: 'Width' }));
+    for (const name of ['Quarter (3 of 12)', 'Third (4 of 12)', 'Half (6 of 12)', 'Two thirds (8 of 12)', 'Three quarters (9 of 12)', 'Full width (12 of 12)']) {
+      expect(await screen.findByRole('option', { name })).toBeInTheDocument();
+    }
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('combobox', { name: 'Minimum height' })).toHaveTextContent('Auto');
+    expect(screen.getByRole('combobox', { name: 'Padding' })).toHaveTextContent('Block default');
+    expect(screen.getByRole('combobox', { name: 'Corners' })).toHaveTextContent('Block default');
+    expect(screen.getByLabelText('Background colour')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clear' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reset layout' })).toBeDisabled();
+  });
+
+  test.each(blocks)('a width change works on %s', async (_n, block) => {
+    const onChange = jest.fn();
+    render(<BlockSettings component={block} pages={pages} onChange={onChange} />);
+    await openLayout();
+    await chooseOption('Width', 'Half (6 of 12)');
+    expect(onChange).toHaveBeenCalledWith({ ...block, layout: { span: 6, minHeight: 'auto', padding: 'default', background: null, corners: 'default' } });
+  });
+
+  test('every select reports its own field', async () => {
+    const onChange = jest.fn();
+    render(<BlockSettings component={blocks[1][1]} pages={pages} onChange={onChange} />);
+    await openLayout();
+    await chooseOption('Minimum height', 'Large');
+    expect(onChange.mock.lastCall[0].layout.minHeight).toBe('lg');
+    await chooseOption('Padding', 'Spacious');
+    expect(onChange.mock.lastCall[0].layout.padding).toBe('spacious');
+    await chooseOption('Corners', 'Rounded');
+    expect(onChange.mock.lastCall[0].layout.corners).toBe('rounded');
+  });
+
+  test('setting everything back to defaults omits the layout key', async () => {
+    const onChange = jest.fn();
+    const hero = withLayout(blocks[0][1], { span: 6, minHeight: 'auto', padding: 'default', background: null, corners: 'default' });
+    render(<BlockSettings component={hero} pages={pages} onChange={onChange} />);
+    await openLayout();
+    await chooseOption('Width', 'Full width (12 of 12)');
+    const result = onChange.mock.lastCall[0];
+    expect('layout' in result).toBe(false);
+    expect(result).toEqual(blocks[0][1]);
+  });
+
+  test('an invalid background shows an error and does not call onChange; a valid one does', async () => {
+    const onChange = jest.fn();
+    render(<BlockSettings component={blocks[0][1]} pages={pages} onChange={onChange} />);
+    await openLayout();
+    const input = screen.getByLabelText('Background colour');
+    await userEvent.type(input, '#12');
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(input).toHaveValue('#12');
+    expect(onChange).not.toHaveBeenCalled();
+    await userEvent.type(input, '3456');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.lastCall[0].layout.background).toBe('#123456');
+  });
+
+  test('accepts an uppercase colour and the native picker', async () => {
+    const onChange = jest.fn();
+    render(<BlockSettings component={blocks[0][1]} pages={pages} onChange={onChange} />);
+    await openLayout();
+    await userEvent.type(screen.getByLabelText('Background colour'), '#1A2B3C');
+    expect(onChange.mock.lastCall[0].layout.background).toBe('#1A2B3C');
+    fireEvent.change(screen.getByLabelText('Background colour picker'), { target: { value: '#00ff00' } });
+    expect(onChange.mock.lastCall[0].layout.background).toBe('#00ff00');
+    expect(screen.getByLabelText('Background colour')).toHaveValue('#00ff00');
+  });
+
+  test('Clear removes the background and, when nothing else is set, the layout key', async () => {
+    const onChange = jest.fn();
+    const hero = withLayout(blocks[0][1], { span: 12, minHeight: 'auto', padding: 'default', background: '#1a2b3c', corners: 'default' });
+    render(<BlockSettings component={hero} pages={pages} onChange={onChange} />);
+    await openLayout();
+    expect(screen.getByLabelText('Background colour')).toHaveValue('#1a2b3c');
+    await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    expect('layout' in onChange.mock.lastCall[0]).toBe(false);
+    expect(screen.getByLabelText('Background colour')).toHaveValue('');
+  });
+
+  test('Reset layout restores defaults', async () => {
+    const onChange = jest.fn();
+    const hero = withLayout(blocks[0][1], { span: 4, minHeight: 'lg', padding: 'none', background: '#1a2b3c', corners: 'square' });
+    render(<BlockSettings component={hero} pages={pages} onChange={onChange} />);
+    await openLayout();
+    await userEvent.click(screen.getByRole('button', { name: 'Reset layout' }));
+    expect('layout' in onChange.mock.lastCall[0]).toBe(false);
+    expect(onChange.mock.lastCall[0]).toEqual(blocks[0][1]);
+  });
+
+  test('switching tabs keeps Content values and the same input elements', async () => {
+    render(<Harness initial={[createComponent('HERO', 'h', 0)]} />);
+    await userEvent.click(screen.getByRole('button', { name: /^Edit .* block( \d+)?$/ }));
+    const title = screen.getByLabelText('Title');
+    await userEvent.clear(title);
+    await userEvent.type(title, 'Kept');
+    await userEvent.click(screen.getByRole('tab', { name: 'Layout' }));
+    expect(title).not.toBeVisible();
+    await userEvent.click(screen.getByRole('tab', { name: 'Content' }));
+    expect(screen.getByLabelText('Title')).toBe(title);
+    expect(title).toHaveValue('Kept');
+    await userEvent.type(title, '!');
+    expect(title).toHaveFocus();
+    expect(title).toHaveValue('Kept!');
+  });
+});

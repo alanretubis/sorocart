@@ -1,11 +1,14 @@
 'use client';
 
-import React from 'react';
-import { StoreComponent, StorePage } from '@/types/store';
+import React, { useEffect, useRef, useState } from 'react';
+import { BlockLayout, BlockSpan, StoreComponent, StorePage } from '@/types/store';
+import { CORNERS, DEFAULT_LAYOUT, HEX_COLOR, MIN_HEIGHTS, PADDINGS, SPANS, isDefaultLayout, layoutOf } from '@/lib/blockLayout';
 import { MAX_CONTENT, MAX_LABEL, MAX_SUBTITLE, MAX_TITLE, resolveLink } from '@/lib/storeContent';
 import { LinkPicker } from './LinkPicker';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { Button } from '@/components/ui/button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -38,6 +41,146 @@ const TextField = ({ id, label, value, max, multiline, onChange }: TextFieldProp
     )}
   </div>
 );
+
+const SPAN_LABELS: Record<BlockSpan, string> = {
+  3: 'Quarter (3 of 12)',
+  4: 'Third (4 of 12)',
+  6: 'Half (6 of 12)',
+  8: 'Two thirds (8 of 12)',
+  9: 'Three quarters (9 of 12)',
+  12: 'Full width (12 of 12)',
+};
+const MIN_HEIGHT_LABELS: Record<BlockLayout['minHeight'], string> = { auto: 'Auto', sm: 'Small', md: 'Medium', lg: 'Large' };
+const PADDING_LABELS: Record<BlockLayout['padding'], string> = { default: 'Block default', none: 'None', compact: 'Compact', spacious: 'Spacious' };
+const CORNER_LABELS: Record<BlockLayout['corners'], string> = { default: 'Block default', square: 'Square', rounded: 'Rounded' };
+
+interface ChoiceProps<T extends string | number> {
+  id: string;
+  label: string;
+  value: T;
+  options: readonly T[];
+  labels: Record<T, string>;
+  onChange: (value: T) => void;
+}
+
+function Choice<T extends string | number>({ id, label, value, options, labels, onChange }: ChoiceProps<T>) {
+  return (
+    <div>
+      <Label htmlFor={id} className={labelClass}>{label}</Label>
+      <Select
+        value={String(value)}
+        onValueChange={(v) => {
+          const next = options.find((o) => String(o) === v);
+          if (next !== undefined) onChange(next);
+        }}
+      >
+        <SelectTrigger id={id} className={fieldClass}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((o) => (
+            <SelectItem key={String(o)} value={String(o)}>{labels[o]}</SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
+const LayoutSettings = ({ component, onChange }: { component: StoreComponent; onChange: (component: StoreComponent) => void }) => {
+  const fid = (name: string) => `${component.id}-layout-${name}`;
+  const layout = layoutOf(component);
+  const [text, setText] = useState(layout.background ?? '');
+  // The last background this panel reported, to tell an outside change from its own echo.
+  const emitted = useRef<string | null>(layout.background);
+  useEffect(() => {
+    if (layout.background === emitted.current) return;
+    emitted.current = layout.background;
+    setText(layout.background ?? '');
+  }, [layout.background]);
+
+  const emit = (next: BlockLayout) => {
+    emitted.current = next.background;
+    if (isDefaultLayout(next)) {
+      const rest = { ...component };
+      delete rest.layout;
+      onChange(rest);
+    } else onChange({ ...component, layout: next });
+  };
+  const set = (patch: Partial<BlockLayout>) => emit({ ...layout, ...patch });
+  const trimmed = text.trim();
+  const invalid = trimmed !== '' && !HEX_COLOR.test(trimmed);
+  const isDefault = isDefaultLayout(layout);
+
+  return (
+    <div className="flex flex-col gap-3">
+      <Choice id={fid('span')} label="Width" value={layout.span} options={SPANS} labels={SPAN_LABELS} onChange={(span) => set({ span })} />
+      <Choice id={fid('height')} label="Minimum height" value={layout.minHeight} options={MIN_HEIGHTS} labels={MIN_HEIGHT_LABELS} onChange={(minHeight) => set({ minHeight })} />
+      <Choice id={fid('padding')} label="Padding" value={layout.padding} options={PADDINGS} labels={PADDING_LABELS} onChange={(padding) => set({ padding })} />
+      <Choice id={fid('corners')} label="Corners" value={layout.corners} options={CORNERS} labels={CORNER_LABELS} onChange={(corners) => set({ corners })} />
+      <div>
+        <Label htmlFor={fid('background')} className={labelClass}>Background colour</Label>
+        <div className="flex items-center gap-2">
+          <Input
+            id={fid('background')}
+            type="text"
+            value={text}
+            maxLength={7}
+            placeholder="#rrggbb"
+            aria-invalid={invalid}
+            aria-describedby={invalid ? fid('background-error') : undefined}
+            className={fieldClass}
+            onChange={(e) => {
+              const v = e.target.value;
+              setText(v);
+              if (v.trim() === '') set({ background: null });
+              else if (HEX_COLOR.test(v.trim())) set({ background: v.trim() });
+            }}
+          />
+          <input
+            type="color"
+            aria-label="Background colour picker"
+            className="h-9 w-10 shrink-0 cursor-pointer rounded-md border border-slate-200 bg-slate-50 p-1"
+            value={layout.background && HEX_COLOR.test(layout.background) ? layout.background.toLowerCase() : '#ffffff'}
+            onChange={(e) => {
+              setText(e.target.value);
+              set({ background: e.target.value });
+            }}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={text === ''}
+            onClick={() => {
+              setText('');
+              set({ background: null });
+            }}
+          >
+            Clear
+          </Button>
+        </div>
+        {invalid && (
+          <p id={fid('background-error')} role="alert" className="mt-1 text-xs text-red-600">
+            Enter a colour like #1a2b3c.
+          </p>
+        )}
+      </div>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={isDefault && !invalid}
+        onClick={() => {
+          setText('');
+          emit(DEFAULT_LAYOUT);
+        }}
+      >
+        Reset layout
+      </Button>
+    </div>
+  );
+};
 
 export const BlockSettings = ({ component, pages, onChange }: Props) => {
   const fid = (name: string) => `${component.id}-${name}`;
@@ -114,6 +257,8 @@ export const BlockSettings = ({ component, pages, onChange }: Props) => {
     }
   }
 
+  const [tab, setTab] = useState('content');
+
   // Keys typed here (Space, Enter) must never reach a drag sensor; the drag
   // listeners live on the handle only, and this stop is a second guard.
   return (
@@ -121,7 +266,19 @@ export const BlockSettings = ({ component, pages, onChange }: Props) => {
       className="mt-2 p-4 bg-white text-slate-800 rounded-lg border border-slate-200 shadow-sm flex flex-col gap-3"
       onKeyDown={(e) => e.stopPropagation()}
     >
-      {fields}
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList className="w-full">
+          <TabsTrigger value="content" className="flex-1">Content</TabsTrigger>
+          <TabsTrigger value="layout" className="flex-1">Layout</TabsTrigger>
+        </TabsList>
+        {/* Both panels stay mounted so switching tabs never remounts the fields. */}
+        <TabsContent value="content" forceMount hidden={tab !== 'content'}>
+          <div className="flex flex-col gap-3">{fields}</div>
+        </TabsContent>
+        <TabsContent value="layout" forceMount hidden={tab !== 'layout'}>
+          <LayoutSettings component={component} onChange={onChange} />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 };
