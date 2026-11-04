@@ -57,16 +57,27 @@ const luminance = (hex: string): number => {
 
 const LIGHT_TEXT = '#ffffff';
 const DARK_TEXT = '#0f172a';
+const BLACK_TEXT = '#000000';
+const AA = 4.5;
 
-// Whichever of white or dark slate has the higher WCAG contrast on this colour.
-export function readableTextOn(hex: string): '#ffffff' | '#0f172a' {
+export type ReadableText = typeof LIGHT_TEXT | typeof DARK_TEXT | typeof BLACK_TEXT;
+
+// Text colour for this background, by WCAG contrast. White or dark slate,
+// whichever is higher, when that reaches 4.5:1. Otherwise (mid-tones such as
+// #7b7b7b, where both stop near 4.2:1) whichever of white, slate or pure black
+// is highest, so black is used only when it beats both. That reaches 4.5:1
+// wherever any of the three can; a few colours cannot reach it with any of them.
+export function readableTextOn(hex: string): ReadableText {
   // Anything that is not #rgb or #rrggbb falls back to dark text.
   const full = /^#[0-9a-fA-F]{3}$/.test(hex) ? `#${hex.slice(1).split('').map((d) => d + d).join('')}` : hex;
   if (!HEX_COLOR.test(full)) return DARK_TEXT;
   const l = luminance(full);
   const withLight = 1.05 / (l + 0.05);
   const withDark = (l + 0.05) / (luminance(DARK_TEXT) + 0.05);
-  return withLight > withDark ? LIGHT_TEXT : DARK_TEXT;
+  const withBlack = (l + 0.05) / 0.05;
+  const best = Math.max(withLight, withDark);
+  if (best >= AA || withBlack <= best) return withLight > withDark ? LIGHT_TEXT : DARK_TEXT;
+  return BLACK_TEXT;
 }
 
 // Nearest allowed span; on a tie the smaller span wins.

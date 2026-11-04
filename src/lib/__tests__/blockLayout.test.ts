@@ -47,6 +47,41 @@ describe('blockLayout', () => {
   test.each(THEME_PRESETS.map((p) => [p.name, p.theme.primaryColor]))('readable text on %s primary %s', (_n, hex) => {
     expect(contrast(hex, readableTextOn(hex))).toBeGreaterThanOrEqual(4.5);
   });
+  test('the theme presets keep their text colours', () => {
+    const byName = Object.fromEntries(THEME_PRESETS.map((p) => [p.name, readableTextOn(p.theme.primaryColor)]));
+    expect(byName).toEqual({ Classic: '#0f172a', Sunset: '#0f172a', Forest: '#0f172a', Midnight: '#ffffff' });
+  });
+  test('each of white, slate and black is a candidate; black only when it beats both', () => {
+    expect(readableTextOn('#000000')).toBe('#ffffff');
+    expect(readableTextOn('#ffffff')).toBe('#0f172a');
+    // Mid-tones where neither white nor slate reaches 4.5:1 but black does.
+    for (const hex of ['#dc19c3', '#7b7b7b']) {
+      expect(contrast(hex, '#ffffff')).toBeLessThan(4.5);
+      expect(contrast(hex, '#0f172a')).toBeLessThan(4.5);
+      expect(readableTextOn(hex)).toBe('#000000');
+      expect(contrast(hex, '#000000')).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+  test('a sweep of colours: 4.5:1 wherever a candidate reaches it, never worse than white or slate', () => {
+    const steps = Array.from({ length: 18 }, (_, i) => Math.min(255, i * 15));
+    const hex2 = (n: number) => n.toString(16).padStart(2, '0');
+    let blacks = 0;
+    for (const r of steps)
+      for (const g of steps)
+        for (const b of steps) {
+          const hex = `#${hex2(r)}${hex2(g)}${hex2(b)}`;
+          const chosen = readableTextOn(hex);
+          const got = contrast(hex, chosen);
+          const [w, s, k] = ['#ffffff', '#0f172a', '#000000'].map((t) => contrast(hex, t));
+          if (Math.max(w, s, k) >= 4.5) expect(got).toBeGreaterThanOrEqual(4.5);
+          expect(got).toBeGreaterThanOrEqual(Math.max(w, s));
+          if (chosen === '#000000') {
+            blacks++;
+            expect(k).toBeGreaterThan(Math.max(w, s));
+          }
+        }
+    expect(blacks).toBeGreaterThan(0);
+  });
   test('nearestSpan snaps, ties to the smaller', () => {
     expect(nearestSpan(5)).toBe(4);
     expect(nearestSpan(7)).toBe(6);
