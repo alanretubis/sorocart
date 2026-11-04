@@ -13,138 +13,148 @@ This document describes how to write and run tests for **every new feature** in 
 ---
 
 ## Project Test Setup
-The repository already includes the following dev dependencies in `package.json`:
-```json
-"devDependencies": {
-  "jest": "^29.0.0",
-  "@testing-library/react": "^14.0.0",
-  "@testing-library/jest-dom": "^6.0.0",
-  "ts-jest": "^29.0.0",
-  "babel-jest": "^29.0.0"
-}
+Jest, React Testing Library and `@testing-library/jest-dom` / `user-event` are dev dependencies in `package.json`. Configuration lives in the repo root:
+
+- `jest.config.js` uses `next/jest`, so SWC compiles TypeScript and JSX (`tsconfig.json` sets `jsx: preserve`, which is why `ts-jest` is not used). The default environment is `jsdom`, and `@/*` maps to `src/*`.
+- `jest.setup.ts` imports `@testing-library/jest-dom` for matchers such as `toBeInTheDocument`.
+- Tests are files named `*.test.ts` / `*.test.tsx` under `src/`, usually in a `__tests__` folder next to the code.
+- API route tests run in Node instead of jsdom. Put this docblock at the very top of the file:
+  ```ts
+  /** @jest-environment node */
+  ```
+
+The app runs in Docker, so run tests there:
+```bash
+docker compose exec -T app npm run test:ci
+docker compose exec -T app npx tsc --noEmit
 ```
-Add a `jest.config.js` at the project root:
-```js
-module.exports = {
-  testEnvironment: 'jsdom',
-  transform: { '^.+\\.[tj]sx?$': 'ts-jest' },
-  moduleNameMapper: { '^@/(.*)$': '<rootDir>/src/$1' },
-  setupFilesAfterEnv: ['<rootDir>/jest.setup.js'],
-};
-```
-Create `jest.setup.js`:
-```js
-import '@testing-library/jest-dom';
-```
-Run tests locally with:
-```
-npm test
-```
+After changing dependencies, rebuild with `docker compose up --build -d -V app` (`-V` refreshes the anonymous `node_modules` volume; never use `down -v`, which wipes the database).
+
+CI (`.github/workflows/test.yml`) runs `npx tsc --noEmit` and `npm run test:ci` on pull requests to `develop` and `main`.
+
 ---
 
-## Example: Testing the Drag‑and‑Drop Canvas
+## Example: Testing the Drag-and-Drop Canvas
+`Canvas` is a controlled component. The page owns the layout state (via a single `useStoreLayout()` call) and passes it down, so tests pass props directly and mock nothing.
+
 ### Passing Test
 ```tsx
 // src/components/builder/__tests__/Canvas.test.tsx
 import { render, screen } from '@testing-library/react';
 import { Canvas } from '@/components/builder/Canvas';
-import { useStoreLayout } from '@/hooks/useStoreLayout';
+import { THEME_PRESETS } from '@/lib/themePresets';
+import { StoreComponent } from '@/types/store';
 
-jest.mock('@/hooks/useStoreLayout', () => ({
-  useStoreLayout: jest.fn().mockReturnValue({
-    components: [{ id: '1', type: 'HERO', props: { title: 'Test Store' }, position: 0 }],
-    setComponents: jest.fn(),
-    theme: { primaryColor: '#ff0000', backgroundColor: '#fff', textColor: '#000', fontFamily: 'Inter' },
-    setTheme: jest.fn(),
-    saveStore: jest.fn(),
-    isLoading: false,
-  }),
-}));
+const components: StoreComponent[] = [
+  { id: '1', type: 'HERO', props: { title: 'Test Store' }, position: 0 },
+];
+
+const renderCanvas = () =>
+  render(
+    <Canvas
+      publicKey="GABC123"
+      components={components}
+      setComponents={jest.fn()}
+      theme={THEME_PRESETS[0].theme}
+      saveStore={jest.fn().mockResolvedValue(undefined)}
+      isLoading={false}
+      products={[]}
+      productsLoading={false}
+    />,
+  );
 
 test('renders hero component with title', () => {
-  render(<Canvas publicKey="GABC123" />);
+  renderCanvas();
   expect(screen.getByText('Test Store')).toBeInTheDocument();
 });
 ```
-**Why it passes:** The mocked layout contains a HERO component whose title is `Test Store`. The component renders that title, satisfying the assertion.
+**Why it passes:** The `HERO` component's title is `Test Store`, and `ComponentRenderer` renders it inside an `h1`.
 
 ### Failing Test (shows a bug)
 ```tsx
 test('renders hero component with title', () => {
-  render(<Canvas publicKey="GABC123" />);
+  renderCanvas();
   expect(screen.getByText('Wrong Title')).toBeInTheDocument();
 });
 ```
 **Why it fails:** The canvas renders `Test Store`, not `Wrong Title`. The failing test highlights the mismatch, prompting a fix.
+
 ---
 
 ## Example: Testing the Theme Editor
+`ThemeEditor` takes `theme`, `setTheme` and `saveTheme`. Its labels are not tied to inputs with `htmlFor`, so `getByLabelText` does not work; query the color inputs by selector. The first `input[type="color"]` is Primary Color.
+
 ### Passing Test
 ```tsx
+// src/components/builder/__tests__/ThemeEditor.test.tsx
 import { render, fireEvent } from '@testing-library/react';
 import { ThemeEditor } from '@/components/builder/ThemeEditor';
+import { THEME_PRESETS } from '@/lib/themePresets';
 
-const mockSave = jest.fn();
+const theme = THEME_PRESETS[0].theme;
 
-test('calls saveTheme when primary color changes', () => {
-  const theme = { primaryColor: '#000000', backgroundColor: '#fff', textColor: '#000', fontFamily: 'Inter' };
-  const { getByLabelText } = render(
-    <ThemeEditor theme={theme} setTheme={() => {}} saveTheme={mockSave} />,
-  );
-  const input = getByLabelText('Primary Color') as HTMLInputElement;
+test('changing a color calls setTheme and saveTheme with the new theme', () => {
+  const setTheme = jest.fn();
+  const saveTheme = jest.fn();
+  const { container } = render(<ThemeEditor theme={theme} setTheme={setTheme} saveTheme={saveTheme} />);
+  const input = container.querySelector('input[type="color"]') as HTMLInputElement;
   fireEvent.change(input, { target: { value: '#ff0000' } });
-  expect(mockSave).toHaveBeenCalled();
+  expect(setTheme).toHaveBeenCalledWith({ ...theme, primaryColor: '#ff0000' });
+  expect(saveTheme).toHaveBeenCalledWith({ ...theme, primaryColor: '#ff0000' });
 });
 ```
-### Failing Test (detects regression)
+
+### Failing Test (intentionally wrong expectation)
 ```tsx
-test('does not call saveTheme when color unchanged', () => {
-  const theme = { primaryColor: '#000000', backgroundColor: '#fff', textColor: '#000', fontFamily: 'Inter' };
-  const { getByLabelText } = render(
-    <ThemeEditor theme={theme} setTheme={() => {}} saveTheme={mockSave} />,
-  );
-  const input = getByLabelText('Primary Color') as HTMLInputElement;
-  fireEvent.change(input, { target: { value: '#000000' } });
-  expect(mockSave).not.toHaveBeenCalled(); // currently fails because implementation always calls saveTheme
+test('does not save when a color is changed', () => {
+  const saveTheme = jest.fn();
+  const { container } = render(<ThemeEditor theme={theme} setTheme={jest.fn()} saveTheme={saveTheme} />);
+  const input = container.querySelector('input[type="color"]') as HTMLInputElement;
+  fireEvent.change(input, { target: { value: '#ff0000' } });
+  expect(saveTheme).not.toHaveBeenCalled(); // fails: every color change saves immediately
 });
 ```
+**Why it fails:** `updateTheme` always calls `saveTheme`. If the product decision changes (for example, debounced saving), this is the test to update.
+
 ---
 
 ## Example: Testing API Endpoints (Layout Persistence)
+Route handlers take a standard `Request`, so build one with `new Request(url)`. Mock the Prisma client module, which exports `prisma`.
+
+### Passing Test
 ```ts
-// src/app/api/store/layout/route.test.ts
-import { GET, POST } from '@/app/api/store/layout/route';
-import { createRequest } from 'node-mocks-http';
+/** @jest-environment node */
+// src/app/api/store/layout/__tests__/route.test.ts
+import { GET } from '@/app/api/store/layout/route';
 import { prisma } from '@/lib/db/prisma';
 
 jest.mock('@/lib/db/prisma', () => ({
-  user: { upsert: jest.fn() },
-  store: { upsert: jest.fn(), findFirst: jest.fn() },
+  prisma: {
+    user: { upsert: jest.fn() },
+    store: { upsert: jest.fn(), findFirst: jest.fn() },
+  },
 }));
 
 test('GET returns empty layout for unknown user', async () => {
   (prisma.store.findFirst as jest.Mock).mockResolvedValue(null);
-  const req = createRequest({ method: 'GET', url: '/api/store/layout?publicKey=GABC' });
-  const res = await GET(req);
-  const json = await res.json();
-  expect(json.layout).toEqual([]);
+  const res = await GET(new Request('http://localhost/api/store/layout?publicKey=GABC'));
+  expect(res.status).toBe(200);
+  expect((await res.json()).layout).toEqual([]);
 });
 ```
-A failing counterpart would mock `findFirst` to return a layout but assert an empty array, causing the test to fail and surface an issue.
+
+### Failing Test
+A failing counterpart mocks `findFirst` to return a store with a layout but still asserts `layout` equals `[]`, so the test fails and surfaces the mismatch. Likewise, calling `GET` without a `publicKey` and expecting status `200` fails because the route returns `400`.
+
 ---
 
 ## How to Run the Full Test Suite
 ```bash
-npm test                # runs Jest in watch mode locally
-npm run test:ci        # runs once (used in CI)
+npm test                # runs Jest (watch mode when attached to a terminal)
+npm run test:ci         # runs once, in band (used in CI)
 ```
-Add the following scripts to `package.json` if they are missing:
-```json
-"scripts": {
-  "test": "jest",
-  "test:ci": "jest --runInBand"
-}
-```
+Both scripts are defined in `package.json`.
+
 ---
 
 ## Checklist for Feature Branches
