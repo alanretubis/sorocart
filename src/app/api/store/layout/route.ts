@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
+import { normalizeNavigation, normalizePages, validateContent } from '@/lib/storeContent';
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -16,10 +18,15 @@ export async function GET(request: Request) {
     });
 
     if (!store) {
-      return NextResponse.json({ layout: [], theme: {} }, { status: 200 });
+      return NextResponse.json({ layout: [], theme: {}, pages: [], navigation: null }, { status: 200 });
     }
 
-    return NextResponse.json({ layout: store.layout, theme: store.theme });
+    return NextResponse.json({
+      layout: store.layout,
+      theme: store.theme,
+      pages: normalizePages(store.pages),
+      navigation: normalizeNavigation(store.navigation),
+    });
   } catch (error) {
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
@@ -27,10 +34,23 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const body = await request.json();
-  const { publicKey, layout, theme } = body;
+  const { publicKey, theme } = body;
 
   if (!publicKey) {
     return NextResponse.json({ error: 'Public key required' }, { status: 400 });
+  }
+
+  const content = validateContent({ layout: body.layout, pages: body.pages, navigation: body.navigation });
+  if (!content.ok) {
+    return NextResponse.json({ error: content.error }, { status: 400 });
+  }
+  const layout = content.layout as unknown as Prisma.InputJsonValue;
+  // Omitted fields stay out of the payload so a layout-only save keeps the stored values.
+  const extra: { pages?: Prisma.InputJsonValue; navigation?: Prisma.InputJsonValue | typeof Prisma.DbNull } = {};
+  if (content.pages !== undefined) extra.pages = content.pages as unknown as Prisma.InputJsonValue;
+  if (content.navigation !== undefined) {
+    extra.navigation =
+      content.navigation === null ? Prisma.DbNull : (content.navigation as unknown as Prisma.InputJsonValue);
   }
 
   try {
@@ -44,11 +64,12 @@ export async function POST(request: Request) {
     // Update or create store
     const store = await prisma.store.upsert({
       where: { userId: user.id },
-      update: { layout, theme },
+      update: { layout, theme, ...extra },
       create: {
         userId: user.id,
         layout,
         theme,
+        ...extra,
       },
     });
 

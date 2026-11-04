@@ -25,6 +25,10 @@ model Store {
   publishedLayout Json?
   publishedTheme  Json?
   publishedAt     DateTime?
+  pages               Json  @default("[]")
+  navigation          Json?
+  publishedPages      Json?
+  publishedNavigation Json?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   products    Product[]

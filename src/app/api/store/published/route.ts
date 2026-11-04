@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { Prisma } from '@prisma/client';
+import { normalizeNavigation, normalizePages } from '@/lib/storeContent';
 
 const EMPTY_DRAFT_MESSAGE = 'Add at least one block before publishing.';
 
@@ -18,12 +19,14 @@ export async function GET(request: Request) {
     });
 
     if (!store || store.publishedLayout === null) {
-      return NextResponse.json({ layout: [], theme: {}, publishedAt: null }, { status: 200 });
+      return NextResponse.json({ layout: [], theme: {}, pages: [], navigation: null, publishedAt: null }, { status: 200 });
     }
 
     return NextResponse.json({
       layout: store.publishedLayout,
       theme: store.publishedTheme,
+      pages: normalizePages(store.publishedPages),
+      navigation: normalizeNavigation(store.publishedNavigation),
       publishedAt: store.publishedAt?.toISOString() ?? null,
     });
   } catch (error) {
@@ -60,6 +63,11 @@ export async function POST(request: Request) {
       data: {
         publishedLayout: store.layout as Prisma.InputJsonValue,
         publishedTheme: store.theme as Prisma.InputJsonValue,
+        publishedPages: normalizePages(store.pages) as unknown as Prisma.InputJsonValue,
+        publishedNavigation:
+          store.navigation === null
+            ? Prisma.DbNull
+            : (normalizeNavigation(store.navigation) as unknown as Prisma.InputJsonValue),
         publishedAt,
       },
     });
