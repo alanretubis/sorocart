@@ -32,3 +32,31 @@ test('the search box keeps the legacy storefront look instead of shadcn tokens',
   expect(cls).toContain('border-slate-200');
   expect(cls).toContain('text-slate-800');
 });
+
+describe('columns', () => {
+  const gridClass = (container: HTMLElement) => {
+    const grid = container.querySelector('.grid');
+    if (!grid) throw new Error('no grid');
+    return grid.className;
+  };
+
+  test.each([
+    [undefined, 'grid grid-cols-2 md:grid-cols-3 gap-4 my-4'],
+    [2, 'grid grid-cols-1 sm:grid-cols-2 gap-4 my-4'],
+    [3, 'grid grid-cols-2 md:grid-cols-3 gap-4 my-4'],
+    [4, 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 my-4'],
+    [5, 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 my-4'],
+  ] as const)('columns %s uses literal classes, in the grid and the loading skeleton', (columns, expected) => {
+    const { container, rerender } = render(
+      <ProductGridBlock products={products} isLoading={false} heading="" showSearch={false} columns={columns} />,
+    );
+    expect(gridClass(container)).toBe(expected);
+    rerender(<ProductGridBlock products={products} isLoading heading="" showSearch={false} columns={columns} />);
+    expect(gridClass(container)).toBe(expected);
+  });
+
+  test('4 columns shows four columns at lg', () => {
+    const { container } = render(<ProductGridBlock products={products} isLoading={false} heading="" showSearch={false} columns={4} />);
+    expect(gridClass(container).split(' ')).toContain('lg:grid-cols-4');
+  });
+});

@@ -71,6 +71,7 @@ const Block = ({ component, theme, publicKey, products, productsLoading, pages, 
           isLoading={productsLoading}
           heading={component.props.heading}
           showSearch={component.props.showSearch}
+          columns={component.props.columns}
           layout={layout}
         />
       );

@@ -13,9 +13,13 @@ export interface TextBlockProps {
   heading: string;
   content: string;
 }
+// How many product cards a row holds on wide screens. Absent means the
+// original grid (two columns, three from md up).
+export type GridColumns = 2 | 3 | 4 | 5;
 export interface ProductGridProps {
   heading: string;
   showSearch: boolean;
+  columns?: GridColumns;
 }
 export interface ContactFormProps {
   heading: string;

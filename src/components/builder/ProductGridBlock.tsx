@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { BlockLayout } from '@/types/store';
+import { BlockLayout, GridColumns } from '@/types/store';
 import { backgroundOf, cornersClass, paddingClass, readableTextOn } from '@/lib/blockLayout';
 import { ProductDTO } from '@/types/product';
 import { Input } from '@/components/ui/input';
@@ -13,6 +13,16 @@ import { Button } from '@/components/ui/button';
 // is a blue ring with a white offset so it shows on light and dark backgrounds.
 const FOCUS_RING = 'focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white';
 
+// Every class is a literal so Tailwind's scanner emits it. Columns follow the
+// viewport, not the block's own width. 3 is the same as the original grid.
+const GRID_CLASSES: Record<string, string> = {
+  default: 'grid-cols-2 md:grid-cols-3',
+  '2': 'grid-cols-1 sm:grid-cols-2',
+  '3': 'grid-cols-2 md:grid-cols-3',
+  '4': 'grid-cols-2 md:grid-cols-3 lg:grid-cols-4',
+  '5': 'grid-cols-2 md:grid-cols-3 lg:grid-cols-5',
+};
+
 // Products are owned by a single useProducts() call in src/app/page.tsx and
 // passed down, so this grid stays in sync with ProductManager edits.
 interface Props {
@@ -20,10 +30,12 @@ interface Props {
   isLoading: boolean;
   heading: string;
   showSearch: boolean;
+  columns?: GridColumns;
   layout?: BlockLayout;
 }
 
-export const ProductGridBlock = ({ products, isLoading, heading, showSearch, layout }: Props) => {
+export const ProductGridBlock = ({ products, isLoading, heading, showSearch, columns, layout }: Props) => {
+  const gridClass = `grid ${GRID_CLASSES[String(columns ?? 'default')] ?? GRID_CLASSES.default} gap-4 my-4`;
   const background = layout ? backgroundOf(layout) : null;
   // The grid has no padding or radius of its own; an owner's choice adds one.
   const boxClass = layout ? `${paddingClass(layout, '')} ${cornersClass(layout, '')}`.trim() : '';
@@ -38,9 +50,9 @@ export const ProductGridBlock = ({ products, isLoading, heading, showSearch, lay
     return (
       <div className={boxClass || undefined} style={boxStyle}>
         {title}
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-4 my-4" role="status">
+        <div className={gridClass} role="status">
           <span className="sr-only">Loading products...</span>
-          {[0, 1, 2].map((i) => (
+          {Array.from({ length: columns ?? 3 }, (_, i) => i).map((i) => (
             <div key={i} className="p-4 bg-white rounded-lg border border-slate-200 animate-pulse">
               <div className="w-full h-32 bg-slate-200 rounded mb-2" />
               <div className="h-4 bg-slate-200 rounded w-3/4 mb-1" />
@@ -89,7 +101,7 @@ export const ProductGridBlock = ({ products, isLoading, heading, showSearch, lay
           </Button>
         </div>
       ) : (
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-4 my-4">
+        <div className={gridClass}>
           {filtered.map((product) => (
             <div key={product.id} className="p-4 bg-white rounded-lg border border-slate-200 shadow-sm">
               {product.imageUrl ? (
