@@ -43,11 +43,18 @@ interface ItemProps {
   onAdd: (type: ComponentType) => void;
 }
 
-// The grip drags the item onto the canvas; the Add button still appends it.
+// The grip drags the item onto the canvas with a pointer; the Add button
+// appends it and is the keyboard way in, so the grip is left out of the tab
+// order and has no keyboard pickup (and no keyboard instructions) of its own.
 // Drag listeners sit on the grip alone, so Space or Enter on Add still adds.
 const PaletteItem = ({ type, name, label, disabled, onAdd }: ItemProps) => {
   const data: PaletteDragData = { kind: 'palette', type };
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: `palette-${type}`, data, disabled });
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: `palette-${type}`,
+    data,
+    disabled,
+    attributes: { tabIndex: -1 },
+  });
   return (
     <div ref={setNodeRef} className={`flex items-center gap-0.5 ${isDragging ? 'opacity-50' : ''}`.trim()}>
       <button
@@ -56,6 +63,7 @@ const PaletteItem = ({ type, name, label, disabled, onAdd }: ItemProps) => {
         disabled={disabled}
         className="p-1 text-slate-400 hover:text-slate-600 cursor-grab active:cursor-grabbing touch-none rounded disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
         {...attributes}
+        aria-describedby={undefined}
         {...listeners}
       >
         <Bars3Icon className="h-4 w-4" />

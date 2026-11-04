@@ -143,17 +143,39 @@ test('at the block limit dragging is disabled and a drop is refused', () => {
   expect(screen.getByText(`This page has reached the limit of ${MAX_BLOCKS} blocks.`)).toBeInTheDocument();
 });
 
-test('picking up a palette grip (a real keyboard drag) shows a small labelled chip, not a block', async () => {
+test('palette grips are pointer-only: out of the tab order, no keyboard pickup, and Add is the keyboard path', async () => {
   const user = userEvent.setup();
   const onChange = renderCanvas(blocks(2));
-  screen.getByRole('button', { name: 'Drag Hero onto the canvas' }).focus();
+  const grip = screen.getByRole('button', { name: 'Drag Hero onto the canvas' });
+  expect(grip).toHaveAttribute('tabindex', '-1');
+  expect(grip).not.toHaveAttribute('aria-describedby');
+  grip.focus();
   await user.keyboard(' ');
-  const chip = document.querySelector('[data-palette-overlay]');
-  expect(chip).toHaveTextContent('Hero');
-  expect(document.querySelector('[data-block-overlay]')).toBeNull();
-  await user.keyboard('{Escape}');
+  await user.keyboard('{Enter}');
   expect(document.querySelector('[data-palette-overlay]')).toBeNull();
+  expect(document.body).not.toHaveTextContent(/picked up/i);
   expect(onChange).not.toHaveBeenCalled();
+  // Tabbing from the start reaches Add Hero without stopping on its grip.
+  document.body.focus();
+  await user.tab();
+  expect(screen.getByRole('button', { name: 'Add Hero' })).toHaveFocus();
+  await user.keyboard('{Enter}');
+  expect(ids(onChange.mock.calls[0][0])).toEqual(['b0', 'b1', 'new-id']);
+});
+
+test('a pointer drag that starts while a block is lifted by keyboard drops from the saved order', async () => {
+  const user = userEvent.setup();
+  const spy = jest.fn();
+  render(<Harness initial={blocks(3)} spy={spy} />);
+  screen.getByRole('button', { name: 'Drag to reorder text block 1' }).focus();
+  await user.keyboard(' ');
+  await user.keyboard('{ArrowDown}');
+  drop(blockActive('b0'), overId('b2'));
+  expect(spy).toHaveBeenCalledTimes(1);
+  expect(ids(spy.mock.calls[0][0])).toEqual(['b1', 'b2', 'b0']);
+  expect(document.querySelector('[data-lifted]')).toBeNull();
+  const grips = screen.getAllByRole('button', { name: /^Drag to reorder / }).map((b) => b.getAttribute('aria-label'));
+  expect(grips).toEqual(['Drag to reorder text block 1', 'Drag to reorder text block 2', 'Drag to reorder text block 3']);
 });
 
 test('a block dropped on the canvas end moves to the end', () => {

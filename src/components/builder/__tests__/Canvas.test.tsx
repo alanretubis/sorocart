@@ -133,12 +133,14 @@ const renderWith = (components: StoreComponent[], onChange = jest.fn()) =>
 const three = () => [createComponent('HERO', 'h', 0), createComponent('TEXT_BLOCK', 't', 1), createComponent('CONTACT_FORM', 'c', 2)];
 const ids = (cs: StoreComponent[]) => cs.map((c) => c.id);
 
+const grips = () => screen.getAllByRole('button', { name: /^Drag to reorder / });
+const gripNames = () => grips().map((b) => b.getAttribute('aria-label'));
+
 test('reordering from the drag handle still works', async () => {
   const user = userEvent.setup();
   const onChange = jest.fn();
   renderWith(three(), onChange);
-  const [first] = screen.getAllByRole('button', { name: 'Drag to reorder component' });
-  first.focus();
+  screen.getByRole('button', { name: 'Drag to reorder hero block' }).focus();
   await user.keyboard(' ');
   await user.keyboard('{ArrowDown}');
   await user.keyboard(' ');
@@ -146,17 +148,144 @@ test('reordering from the drag handle still works', async () => {
   expect(ids(onChange.mock.calls[0][0])).toEqual(['t', 'h', 'c']);
 });
 
-test('the block being dragged stays in place as a faded placeholder', async () => {
-  const user = userEvent.setup();
-  const { container } = renderWith(three());
-  const [first] = screen.getAllByRole('button', { name: 'Drag to reorder component' });
-  first.focus();
-  await user.keyboard(' ');
-  const cells = container.querySelectorAll('[data-block-cell]');
-  expect(cells[0]).toHaveClass('opacity-50');
-  expect(cells[1]).not.toHaveClass('opacity-50');
-  await user.keyboard('{Escape}');
-  expect(container.querySelectorAll('[data-block-cell]')[0]).not.toHaveClass('opacity-50');
+describe('keyboard reordering of blocks', () => {
+  const six = () => blocks(6);
+
+  test('Space on block 3, ArrowUp twice, Space reports the new order once', async () => {
+    const user = userEvent.setup();
+    const onChange = jest.fn();
+    renderWith(six(), onChange);
+    const grip = screen.getByRole('button', { name: 'Drag to reorder text block 3' });
+    grip.focus();
+    await user.keyboard(' ');
+    expect(screen.getByText(/Picked up text block 3\. It is at position 3 of 6/)).toBeInTheDocument();
+    await user.keyboard('{ArrowUp}');
+    await user.keyboard('{ArrowUp}');
+    expect(onChange).not.toHaveBeenCalled();
+    // The lifted block is shown at its new place, and its grip keeps focus.
+    expect(gripNames()[0]).toBe('Drag to reorder text block 3');
+    expect(screen.getByRole('button', { name: 'Drag to reorder text block 3' })).toBe(grip);
+    expect(grip).toHaveFocus();
+    expect(screen.getByText('text block 3 is at position 1 of 6.')).toBeInTheDocument();
+    await user.keyboard(' ');
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(ids(onChange.mock.calls[0][0])).toEqual(['b2', 'b0', 'b1', 'b3', 'b4', 'b5']);
+    expect(grip).toHaveFocus();
+  });
+
+  test('Enter also picks up and drops, and Right and Left move later and earlier', async () => {
+    const user = userEvent.setup();
+    const onChange = jest.fn();
+    renderWith(six(), onChange);
+    screen.getByRole('button', { name: 'Drag to reorder text block 2' }).focus();
+    await user.keyboard('{Enter}');
+    await user.keyboard('{ArrowRight}');
+    await user.keyboard('{ArrowRight}');
+    await user.keyboard('{ArrowLeft}');
+    await user.keyboard('{ArrowDown}');
+    await user.keyboard('{Enter}');
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(ids(onChange.mock.calls[0][0])).toEqual(['b0', 'b2', 'b3', 'b1', 'b4', 'b5']);
+  });
+
+  test('Escape puts the block back and reports nothing', async () => {
+    const user = userEvent.setup();
+    const onChange = jest.fn();
+    renderWith(six(), onChange);
+    const before = gripNames();
+    screen.getByRole('button', { name: 'Drag to reorder text block 3' }).focus();
+    await user.keyboard(' ');
+    await user.keyboard('{ArrowUp}');
+    await user.keyboard('{Escape}');
+    expect(onChange).not.toHaveBeenCalled();
+    expect(gripNames()).toEqual(before);
+    expect(screen.getByText(/Moving text block 3 was cancelled/)).toBeInTheDocument();
+  });
+
+  test('dropping a block where it started reports nothing', async () => {
+    const user = userEvent.setup();
+    const onChange = jest.fn();
+    renderWith(six(), onChange);
+    screen.getByRole('button', { name: 'Drag to reorder text block 6' }).focus();
+    await user.keyboard(' ');
+    await user.keyboard('{ArrowDown}');
+    await user.keyboard(' ');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  test('arrows never scroll the window, and the move still happens', async () => {
+    const user = userEvent.setup();
+    const onChange = jest.fn();
+    const scrollBy = jest.fn();
+    const scrollTo = jest.fn();
+    Object.defineProperty(window, 'scrollBy', { value: scrollBy, configurable: true, writable: true });
+    Object.defineProperty(window, 'scrollTo', { value: scrollTo, configurable: true, writable: true });
+    renderWith(six(), onChange);
+    screen.getByRole('button', { name: 'Drag to reorder text block 5' }).focus();
+    await user.keyboard(' ');
+    await user.keyboard('{ArrowDown}');
+    await user.keyboard(' ');
+    expect(scrollBy).not.toHaveBeenCalled();
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(ids(onChange.mock.calls[0][0])).toEqual(['b0', 'b1', 'b2', 'b3', 'b5', 'b4']);
+  });
+
+  test('Tab away cancels the move', async () => {
+    const user = userEvent.setup();
+    const onChange = jest.fn();
+    renderWith(six(), onChange);
+    const before = gripNames();
+    screen.getByRole('button', { name: 'Drag to reorder text block 2' }).focus();
+    await user.keyboard(' ');
+    await user.keyboard('{ArrowDown}');
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Edit text block 2' })).toHaveFocus();
+    expect(gripNames()).toEqual(before);
+    expect(screen.getByText(/Moving text block 2 was cancelled/)).toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  test('the lifted block is highlighted in place, not faded, and Escape clears it', async () => {
+    const user = userEvent.setup();
+    const { container } = renderWith(three());
+    screen.getByRole('button', { name: 'Drag to reorder hero block' }).focus();
+    await user.keyboard(' ');
+    const cells = container.querySelectorAll('[data-block-cell]');
+    expect(cells[0]).toHaveAttribute('data-lifted');
+    expect(cells[0]).not.toHaveClass('opacity-50');
+    expect(cells[1]).not.toHaveAttribute('data-lifted');
+    await user.keyboard('{Escape}');
+    expect(container.querySelectorAll('[data-block-cell]')[0]).not.toHaveAttribute('data-lifted');
+  });
+
+  test('the grip describes the keys it follows', () => {
+    renderWith(three());
+    const grip = screen.getByRole('button', { name: 'Drag to reorder hero block' });
+    expect(grip).toHaveAttribute('aria-roledescription', 'sortable');
+    expect(grip).toHaveAccessibleDescription(/Space or Enter to pick it up.*arrow keys.*Escape to cancel/);
+  });
+
+  test('arrow keys on a resize slider resize and never move the block', async () => {
+    const user = userEvent.setup();
+    const onChange = jest.fn();
+    renderWith(six(), onChange);
+    screen.getByRole('slider', { name: 'Resize text block 3' }).focus();
+    await user.keyboard(' ');
+    await user.keyboard('{ArrowLeft}');
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(ids(onChange.mock.calls[0][0])).toEqual(['b0', 'b1', 'b2', 'b3', 'b4', 'b5']);
+    expect(document.body).not.toHaveTextContent(/picked up/i);
+  });
+});
+
+test('blocks of the same type get numbered grip and resize names; a lone block does not', () => {
+  renderWith([createComponent('HERO', 'h1', 0), createComponent('HERO', 'h2', 1), createComponent('TEXT_BLOCK', 't', 2)]);
+  expect(gripNames()).toEqual(['Drag to reorder hero block 1', 'Drag to reorder hero block 2', 'Drag to reorder text block']);
+  expect(screen.getAllByRole('slider').map((s) => s.getAttribute('aria-label'))).toEqual([
+    'Resize hero block 1',
+    'Resize hero block 2',
+    'Resize text block',
+  ]);
 });
 
 test('each block has a resize slider named after it', () => {

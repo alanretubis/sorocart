@@ -10,14 +10,13 @@ import {
   DragOverlay,
   DragStartEvent,
   closestCenter,
-  KeyboardSensor,
   PointerSensor,
   UniqueIdentifier,
   useDroppable,
   useSensor,
   useSensors,
 } from '@dnd-kit/core';
-import { arrayMove, SortableContext, sortableKeyboardCoordinates, rectSortingStrategy, useSortable } from '@dnd-kit/sortable';
+import { arrayMove, SortableContext, rectSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Bars3Icon } from '@heroicons/react/24/outline';
 import { BlockSpan, StoreComponent, ComponentType, StorePage, StoreTheme } from '@/types/store';
@@ -28,6 +27,7 @@ import { ComponentRenderer } from './ComponentRenderer';
 import { ComponentPalette, isPaletteDrag, PALETTE_ITEMS } from './ComponentPalette';
 import { BlockSettings } from './BlockSettings';
 import { ResizeHandle } from './ResizeHandle';
+import { HandleProps, KEYBOARD_REORDER_INSTRUCTIONS, useKeyboardReorder } from '@/hooks/useKeyboardReorder';
 
 const BLOCK_NAMES: Record<ComponentType, string> = {
   HERO: 'hero',
@@ -117,15 +117,17 @@ const BlockPreview = ({ component, theme, publicKey, products, productsLoading, 
 
 interface SortableItemProps extends PreviewProps {
   id: string;
+  // The block's unique name, e.g. "hero block" or "hero block 2".
   name: string;
-  editName: string;
+  lifted: boolean;
+  handleProps: HandleProps;
   isOpen: boolean;
   onToggle: (id: string) => void;
   onResize: (component: StoreComponent, span: BlockSpan) => void;
   onRemove: (id: string) => void;
 }
 
-const SortableItem = ({ id, name, editName, isOpen, onToggle, onResize, onRemove, ...preview }: SortableItemProps) => {
+const SortableItem = ({ id, name, lifted, handleProps, isOpen, onToggle, onResize, onRemove, ...preview }: SortableItemProps) => {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver, active } = useSortable({ id });
   // A palette item over this block will be inserted before it.
   const insertBefore = isOver && active !== null && isPaletteDrag(active.data.current);
@@ -136,25 +138,33 @@ const SortableItem = ({ id, name, editName, isOpen, onToggle, onResize, onRemove
   };
   const { component } = preview;
 
-  // Drag listeners/attributes live ONLY on the handle button below, not on the
-  // whole item, so pointer and Space/Enter key events inside block content
-  // (e.g. ContactFormBlock inputs), the resize handle and the remove button
-  // never reach dnd-kit.
+  // Drag listeners/attributes and the keyboard reorder keys live ONLY on the
+  // handle button below, not on the whole item, so pointer and Space/Enter key
+  // events inside block content (e.g. ContactFormBlock inputs), the resize
+  // handle and the remove button never start a move.
   return (
     <div
       ref={setNodeRef}
       style={style}
       data-block-cell=""
-      className={`relative ${blockClasses(layoutOf(component))} ${isDragging ? 'opacity-50' : ''}`.trim()}
+      data-lifted={lifted ? '' : undefined}
+      className={`relative ${blockClasses(layoutOf(component))} ${isDragging ? 'opacity-50' : ''} ${
+        lifted ? 'z-10 rounded-lg ring-2 ring-blue-400 shadow-lg' : ''
+      }`.trim()}
     >
       {insertBefore && <div data-insert-marker="" className="absolute -left-2 top-0 bottom-0 w-1 rounded bg-blue-500" />}
       <div className="flex items-start gap-2 flex-1">
         <button
           type="button"
-          aria-label="Drag to reorder component"
-          className="mt-4 p-1 text-slate-400 hover:text-slate-600 cursor-grab active:cursor-grabbing touch-none rounded"
+          ref={handleProps.ref}
+          aria-label={`Drag to reorder ${name}`}
+          className={`mt-4 p-1 text-slate-400 hover:text-slate-600 cursor-grab active:cursor-grabbing touch-none select-none rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+            lifted ? 'bg-blue-50 text-blue-600 ring-2 ring-blue-400' : ''
+          }`.trim()}
           {...attributes}
           {...listeners}
+          onKeyDown={handleProps.onKeyDown}
+          onBlur={handleProps.onBlur}
         >
           <Bars3Icon className="h-5 w-5" />
         </button>
@@ -162,7 +172,7 @@ const SortableItem = ({ id, name, editName, isOpen, onToggle, onResize, onRemove
         <button
           type="button"
           aria-expanded={isOpen}
-          aria-label={editName}
+          aria-label={`Edit ${name}`}
           className="mt-4 px-2 py-1 text-xs font-medium text-blue-600 hover:text-blue-700 border border-blue-200 rounded"
           onClick={() => onToggle(id)}
         >
@@ -215,10 +225,9 @@ export const Canvas = ({
 
   // `distance` constraint: a drag only activates once the pointer has moved
   // more than 5px from pointerdown, so a plain click never starts a drag.
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
-  );
+  // Keyboard moves are handled by useKeyboardReorder below, not by a dnd-kit
+  // sensor, so the two never compete for the grip's keys.
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
   const atLimit = components.length >= MAX_BLOCKS;
 
@@ -244,17 +253,27 @@ export const Canvas = ({
     onChange(components.map((c) => (c.id === component.id ? component : c)));
   };
 
-  // Edit buttons carry the block's type, plus its position among blocks of that
-  // type when the page has more than one, so each name is unique.
-  const editName = (comp: StoreComponent, index: number) => {
-    const base = `Edit ${BLOCK_NAMES[comp.type]} block`;
-    const same = components.filter((c) => c.type === comp.type);
-    return same.length > 1 ? `${base} ${components.slice(0, index).filter((c) => c.type === comp.type).length + 1}` : base;
-  };
+  // Each block's name is its type, plus its position among blocks of that type
+  // when the page has more than one, so every grip, Edit button and resize
+  // slider has a unique name. Names follow the saved order, so they hold still
+  // while a block is being moved by keyboard.
+  const names = new Map<string, string>();
+  const seen = new Map<ComponentType, number>();
+  for (const c of components) {
+    const n = (seen.get(c.type) ?? 0) + 1;
+    seen.set(c.type, n);
+    const base = `${BLOCK_NAMES[c.type]} block`;
+    names.set(c.id, components.filter((o) => o.type === c.type).length > 1 ? `${base} ${n}` : base);
+  }
+  const nameOf = (c: StoreComponent) => names.get(c.id) ?? `${BLOCK_NAMES[c.type]} block`;
 
-  const openIndex = components.findIndex((c) => c.id === openId);
-  const open = openIndex === -1 ? undefined : components[openIndex];
-  const panelAfter = openIndex === -1 ? -1 : rowEnd(components.map((c) => layoutOf(c).span), openIndex);
+  const keyboard = useKeyboardReorder({ items: components, onReorder: onChange, label: nameOf });
+  // The order on screen: a block lifted by keyboard is shown where it is moving.
+  const shown = keyboard.shown;
+
+  const openIndex = shown.findIndex((c) => c.id === openId);
+  const open = openIndex === -1 ? undefined : shown[openIndex];
+  const panelAfter = openIndex === -1 ? -1 : rowEnd(shown.map((c) => layoutOf(c).span), openIndex);
 
   const handleToggle = (id: string) => setOpenId((current) => (current === id ? null : id));
 
@@ -293,6 +312,8 @@ export const Canvas = ({
   };
 
   const handleDragStart = ({ active }: DragStartEvent) => {
+    // A pointer drag works on the saved order, so a keyboard lift ends here.
+    keyboard.cancel();
     const data = active.data.current;
     if (isPaletteDrag(data)) setPaletteType(data.type);
     else setActiveId(String(active.id));
@@ -345,14 +366,15 @@ export const Canvas = ({
         onDragEnd={handleDragEnd}
         onDragCancel={clearDrag}
         announcements={announcements}
+        screenReaderInstructions={KEYBOARD_REORDER_INSTRUCTIONS}
       >
         <ComponentPalette onAdd={handleAdd} atLimit={atLimit} />
         <CanvasDropArea empty={components.length === 0} paletteDrag={paletteType !== null}>
-          <SortableContext items={components} strategy={rectSortingStrategy}>
+          <SortableContext items={shown} strategy={rectSortingStrategy}>
             <div className="grid grid-cols-12 gap-4" data-block-grid="">
               {/* One flat keyed list (not a list of pairs), so a block or the panel
                   moves between positions without remounting. */}
-              {components.flatMap((comp, index) => [
+              {shown.flatMap((comp, index) => [
                 <SortableItem
                   key={comp.id}
                   id={comp.id}
@@ -363,8 +385,9 @@ export const Canvas = ({
                   productsLoading={productsLoading}
                   pages={pages}
                   basePath={basePath}
-                  name={`${BLOCK_NAMES[comp.type]} block`}
-                  editName={editName(comp, index)}
+                  name={nameOf(comp)}
+                  lifted={keyboard.liftedId === comp.id}
+                  handleProps={keyboard.handleProps(comp)}
                   isOpen={openId === comp.id}
                   onToggle={handleToggle}
                   onResize={handleResize}
@@ -409,6 +432,9 @@ export const Canvas = ({
           ) : null}
         </DragOverlay>
       </DndContext>
+      <div aria-live="assertive" aria-atomic="true" className="sr-only">
+        {keyboard.message}
+      </div>
     </div>
   );
 };
