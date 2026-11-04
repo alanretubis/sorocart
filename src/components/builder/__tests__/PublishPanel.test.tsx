@@ -55,10 +55,17 @@ test('a publish error is shown in an alert', () => {
   expect(screen.getByRole('alert')).toHaveTextContent('Failed to publish store');
 });
 
-test('publish status stays visible text', () => {
-  mockHook({ publishedAt: '2026-01-01T00:00:00Z' });
+test.each([
+  ['published', { publishedAt: '2026-01-01T00:00:00Z' }, /Last published:/],
+  ['unpublished', {}, /Not published yet/],
+  ['status error', { statusError: true }, /check publish status/],
+  ['loading', { isLoading: true }, /Checking publish status/],
+])('publish status (%s) is visible text in a polite live region', (_n, over, text) => {
+  mockHook(over);
   renderPanel();
-  expect(screen.getByText(/Last published:/)).toBeInTheDocument();
+  const status = screen.getByRole('status');
+  expect(status).toHaveTextContent(text);
+  expect(status).toHaveAttribute('aria-live', 'polite');
 });
 
 test('Publish is disabled while publishing', () => {

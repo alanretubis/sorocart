@@ -165,9 +165,9 @@ export default function Home() {
             </div>
             <div className="lg:col-span-9">
               {layoutHook.loadError ? (
-                <Alert variant="destructive" className="w-full max-w-4xl mx-auto p-8 text-center">
+                <Alert variant="destructive" className="w-full max-w-4xl mx-auto text-center">
                   <p className="mb-4">We couldn&apos;t load your store. Your saved draft hasn&apos;t been changed.</p>
-                  <Button type="button" onClick={layoutHook.retryLoad}>
+                  <Button type="button" onClick={layoutHook.retryLoad} className="bg-blue-600 hover:bg-blue-700">
                     Try again
                   </Button>
                 </Alert>

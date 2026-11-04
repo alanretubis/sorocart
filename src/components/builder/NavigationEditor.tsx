@@ -1,10 +1,10 @@
 'use client';
 
-import { Card } from '@/components/ui/card';
 import React, { useId } from 'react';
 import { NavLink, StoreNavigation, StorePage } from '@/types/store';
 import { HOME_PAGE_ID, MAX_LABEL, MAX_LINKS } from '@/lib/storeContent';
 import { LinkPicker } from '@/components/builder/LinkPicker';
+import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';

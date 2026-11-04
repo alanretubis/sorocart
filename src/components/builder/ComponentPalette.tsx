@@ -30,7 +30,8 @@ export const ComponentPalette = ({ onAdd, atLimit = false }: ComponentPalettePro
             type="button"
             onClick={() => onAdd(type)}
             disabled={atLimit}
-            >
+            className="bg-blue-600 hover:bg-blue-700"
+          >
             {label}
           </Button>
         ))}

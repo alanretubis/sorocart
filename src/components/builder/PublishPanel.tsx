@@ -25,8 +25,9 @@ export const PublishPanel = ({ publicKey, flushDraft, canPublish, previewSlug }:
     <Card className="p-6 h-fit">
       <h3 className="font-bold text-slate-800 mb-4">Publish</h3>
 
+      <div role="status" aria-live="polite">
       {isLoading ? (
-        <p role="status" aria-live="polite" className="text-sm text-slate-500 mb-4">Checking publish status...</p>
+        <p className="text-sm text-slate-500 mb-4">Checking publish status...</p>
       ) : publishedAt ? (
         <p className="text-sm text-slate-500 mb-4">Last published: {new Date(publishedAt).toLocaleString()}</p>
       ) : statusError ? (
@@ -34,6 +35,7 @@ export const PublishPanel = ({ publicKey, flushDraft, canPublish, previewSlug }:
       ) : (
         <p className="text-sm text-slate-500 mb-4">Not published yet — shoppers can&apos;t see your store until you publish.</p>
       )}
+      </div>
 
       {error && <Alert variant="destructive" className="mb-4 text-xs">{error}</Alert>}
 
@@ -52,7 +54,7 @@ export const PublishPanel = ({ publicKey, flushDraft, canPublish, previewSlug }:
             if (await publish()) toast.success('Store published');
           }}
           disabled={isPublishing || !canPublish}
-          className="flex-1"
+          className="flex-1 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 disabled:opacity-100"
         >
           {isPublishing ? 'Publishing...' : 'Publish'}
         </Button>
