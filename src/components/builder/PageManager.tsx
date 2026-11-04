@@ -2,6 +2,9 @@
 
 import React, { useState } from 'react';
 import { StoreDraft } from '@/types/store';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { HOME_PAGE_ID, MAX_PAGES, MAX_TITLE, removePage, slugify } from '@/lib/storeContent';
 
 interface Props {
@@ -12,9 +15,7 @@ interface Props {
 }
 
 const tabClass = (active: boolean) =>
-  `px-3 py-1.5 text-sm rounded-lg border transition ${
-    active ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-  }`;
+  active ? 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700 hover:text-white' : 'text-slate-700';
 
 export const PageManager = ({ draft, activePageId, onSelect, onChange }: Props) => {
   const [newTitle, setNewTitle] = useState('');
@@ -68,38 +69,39 @@ export const PageManager = ({ draft, activePageId, onSelect, onChange }: Props) 
     <div className="p-6 bg-white rounded-2xl shadow-sm border border-slate-200 h-fit">
       <h3 className="font-bold text-slate-800 mb-4">Pages</h3>
       <div className="flex flex-wrap gap-2 mb-4">
-        <button
+        <Button
           type="button"
+          variant="outline"
           aria-pressed={activePageId === HOME_PAGE_ID}
           className={tabClass(activePageId === HOME_PAGE_ID)}
           onClick={() => { setConfirmingDelete(false); onSelect(HOME_PAGE_ID); }}
         >
           Home
-        </button>
+        </Button>
         {draft.pages.map((p) => (
-          <button
+          <Button
             key={p.id}
             type="button"
+            variant="outline"
             aria-pressed={activePageId === p.id}
             className={tabClass(activePageId === p.id)}
             onClick={() => { setConfirmingDelete(false); onSelect(p.id); }}
           >
             {p.title}
-          </button>
+          </Button>
         ))}
       </div>
 
       {activePage && (
         <div className="mb-4 flex flex-col gap-2">
-          <label className="text-xs font-medium text-slate-600" htmlFor="page-title">Page title</label>
-          <input
+          <Label className="text-xs font-medium text-slate-600" htmlFor="page-title">Page title</Label>
+          <Input
             id="page-title"
             type="text"
             value={renameValue}
             maxLength={MAX_TITLE}
             onChange={(e) => handleRename(e.target.value)}
             onBlur={handleRenameBlur}
-            className="px-3 py-1.5 text-sm border border-slate-200 rounded-lg"
           />
           {renameEmpty && <p className="text-xs text-red-500">A page needs a title.</p>}
           {confirmingDelete ? (
@@ -108,39 +110,34 @@ export const PageManager = ({ draft, activePageId, onSelect, onChange }: Props) 
                 Delete &quot;{activePage.title}&quot;? Its blocks and any links to it are removed.
               </p>
               <div className="flex gap-2">
-                <button type="button" onClick={handleDelete} className="px-3 py-1.5 text-sm text-white bg-red-600 rounded-lg hover:bg-red-700">
+                <Button type="button" variant="destructive" onClick={handleDelete}>
                   Confirm delete
-                </button>
-                <button type="button" onClick={() => setConfirmingDelete(false)} className="px-3 py-1.5 text-sm text-slate-700 border border-slate-200 rounded-lg hover:bg-slate-100">
+                </Button>
+                <Button type="button" variant="outline" onClick={() => setConfirmingDelete(false)}>
                   Cancel
-                </button>
+                </Button>
               </div>
             </div>
           ) : (
-            <button type="button" onClick={() => setConfirmingDelete(true)} className="self-start px-3 py-1.5 text-sm text-red-600 border border-red-200 rounded-lg hover:bg-red-50">
+            <Button type="button" variant="outline" onClick={() => setConfirmingDelete(true)} className="self-start text-red-600 border-red-200 hover:bg-red-50 hover:text-red-600">
               Delete page
-            </button>
+            </Button>
           )}
         </div>
       )}
 
       <form onSubmit={handleAdd} className="flex flex-col gap-2">
-        <label className="text-xs font-medium text-slate-600" htmlFor="new-page-title">New page title</label>
-        <input
+        <Label className="text-xs font-medium text-slate-600" htmlFor="new-page-title">New page title</Label>
+        <Input
           id="new-page-title"
           type="text"
           value={newTitle}
           maxLength={MAX_TITLE}
           onChange={(e) => setNewTitle(e.target.value)}
-          className="px-3 py-1.5 text-sm border border-slate-200 rounded-lg"
         />
-        <button
-          type="submit"
-          disabled={atLimit || newTitle.trim() === ''}
-          className="py-2 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition disabled:bg-blue-400"
-        >
+        <Button type="submit" disabled={atLimit || newTitle.trim() === ''} className="bg-blue-600 hover:bg-blue-700">
           Add page
-        </button>
+        </Button>
         {atLimit && <p className="text-xs text-slate-500">This store has reached the limit of {MAX_PAGES} pages.</p>}
       </form>
     </div>

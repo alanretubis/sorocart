@@ -3,6 +3,9 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { LinkTarget, StorePage } from '@/types/store';
 import { HOME_PAGE_ID, safeHref } from '@/lib/storeContent';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 interface Props {
   value: LinkTarget | null;
@@ -15,7 +18,7 @@ interface Props {
   fallbackName?: string;
 }
 
-const fieldClass = 'w-full p-2 text-sm text-slate-800 bg-slate-50 border border-slate-200 rounded-lg';
+const fieldClass = 'bg-slate-50 text-slate-800';
 const labelClass = 'text-xs font-medium text-slate-500 block mb-1';
 
 const modeOf = (value: LinkTarget | null): string =>
@@ -66,23 +69,28 @@ export const LinkPicker = ({ value, pages, onChange, allowNone = true, fallbackN
   return (
     <div className="flex flex-col gap-2">
       <div>
-        <label htmlFor={`${uid}-mode`} className={labelClass}>Link</label>
-        <select id={`${uid}-mode`} value={mode} onChange={(e) => handleMode(e.target.value)} className={fieldClass}>
-          {allowNone && <option value="none">No link</option>}
-          <option value={`page:${HOME_PAGE_ID}`}>Home</option>
-          {pages.map((p) => (
-            <option key={p.id} value={`page:${p.id}`}>{p.title || p.slug}</option>
-          ))}
-          {unavailableId && (
-            <option value={`page:${unavailableId}`} disabled>Unavailable page</option>
-          )}
-          <option value="url">Outside address</option>
-        </select>
+        <Label htmlFor={`${uid}-mode`} className={labelClass}>Link</Label>
+        <Select value={mode} onValueChange={handleMode}>
+          <SelectTrigger id={`${uid}-mode`} className={fieldClass}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {allowNone && <SelectItem value="none">No link</SelectItem>}
+            <SelectItem value={`page:${HOME_PAGE_ID}`}>Home</SelectItem>
+            {pages.map((p) => (
+              <SelectItem key={p.id} value={`page:${p.id}`}>{p.title || p.slug}</SelectItem>
+            ))}
+            {unavailableId && (
+              <SelectItem value={`page:${unavailableId}`} disabled>Unavailable page</SelectItem>
+            )}
+            <SelectItem value="url">Outside address</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
       {mode === 'url' && (
         <div>
-          <label htmlFor={`${uid}-url`} className={labelClass}>Address</label>
-          <input
+          <Label htmlFor={`${uid}-url`} className={labelClass}>Address</Label>
+          <Input
             id={`${uid}-url`}
             type="text"
             value={text}

@@ -1,6 +1,7 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { ThemeEditor } from '@/components/builder/ThemeEditor';
 import { THEME_PRESETS } from '@/lib/themePresets';
+import { chooseOption } from './selectHelpers';
 import { StoreTheme } from '@/types/store';
 
 const theme: StoreTheme = THEME_PRESETS[0].theme;
@@ -14,10 +15,10 @@ test('changing a color calls onChange with the full new theme', () => {
   expect(onChange).toHaveBeenCalledWith({ ...theme, primaryColor: '#ff0000' });
 });
 
-test('choosing a font calls onChange with the full new theme', () => {
+test('choosing a font calls onChange with the full new theme', async () => {
   const onChange = jest.fn();
   render(<ThemeEditor theme={theme} onChange={onChange} />);
-  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'Roboto' } });
+  await chooseOption('Typography', 'Roboto');
   expect(onChange).toHaveBeenCalledWith({ ...theme, fontFamily: 'Roboto' });
 });
 
