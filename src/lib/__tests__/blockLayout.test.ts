@@ -37,17 +37,28 @@ describe('blockLayout', () => {
     expect(readableTextOn('#ffffff')).toBe('#0f172a');
     expect(readableTextOn('#000000')).toBe('#ffffff');
   });
+  test('readableTextOn handles 3-digit, uppercase and malformed hex', () => {
+    expect(readableTextOn('#fff')).toBe('#0f172a');
+    expect(readableTextOn('#000')).toBe('#ffffff');
+    expect(readableTextOn('#FFFFFF')).toBe('#0f172a');
+    expect(readableTextOn('#4F46E5')).toBe('#ffffff');
+    for (const bad of ['', 'red', '#12', '#12345', '#gggggg', '#1234567']) expect(readableTextOn(bad)).toBe('#0f172a');
+  });
   test.each(THEME_PRESETS.map((p) => [p.name, p.theme.primaryColor]))('readable text on %s primary %s', (_n, hex) => {
-    // Midnight's indigo (#6366f1) tops out at 4.47:1 with white, just under 4.5:1; no
-    // dark or light text reaches it, so the floor for it is the best available.
-    const floor = hex === '#6366f1' ? 4.4 : 4.5;
-    expect(contrast(hex, readableTextOn(hex))).toBeGreaterThanOrEqual(floor);
+    expect(contrast(hex, readableTextOn(hex))).toBeGreaterThanOrEqual(4.5);
   });
   test('nearestSpan snaps, ties to the smaller', () => {
     expect(nearestSpan(5)).toBe(4);
     expect(nearestSpan(7)).toBe(6);
     expect(nearestSpan(100)).toBe(12);
     expect(nearestSpan(0)).toBe(3);
+    expect(nearestSpan(Infinity)).toBe(12);
+    expect(nearestSpan(-Infinity)).toBe(3);
+    expect(nearestSpan(NaN)).toBe(3);
+    expect(nearestSpan(-5)).toBe(3);
+    expect(nearestSpan(5.4)).toBe(6);
+    expect(nearestSpan(4.9)).toBe(4);
+    expect(nearestSpan(10.4)).toBe(9);
     for (const s of SPANS) expect(nearestSpan(s)).toBe(s);
   });
 });

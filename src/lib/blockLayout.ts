@@ -36,7 +36,10 @@ const DARK_TEXT = '#0f172a';
 
 // Whichever of white or dark slate has the higher WCAG contrast on this colour.
 export function readableTextOn(hex: string): '#ffffff' | '#0f172a' {
-  const l = luminance(hex);
+  // Anything that is not #rgb or #rrggbb falls back to dark text.
+  const full = /^#[0-9a-fA-F]{3}$/.test(hex) ? `#${hex.slice(1).split('').map((d) => d + d).join('')}` : hex;
+  if (!HEX_COLOR.test(full)) return DARK_TEXT;
+  const l = luminance(full);
   const withLight = 1.05 / (l + 0.05);
   const withDark = (l + 0.05) / (luminance(DARK_TEXT) + 0.05);
   return withLight > withDark ? LIGHT_TEXT : DARK_TEXT;
@@ -44,6 +47,9 @@ export function readableTextOn(hex: string): '#ffffff' | '#0f172a' {
 
 // Nearest allowed span; on a tie the smaller span wins.
 export function nearestSpan(n: number): BlockSpan {
+  if (Number.isNaN(n)) return SPANS[0];
+  // Clamp first: Infinity makes every distance Infinity, so nothing would win.
+  n = Math.min(Math.max(n, SPANS[0]), SPANS[SPANS.length - 1]);
   let best = SPANS[0];
   for (const s of SPANS) if (Math.abs(s - n) < Math.abs(best - n)) best = s;
   return best;

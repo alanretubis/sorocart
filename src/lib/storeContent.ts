@@ -77,6 +77,7 @@ function layoutError(raw: unknown): string | null {
   return null;
 }
 
+// Wraps normalizeBase so every block type gets its layout handled in one place.
 function normalizeComponent(raw: unknown, index: number): StoreComponent | null {
   const c = normalizeBase(raw, index);
   if (!c) return null;

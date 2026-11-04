@@ -4,5 +4,5 @@ export const THEME_PRESETS: { name: string; theme: StoreTheme }[] = [
   { name: 'Classic', theme: { primaryColor: '#3b82f6', backgroundColor: '#ffffff', textColor: '#1e293b', fontFamily: 'Inter' } },
   { name: 'Sunset', theme: { primaryColor: '#f97316', backgroundColor: '#fff7ed', textColor: '#7c2d12', fontFamily: 'Montserrat' } },
   { name: 'Forest', theme: { primaryColor: '#16a34a', backgroundColor: '#f0fdf4', textColor: '#14532d', fontFamily: 'Roboto' } },
-  { name: 'Midnight', theme: { primaryColor: '#6366f1', backgroundColor: '#0f172a', textColor: '#e2e8f0', fontFamily: 'Open Sans' } },
+  { name: 'Midnight', theme: { primaryColor: '#4f46e5', backgroundColor: '#0f172a', textColor: '#e2e8f0', fontFamily: 'Open Sans' } },
 ];
