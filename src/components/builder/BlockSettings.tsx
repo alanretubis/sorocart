@@ -147,6 +147,7 @@ const LayoutSettings = ({ component, onChange }: { component: StoreComponent; on
             type="button"
             variant="outline"
             size="sm"
+            aria-label="Clear background colour"
             disabled={text === ''}
             onClick={() => {
               setText('');

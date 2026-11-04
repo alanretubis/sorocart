@@ -231,7 +231,7 @@ describe('Layout tab', () => {
     expect(screen.getByRole('combobox', { name: 'Padding' })).toHaveTextContent('Block default');
     expect(screen.getByRole('combobox', { name: 'Corners' })).toHaveTextContent('Block default');
     expect(screen.getByLabelText('Background colour')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Clear' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clear background colour' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reset layout' })).toBeDisabled();
   });
 
@@ -298,7 +298,7 @@ describe('Layout tab', () => {
     render(<BlockSettings component={hero} pages={pages} onChange={onChange} />);
     await openLayout();
     expect(screen.getByLabelText('Background colour')).toHaveValue('#1a2b3c');
-    await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Clear background colour' }));
     expect('layout' in onChange.mock.lastCall[0]).toBe(false);
     expect(screen.getByLabelText('Background colour')).toHaveValue('');
   });
