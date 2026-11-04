@@ -12,6 +12,7 @@ export default function StorePreviewPage({ params }: { params: { publicKey: stri
   const {
     components,
     theme,
+    pages,
     isLoading: layoutLoading,
     loadError,
     retryLoad,
@@ -111,6 +112,8 @@ export default function StorePreviewPage({ params }: { params: { publicKey: stri
         publicKey={params.publicKey}
         products={products}
         productsLoading={productsLoading}
+        pages={pages}
+        basePath={`/store/${params.publicKey}/preview`}
       />
     </div>
   );

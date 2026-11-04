@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { StoreComponent, StoreTheme } from '@/types/store';
+import { StoreComponent, StorePage, StoreTheme } from '@/types/store';
 import { ProductDTO } from '@/types/product';
 import { ComponentRenderer } from '@/components/builder/ComponentRenderer';
 
@@ -11,9 +11,11 @@ interface Props {
   publicKey: string;
   products: ProductDTO[];
   productsLoading: boolean;
+  pages: StorePage[];
+  basePath: string;
 }
 
-export function StorefrontView({ components, theme, publicKey, products, productsLoading }: Props) {
+export function StorefrontView({ components, theme, publicKey, products, productsLoading, pages, basePath }: Props) {
   return (
     <div
       className="min-h-screen w-full transition-colors duration-300"
@@ -32,6 +34,8 @@ export function StorefrontView({ components, theme, publicKey, products, product
                 publicKey={publicKey}
                 products={products}
                 productsLoading={productsLoading}
+                pages={pages}
+                basePath={basePath}
               />
             ))}
           </div>

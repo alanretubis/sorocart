@@ -431,3 +431,42 @@ describe('refreshDraft', () => {
     await expect(result.current.refreshDraft()).resolves.toBe('failed');
   });
 });
+
+describe('beforeunload warning', () => {
+  const fire = () => {
+    const e = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+
+  test('warns while a save is in flight or has failed, and not when everything is saved', async () => {
+    const { result, net } = await renderLoaded();
+    expect(fire()).toBe(false);
+    act(() => result.current.updateDraft({ theme: red }));
+    expect(fire()).toBe(true);
+    await act(async () => net.posts[0].respond(false, 'nope'));
+    expect(fire()).toBe(true);
+    act(() => result.current.updateDraft({ theme: DEFAULT_THEME }));
+    await act(async () => net.posts[1].respond(true));
+    expect(fire()).toBe(false);
+  });
+
+  test('warns while a save is pending behind one in flight', async () => {
+    const { result, net } = await renderLoaded();
+    act(() => result.current.updateDraft({ theme: red }));
+    act(() => result.current.updateDraft({ theme: DEFAULT_THEME }));
+    await act(async () => net.posts[0].respond(true));
+    expect(fire()).toBe(true);
+    await act(async () => net.posts[1].respond(true));
+    expect(fire()).toBe(false);
+  });
+
+  test('removes the listener on unmount', async () => {
+    const { result, net, unmount } = await renderLoaded();
+    act(() => result.current.updateDraft({ theme: red }));
+    expect(net.posts).toHaveLength(1);
+    expect(fire()).toBe(true);
+    unmount();
+    expect(fire()).toBe(false);
+  });
+});

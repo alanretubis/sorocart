@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { DndContext, DragEndEvent, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -10,6 +10,7 @@ import { ProductDTO } from '@/types/product';
 import { createComponent, MAX_BLOCKS } from '@/lib/storeContent';
 import { ComponentRenderer } from './ComponentRenderer';
 import { ComponentPalette } from './ComponentPalette';
+import { BlockSettings } from './BlockSettings';
 
 interface SortableItemProps {
   id: string;
@@ -18,10 +19,15 @@ interface SortableItemProps {
   publicKey: string;
   products: ProductDTO[];
   productsLoading: boolean;
+  pages: StorePage[];
+  basePath: string;
+  isOpen: boolean;
+  onToggle: (id: string) => void;
+  onUpdate: (component: StoreComponent) => void;
   onRemove: (id: string) => void;
 }
 
-const SortableItem = ({ id, component, theme, publicKey, products, productsLoading, onRemove }: SortableItemProps) => {
+const SortableItem = ({ id, component, theme, publicKey, products, productsLoading, pages, basePath, isOpen, onToggle, onUpdate, onRemove }: SortableItemProps) => {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id });
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -50,8 +56,18 @@ const SortableItem = ({ id, component, theme, publicKey, products, productsLoadi
             publicKey={publicKey}
             products={products}
             productsLoading={productsLoading}
+            pages={pages}
+            basePath={basePath}
           />
         </div>
+        <button
+          type="button"
+          aria-expanded={isOpen}
+          className="mt-4 px-2 py-1 text-xs font-medium text-blue-600 hover:text-blue-700 border border-blue-200 rounded"
+          onClick={() => onToggle(id)}
+        >
+          Edit
+        </button>
         <button
           type="button"
           aria-label="Remove component"
@@ -61,6 +77,11 @@ const SortableItem = ({ id, component, theme, publicKey, products, productsLoadi
           ×
         </button>
       </div>
+      {isOpen && (
+        <div className="ml-9">
+          <BlockSettings component={component} pages={pages} onChange={onUpdate} />
+        </div>
+      )}
     </div>
   );
 };
@@ -75,7 +96,6 @@ interface CanvasProps {
   components: StoreComponent[];
   onChange: (components: StoreComponent[]) => void;
   theme: StoreTheme;
-  // Not used yet; page editing arrives in a later task.
   pages: StorePage[];
   isLoading: boolean;
   products: ProductDTO[];
@@ -87,10 +107,15 @@ export const Canvas = ({
   components,
   onChange,
   theme,
+  pages,
   isLoading,
   products,
   productsLoading,
 }: CanvasProps) => {
+  // Only one block's settings are open at a time. The block keeps its key, so
+  // editing never remounts it and typing keeps focus and cursor position.
+  const [openId, setOpenId] = useState<string | null>(null);
+  const basePath = `/store/${publicKey}`;
 
   // `distance` constraint: a drag only activates once the pointer has moved
   // more than 5px from pointerdown, so a plain click never starts a drag.
@@ -102,13 +127,21 @@ export const Canvas = ({
   const handleAdd = (type: ComponentType) => {
     const newComponent = createComponent(type, crypto.randomUUID(), components.length);
     const updated = [...components, newComponent];
+    setOpenId(newComponent.id);
     onChange(updated);
   };
 
   const handleRemove = (id: string) => {
     const updated = components.filter((c) => c.id !== id);
+    if (openId === id) setOpenId(null);
     onChange(updated);
   };
+
+  const handleUpdate = (component: StoreComponent) => {
+    onChange(components.map((c) => (c.id === component.id ? component : c)));
+  };
+
+  const handleToggle = (id: string) => setOpenId((current) => (current === id ? null : id));
 
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
@@ -155,6 +188,11 @@ export const Canvas = ({
                 publicKey={publicKey}
                 products={products}
                 productsLoading={productsLoading}
+                pages={pages}
+                basePath={basePath}
+                isOpen={openId === comp.id}
+                onToggle={handleToggle}
+                onUpdate={handleUpdate}
                 onRemove={handleRemove}
               />
             ))}

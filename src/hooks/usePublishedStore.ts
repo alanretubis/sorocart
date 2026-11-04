@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { StoreComponent, StoreNavigation, StorePage, StoreTheme } from '@/types/store';
-import { normalizeNavigation, normalizePages } from '@/lib/storeContent';
+import { normalizeComponents, normalizeNavigation, normalizePages } from '@/lib/storeContent';
 import { DEFAULT_THEME } from '@/hooks/useStoreLayout';
 
 export function usePublishedStore(publicKey: string | null) {
@@ -34,7 +34,7 @@ export function usePublishedStore(publicKey: string | null) {
         if (!res.ok) throw new Error(`Published store request failed with status ${res.status}`);
         const data = await res.json();
         if (cancelled) return;
-        setComponents(data.layout ?? []);
+        setComponents(normalizeComponents(data.layout));
         // Merge over defaults: the API returns `theme: {}` for stores that
         // have never been published, and any missing field must keep its
         // default value.

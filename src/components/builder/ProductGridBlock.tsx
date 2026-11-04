@@ -8,44 +8,59 @@ import { ProductDTO } from '@/types/product';
 interface Props {
   products: ProductDTO[];
   isLoading: boolean;
+  heading: string;
+  showSearch: boolean;
 }
 
-export const ProductGridBlock = ({ products, isLoading }: Props) => {
+export const ProductGridBlock = ({ products, isLoading, heading, showSearch }: Props) => {
   const [query, setQuery] = useState('');
-  const filtered = products.filter((p) => p.name.toLowerCase().includes(query.trim().toLowerCase()));
+  // With the search box hidden, a query typed earlier must not keep filtering.
+  const activeQuery = showSearch ? query.trim().toLowerCase() : '';
+  const filtered = products.filter((p) => p.name.toLowerCase().includes(activeQuery));
+  const title = heading && <h2 className="text-2xl font-bold mt-4 break-words">{heading}</h2>;
 
   if (isLoading) {
     return (
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-4 my-4" role="status">
-        <span className="sr-only">Loading products...</span>
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="p-4 bg-white rounded-lg border border-slate-200 animate-pulse">
-            <div className="w-full h-32 bg-slate-200 rounded mb-2" />
-            <div className="h-4 bg-slate-200 rounded w-3/4 mb-1" />
-            <div className="h-3 bg-slate-200 rounded w-1/2" />
-          </div>
-        ))}
+      <div>
+        {title}
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-4 my-4" role="status">
+          <span className="sr-only">Loading products...</span>
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="p-4 bg-white rounded-lg border border-slate-200 animate-pulse">
+              <div className="w-full h-32 bg-slate-200 rounded mb-2" />
+              <div className="h-4 bg-slate-200 rounded w-3/4 mb-1" />
+              <div className="h-3 bg-slate-200 rounded w-1/2" />
+            </div>
+          ))}
+        </div>
       </div>
     );
   }
 
   if (products.length === 0) {
     return (
-      <div className="p-10 bg-slate-100 text-center rounded-lg my-4 border border-slate-200">
-        <p className="text-sm text-slate-500">No products available yet.</p>
+      <div>
+        {title}
+        <div className="p-10 bg-slate-100 text-center rounded-lg my-4 border border-slate-200">
+          <p className="text-sm text-slate-500">No products available yet.</p>
+        </div>
       </div>
     );
   }
 
   return (
     <div>
-      <input
-        type="text"
-        placeholder="Search products..."
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        className="w-full mb-4 p-2 text-sm text-slate-800 bg-slate-50 border border-slate-200 rounded-lg"
-      />
+      {title}
+      {showSearch && (
+        <input
+          type="text"
+          aria-label="Search products"
+          placeholder="Search products..."
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          className="w-full my-4 p-2 text-sm text-slate-800 bg-slate-50 border border-slate-200 rounded-lg"
+        />
+      )}
       {filtered.length === 0 ? (
         <div className="p-10 bg-slate-100 text-center rounded-lg my-4 border border-slate-200">
           <p className="text-sm text-slate-500">No products match your search.</p>

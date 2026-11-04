@@ -6,7 +6,7 @@ import { useProducts } from '@/hooks/useProducts';
 import { StorefrontView } from '@/components/storefront/StorefrontView';
 
 export default function StorefrontPage({ params }: { params: { publicKey: string } }) {
-  const { components, theme, isLoading: layoutLoading, error } = usePublishedStore(params.publicKey);
+  const { components, theme, pages, isLoading: layoutLoading, error } = usePublishedStore(params.publicKey);
   const { products, isLoading: productsLoading } = useProducts(params.publicKey);
 
   if (layoutLoading) {
@@ -35,6 +35,8 @@ export default function StorefrontPage({ params }: { params: { publicKey: string
       publicKey={params.publicKey}
       products={products}
       productsLoading={productsLoading}
+      pages={pages}
+      basePath={`/store/${params.publicKey}`}
     />
   );
 }

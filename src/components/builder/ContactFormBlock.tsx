@@ -4,13 +4,15 @@ import React, { useState } from 'react';
 
 interface Props {
   publicKey: string;
+  heading: string;
+  intro: string;
 }
 
 type SubmissionStatus = 'idle' | 'submitting' | 'success' | 'error';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export const ContactFormBlock = ({ publicKey }: Props) => {
+export const ContactFormBlock = ({ publicKey, heading, intro }: Props) => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
@@ -75,7 +77,8 @@ export const ContactFormBlock = ({ publicKey }: Props) => {
       className="p-6 bg-white rounded-2xl shadow-sm border border-slate-200 max-w-md mx-auto my-4"
       onKeyDown={(e) => e.stopPropagation()}
     >
-      <h3 className="font-bold text-slate-800 mb-4">Contact Us</h3>
+      {heading && <h3 className="font-bold text-slate-800 mb-2 break-words">{heading}</h3>}
+      {intro && <p className="text-sm text-slate-600 mb-4 whitespace-pre-wrap break-words">{intro}</p>}
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-3">
         <div>

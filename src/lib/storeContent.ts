@@ -14,10 +14,10 @@ const RESERVED_SLUGS = ['preview'];
 export const MAX_PAGES = 20;
 export const MAX_BLOCKS = 100;
 export const MAX_LINKS = 12;
-const MAX_LABEL = 40;
-const MAX_TITLE = 120;
-const MAX_SUBTITLE = 240;
-const MAX_CONTENT = 5000;
+export const MAX_LABEL = 40;
+export const MAX_TITLE = 120;
+export const MAX_SUBTITLE = 240;
+export const MAX_CONTENT = 5000;
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);

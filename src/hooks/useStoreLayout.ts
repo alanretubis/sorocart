@@ -184,6 +184,21 @@ export function useStoreLayout(publicKey: string | null) {
     };
   }, [publicKey, loadAttempt]);
 
+  // Warn before the tab closes while this session has a save in flight,
+  // pending or failed. Reads the session at event time, so one listener covers
+  // every key; sessions left over from a previous wallet are not counted.
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      const session = sessionRef.current;
+      if (session && (isBusy(session) || !session.lastOk)) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, []);
+
   const retryLoad = () => {
     if (!loadError) return;
     setFailedKey(null);
