@@ -54,7 +54,7 @@ export const PublishPanel = ({ publicKey, flushDraft, canPublish, previewSlug }:
             if (await publish()) toast.success('Store published');
           }}
           disabled={isPublishing || !canPublish}
-          className="flex-1 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 disabled:opacity-100"
+          className="flex-1"
         >
           {isPublishing ? 'Publishing...' : 'Publish'}
         </Button>

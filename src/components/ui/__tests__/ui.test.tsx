@@ -122,3 +122,16 @@ describe('Button', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
   })
 })
+
+describe('primary token', () => {
+  it('default Button and checked Switch use the primary token', () => {
+    render(
+      <>
+        <Button>Go</Button>
+        <Switch aria-label="s" />
+      </>
+    )
+    expect(screen.getByRole('button', { name: 'Go' })).toHaveClass('bg-primary')
+    expect(screen.getByRole('switch', { name: 's' }).className).toContain('data-[state=checked]:bg-primary')
+  })
+})

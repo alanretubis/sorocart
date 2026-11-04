@@ -27,7 +27,7 @@ interface Props {
 }
 
 const tabClass = (active: boolean) =>
-  active ? 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700 hover:text-white' : 'text-slate-700';
+  active ? 'bg-primary text-primary-foreground border-primary hover:bg-primary/90 hover:text-primary-foreground' : 'text-slate-700';
 
 export const PageManager = ({ draft, activePageId, onSelect, onChange }: Props) => {
   const [newTitle, setNewTitle] = useState('');
@@ -145,7 +145,7 @@ export const PageManager = ({ draft, activePageId, onSelect, onChange }: Props) 
           maxLength={MAX_TITLE}
           onChange={(e) => setNewTitle(e.target.value)}
         />
-        <Button type="submit" disabled={atLimit || newTitle.trim() === ''} className="bg-blue-600 hover:bg-blue-700">
+        <Button type="submit" disabled={atLimit || newTitle.trim() === ''}>
           Add page
         </Button>
         {atLimit && <p className="text-xs text-slate-500">This store has reached the limit of {MAX_PAGES} pages.</p>}

@@ -41,3 +41,28 @@ test('Confirming removes the product once', async () => {
   expect(removeProduct).toHaveBeenCalledTimes(1);
   expect(removeProduct).toHaveBeenCalledWith('p1');
 });
+
+test('every form field is reachable by its label', () => {
+  setup();
+  for (const label of ['Name', 'Description', 'Price Amount', 'Asset', 'Image URL', 'Inventory', 'Low Stock Threshold']) {
+    expect(screen.getByLabelText(label)).toBeInTheDocument();
+  }
+  expect(screen.getByRole('button', { name: 'Add Product' })).toBeInTheDocument();
+});
+
+test('adding a product submits the labelled values', async () => {
+  const addProduct = jest.fn().mockResolvedValue(undefined);
+  render(<ProductManager products={[]} isLoading={false} addProduct={addProduct} removeProduct={jest.fn()} />);
+  await userEvent.type(screen.getByLabelText('Name'), 'Tea');
+  await userEvent.type(screen.getByLabelText('Price Amount'), '3');
+  await userEvent.click(screen.getByRole('button', { name: 'Add Product' }));
+  expect(addProduct).toHaveBeenCalledWith(expect.objectContaining({ name: 'Tea', priceAmount: 3, priceAssetCode: 'XLM' }));
+});
+
+test('a failed delete shows an alert', async () => {
+  const removeProduct = jest.fn().mockRejectedValue(new Error('Could not delete'));
+  render(<ProductManager products={[product]} isLoading={false} addProduct={jest.fn()} removeProduct={removeProduct} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Delete product' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not delete');
+});

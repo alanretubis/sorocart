@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { PublishPanel } from '@/components/builder/PublishPanel';
 import { NavigationEditor } from '@/components/builder/NavigationEditor';
 import { PageManager } from '@/components/builder/PageManager';
+import { Toaster } from '@/components/ui/sonner';
 import { HOME_PAGE_ID } from '@/lib/storeContent';
 import { StoreComponent, StoreDraft } from '@/types/store';
 import { useStoreLayout } from '@/hooks/useStoreLayout';
@@ -167,7 +168,7 @@ export default function Home() {
               {layoutHook.loadError ? (
                 <Alert variant="destructive" className="w-full max-w-4xl mx-auto text-center">
                   <p className="mb-4">We couldn&apos;t load your store. Your saved draft hasn&apos;t been changed.</p>
-                  <Button type="button" onClick={layoutHook.retryLoad} className="bg-blue-600 hover:bg-blue-700">
+                  <Button type="button" onClick={layoutHook.retryLoad}>
                     Try again
                   </Button>
                 </Alert>
@@ -202,6 +203,7 @@ export default function Home() {
           </div>
         )}
       </div>
+      <Toaster />
     </div>
   );
 }

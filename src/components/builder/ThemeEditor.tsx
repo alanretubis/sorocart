@@ -79,7 +79,7 @@ export const ThemeEditor = ({ theme, onChange }: Props) => {
               ))}
             </SelectContent>
           </Select>
-          <Button type="button" onClick={() => onChange(theme)} className="mt-4 w-full bg-blue-600 hover:bg-blue-700">
+          <Button type="button" onClick={() => onChange(theme)} className="mt-4 w-full">
             Save Theme
           </Button>
         </div>

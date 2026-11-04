@@ -67,7 +67,7 @@ export const NavigationEditor = ({ navigation, pages, onChange }: Props) => {
           <label
             key={s.value}
             className={`flex-1 text-center px-2 py-1.5 text-sm rounded-lg border cursor-pointer transition focus-within:ring-2 focus-within:ring-blue-400 ${
-              current === s.value ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+              current === s.value ? 'bg-primary text-primary-foreground border-primary' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
             }`}
           >
             <input
@@ -153,7 +153,7 @@ export const NavigationEditor = ({ navigation, pages, onChange }: Props) => {
               );
             })}
           </ul>
-          <Button type="button" onClick={addLink} disabled={atLimit} className="bg-blue-600 hover:bg-blue-700">
+          <Button type="button" onClick={addLink} disabled={atLimit}>
             Add link
           </Button>
           {atLimit && <p className="text-xs text-slate-500">You can add up to {MAX_LINKS} links.</p>}
