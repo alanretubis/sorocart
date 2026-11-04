@@ -28,13 +28,14 @@ interface SortableItemProps {
   productsLoading: boolean;
   pages: StorePage[];
   basePath: string;
+  editName: string;
   isOpen: boolean;
   onToggle: (id: string) => void;
   onUpdate: (component: StoreComponent) => void;
   onRemove: (id: string) => void;
 }
 
-const SortableItem = ({ id, component, theme, publicKey, products, productsLoading, pages, basePath, isOpen, onToggle, onUpdate, onRemove }: SortableItemProps) => {
+const SortableItem = ({ id, component, theme, publicKey, products, productsLoading, pages, basePath, editName, isOpen, onToggle, onUpdate, onRemove }: SortableItemProps) => {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id });
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -71,7 +72,7 @@ const SortableItem = ({ id, component, theme, publicKey, products, productsLoadi
         <button
           type="button"
           aria-expanded={isOpen}
-          aria-label={`Edit ${BLOCK_NAMES[component.type]} block`}
+          aria-label={editName}
           className="mt-4 px-2 py-1 text-xs font-medium text-blue-600 hover:text-blue-700 border border-blue-200 rounded"
           onClick={() => onToggle(id)}
         >
@@ -150,6 +151,14 @@ export const Canvas = ({
     onChange(components.map((c) => (c.id === component.id ? component : c)));
   };
 
+  // Edit buttons carry the block's type, plus its position among blocks of that
+  // type when the page has more than one, so each name is unique.
+  const editName = (comp: StoreComponent, index: number) => {
+    const base = `Edit ${BLOCK_NAMES[comp.type]} block`;
+    const same = components.filter((c) => c.type === comp.type);
+    return same.length > 1 ? `${base} ${components.slice(0, index).filter((c) => c.type === comp.type).length + 1}` : base;
+  };
+
   const handleToggle = (id: string) => setOpenId((current) => (current === id ? null : id));
 
   const handleDragEnd = (event: DragEndEvent) => {
@@ -188,7 +197,7 @@ export const Canvas = ({
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext items={components} strategy={verticalListSortingStrategy}>
           <div className="flex flex-col gap-4">
-            {components.map((comp) => (
+            {components.map((comp, index) => (
               <SortableItem
                 key={comp.id}
                 id={comp.id}
@@ -199,6 +208,7 @@ export const Canvas = ({
                 productsLoading={productsLoading}
                 pages={pages}
                 basePath={basePath}
+                editName={editName(comp, index)}
                 isOpen={openId === comp.id}
                 onToggle={handleToggle}
                 onUpdate={handleUpdate}

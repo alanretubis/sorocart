@@ -2,6 +2,14 @@
 
 import React, { useState } from 'react';
 import { ProductDTO } from '@/types/product';
+import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+
+// The storefront is themed by its owner, not by the shadcn tokens, so every
+// control below overrides the primitive's token colours, size and radius with
+// the storefront's long-standing look. Only the keyboard focus ring is new; it
+// is a blue ring with a white offset so it shows on light and dark backgrounds.
+const FOCUS_RING = 'focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white';
 
 // Products are owned by a single useProducts() call in src/app/page.tsx and
 // passed down, so this grid stays in sync with ProductManager edits.
@@ -52,19 +60,26 @@ export const ProductGridBlock = ({ products, isLoading, heading, showSearch }: P
     <div>
       {title}
       {showSearch && (
-        <input
+        <Input
           type="text"
           aria-label="Search products"
           placeholder="Search products..."
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          className="w-full mb-4 p-2 text-sm text-slate-800 bg-slate-50 border border-slate-200 rounded-lg"
+          className={`inline-block h-auto w-full mb-4 p-2 text-sm md:text-sm text-slate-800 bg-slate-50 border-slate-200 rounded-lg shadow-none placeholder:text-gray-400 ${FOCUS_RING}`}
         />
       )}
       {filtered.length === 0 ? (
         <div className="p-10 bg-slate-100 text-center rounded-lg my-4 border border-slate-200">
           <p className="text-sm text-slate-500">No products match your search.</p>
-          <button type="button" onClick={() => setQuery('')} className="mt-2 text-xs text-blue-600 hover:text-blue-700 font-medium">Clear search</button>
+          <Button
+            type="button"
+            variant="link"
+            onClick={() => setQuery('')}
+            className={`inline-block h-auto p-0 mt-2 text-xs font-medium text-blue-600 hover:text-blue-700 hover:no-underline rounded-none ${FOCUS_RING}`}
+          >
+            Clear search
+          </Button>
         </div>
       ) : (
         <div className="grid grid-cols-2 md:grid-cols-3 gap-4 my-4">

@@ -1,7 +1,12 @@
 'use client';
 
 import React from 'react';
+import { toast } from 'sonner';
 import { useStorePublish } from '@/hooks/useStorePublish';
+import { Alert } from '@/components/ui/alert';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
 
 interface Props {
   publicKey: string;
@@ -17,9 +22,10 @@ export const PublishPanel = ({ publicKey, flushDraft, canPublish, previewSlug }:
   const { publishedAt, isLoading, statusError, isPublishing, publish, error } = useStorePublish(publicKey, flushDraft);
 
   return (
-    <div className="p-6 bg-white rounded-2xl shadow-sm border border-slate-200 h-fit">
+    <Card className="p-6 h-fit">
       <h3 className="font-bold text-slate-800 mb-4">Publish</h3>
 
+      <div role="status" aria-live="polite">
       {isLoading ? (
         <p className="text-sm text-slate-500 mb-4">Checking publish status...</p>
       ) : publishedAt ? (
@@ -29,27 +35,30 @@ export const PublishPanel = ({ publicKey, flushDraft, canPublish, previewSlug }:
       ) : (
         <p className="text-sm text-slate-500 mb-4">Not published yet — shoppers can&apos;t see your store until you publish.</p>
       )}
+      </div>
 
-      {error && <p className="text-xs text-red-500 mb-4">{error}</p>}
+      {error && <Alert variant="destructive" className="mb-4 text-xs">{error}</Alert>}
 
       <div className="flex gap-2">
         <a
           href={`/store/${publicKey}/preview${previewSlug ? `/${previewSlug}` : ''}`}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex-1 py-2 text-center text-sm font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 transition"
+          className={cn(buttonVariants({ variant: 'outline' }), 'flex-1')}
         >
           Preview
         </a>
-        <button
+        <Button
           type="button"
-          onClick={() => publish()}
+          onClick={async () => {
+            if (await publish()) toast.success('Store published');
+          }}
           disabled={isPublishing || !canPublish}
-          className="flex-1 py-2 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition disabled:bg-blue-400"
+          className="flex-1"
         >
           {isPublishing ? 'Publishing...' : 'Publish'}
-        </button>
+        </Button>
       </div>
-    </div>
+    </Card>
   );
 };

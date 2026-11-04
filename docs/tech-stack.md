@@ -5,6 +5,7 @@
 - **State Management:** Zustand (to manage the complex state of the drag-and-drop editor).
 - **Drag & Drop Engine:** dnd-kit (modern, lightweight, and accessible).
 - **Styling:** Tailwind CSS + Shadcn UI (for a professional, modern look and feel).
+- **UI primitives:** shadcn/ui (new-york style, Tailwind 3) lives in `src/components/ui`. The sources are copied into and owned by the repo, so edit them directly; `components.json` records the CLI settings. The storefront is themed by the store owner's runtime theme (inline style), not by the shadcn CSS variable tokens in `globals.css`, which only style the builder/admin UI.
 - **PWA Capabilities:** next-pwa (Service Worker implementation).
 
 ## Blockchain Integration (Stellar)

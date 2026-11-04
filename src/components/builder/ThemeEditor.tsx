@@ -3,6 +3,20 @@
 import React from 'react';
 import { StoreTheme } from '@/types/store';
 import { THEME_PRESETS } from '@/lib/themePresets';
+import { Card } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+
+const labelClass = 'text-xs font-medium text-slate-500 block mb-1';
+const FONTS: StoreTheme['fontFamily'][] = ['Inter', 'Roboto', 'Open Sans', 'Montserrat'];
+
+const COLORS: { key: 'primaryColor' | 'backgroundColor' | 'textColor'; label: string }[] = [
+  { key: 'primaryColor', label: 'Primary Color' },
+  { key: 'backgroundColor', label: 'Background' },
+  { key: 'textColor', label: 'Text Color' },
+];
 
 interface Props {
   theme: StoreTheme;
@@ -15,78 +29,61 @@ export const ThemeEditor = ({ theme, onChange }: Props) => {
   };
 
   return (
-    <div className="p-6 bg-white rounded-2xl shadow-sm border border-slate-200 h-fit">
+    <Card className="p-6 h-fit">
       <h3 className="font-bold text-slate-800 mb-4">Store Theme</h3>
       
       <div className="flex flex-col gap-4">
         <div>
-          <label className="text-xs font-medium text-slate-500 block mb-1">Presets</label>
+          <Label className={labelClass}>Presets</Label>
           <div className="grid grid-cols-2 gap-2">
             {THEME_PRESETS.map((preset) => (
-              <button
+              <Button
                 key={preset.name}
                 type="button"
+                variant="outline"
                 onClick={() => onChange(preset.theme)}
-                className="flex items-center gap-2 p-2 text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 transition"
+                className="justify-start text-slate-700 bg-slate-50"
               >
                 <span
                   className="inline-block w-4 h-4 rounded-sm border border-slate-300"
                   style={{ backgroundColor: preset.theme.primaryColor }}
                 />
                 {preset.name}
-              </button>
+              </Button>
             ))}
           </div>
         </div>
 
-        <div>
-          <label className="text-xs font-medium text-slate-500 block mb-1">Primary Color</label>
-          <input 
-            type="color" 
-            value={theme.primaryColor} 
-            onChange={(e) => updateTheme('primaryColor', e.target.value)}
-            className="w-full h-10 p-1 rounded border border-slate-200 cursor-pointer"
-          />
-        </div>
+        {COLORS.map(({ key, label }) => (
+          <div key={key}>
+            <Label htmlFor={`theme-${key}`} className={labelClass}>{label}</Label>
+            <Input
+              id={`theme-${key}`}
+              type="color"
+              value={theme[key]}
+              onChange={(e) => updateTheme(key, e.target.value)}
+              className="h-10 p-1 cursor-pointer"
+            />
+          </div>
+        ))}
 
         <div>
-          <label className="text-xs font-medium text-slate-500 block mb-1">Background</label>
-          <input 
-            type="color" 
-            value={theme.backgroundColor} 
-            onChange={(e) => updateTheme('backgroundColor', e.target.value)}
-            className="w-full h-10 p-1 rounded border border-slate-200 cursor-pointer"
-          />
-        </div>
-
-        <div>
-          <label className="text-xs font-medium text-slate-500 block mb-1">Text Color</label>
-          <input 
-            type="color" 
-            value={theme.textColor} 
-            onChange={(e) => updateTheme('textColor', e.target.value)}
-            className="w-full h-10 p-1 rounded border border-slate-200 cursor-pointer"
-          />
-        </div>
-
-        <div>
-          <label className="text-xs font-medium text-slate-500 block mb-1">Typography</label>
-          <select 
-            value={theme.fontFamily} 
-            onChange={(e) => updateTheme('fontFamily', e.target.value as StoreTheme['fontFamily'])}
-            className="w-full p-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
-          >
-            <option value="Inter">Inter</option>
-            <option value="Roboto">Roboto</option>
-            <option value="Open Sans">Open Sans</option>
-            <option value="Montserrat">Montserrat</option>
-          </select>
-          <button
-            onClick={() => onChange(theme)}
-            className="mt-4 w-full py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition"
-          >Save Theme</button>
+          <Label htmlFor="theme-fontFamily" className={labelClass}>Typography</Label>
+          <Select value={theme.fontFamily} onValueChange={(value) => updateTheme('fontFamily', value as StoreTheme['fontFamily'])}>
+            <SelectTrigger id="theme-fontFamily" className="bg-slate-50 text-slate-800">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {FONTS.map((font) => (
+                <SelectItem key={font} value={font}>{font}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button type="button" onClick={() => onChange(theme)} className="mt-4 w-full">
+            Save Theme
+          </Button>
         </div>
       </div>
-    </div>
+    </Card>
   );
 };

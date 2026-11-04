@@ -4,6 +4,11 @@ import React from 'react';
 import { StoreComponent, StorePage } from '@/types/store';
 import { MAX_CONTENT, MAX_LABEL, MAX_SUBTITLE, MAX_TITLE, resolveLink } from '@/lib/storeContent';
 import { LinkPicker } from './LinkPicker';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 interface Props {
   component: StoreComponent;
@@ -11,7 +16,7 @@ interface Props {
   onChange: (component: StoreComponent) => void;
 }
 
-const fieldClass = 'w-full p-2 text-sm text-slate-800 bg-slate-50 border border-slate-200 rounded-lg';
+const fieldClass = 'bg-slate-50 text-slate-800';
 const labelClass = 'text-xs font-medium text-slate-500 block mb-1';
 
 interface TextFieldProps {
@@ -25,11 +30,11 @@ interface TextFieldProps {
 
 const TextField = ({ id, label, value, max, multiline, onChange }: TextFieldProps) => (
   <div>
-    <label htmlFor={id} className={labelClass}>{label}</label>
+    <Label htmlFor={id} className={labelClass}>{label}</Label>
     {multiline ? (
-      <textarea id={id} value={value} maxLength={max} rows={5} onChange={(e) => onChange(e.target.value)} className={fieldClass} />
+      <Textarea id={id} value={value} maxLength={max} rows={5} onChange={(e) => onChange(e.target.value)} className={fieldClass} />
     ) : (
-      <input id={id} type="text" value={value} maxLength={max} onChange={(e) => onChange(e.target.value)} className={fieldClass} />
+      <Input id={id} type="text" value={value} maxLength={max} onChange={(e) => onChange(e.target.value)} className={fieldClass} />
     )}
   </div>
 );
@@ -55,16 +60,16 @@ export const BlockSettings = ({ component, pages, onChange }: Props) => {
             <p className="text-xs text-amber-700">The button won&apos;t show until you choose a link.</p>
           )}
           <div>
-            <label htmlFor={fid('align')} className={labelClass}>Alignment</label>
-            <select
-              id={fid('align')}
-              value={props.align}
-              onChange={(e) => set({ align: e.target.value === 'left' ? 'left' : 'center' })}
-              className={fieldClass}
-            >
-              <option value="center">Center</option>
-              <option value="left">Left</option>
-            </select>
+            <Label htmlFor={fid('align')} className={labelClass}>Alignment</Label>
+            <Select value={props.align} onValueChange={(value) => set({ align: value === 'left' ? 'left' : 'center' })}>
+              <SelectTrigger id={fid('align')} className={fieldClass}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="center">Center</SelectItem>
+                <SelectItem value="left">Left</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </>
       );
@@ -86,13 +91,12 @@ export const BlockSettings = ({ component, pages, onChange }: Props) => {
         <>
           <TextField id={fid('heading')} label="Heading" value={props.heading} max={MAX_TITLE} onChange={(heading) => onChange({ ...component, props: { ...props, heading } })} />
           <div className="flex items-center gap-2">
-            <input
+            <Switch
               id={fid('search')}
-              type="checkbox"
               checked={props.showSearch}
-              onChange={(e) => onChange({ ...component, props: { ...props, showSearch: e.target.checked } })}
+              onCheckedChange={(showSearch) => onChange({ ...component, props: { ...props, showSearch } })}
             />
-            <label htmlFor={fid('search')} className="text-sm text-slate-700">Show search box</label>
+            <Label htmlFor={fid('search')} className="text-sm text-slate-700">Show search box</Label>
           </div>
         </>
       );

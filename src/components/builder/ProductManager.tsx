@@ -3,6 +3,22 @@
 import React, { useState } from 'react';
 import { ProductDTO } from '@/types/product';
 import { UseProductsResult } from '@/hooks/useProducts';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Alert } from '@/components/ui/alert';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
 
 // Products state is owned by a single useProducts() call in src/app/page.tsx
 // and shared with the canvas ProductGridBlock, so adds/deletes here show up
@@ -13,6 +29,9 @@ interface Props {
   addProduct: UseProductsResult['addProduct'];
   removeProduct: UseProductsResult['removeProduct'];
 }
+
+const fieldClass = 'bg-slate-50 text-slate-800';
+const labelClass = 'text-xs font-medium text-slate-500 block mb-1';
 
 const validatePrice = (value: string): string | null => {
   const parsedPrice = Number(value);
@@ -68,7 +87,6 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
   };
 
   const handleDelete = async (productId: string) => {
-    if (!window.confirm('Delete this product? This cannot be undone.')) return;
     setDeleteError(null);
     try {
       await removeProduct(productId);
@@ -114,10 +132,10 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
   };
 
   return (
-    <div className="p-6 bg-white rounded-2xl shadow-sm border border-slate-200 h-fit">
+    <Card className="p-6 h-fit">
       <h3 className="font-bold text-slate-800 mb-4">Manage Products</h3>
 
-      {deleteError && <p className="text-xs text-red-500 mb-2">{deleteError}</p>}
+      {deleteError && <Alert variant="destructive" className="mb-2 text-xs">{deleteError}</Alert>}
 
       {isLoading ? (
         <p className="text-sm text-slate-500">Loading products...</p>
@@ -145,12 +163,25 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
                   <span className="text-xs text-amber-600 font-medium">Low stock</span>
                 ) : null}
               </div>
-              <button
-                onClick={() => handleDelete(product.id)}
-                className="text-xs text-red-500 hover:text-red-700 font-medium"
-              >
-                Delete
-              </button>
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button type="button" variant="ghost" size="sm" className="text-xs text-red-500 hover:text-red-700 font-medium">
+                    Delete
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Delete this product?</AlertDialogTitle>
+                    <AlertDialogDescription>This cannot be undone.</AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => handleDelete(product.id)}>
+                      Delete product
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
             </li>
           ))}
         </ul>
@@ -158,93 +189,97 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-3 border-t border-slate-200 pt-4">
         <div>
-          <label className="text-xs font-medium text-slate-500 block mb-1">Name</label>
-          <input
+          <Label htmlFor="product-name" className={labelClass}>Name</Label>
+          <Input
+            id="product-name"
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
             required
-            className="w-full p-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            className={fieldClass}
           />
         </div>
 
         <div>
-          <label className="text-xs font-medium text-slate-500 block mb-1">Description</label>
-          <input
+          <Label htmlFor="product-description" className={labelClass}>Description</Label>
+          <Input
+            id="product-description"
             type="text"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className="w-full p-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            className={fieldClass}
           />
         </div>
 
         <div className="flex gap-2">
           <div className="flex-1">
-            <label className="text-xs font-medium text-slate-500 block mb-1">Price Amount</label>
-            <input
+            <Label htmlFor="product-price" className={labelClass}>Price Amount</Label>
+            <Input
+              id="product-price"
               type="number"
               value={priceAmount}
               onChange={(e) => setPriceAmount(e.target.value)}
               onBlur={() => setPriceError(validatePrice(priceAmount))}
               required
-              className="w-full p-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+              className={fieldClass}
             />
           </div>
           <div className="w-24">
-            <label className="text-xs font-medium text-slate-500 block mb-1">Asset</label>
-            <input
+            <Label htmlFor="product-asset" className={labelClass}>Asset</Label>
+            <Input
+              id="product-asset"
               type="text"
               value={priceAssetCode}
               onChange={(e) => setPriceAssetCode(e.target.value)}
-              className="w-full p-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+              className={fieldClass}
             />
           </div>
         </div>
         {priceError && <p className="text-xs text-red-500">{priceError}</p>}
 
         <div>
-          <label className="text-xs font-medium text-slate-500 block mb-1">Image URL</label>
-          <input
+          <Label htmlFor="product-image-url" className={labelClass}>Image URL</Label>
+          <Input
+            id="product-image-url"
             type="text"
             value={imageUrl}
             onChange={(e) => setImageUrl(e.target.value)}
-            className="w-full p-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            className={fieldClass}
           />
         </div>
 
         <div>
-          <label className="text-xs font-medium text-slate-500 block mb-1">Inventory</label>
-          <input
+          <Label htmlFor="product-inventory" className={labelClass}>Inventory</Label>
+          <Input
+            id="product-inventory"
             type="number"
             value={inventory}
             onChange={(e) => setInventory(e.target.value)}
             onBlur={() => setInventoryError(validateInventory(inventory))}
-            className="w-full p-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            className={fieldClass}
           />
         </div>
         {inventoryError && <p className="text-xs text-red-500">{inventoryError}</p>}
 
         <div>
-          <label className="text-xs font-medium text-slate-500 block mb-1">Low Stock Threshold</label>
-          <input
+          <Label htmlFor="product-low-stock" className={labelClass}>Low Stock Threshold</Label>
+          <Input
+            id="product-low-stock"
             type="number"
             value={lowStockThreshold}
             onChange={(e) => setLowStockThreshold(e.target.value)}
             onBlur={() => setLowStockThresholdError(validateLowStockThreshold(lowStockThreshold))}
-            className="w-full p-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            className={fieldClass}
           />
         </div>
         {lowStockThresholdError && <p className="text-xs text-red-500">{lowStockThresholdError}</p>}
 
         {submitError && <p className="text-xs text-red-500">{submitError}</p>}
 
-        <button
-          type="submit"
-          className="mt-1 w-full py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition"
-        >
+        <Button type="submit" className="mt-1 w-full">
           Add Product
-        </button>
+        </Button>
       </form>
-    </div>
+    </Card>
   );
 };

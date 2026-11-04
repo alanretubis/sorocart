@@ -7,6 +7,7 @@ import { Canvas } from '@/components/builder/Canvas';
 import { THEME_PRESETS } from '@/lib/themePresets';
 import { createComponent } from '@/lib/storeContent';
 import { StoreComponent, StorePage } from '@/types/store';
+import { chooseOption } from './selectHelpers';
 
 const pages: StorePage[] = [{ id: 'p1', title: 'About', slug: 'about', components: [] }];
 
@@ -22,7 +23,7 @@ test('typing in Hero title calls onChange with only that field changed', () => {
 test('LinkPicker rejects javascript: and never passes it to onChange', async () => {
   const onChange = jest.fn();
   render(<LinkPicker value={null} pages={pages} onChange={onChange} />);
-  await userEvent.selectOptions(screen.getByLabelText('Link'), 'url');
+  await chooseOption('Link', 'Outside address');
   onChange.mockClear();
   await userEvent.type(screen.getByLabelText('Address'), 'javascript:alert(1)');
   expect(screen.getByText('Enter a full address starting with https:// or mailto:')).toBeInTheDocument();
@@ -43,10 +44,11 @@ test('editing a valid address to an invalid one clears the link', async () => {
 test('a link to a deleted page shows as unavailable and can be changed to No link', async () => {
   const onChange = jest.fn();
   render(<LinkPicker value={{ kind: 'page', pageId: 'gone' }} pages={pages} onChange={onChange} />);
-  const select = screen.getByLabelText('Link');
-  expect(select).toHaveDisplayValue('Unavailable page');
-  expect(screen.getByRole('option', { name: 'Unavailable page' })).toBeDisabled();
-  await userEvent.selectOptions(select, 'none');
+  const select = screen.getByRole('combobox', { name: 'Link' });
+  expect(select).toHaveTextContent('Unavailable page');
+  await userEvent.click(select);
+  expect(await screen.findByRole('option', { name: 'Unavailable page' })).toHaveAttribute('aria-disabled', 'true');
+  await userEvent.click(screen.getByRole('option', { name: 'No link' }));
   expect(onChange).toHaveBeenLastCalledWith(null);
 });
 
@@ -54,25 +56,46 @@ test('changing value from outside updates the picker', () => {
   const { rerender } = render(<LinkPicker value={{ kind: 'url', href: 'https://a.com' }} pages={pages} onChange={jest.fn()} />);
   expect(screen.getByLabelText('Address')).toHaveValue('https://a.com');
   rerender(<LinkPicker value={{ kind: 'page', pageId: 'p1' }} pages={pages} onChange={jest.fn()} />);
-  expect(screen.getByLabelText('Link')).toHaveDisplayValue('About');
+  expect(screen.getByRole('combobox', { name: 'Link' })).toHaveTextContent('About');
   expect(screen.queryByLabelText('Address')).not.toBeInTheDocument();
   rerender(<LinkPicker value={null} pages={pages} onChange={jest.fn()} />);
-  expect(screen.getByLabelText('Link')).toHaveDisplayValue('No link');
+  expect(screen.getByRole('combobox', { name: 'Link' })).toHaveTextContent('No link');
 });
 
 test('LinkPicker lists Home and each page, and accepts a safe address', async () => {
   const onChange = jest.fn();
   render(<LinkPicker value={null} pages={pages} onChange={onChange} />);
-  expect(screen.getByRole('option', { name: 'Home' })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('combobox', { name: 'Link' }));
+  expect(await screen.findByRole('option', { name: 'Home' })).toBeInTheDocument();
   expect(screen.getByRole('option', { name: 'About' })).toBeInTheDocument();
-  await userEvent.selectOptions(screen.getByLabelText('Link'), 'page:p1');
+  await userEvent.click(screen.getByRole('option', { name: 'About' }));
   expect(onChange).toHaveBeenLastCalledWith({ kind: 'page', pageId: 'p1' });
-  await userEvent.selectOptions(screen.getByLabelText('Link'), 'url');
+  await chooseOption('Link', 'Outside address');
   await userEvent.click(screen.getByLabelText('Address'));
   await userEvent.paste('https://example.com');
   expect(onChange).toHaveBeenLastCalledWith({ kind: 'url', href: 'https://example.com' });
-  await userEvent.selectOptions(screen.getByLabelText('Link'), 'none');
+  await chooseOption('Link', 'No link');
   expect(onChange).toHaveBeenLastCalledWith(null);
+});
+
+test('the product grid search option is a switch that reports its change', async () => {
+  const onChange = jest.fn();
+  const grid = createComponent('PRODUCT_GRID', 'g', 0);
+  if (grid.type !== 'PRODUCT_GRID') throw new Error('unreachable');
+  render(<BlockSettings component={grid} pages={pages} onChange={onChange} />);
+  const toggle = screen.getByRole('switch', { name: 'Show search box' });
+  expect(toggle).toHaveAttribute('aria-checked', String(grid.props.showSearch));
+  await userEvent.click(toggle);
+  expect(onChange).toHaveBeenCalledWith({ ...grid, props: { ...grid.props, showSearch: !grid.props.showSearch } });
+});
+
+test('hero alignment is chosen from a labelled select', async () => {
+  const onChange = jest.fn();
+  const hero = createComponent('HERO', 'h', 0);
+  if (hero.type !== 'HERO') throw new Error('unreachable');
+  render(<BlockSettings component={hero} pages={pages} onChange={onChange} />);
+  await chooseOption('Alignment', 'Left');
+  expect(onChange).toHaveBeenCalledWith({ ...hero, props: { ...hero.props, align: 'left' } });
 });
 
 test('hero with a label but no resolvable link shows a hint', () => {
@@ -143,7 +166,7 @@ describe('in the Canvas', () => {
 
   test('typing keeps focus on the same field, including Space, and does not start a drag', async () => {
     render(<Harness initial={[createComponent('HERO', 'h', 0)]} />);
-    await userEvent.click(screen.getByRole('button', { name: /^Edit .* block$/ }));
+    await userEvent.click(screen.getByRole('button', { name: /^Edit .* block( \d+)?$/ }));
     const title = screen.getByLabelText('Title');
     await userEvent.clear(title);
     await userEvent.type(title, 'a b');
@@ -163,7 +186,7 @@ describe('in the Canvas', () => {
 
   test('Edit toggles aria-expanded, only one block is open, and a new block starts open', async () => {
     render(<Harness initial={[createComponent('HERO', 'h', 0), createComponent('TEXT_BLOCK', 't', 1)]} />);
-    const [e1, e2] = screen.getAllByRole('button', { name: /^Edit .* block$/ });
+    const [e1, e2] = screen.getAllByRole('button', { name: /^Edit .* block( \d+)?$/ });
     expect(e1).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(e1);
     expect(e1).toHaveAttribute('aria-expanded', 'true');
@@ -171,7 +194,7 @@ describe('in the Canvas', () => {
     expect(e1).toHaveAttribute('aria-expanded', 'false');
     expect(e2).toHaveAttribute('aria-expanded', 'true');
     await userEvent.click(screen.getByRole('button', { name: 'Add Contact Form' }));
-    const edits = screen.getAllByRole('button', { name: /^Edit .* block$/ });
+    const edits = screen.getAllByRole('button', { name: /^Edit .* block( \d+)?$/ });
     expect(edits[2]).toHaveAttribute('aria-expanded', 'true');
     expect(edits[1]).toHaveAttribute('aria-expanded', 'false');
   });

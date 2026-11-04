@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { NavigationEditor } from '@/components/builder/NavigationEditor';
 import { MAX_LABEL, MAX_LINKS } from '@/lib/storeContent';
+import { chooseOption } from './selectHelpers';
+import userEvent from '@testing-library/user-event';
 import { NavLink, StoreNavigation, StorePage } from '@/types/store';
 
 beforeAll(() => {
@@ -45,9 +47,9 @@ test('editing the brand calls onChange', () => {
   expect(onChange).toHaveBeenCalledWith({ ...makeNav(), brand: 'Shop' });
 });
 
-test('changing a link target calls onChange', () => {
+test('changing a link target calls onChange', async () => {
   const onChange = setup(makeNav([link('a', 'First')]));
-  fireEvent.change(screen.getByLabelText('Link', { selector: 'select' }), { target: { value: 'page:p1' } });
+  await chooseOption('Link', 'About');
   expect(onChange).toHaveBeenCalledWith(
     makeNav([{ id: 'a', label: 'First', target: { kind: 'page', pageId: 'p1' } }]),
   );
@@ -149,34 +151,46 @@ describe('with a controlled parent', () => {
   };
   const note = /Enter an address; until then this link points to Home/;
 
-  test('a blank Outside address says the link still points to Home', () => {
+  test('a blank Outside address says the link still points to Home', async () => {
     render(<Parent spy={jest.fn()} />);
-    fireEvent.change(screen.getByLabelText('Link'), { target: { value: 'url' } });
+    await chooseOption('Link', 'Outside address');
     expect(screen.getByText(note)).toBeInTheDocument();
   });
 
-  test('unsafe text keeps the note and never stores the text', () => {
+  test('unsafe text keeps the note and never stores the text', async () => {
     const spy = jest.fn();
     render(<Parent spy={spy} />);
-    fireEvent.change(screen.getByLabelText('Link'), { target: { value: 'url' } });
+    await chooseOption('Link', 'Outside address');
     fireEvent.change(screen.getByLabelText('Address'), { target: { value: 'javascript:alert(1)' } });
     expect(screen.getByText(note)).toBeInTheDocument();
     expect(JSON.stringify(spy.mock.calls)).not.toMatch(/javascript/);
   });
 
-  test('a valid address stores it, hides the note, and switching to a page works', () => {
+  test('a valid address stores it, hides the note, and switching to a page works', async () => {
     const spy = jest.fn();
     render(<Parent spy={spy} />);
-    fireEvent.change(screen.getByLabelText('Link'), { target: { value: 'url' } });
+    await chooseOption('Link', 'Outside address');
     fireEvent.change(screen.getByLabelText('Address'), { target: { value: 'https://example.com' } });
     expect(screen.queryByText(/until then/)).not.toBeInTheDocument();
     expect(spy).toHaveBeenLastCalledWith(
       makeNav([{ id: 'a', label: 'Home link', target: { kind: 'url', href: 'https://example.com' } }]),
     );
-    fireEvent.change(screen.getByLabelText('Link'), { target: { value: 'page:p1' } });
+    await chooseOption('Link', 'About');
     expect(screen.queryByLabelText('Address')).not.toBeInTheDocument();
     expect(spy).toHaveBeenLastCalledWith(
       makeNav([{ id: 'a', label: 'Home link', target: { kind: 'page', pageId: 'p1' } }]),
     );
+  });
+
+  test('a kept outside address is named in the note, not Home', () => {
+    const Url = () => {
+      const [nav, setNav] = useState<StoreNavigation | null>(
+        makeNav([{ id: 'a', label: 'Out', target: { kind: 'url', href: 'https://a.com' } }]),
+      );
+      return <NavigationEditor navigation={nav} pages={pages} onChange={setNav} />;
+    };
+    render(<Url />);
+    fireEvent.change(screen.getByLabelText('Address'), { target: { value: '' } });
+    expect(screen.getByText(/until then this link points to https:\/\/a\.com/)).toBeInTheDocument();
   });
 });

@@ -46,3 +46,26 @@ test('Add buttons are disabled with an explanation at the block limit', () => {
   expect(onChange).not.toHaveBeenCalled();
   expect(screen.getByText(`This page has reached the limit of ${MAX_BLOCKS} blocks.`)).toBeInTheDocument();
 });
+
+const edits = () => screen.getAllByRole('button', { name: /^Edit .* block( \d+)?$/ }).map((b) => b.getAttribute('aria-label'));
+
+test('two blocks of the same type get numbered Edit names', () => {
+  render(
+    <Canvas
+      publicKey="GABC"
+      components={[createComponent('HERO', 'h1', 0), createComponent('HERO', 'h2', 1), createComponent('TEXT_BLOCK', 't', 2)]}
+      onChange={jest.fn()}
+      theme={THEME_PRESETS[0].theme}
+      pages={[]}
+      isLoading={false}
+      products={[]}
+      productsLoading={false}
+    />,
+  );
+  expect(edits()).toEqual(['Edit hero block 1', 'Edit hero block 2', 'Edit text block']);
+});
+
+test('a lone block of its type keeps the plain Edit name', () => {
+  renderCanvas(1);
+  expect(edits()).toEqual(['Edit text block']);
+});
