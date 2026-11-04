@@ -51,6 +51,16 @@ test('normalizeComponents keeps id and position, drops unknown types and never i
   expect(out[1].props).toEqual({ heading: '', content: '' });
 });
 
+test('contact heading: missing or non-string becomes Contact Us, explicit empty stays empty', () => {
+  const heading = (props: unknown) =>
+    normalizeComponents([{ id: 'c', type: 'CONTACT_FORM', props, position: 0 }])[0].props;
+  expect(heading({})).toEqual({ heading: 'Contact Us', intro: '' });
+  expect(heading({ heading: 5 })).toEqual({ heading: 'Contact Us', intro: '' });
+  expect(normalizeComponents([{ id: 'c', type: 'CONTACT_FORM', position: 0 }])[0].props).toEqual({ heading: 'Contact Us', intro: '' });
+  expect(heading({ heading: '' })).toEqual({ heading: '', intro: '' });
+  expect(heading({ heading: 'Hi' })).toEqual({ heading: 'Hi', intro: '' });
+});
+
 test('createComponent supplies starter text', () => {
   expect(createComponent('HERO', 'x', 0).props).toEqual({
     title: 'New Hero Title',
@@ -151,7 +161,7 @@ describe('validateContent', () => {
   const bad = (input: Parameters<typeof validateContent>[0]) => expect(validateContent(input).ok).toBe(false);
 
   test('accepts a valid draft and returns normalized values', () => {
-    const r = validateContent({ layout, pages: [page('p', 'about', layout)], navigation: nav({ links: [link(1)] }) });
+    const r = validateContent({ layout, pages: [page('p', 'about', [createComponent('TEXT_BLOCK', 'other', 0)])], navigation: nav({ links: [link(1)] }) });
     expect(r.ok).toBe(true);
     if (r.ok) {
       expect(r.pages).toHaveLength(1);
@@ -215,6 +225,20 @@ describe('validateContent', () => {
     expect(
       validateContent({ layout: [{ ...createComponent('TEXT_BLOCK', 't', 0), props: { heading: '', content: long(5000) } }] }).ok,
     ).toBe(true);
+  });
+  test('rejects duplicate page ids, the home id, duplicate block ids and duplicate nav link ids', () => {
+    const err = (input: Parameters<typeof validateContent>[0]) => {
+      const r = validateContent(input);
+      return r.ok ? null : r.error;
+    };
+    expect(err({ layout, pages: [page('a', 'a'), page('a', 'b')] })).toMatch(/duplicate page id/);
+    expect(err({ layout, pages: [page(HOME_PAGE_ID, 'a')] })).toMatch(/page id "home" is reserved/);
+    const b = (id: string) => createComponent('TEXT_BLOCK', id, 0);
+    expect(err({ layout: [b('x'), b('x')] })).toMatch(/duplicate block id/);
+    expect(err({ layout: [b('x')], pages: [page('p', 'p', [b('x')])] })).toMatch(/duplicate block id/);
+    expect(err({ layout, pages: [page('p', 'p', [b('y')]), page('q', 'q', [b('y')])] })).toMatch(/duplicate block id/);
+    expect(err({ layout, navigation: nav({ links: [link(1), link(1)] }) })).toMatch(/duplicate navigation link id/);
+    expect(validateContent({ layout: [b('x')], pages: [page('p', 'p', [b('y')])], navigation: nav({ links: [link(1), link(2)] }) }).ok).toBe(true);
   });
   test('rejects duplicate and reserved slugs', () => {
     bad({ layout, pages: [page('a', 'same'), page('b', 'same')] });

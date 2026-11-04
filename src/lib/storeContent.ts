@@ -74,7 +74,7 @@ function normalizeComponent(raw: unknown, index: number): StoreComponent | null 
         props: { heading: str(p.heading), showSearch: typeof p.showSearch === 'boolean' ? p.showSearch : true },
       };
     case 'CONTACT_FORM':
-      return { id, position, type: 'CONTACT_FORM', props: { heading: str(p.heading), intro: str(p.intro) } };
+      return { id, position, type: 'CONTACT_FORM', props: { heading: typeof p.heading === 'string' ? p.heading : 'Contact Us', intro: str(p.intro) } };
   }
 }
 
@@ -215,16 +215,30 @@ export function validateContent(input: { layout: unknown; pages?: unknown; navig
   const home = checkBlocks(input.layout, 'layout');
   if ('error' in home) return fail(home.error);
   const result: Extract<Validated, { ok: true }> = { ok: true, layout: home.blocks };
+  const blockIds = new Set<string>();
+  const claimBlocks = (blocks: StoreComponent[]): string | null => {
+    for (const b of blocks) {
+      if (blockIds.has(b.id)) return `duplicate block id "${b.id}"`;
+      blockIds.add(b.id);
+    }
+    return null;
+  };
+  const homeDup = claimBlocks(home.blocks);
+  if (homeDup) return fail(homeDup);
 
   if (input.pages !== undefined) {
     if (!Array.isArray(input.pages)) return fail('pages must be a list');
     if (input.pages.length > MAX_PAGES) return fail(`at most ${MAX_PAGES} pages are allowed`);
     const pages: StorePage[] = [];
     const slugs = new Set<string>();
+    const pageIds = new Set<string>();
     for (const raw of input.pages) {
       if (!isObj(raw) || typeof raw.id !== 'string' || typeof raw.slug !== 'string' || typeof raw.title !== 'string') {
         return fail('a page is malformed');
       }
+      if (raw.id === HOME_PAGE_ID) return fail(`page id "${HOME_PAGE_ID}" is reserved`);
+      if (pageIds.has(raw.id)) return fail(`duplicate page id "${raw.id}"`);
+      pageIds.add(raw.id);
       if (raw.title.length > MAX_TITLE) return fail('a page title is too long');
       if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(raw.slug) || RESERVED_SLUGS.includes(raw.slug)) {
         return fail(`page slug "${raw.slug}" is not allowed`);
@@ -233,6 +247,8 @@ export function validateContent(input: { layout: unknown; pages?: unknown; navig
       slugs.add(raw.slug);
       const blocks = checkBlocks(raw.components, `page "${raw.title}"`);
       if ('error' in blocks) return fail(blocks.error);
+      const dup = claimBlocks(blocks.blocks);
+      if (dup) return fail(dup);
       pages.push({ id: raw.id, title: raw.title, slug: raw.slug, components: blocks.blocks });
     }
     result.pages = pages;
@@ -250,7 +266,10 @@ export function validateContent(input: { layout: unknown; pages?: unknown; navig
       }
       if (nav.links.length > MAX_LINKS) return fail(`at most ${MAX_LINKS} navigation links are allowed`);
       if (nav.brand.length > MAX_LABEL) return fail('navigation brand is too long');
+      const linkIds = new Set<string>();
       for (const l of nav.links) {
+        if (linkIds.has(l.id)) return fail(`duplicate navigation link id "${l.id}"`);
+        linkIds.add(l.id);
         if (l.label.length > MAX_LABEL) return fail('a navigation label is too long');
         const linkError = checkLink(l.target, 'a navigation link');
         if (linkError) return fail(linkError);
