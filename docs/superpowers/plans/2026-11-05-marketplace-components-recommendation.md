@@ -48,7 +48,7 @@
 
 ## Recommended phase and branches
 
-**Phase 12: Marketplace Components** (proposed). Order matters because later branches consume earlier ones.
+**Phase 13: Marketplace Components** (proposed). Order matters because later branches consume earlier ones.
 
 1. `feature/image-support`: image addresses, Image block, hero background image. No schema change.
 2. `feature/product-merchandising`: `category`, `featured`, `compareAtPrice` on `Product`; Product Manager fields; card upgrade (deal badge, strike-through price); product grid `source`, `limit` and sort. Schema change.

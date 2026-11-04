@@ -81,7 +81,12 @@ Note: numbered after Phase 9 but independent of Phases 7–9, so it can be built
 
 Note: depends on Phase 10 (`feature/store-customization`). Layout settings live inside the existing block JSON, so there is no schema change. The Phase 6 deployment blocker still applies.
 
-### Phase 12: Marketplace Components (proposed)
+### Phase 12: Browser UI Testing (proposed)
+- `feature/browser-ui-tests`: Real-browser tests (Playwright on Chromium) that check what a shopper or owner actually sees: layout geometry, interactions with real pointer and keyboard input, accessibility scans and screenshot comparisons, against an isolated test database. Runs locally and in CI. Plan: `docs/superpowers/plans/2026-11-05-browser-ui-testing.md`.
+
+Note: proposal only, pending approval. Should land before Phase 13 so the marketplace components are built with browser tests from the start.
+
+### Phase 13: Marketplace Components (proposed)
 - `feature/image-support`: Image addresses on the hero and a standalone Image block.
 - `feature/product-merchandising`: Product `category`, `featured` and `compareAtPrice`; deal badges; product grid source, limit and sort.
 - `feature/store-header`: A header navigation style with product search, a department strip and "All" menu; notice banner; product listing page with filters.
