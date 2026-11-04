@@ -109,8 +109,13 @@ export function normalizeNavigation(raw: unknown): StoreNavigation | null {
 export function safeHref(href: string): string | null {
   const trimmed = typeof href === 'string' ? href.trim() : '';
   try {
-    const { protocol } = new URL(trimmed);
-    return protocol === 'http:' || protocol === 'https:' || protocol === 'mailto:' ? trimmed : null;
+    const url = new URL(trimmed);
+    // The URL parser repairs forms like "https:evil.com" and "https:///x";
+    // only a literal "scheme://host" works as an address for shoppers.
+    if (url.protocol === 'http:' || url.protocol === 'https:')
+      return /^https?:\/\/[^/\\]/i.test(trimmed) && url.hostname ? trimmed : null;
+    if (url.protocol === 'mailto:') return url.pathname.trim() ? trimmed : null;
+    return null;
   } catch {
     return null;
   }

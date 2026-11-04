@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { NavigationEditor } from '@/components/builder/NavigationEditor';
 import { MAX_LABEL, MAX_LINKS } from '@/lib/storeContent';
@@ -120,4 +121,62 @@ test('each link has uniquely identified fields', () => {
   setup(makeNav([link('a', 'A'), link('b', 'B')]));
   const ids = [screen.getByLabelText('Label for link 1'), screen.getByLabelText('Label for link 2')].map((e) => e.id);
   expect(new Set(ids).size).toBe(2);
+});
+
+test('an empty label explains the link will not show', () => {
+  setup(makeNav([link('a', '')]));
+  expect(screen.getByText("Add a label or this link won't show.")).toBeInTheDocument();
+});
+
+test('a label hides the empty-label note', () => {
+  setup(makeNav([link('a', 'Shop')]));
+  expect(screen.queryByText(/Add a label/)).not.toBeInTheDocument();
+});
+
+describe('with a controlled parent', () => {
+  const Parent = ({ spy }: { spy: (n: StoreNavigation | null) => void }) => {
+    const [nav, setNav] = useState<StoreNavigation | null>(makeNav([link('a', 'Home link')]));
+    return (
+      <NavigationEditor
+        navigation={nav}
+        pages={pages}
+        onChange={(n) => {
+          spy(n);
+          setNav(n);
+        }}
+      />
+    );
+  };
+  const note = /Enter an address; until then this link points to Home/;
+
+  test('a blank Outside address says the link still points to Home', () => {
+    render(<Parent spy={jest.fn()} />);
+    fireEvent.change(screen.getByLabelText('Link'), { target: { value: 'url' } });
+    expect(screen.getByText(note)).toBeInTheDocument();
+  });
+
+  test('unsafe text keeps the note and never stores the text', () => {
+    const spy = jest.fn();
+    render(<Parent spy={spy} />);
+    fireEvent.change(screen.getByLabelText('Link'), { target: { value: 'url' } });
+    fireEvent.change(screen.getByLabelText('Address'), { target: { value: 'javascript:alert(1)' } });
+    expect(screen.getByText(note)).toBeInTheDocument();
+    expect(JSON.stringify(spy.mock.calls)).not.toMatch(/javascript/);
+  });
+
+  test('a valid address stores it, hides the note, and switching to a page works', () => {
+    const spy = jest.fn();
+    render(<Parent spy={spy} />);
+    fireEvent.change(screen.getByLabelText('Link'), { target: { value: 'url' } });
+    fireEvent.change(screen.getByLabelText('Address'), { target: { value: 'https://example.com' } });
+    expect(screen.queryByText(/until then/)).not.toBeInTheDocument();
+    expect(spy).toHaveBeenLastCalledWith(
+      makeNav([{ id: 'a', label: 'Home link', target: { kind: 'url', href: 'https://example.com' } }]),
+    );
+    fireEvent.change(screen.getByLabelText('Link'), { target: { value: 'page:p1' } });
+    expect(screen.queryByLabelText('Address')).not.toBeInTheDocument();
+    expect(spy).toHaveBeenLastCalledWith(
+      makeNav([{ id: 'a', label: 'Home link', target: { kind: 'page', pageId: 'p1' } }]),
+    );
+  });
 });

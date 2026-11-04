@@ -105,6 +105,15 @@ test('safeHref allows only web and mail links', () => {
   }
 });
 
+test('safeHref rejects addresses that would not work', () => {
+  for (const bad of ['http:x', 'https:evil.com', 'https:///x', 'mailto:', 'mailto:  ', 'https://']) {
+    expect(safeHref(bad)).toBeNull();
+  }
+  for (const ok of ['https://example.com', 'http://localhost:3000/x', 'mailto:a@b.co']) {
+    expect(safeHref(ok)).toBe(ok);
+  }
+});
+
 test('slugify is unique, reserves preview and survives non-latin titles', () => {
   expect(slugify('About Us!', [])).toBe('about-us');
   expect(slugify('About Us', ['about-us'])).toBe('about-us-2');

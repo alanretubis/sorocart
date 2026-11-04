@@ -57,6 +57,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: EMPTY_DRAFT_MESSAGE }, { status: 400 });
     }
 
+    const navigation = normalizeNavigation(store.navigation);
     const publishedAt = new Date();
     await prisma.store.update({
       where: { id: store.id },
@@ -64,10 +65,7 @@ export async function POST(request: Request) {
         publishedLayout: store.layout as Prisma.InputJsonValue,
         publishedTheme: store.theme as Prisma.InputJsonValue,
         publishedPages: normalizePages(store.pages) as unknown as Prisma.InputJsonValue,
-        publishedNavigation:
-          store.navigation === null
-            ? Prisma.DbNull
-            : (normalizeNavigation(store.navigation) as unknown as Prisma.InputJsonValue),
+        publishedNavigation: navigation ? (navigation as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
         publishedAt,
       },
     });

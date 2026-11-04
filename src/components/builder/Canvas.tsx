@@ -12,6 +12,13 @@ import { ComponentRenderer } from './ComponentRenderer';
 import { ComponentPalette } from './ComponentPalette';
 import { BlockSettings } from './BlockSettings';
 
+const BLOCK_NAMES: Record<ComponentType, string> = {
+  HERO: 'hero',
+  PRODUCT_GRID: 'product grid',
+  TEXT_BLOCK: 'text',
+  CONTACT_FORM: 'contact form',
+};
+
 interface SortableItemProps {
   id: string;
   component: StoreComponent;
@@ -64,6 +71,7 @@ const SortableItem = ({ id, component, theme, publicKey, products, productsLoadi
         <button
           type="button"
           aria-expanded={isOpen}
+          aria-label={`Edit ${BLOCK_NAMES[component.type]} block`}
           className="mt-4 px-2 py-1 text-xs font-medium text-blue-600 hover:text-blue-700 border border-blue-200 rounded"
           onClick={() => onToggle(id)}
         >

@@ -10,6 +10,9 @@ interface Props {
   onChange: (target: LinkTarget | null) => void;
   // False for links that must always point somewhere, which hides "No link".
   allowNone?: boolean;
+  // Name of the page a link keeps pointing to while Outside address has no
+  // usable address; shown as an explanation when that is the case.
+  fallbackName?: string;
 }
 
 const fieldClass = 'w-full p-2 text-sm text-slate-800 bg-slate-50 border border-slate-200 rounded-lg';
@@ -18,7 +21,7 @@ const labelClass = 'text-xs font-medium text-slate-500 block mb-1';
 const modeOf = (value: LinkTarget | null): string =>
   value === null ? 'none' : value.kind === 'page' ? `page:${value.pageId}` : 'url';
 
-export const LinkPicker = ({ value, pages, onChange, allowNone = true }: Props) => {
+export const LinkPicker = ({ value, pages, onChange, allowNone = true, fallbackName }: Props) => {
   const uid = useId();
   const [mode, setMode] = useState(modeOf(value));
   // What the owner has typed, which may not be a safe address (and so is never
@@ -90,6 +93,11 @@ export const LinkPicker = ({ value, pages, onChange, allowNone = true }: Props) 
           {rejected && (
             <p className="mt-1 text-xs text-red-500" role="alert">
               Enter a full address starting with https:// or mailto:
+            </p>
+          )}
+          {fallbackName && safeHref(text) === null && (
+            <p className="mt-1 text-xs text-amber-700">
+              Enter an address; until then this link points to {fallbackName}.
             </p>
           )}
         </div>

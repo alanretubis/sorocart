@@ -22,6 +22,12 @@ const STYLES: { value: 'none' | StoreNavigation['style']; label: string }[] = [
   { value: 'sidebar', label: 'Sidebar' },
 ];
 
+const targetName = (target: NavLink['target'], pages: StorePage[]): string => {
+  if (target.kind !== 'page' || target.pageId === HOME_PAGE_ID) return 'Home';
+  const page = pages.find((p) => p.id === target.pageId);
+  return page ? page.title || page.slug : 'Home';
+};
+
 export const NavigationEditor = ({ navigation, pages, onChange }: Props) => {
   const uid = useId();
   const current = navigation ? navigation.style : 'none';
@@ -101,11 +107,15 @@ export const NavigationEditor = ({ navigation, pages, onChange }: Props) => {
                       onChange={(e) => updateLink(l.id, { label: e.target.value })}
                       className={fieldClass}
                     />
+                    {l.label.trim() === '' && (
+                      <p className="mt-1 text-xs text-amber-700">Add a label or this link won&apos;t show.</p>
+                    )}
                   </div>
                   <LinkPicker
                     value={l.target}
                     pages={pages}
                     allowNone={false}
+                    fallbackName={targetName(l.target, pages)}
                     onChange={(target) => {
                       // A link must always point somewhere; clearing it keeps the previous target.
                       if (target) updateLink(l.id, { target });

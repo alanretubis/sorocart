@@ -165,3 +165,5 @@ Both scripts are defined in `package.json`.
 - [ ] Documented test cases (both passing and intentionally failing examples) in this file.
 
 Following this guide ensures every new feature is well‑tested, reducing regressions and keeping the codebase reliable.
+
+After dependency changes, rebuild with `docker compose up --build -d -V app` because `node_modules` is an anonymous volume (never `docker compose down -v`; that would wipe the database).

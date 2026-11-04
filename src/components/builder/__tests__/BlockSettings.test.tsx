@@ -143,7 +143,7 @@ describe('in the Canvas', () => {
 
   test('typing keeps focus on the same field, including Space, and does not start a drag', async () => {
     render(<Harness initial={[createComponent('HERO', 'h', 0)]} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Edit .* block$/ }));
     const title = screen.getByLabelText('Title');
     await userEvent.clear(title);
     await userEvent.type(title, 'a b');
@@ -155,9 +155,15 @@ describe('in the Canvas', () => {
     expect(document.body).not.toHaveTextContent(/picked up/i);
   });
 
+  test('each Edit button names its block', () => {
+    render(<Harness initial={[createComponent('HERO', 'h', 0), createComponent('TEXT_BLOCK', 't', 1)]} />);
+    expect(screen.getByRole('button', { name: 'Edit hero block' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit text block' })).toBeInTheDocument();
+  });
+
   test('Edit toggles aria-expanded, only one block is open, and a new block starts open', async () => {
     render(<Harness initial={[createComponent('HERO', 'h', 0), createComponent('TEXT_BLOCK', 't', 1)]} />);
-    const [e1, e2] = screen.getAllByRole('button', { name: 'Edit' });
+    const [e1, e2] = screen.getAllByRole('button', { name: /^Edit .* block$/ });
     expect(e1).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(e1);
     expect(e1).toHaveAttribute('aria-expanded', 'true');
@@ -165,7 +171,7 @@ describe('in the Canvas', () => {
     expect(e1).toHaveAttribute('aria-expanded', 'false');
     expect(e2).toHaveAttribute('aria-expanded', 'true');
     await userEvent.click(screen.getByRole('button', { name: 'Add Contact Form' }));
-    const edits = screen.getAllByRole('button', { name: 'Edit' });
+    const edits = screen.getAllByRole('button', { name: /^Edit .* block$/ });
     expect(edits[2]).toHaveAttribute('aria-expanded', 'true');
     expect(edits[1]).toHaveAttribute('aria-expanded', 'false');
   });

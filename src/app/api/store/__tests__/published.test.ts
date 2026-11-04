@@ -1,5 +1,6 @@
 /** @jest-environment node */
 import { GET, POST } from '@/app/api/store/published/route';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 
 jest.mock('@/lib/db/prisma', () => ({
@@ -33,6 +34,13 @@ describe('POST /api/store/published', () => {
     expect(data.publishedPages).toEqual([page]);
     expect(data.publishedNavigation).toEqual(nav);
     expect(data.publishedAt).toBeInstanceOf(Date);
+  });
+
+  test('a malformed stored navigation publishes as DbNull instead of failing', async () => {
+    findFirst.mockResolvedValue({ id: 's1', layout: [hero], theme: {}, pages: [page], navigation: 'garbage' });
+    const res = await publish();
+    expect(res.status).toBe(200);
+    expect(update.mock.calls[0][0].data.publishedNavigation).toBe(Prisma.DbNull);
   });
 
   test('with an empty home layout still returns 400', async () => {
