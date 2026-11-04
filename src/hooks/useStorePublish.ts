@@ -10,7 +10,10 @@ export interface UseStorePublishResult {
 
 // Call this ONCE per page and pass the result down as props, the same way
 // useProducts is used; separate calls hold separate state.
-export function useStorePublish(publicKey: string | null): UseStorePublishResult {
+export function useStorePublish(
+  publicKey: string | null,
+  flushDraft?: () => Promise<boolean>,
+): UseStorePublishResult {
   const [publishedAt, setPublishedAt] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isPublishing, setIsPublishing] = useState(false);
@@ -51,6 +54,10 @@ export function useStorePublish(publicKey: string | null): UseStorePublishResult
     setIsPublishing(true);
     setError(null);
     try {
+      if (flushDraft && !(await flushDraft())) {
+        setError("Your latest changes couldn't be saved, so nothing was published. Please try again.");
+        return;
+      }
       const res = await fetch('/api/store/published', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

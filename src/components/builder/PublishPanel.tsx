@@ -5,10 +5,11 @@ import { useStorePublish } from '@/hooks/useStorePublish';
 
 interface Props {
   publicKey: string;
+  flushDraft: () => Promise<boolean>;
 }
 
-export const PublishPanel = ({ publicKey }: Props) => {
-  const { publishedAt, isLoading, isPublishing, publish, error } = useStorePublish(publicKey);
+export const PublishPanel = ({ publicKey, flushDraft }: Props) => {
+  const { publishedAt, isLoading, isPublishing, publish, error } = useStorePublish(publicKey, flushDraft);
 
   return (
     <div className="p-6 bg-white rounded-2xl shadow-sm border border-slate-200 h-fit">

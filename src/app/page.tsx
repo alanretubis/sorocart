@@ -86,7 +86,7 @@ export default function Home() {
         {isConnected && layoutHook && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 mt-8">
             <div className="lg:col-span-3 flex flex-col gap-8">
-              <PublishPanel publicKey={publicKey!} />
+              <PublishPanel publicKey={publicKey!} flushDraft={layoutHook.flushSaves} />
               <DashboardSummary
                 productCount={productsHook.products.length}
                 contactSubmissionCount={contactCountHook.count}

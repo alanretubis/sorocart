@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { StoreComponent, StoreTheme } from '@/types/store';
 
 export const DEFAULT_THEME: StoreTheme = {
@@ -56,22 +56,53 @@ export function useStoreLayout(publicKey: string | null) {
     };
   }, [publicKey]);
 
-  const saveStore = async (newComponents: StoreComponent[], newTheme: StoreTheme) => {
-    if (!publicKey) return;
-    try {
-      await fetch('/api/store/layout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          publicKey,
-          layout: newComponents,
-          theme: newTheme,
-        }),
-      });
-    } catch (e) {
-      console.error('Failed to save store', e);
-    }
+  // Saves are serialized through a promise queue so they reach the server in
+  // order. Each queued save resolves to true only when the server accepted it.
+  // Every save is a full snapshot, so only the latest result matters.
+  const queueRef = useRef<Promise<boolean>>(Promise.resolve(true));
+  const latestPayloadRef = useRef<string | null>(null);
+
+  const enqueueSave = (body: string): Promise<boolean> => {
+    const next = queueRef.current.then(async () => {
+      try {
+        const res = await fetch('/api/store/layout', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body,
+        });
+        if (!res.ok) {
+          console.error('Failed to save store', res.status);
+          return false;
+        }
+        return true;
+      } catch (e) {
+        console.error('Failed to save store', e);
+        return false;
+      }
+    });
+    queueRef.current = next;
+    return next;
   };
 
-  return { components, setComponents, theme, setTheme, saveStore, isLoading };
+  const saveStore = async (newComponents: StoreComponent[], newTheme: StoreTheme) => {
+    if (!publicKey) return;
+    const body = JSON.stringify({
+      publicKey,
+      layout: newComponents,
+      theme: newTheme,
+    });
+    latestPayloadRef.current = body;
+    await enqueueSave(body);
+  };
+
+  // Waits for pending saves and returns the latest save's result. If that
+  // failed, re-queues the latest payload once so a retry (e.g. clicking
+  // Publish again) can recover. Resolves true when nothing has been saved.
+  const flushSaves = async (): Promise<boolean> => {
+    const ok = await queueRef.current;
+    if (ok || latestPayloadRef.current === null) return true;
+    return enqueueSave(latestPayloadRef.current);
+  };
+
+  return { components, setComponents, theme, setTheme, saveStore, flushSaves, isLoading };
 }
