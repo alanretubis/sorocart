@@ -22,11 +22,20 @@ export interface ContactFormProps {
   intro: string;
 }
 
+export type BlockSpan = 3 | 4 | 6 | 8 | 9 | 12;
+export interface BlockLayout {
+  span: BlockSpan;
+  minHeight: 'auto' | 'sm' | 'md' | 'lg';
+  padding: 'default' | 'none' | 'compact' | 'spacious';
+  background: string | null;
+  corners: 'default' | 'square' | 'rounded';
+}
+
 export type StoreComponent =
-  | { id: string; position: number; type: 'HERO'; props: HeroProps }
-  | { id: string; position: number; type: 'TEXT_BLOCK'; props: TextBlockProps }
-  | { id: string; position: number; type: 'PRODUCT_GRID'; props: ProductGridProps }
-  | { id: string; position: number; type: 'CONTACT_FORM'; props: ContactFormProps };
+  | { id: string; position: number; type: 'HERO'; props: HeroProps; layout?: BlockLayout }
+  | { id: string; position: number; type: 'TEXT_BLOCK'; props: TextBlockProps; layout?: BlockLayout }
+  | { id: string; position: number; type: 'PRODUCT_GRID'; props: ProductGridProps; layout?: BlockLayout }
+  | { id: string; position: number; type: 'CONTACT_FORM'; props: ContactFormProps; layout?: BlockLayout };
 
 export interface StoreTheme {
   primaryColor: string;
