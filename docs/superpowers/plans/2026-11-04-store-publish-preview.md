@@ -12,6 +12,18 @@
 
 **Spec:** The brainstorming conversation in chat: builder edits must never instantly affect what shoppers see; publish is a repeatable action, not a one-time switch; preview must show exactly what publishing would produce; products and the contact form are explicitly out of scope and keep publishing instantly as they do today. Plus `AGENTS.md`.
 
+## Amendments during execution
+
+The feature as built differs from the tasks below in these ways. The tasks are kept as originally written.
+
+- `useStorePublish` also returns `isLoading`. It describes only the status fetch and does not disable Publish.
+- `useStoreLayout` is no longer unchanged. Saves go through an ordered queue and it exposes `flushSaves()`. `useStorePublish` takes an optional `flushDraft`, and `PublishPanel` passes `flushSaves` as it, so Publish waits for pending saves and refuses to publish if the latest save failed.
+- `useStoreLayout` reports failed loads through `loadError` and `retryLoad`. The default Hero + Product Grid seed is gone. State and the save queue reset when the key changes, and `saveStore` and `flushSaves` won't write without a successful load for the current key. The builder shows a Try again message in place of the canvas and theme editor, and `PublishPanel` takes `canPublish`.
+- `usePublishedStore` returns `error`, and the public page shows "This store is temporarily unavailable. Please try again shortly." rather than the not-set-up state.
+- `useStorePublish` returns `statusError`, shown as "Couldn't check publish status.", and `publish()` resolves to whether it published.
+- The preview page refetches the draft on Publish Now through `refreshDraft`. A failed refetch shows an error and a changed draft is swapped in for review, and neither publishes. A successful publish links to the live store. A failed draft load shows an error with no Publish Now.
+- `POST /api/store/published` returns 400 with "Add at least one block before publishing." for an empty draft and leaves the snapshot unchanged. The missing-row 404 uses the same message, replacing "a clear message" in Review Focus. An owner can't take a store offline by emptying it; that would need its own unpublish feature.
+
 ## Global Constraints
 
 - Strict TypeScript, avoid `any` in all new code (`AGENTS.md`).

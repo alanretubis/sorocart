@@ -44,13 +44,14 @@ To ensure stability, features will be developed and merged in the following sequ
 - `feature/mobile-ux-polish`: Mobile-first UI adjustments and PWA performance tuning.
 
 ### Phase 6: Public Storefront & Shopping MVP
-- `feature/public-storefront`: `/store/{publicKey}` route rendering a store's live layout read-only for shoppers. Gates every feature below — no public shopping surface exists yet.
+- `feature/public-storefront`: `/store/{publicKey}` route rendering a store's published snapshot read-only for shoppers. Gates every feature below — no public shopping surface exists yet.
+- `feature/store-publish-preview`: Draft/publish split. Builder edits auto-save to a draft, `/store/{publicKey}` shows only the explicitly published snapshot, and `/store/{publicKey}/preview` shows the draft with a Publish action.
 - `feature/product-search-filter`: Client-side search/filter over the storefront's product grid.
 - `feature/low-stock-indicator`: Inventory threshold field plus a visual low-stock badge in the Product Manager.
 - `feature/theme-presets`: One-click starter theme presets in the Theme Editor, as an alternative to configuring colors from scratch.
 - `feature/builder-dashboard`: Basic counts dashboard (products, contact submissions) in the builder.
 
-**Deployment blocker introduced by this phase:** `feature/public-storefront` makes storefront links shareable by design — but every `/api/store/*` write endpoint (`layout` POST, `products` POST/PATCH/DELETE, `contact` POST) still trusts a bare `publicKey` or record id with no ownership check, the same trust model these endpoints had before this phase. Before this phase, an attacker needed to discover those ids themselves; a shared storefront link now hands over the `publicKey` and every product id directly. **Do not publicly deploy or encourage merchants to share `/store/{publicKey}` links until `/api/store/*` writes require proof of wallet ownership** (e.g. a signed-challenge or session scheme tied to the connected Freighter wallet). Testnet/internal use is unaffected.
+**Deployment blocker introduced by this phase:** `feature/public-storefront` makes storefront links shareable by design — but every `/api/store/*` write endpoint (`layout` POST, `published` POST, `products` POST/PATCH/DELETE, `contact` POST) still trusts a bare `publicKey` or record id with no ownership check, the same trust model these endpoints had before this phase. Before this phase, an attacker needed to discover those ids themselves; a shared storefront link now hands over the `publicKey` and every product id directly. `/store/{publicKey}/preview` also shows the unpublished draft and a working Publish button to anyone with the link, and `POST /api/store/published` accepts any caller who knows the `publicKey`, so anyone can push the current draft live. **Do not publicly deploy or encourage merchants to share `/store/{publicKey}` links until `/api/store/*` writes require proof of wallet ownership** (e.g. a signed-challenge or session scheme tied to the connected Freighter wallet). Testnet/internal use is unaffected.
 
 ### Phase 7: Catalog Depth
 - `feature/product-variants`: Size/color/etc. variants, extending the `Product` model with a variant relation.
