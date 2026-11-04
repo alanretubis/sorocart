@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { SunIcon, MoonIcon } from '@heroicons/react/24/outline';
 
 import { useAuthStore } from '@/store/authStore';
@@ -70,6 +70,9 @@ export default function Home() {
   };
 
   const storeIsEmpty = isEmptyDraft(draft);
+  // The starting point may only act on the owner's loaded draft.
+  const draftReady = !layoutHook.isLoading && !layoutHook.loadError;
+  const editingHeading = useRef<HTMLHeadingElement>(null);
 
   // A template replaces the whole draft in one update, so it is one save.
   const applyTemplate = (next: StoreDraft) => {
@@ -186,12 +189,14 @@ export default function Home() {
                 <SaveErrorBanner message={layoutHook.saveError} onRetry={() => { void layoutHook.flushSaves(); }} />
                 {!layoutHook.isLoading && (
                   <>
-                    {storeIsEmpty && <StartingPoint isEmpty onApply={applyTemplate} />}
+                    {storeIsEmpty && <StartingPoint ready={draftReady} isEmpty onApply={applyTemplate} focusAfterApply={editingHeading} />}
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-lg font-semibold text-slate-800 dark:text-white">
+                      <h3 ref={editingHeading} tabIndex={-1} className="text-lg font-semibold text-slate-800 dark:text-white focus:outline-none">
                         Editing: {activePage ? activePage.title : 'Home'}
                       </h3>
-                      {!storeIsEmpty && <StartingPoint isEmpty={false} onApply={applyTemplate} />}
+                      {!storeIsEmpty && (
+                        <StartingPoint ready={draftReady} isEmpty={false} onApply={applyTemplate} focusAfterApply={editingHeading} />
+                      )}
                     </div>
                   </>
                 )}

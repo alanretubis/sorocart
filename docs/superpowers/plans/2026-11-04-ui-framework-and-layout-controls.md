@@ -40,8 +40,8 @@ Blocks flow left to right on a 12-column grid and wrap, so two 6-column blocks s
 
 - Top navigation bar (dark, with the store's name and links to Home, Deals and Contact pages).
 - A full-width promotional banner (hero).
-- A search-first product grid, shown 4 across, followed by a second product grid for a "Today's picks" row.
-- Three side-by-side reassurance blocks (4 + 4 + 4): fast delivery, easy returns, payments secured on Stellar.
+- A search-first product grid, shown 4 across. (One grid only: grids have no product filter, so a second one would repeat the same products.)
+- Three side-by-side reassurance blocks (4 + 4 + 4): fast delivery, easy returns, payments secured on Stellar, with placeholder text that describes rather than promises.
 - A Deals page with its own banner and grid, and a Contact page with the contact form.
 - A matching theme: dark slate navigation and text, a warm amber accent, light grey page background.
 
@@ -328,7 +328,7 @@ Choosing a template never happens silently. An empty store shows a "Choose a sta
 - Produces: `TemplatePicker({ onApply, disabled })` with `onApply: (draft: StoreDraft) => void`.
 
 - [ ] **Step 1: Write failing tests.**
-  - `templates.test.ts`: `DEFAULT_TEMPLATE_ID` is `'marketplace'`; `build(newId)` output passes `validateContent` (so it saves) and is unchanged by `normalizeDraft`; every block, page and link id is unique; Home has a banner hero first, two product grids with `columns: 4`, and three `TEXT_BLOCK`s each `layout.span === 4`; there are exactly the pages Deals and Contact, and every navigation link resolves to a real page; navigation style is `navbar`; two calls with different id generators give different ids but equal structure; the `blank` template builds empty components, no pages, null navigation.
+  - `templates.test.ts`: `DEFAULT_TEMPLATE_ID` is `'marketplace'`; `build(newId)` output passes `validateContent` (so it saves) and is unchanged by `normalizeDraft`; every block, page and link id is unique; Home has a banner hero first, one product grid with `columns: 4`, and three `TEXT_BLOCK`s each `layout.span === 4` (the Deals page has its own grid); there are exactly the pages Deals and Contact, and every navigation link resolves to a real page; navigation style is `navbar`; two calls with different id generators give different ids but equal structure; the `blank` template builds empty components, no pages, null navigation.
   - `ProductGridBlock.test.tsx`: `columns: 4` yields the 4-column class at `lg`, absent keeps the existing class list, each of 2–5 maps to a literal class.
   - `BlockSettings.test.tsx`: the product grid Content tab has a Columns select (2–5); choosing 4 calls `onChange` with `props.columns === 4`; the default option omits the key.
   - `storeContent.test.ts`: `columns: 6` is rejected by `validateContent` and ignored by `normalizeComponent`.

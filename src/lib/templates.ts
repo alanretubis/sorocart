@@ -1,7 +1,7 @@
 import { BlockLayout, LinkTarget, StoreComponent, StoreDraft, StoreTheme } from '@/types/store';
 import { DEFAULT_LAYOUT } from '@/lib/blockLayout';
 import { HOME_PAGE_ID } from '@/lib/storeContent';
-import { DEFAULT_THEME } from '@/hooks/useStoreLayout';
+import { DEFAULT_THEME } from '@/lib/themePresets';
 
 // A starting point for a new store. `build` makes a fresh draft each time, with
 // every block, page and link id taken from `newId`, so two stores built from
@@ -55,16 +55,16 @@ function buildMarketplace(newId: () => string): StoreDraft {
   return {
     theme: { ...MARKETPLACE_THEME },
     components: [
-      hero(newId(), 0, 'Everything you need, delivered', 'Everyday essentials, new arrivals and weekly deals, all in one place.', {
+      hero(newId(), 0, 'Everything you need, delivered', 'Everyday essentials and new arrivals, all in one place.', {
         label: 'Shop deals',
         link: toDeals,
       }),
       grid(newId(), 1, 'Featured products', true),
-      // The highlights sit between the two grids so the grids don't run together.
-      highlight(newId(), 2, 'Fast delivery', 'Orders are packed quickly and sent straight to your door.'),
-      highlight(newId(), 3, 'Easy returns', 'Not quite right? Sending an item back is simple.'),
+      // Placeholder copy: the owner replaces it with their own delivery and
+      // returns details, so it describes rather than promises.
+      highlight(newId(), 2, 'Fast delivery', 'Tell shoppers how and when their orders arrive.'),
+      highlight(newId(), 3, 'Easy returns', 'Explain how returns work at your store.'),
       highlight(newId(), 4, 'Secure payments on Stellar', 'Pay with Stellar assets. Every payment is confirmed on the network.'),
-      grid(newId(), 5, "Today's picks", false),
     ],
     pages: [
       {
@@ -72,8 +72,8 @@ function buildMarketplace(newId: () => string): StoreDraft {
         title: 'Deals',
         slug: 'deals',
         components: [
-          hero(newId(), 0, "This week's deals", 'Limited-time prices on popular items. Check back often for new offers.'),
-          grid(newId(), 1, 'On sale now', false),
+          hero(newId(), 0, 'Deals', 'Browse the latest products from our store.'),
+          grid(newId(), 1, 'All products', false),
         ],
       },
       {
@@ -107,7 +107,7 @@ export const STORE_TEMPLATES: readonly StoreTemplate[] = [
     id: 'marketplace',
     name: 'Marketplace',
     description:
-      "A ready-to-edit shop: a promotional banner, Featured products, Today's picks and three highlights on Home, a Deals page, a Contact page and a navigation bar.",
+      "A ready-to-edit shop: a promotional banner, Featured products and three highlights on Home, a Deals page, a Contact page and a navigation bar.",
     build: buildMarketplace,
   },
   {

@@ -1,13 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { StoreDraft, StoreTheme } from '@/types/store';
 import { normalizeComponents, normalizeNavigation, normalizePages } from '@/lib/storeContent';
-
-export const DEFAULT_THEME: StoreTheme = {
-  primaryColor: '#3b82f6',
-  backgroundColor: '#ffffff',
-  textColor: '#1e293b',
-  fontFamily: 'Inter',
-};
+import { DEFAULT_THEME } from '@/lib/themePresets';
 
 const EMPTY_DRAFT: StoreDraft = { components: [], theme: DEFAULT_THEME, pages: [], navigation: null };
 

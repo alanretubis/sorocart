@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { BlockLayout, GridColumns } from '@/types/store';
+import { isGridColumns } from '@/lib/storeContent';
 import { backgroundOf, cornersClass, paddingClass, readableTextOn } from '@/lib/blockLayout';
 import { ProductDTO } from '@/types/product';
 import { Input } from '@/components/ui/input';
@@ -15,12 +16,12 @@ const FOCUS_RING = 'focus-visible:ring-2 focus-visible:ring-blue-500 focus-visib
 
 // Every class is a literal so Tailwind's scanner emits it. Columns follow the
 // viewport, not the block's own width. 3 is the same as the original grid.
-const GRID_CLASSES: Record<string, string> = {
+const GRID_CLASSES: Record<GridColumns | 'default', string> = {
   default: 'grid-cols-2 md:grid-cols-3',
-  '2': 'grid-cols-1 sm:grid-cols-2',
-  '3': 'grid-cols-2 md:grid-cols-3',
-  '4': 'grid-cols-2 md:grid-cols-3 lg:grid-cols-4',
-  '5': 'grid-cols-2 md:grid-cols-3 lg:grid-cols-5',
+  2: 'grid-cols-2',
+  3: 'grid-cols-2 md:grid-cols-3',
+  4: 'grid-cols-2 md:grid-cols-3 lg:grid-cols-4',
+  5: 'grid-cols-2 md:grid-cols-3 lg:grid-cols-5',
 };
 
 // Products are owned by a single useProducts() call in src/app/page.tsx and
@@ -35,7 +36,9 @@ interface Props {
 }
 
 export const ProductGridBlock = ({ products, isLoading, heading, showSearch, columns, layout }: Props) => {
-  const gridClass = `grid ${GRID_CLASSES[String(columns ?? 'default')] ?? GRID_CLASSES.default} gap-4 my-4`;
+  // A stored value that bypassed validation renders as the default grid.
+  const validColumns = isGridColumns(columns) ? columns : undefined;
+  const gridClass = `grid ${GRID_CLASSES[validColumns ?? 'default']} gap-4 my-4`;
   const background = layout ? backgroundOf(layout) : null;
   // The grid has no padding or radius of its own; an owner's choice adds one.
   const boxClass = layout ? `${paddingClass(layout, '')} ${cornersClass(layout, '')}`.trim() : '';
@@ -52,7 +55,7 @@ export const ProductGridBlock = ({ products, isLoading, heading, showSearch, col
         {title}
         <div className={gridClass} role="status">
           <span className="sr-only">Loading products...</span>
-          {Array.from({ length: columns ?? 3 }, (_, i) => i).map((i) => (
+          {Array.from({ length: validColumns ?? 3 }, (_, i) => i).map((i) => (
             <div key={i} className="p-4 bg-white rounded-lg border border-slate-200 animate-pulse">
               <div className="w-full h-32 bg-slate-200 rounded mb-2" />
               <div className="h-4 bg-slate-200 rounded w-3/4 mb-1" />

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { StoreComponent, StoreNavigation, StorePage, StoreTheme } from '@/types/store';
 import { normalizeComponents, normalizeNavigation, normalizePages } from '@/lib/storeContent';
-import { DEFAULT_THEME } from '@/hooks/useStoreLayout';
+import { DEFAULT_THEME } from '@/lib/themePresets';
 
 export function usePublishedStore(publicKey: string | null) {
   const [components, setComponents] = useState<StoreComponent[]>([]);

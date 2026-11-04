@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { StoreDraft } from '@/types/store';
 import { TemplatePicker } from '@/components/builder/TemplatePicker';
 import { Button } from '@/components/ui/button';
@@ -19,15 +20,33 @@ export const isEmptyDraft = (draft: StoreDraft): boolean =>
   draft.components.length === 0 && draft.pages.length === 0;
 
 interface Props {
+  // False while the owner's draft is loading or failed to load. Nothing shows
+  // then: the empty draft on screen is not theirs, so offering to fill or
+  // replace it could overwrite their real store.
+  ready: boolean;
   isEmpty: boolean;
   // Receives the whole template draft; the caller saves it in one update.
   onApply: (draft: StoreDraft) => void;
+  // Takes focus after a template is applied, since the control that applied it
+  // (the picker's Apply, or the dialog) goes away.
+  focusAfterApply?: React.RefObject<HTMLElement>;
 }
 
 // An empty store offers the templates outright. A store with content only gets
 // a button, and replacing it asks first, so nothing is ever changed unasked.
-export const StartingPoint = ({ isEmpty, onApply }: Props) => {
+export const StartingPoint = ({ ready, isEmpty, onApply, focusAfterApply }: Props) => {
   const [open, setOpen] = useState(false);
+  // Set when the dialog closes because a template was applied, so the dialog
+  // does not hand focus back to its trigger.
+  const appliedRef = useRef(false);
+
+  const apply = (draft: StoreDraft) => {
+    onApply(draft);
+    focusAfterApply?.current?.focus();
+    toast('Template applied');
+  };
+
+  if (!ready) return null;
 
   if (isEmpty) {
     return (
@@ -38,19 +57,32 @@ export const StartingPoint = ({ isEmpty, onApply }: Props) => {
         <p className="mt-1 mb-3 text-sm text-slate-600 dark:text-slate-400">
           Start from a ready-made store and replace the text and products with your own, or start blank.
         </p>
-        <TemplatePicker onApply={onApply} />
+        <TemplatePicker onApply={apply} />
       </section>
     );
   }
 
   return (
-    <AlertDialog open={open} onOpenChange={setOpen}>
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next) appliedRef.current = false;
+        setOpen(next);
+      }}
+    >
       <AlertDialogTrigger asChild>
         <Button type="button" variant="outline" size="sm">
           Start from template
         </Button>
       </AlertDialogTrigger>
-      <AlertDialogContent className="max-h-[90vh] overflow-y-auto">
+      <AlertDialogContent
+        className="max-h-[90vh] overflow-y-auto"
+        onCloseAutoFocus={(e) => {
+          if (!appliedRef.current) return;
+          e.preventDefault();
+          focusAfterApply?.current?.focus();
+        }}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>Replace your current store?</AlertDialogTitle>
           <AlertDialogDescription>
@@ -62,8 +94,9 @@ export const StartingPoint = ({ isEmpty, onApply }: Props) => {
           applyLabel="Replace store"
           secondaryAction={<AlertDialogCancel className="mt-0">Cancel</AlertDialogCancel>}
           onApply={(draft) => {
+            appliedRef.current = true;
             setOpen(false);
-            onApply(draft);
+            apply(draft);
           }}
         />
       </AlertDialogContent>

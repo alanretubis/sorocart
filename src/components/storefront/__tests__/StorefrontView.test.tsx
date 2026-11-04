@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { StorefrontView } from '@/components/storefront/StorefrontView';
-import { DEFAULT_THEME } from '@/hooks/useStoreLayout';
+import { DEFAULT_THEME } from '@/lib/themePresets';
 import { createComponent } from '@/lib/storeContent';
 import { StoreComponent, StoreNavigation } from '@/types/store';
 

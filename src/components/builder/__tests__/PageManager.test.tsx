@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { PageManager } from '@/components/builder/PageManager';
-import { DEFAULT_THEME } from '@/hooks/useStoreLayout';
+import { DEFAULT_THEME } from '@/lib/themePresets';
 import { HOME_PAGE_ID, MAX_PAGES, MAX_TITLE, createComponent } from '@/lib/storeContent';
 import { StoreDraft, StorePage } from '@/types/store';
 

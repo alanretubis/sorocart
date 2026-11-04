@@ -42,7 +42,7 @@ describe('columns', () => {
 
   test.each([
     [undefined, 'grid grid-cols-2 md:grid-cols-3 gap-4 my-4'],
-    [2, 'grid grid-cols-1 sm:grid-cols-2 gap-4 my-4'],
+    [2, 'grid grid-cols-2 gap-4 my-4'],
     [3, 'grid grid-cols-2 md:grid-cols-3 gap-4 my-4'],
     [4, 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 my-4'],
     [5, 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 my-4'],
@@ -53,6 +53,12 @@ describe('columns', () => {
     expect(gridClass(container)).toBe(expected);
     rerender(<ProductGridBlock products={products} isLoading heading="" showSearch={false} columns={columns} />);
     expect(gridClass(container)).toBe(expected);
+  });
+
+  test('an invalid stored column count falls back to the default grid', () => {
+    const stored = JSON.parse('{"columns": 7}');
+    const { container } = render(<ProductGridBlock products={products} isLoading={false} heading="" showSearch={false} columns={stored.columns} />);
+    expect(gridClass(container)).toBe('grid grid-cols-2 md:grid-cols-3 gap-4 my-4');
   });
 
   test('4 columns shows four columns at lg', () => {

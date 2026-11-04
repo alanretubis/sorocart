@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'sonner';
 import { StartingPoint, isEmptyDraft } from '@/components/builder/StartingPoint';
 import { createComponent } from '@/lib/storeContent';
-import { DEFAULT_THEME } from '@/hooks/useStoreLayout';
+import { DEFAULT_THEME } from '@/lib/themePresets';
 import { StoreDraft } from '@/types/store';
 
 // jsdom has no crypto.randomUUID; hand out distinct uuid-shaped ids.
@@ -19,19 +20,65 @@ const empty: StoreDraft = { components: [], theme: DEFAULT_THEME, pages: [], nav
 const withHome: StoreDraft = { ...empty, components: [createComponent('TEXT_BLOCK', 't1', 0)] };
 const withPage: StoreDraft = { ...empty, pages: [{ id: 'p1', title: 'About', slug: 'about', components: [] }] };
 
-// Stands in for the builder page: holds the draft and saves through updateDraft.
-function Harness({ initial, updateDraft }: { initial: StoreDraft; updateDraft: (patch: Partial<StoreDraft>) => void }) {
+jest.mock('sonner', () => ({ ...jest.requireActual('sonner'), toast: jest.fn() }));
+const mockToast = jest.mocked(toast);
+beforeEach(() => mockToast.mockClear());
+
+// Stands in for the builder page: holds the draft, saves through updateDraft,
+// and has an Editing heading that takes focus after a template is applied.
+function Harness({ initial, updateDraft, ready = true }: { initial: StoreDraft; updateDraft: (patch: Partial<StoreDraft>) => void; ready?: boolean }) {
   const [draft, setDraft] = useState(initial);
+  const heading = useRef<HTMLHeadingElement>(null);
   return (
-    <StartingPoint
-      isEmpty={isEmptyDraft(draft)}
-      onApply={(next) => {
-        updateDraft(next);
-        setDraft(next);
-      }}
-    />
+    <>
+      <StartingPoint
+        ready={ready}
+        isEmpty={isEmptyDraft(draft)}
+        focusAfterApply={heading}
+        onApply={(next) => {
+          updateDraft(next);
+          setDraft(next);
+        }}
+      />
+      <h3 ref={heading} tabIndex={-1}>Editing: Home</h3>
+    </>
   );
 }
+
+test.each([
+  ['an empty store', empty],
+  ['a store with content', withHome],
+])('when not ready (loading or load error), %s shows neither the picker nor Start from template', (_name, draft) => {
+  const { container } = render(<StartingPoint ready={false} isEmpty={isEmptyDraft(draft)} onApply={jest.fn()} />);
+  expect(container).toBeEmptyDOMElement();
+  expect(screen.queryByRole('heading', { name: 'Choose a starting point' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Start from template' })).not.toBeInTheDocument();
+});
+
+test('applying from the empty picker focuses the given heading and toasts once', async () => {
+  render(<Harness initial={empty} updateDraft={jest.fn()} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+  expect(screen.getByRole('heading', { name: 'Editing: Home' })).toHaveFocus();
+  expect(mockToast).toHaveBeenCalledTimes(1);
+  expect(mockToast).toHaveBeenCalledWith('Template applied');
+});
+
+test('confirming in the dialog focuses the given heading, not the trigger, and toasts once', async () => {
+  render(<Harness initial={withHome} updateDraft={jest.fn()} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Start from template' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Replace store' }));
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Editing: Home' })).toHaveFocus();
+  expect(mockToast).toHaveBeenCalledTimes(1);
+});
+
+test('cancelling the dialog returns focus to Start from template and does not toast', async () => {
+  render(<Harness initial={withHome} updateDraft={jest.fn()} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Start from template' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.getByRole('button', { name: 'Start from template' })).toHaveFocus();
+  expect(mockToast).not.toHaveBeenCalled();
+});
 
 test('a store is empty only with no Home blocks and no extra pages', () => {
   expect(isEmptyDraft(empty)).toBe(true);

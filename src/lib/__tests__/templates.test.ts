@@ -7,7 +7,7 @@ import {
   validateContent,
 } from '@/lib/storeContent';
 import { contrastRatio, layoutOf } from '@/lib/blockLayout';
-import { DEFAULT_THEME } from '@/hooks/useStoreLayout';
+import { DEFAULT_THEME } from '@/lib/themePresets';
 import { StoreDraft } from '@/types/store';
 
 const counter = (prefix: string) => {
@@ -52,16 +52,21 @@ describe('marketplace', () => {
     expect(ids).not.toContain(HOME_PAGE_ID);
   });
 
-  test('Home has a banner hero first, two 4-column product grids and three one-third text blocks', () => {
+  test('Home has a banner hero first, one 4-column product grid and three one-third text blocks', () => {
     const [first] = draft.components;
     expect(first.type).toBe('HERO');
     expect(layoutOf(first).span).toBe(12);
     const grids = draft.components.flatMap((c) => (c.type === 'PRODUCT_GRID' ? [c] : []));
-    expect(grids).toHaveLength(2);
-    for (const g of grids) expect(g.props.columns).toBe(4);
+    expect(grids).toHaveLength(1);
+    expect(grids[0].props.columns).toBe(4);
+    expect(grids[0].props.showSearch).toBe(true);
+    expect(draft.components.map((c) => c.type)).toEqual(['HERO', 'PRODUCT_GRID', 'TEXT_BLOCK', 'TEXT_BLOCK', 'TEXT_BLOCK']);
     const texts = draft.components.filter((c) => c.type === 'TEXT_BLOCK');
     expect(texts).toHaveLength(3);
-    for (const t of texts) expect(t.layout?.span).toBe(4);
+    for (const t of texts) {
+      expect(t.layout?.span).toBe(4);
+      expect(t.layout?.minHeight).toBe('sm');
+    }
     expect(draft.components.map((c) => c.position)).toEqual(draft.components.map((_, i) => i));
   });
 
@@ -83,6 +88,11 @@ describe('marketplace', () => {
     const dealsGrid = deals.components[1];
     expect(dealsGrid.type === 'PRODUCT_GRID' && dealsGrid.props.columns).toBe(4);
     expect(contact.components.map((c) => c.type)).toEqual(['CONTACT_FORM']);
+  });
+
+  test('the Deals page promises no sale or limited-time prices', () => {
+    const text = JSON.stringify(draft.pages[0].components);
+    expect(text).not.toMatch(/sale|limited|discount|% off/i);
   });
 
   test('a navigation bar links Home, Deals and Contact, each to a real page', () => {

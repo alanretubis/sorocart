@@ -36,9 +36,10 @@ test('Marketplace is preselected and marked Recommended, Blank is offered', () =
 test('the Marketplace description lists its sections', () => {
   render(<TemplatePicker onApply={jest.fn()} />);
   const description = screen.getByRole('radio', { name: /Marketplace/ });
-  for (const section of [/banner/i, /featured products/i, /today's picks/i, /Deals/, /Contact/, /navigation bar/i]) {
+  for (const section of [/banner/i, /featured products/i, /three highlights/i, /Deals/, /Contact/, /navigation bar/i]) {
     expect(description).toHaveAccessibleDescription(section);
   }
+  expect(description).not.toHaveAccessibleDescription(/today's picks/i);
 });
 
 test('Apply builds the Marketplace once', async () => {

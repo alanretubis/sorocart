@@ -1,5 +1,6 @@
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { useStoreLayout, DEFAULT_THEME } from '@/hooks/useStoreLayout';
+import { useStoreLayout } from '@/hooks/useStoreLayout';
+import { DEFAULT_THEME } from '@/lib/themePresets';
 import { StoreComponent, StoreTheme } from '@/types/store';
 import { validateContent } from '@/lib/storeContent';
 

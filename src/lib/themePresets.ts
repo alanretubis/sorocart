@@ -6,3 +6,6 @@ export const THEME_PRESETS: { name: string; theme: StoreTheme }[] = [
   { name: 'Forest', theme: { primaryColor: '#16a34a', backgroundColor: '#f0fdf4', textColor: '#14532d', fontFamily: 'Roboto' } },
   { name: 'Midnight', theme: { primaryColor: '#4f46e5', backgroundColor: '#0f172a', textColor: '#e2e8f0', fontFamily: 'Open Sans' } },
 ];
+
+// The theme of a store that has never saved one: the Classic preset.
+export const DEFAULT_THEME: StoreTheme = { ...THEME_PRESETS[0].theme };
