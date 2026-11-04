@@ -9,6 +9,7 @@ import { Canvas } from '@/components/builder/Canvas';
 import { ThemeEditor } from '@/components/builder/ThemeEditor';
 import { ProductManager } from '@/components/builder/ProductManager';
 import { DashboardSummary } from '@/components/builder/DashboardSummary';
+import { PublishPanel } from '@/components/builder/PublishPanel';
 import { useStoreLayout } from '@/hooks/useStoreLayout';
 import { useProducts } from '@/hooks/useProducts';
 import { useContactSubmissionCount } from '@/hooks/useContactSubmissionCount';
@@ -85,6 +86,11 @@ export default function Home() {
         {isConnected && layoutHook && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 mt-8">
             <div className="lg:col-span-3 flex flex-col gap-8">
+              <PublishPanel
+                publicKey={publicKey!}
+                flushDraft={layoutHook.flushSaves}
+                canPublish={!layoutHook.isLoading && !layoutHook.loadError}
+              />
               <DashboardSummary
                 productCount={productsHook.products.length}
                 contactSubmissionCount={contactCountHook.count}
@@ -92,7 +98,7 @@ export default function Home() {
               />
               {/* Hidden until the saved layout has loaded: saving a theme before
                   then would persist the not-yet-loaded (empty) components. */}
-              {!layoutHook.isLoading && (
+              {!layoutHook.isLoading && !layoutHook.loadError && (
                 <ThemeEditor theme={layoutHook.theme} setTheme={layoutHook.setTheme} saveTheme={(t) => layoutHook.saveStore(layoutHook.components, t)} />
               )}
               <ProductManager
@@ -103,16 +109,29 @@ export default function Home() {
               />
             </div>
             <div className="lg:col-span-9">
-              <Canvas
-                publicKey={publicKey!}
-                components={layoutHook.components}
-                setComponents={layoutHook.setComponents}
-                theme={layoutHook.theme}
-                saveStore={layoutHook.saveStore}
-                isLoading={layoutHook.isLoading}
-                products={productsHook.products}
-                productsLoading={productsHook.isLoading}
-              />
+              {layoutHook.loadError ? (
+                <div className="w-full max-w-4xl mx-auto p-8 text-center bg-white rounded-xl border border-slate-200" role="alert">
+                  <p className="text-slate-700 mb-4">We couldn&apos;t load your store. Your saved draft hasn&apos;t been changed.</p>
+                  <button
+                    type="button"
+                    onClick={layoutHook.retryLoad}
+                    className="px-4 py-2 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition"
+                  >
+                    Try again
+                  </button>
+                </div>
+              ) : (
+                <Canvas
+                  publicKey={publicKey!}
+                  components={layoutHook.components}
+                  setComponents={layoutHook.setComponents}
+                  theme={layoutHook.theme}
+                  saveStore={layoutHook.saveStore}
+                  isLoading={layoutHook.isLoading}
+                  products={productsHook.products}
+                  productsLoading={productsHook.isLoading}
+                />
+              )}
             </div>
           </div>
         )}
