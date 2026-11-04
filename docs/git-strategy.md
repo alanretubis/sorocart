@@ -81,6 +81,16 @@ Note: numbered after Phase 9 but independent of Phases 7–9, so it can be built
 
 Note: depends on Phase 10 (`feature/store-customization`). Layout settings live inside the existing block JSON, so there is no schema change. The Phase 6 deployment blocker still applies.
 
+### Phase 12: Marketplace Components (proposed)
+- `feature/image-support`: Image addresses on the hero and a standalone Image block.
+- `feature/product-merchandising`: Product `category`, `featured` and `compareAtPrice`; deal badges; product grid source, limit and sort.
+- `feature/store-header`: A header navigation style with product search and a department strip; announcement bar; product listing page with filters.
+- `feature/promo-cards`: Promo cards, feature strip and a scrolling product row.
+- `feature/footer-and-carousel`: Store-level footer and hero carousel.
+- `feature/marketplace-template-v2`: Rebuild the default template from the new components.
+
+Note: proposal only, pending approval. Depends on Phase 11. Review and plan: `docs/superpowers/plans/2026-11-05-marketplace-components-recommendation.md`.
+
 ## Merge Criteria
 Every feature branch must meet the following before merging into `develop`:
 1. **Linting:** Pass TypeScript and ESLint checks.
