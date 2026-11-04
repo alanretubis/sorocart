@@ -58,7 +58,7 @@ export const ProductGridBlock = ({ products, isLoading, heading, showSearch }: P
           placeholder="Search products..."
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          className="w-full my-4 p-2 text-sm text-slate-800 bg-slate-50 border border-slate-200 rounded-lg"
+          className="w-full mb-4 p-2 text-sm text-slate-800 bg-slate-50 border border-slate-200 rounded-lg"
         />
       )}
       {filtered.length === 0 ? (

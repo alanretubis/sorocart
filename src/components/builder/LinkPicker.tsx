@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { LinkTarget, StorePage } from '@/types/store';
 import { HOME_PAGE_ID, safeHref } from '@/lib/storeContent';
 
@@ -22,22 +22,40 @@ export const LinkPicker = ({ value, pages, onChange }: Props) => {
   // What the owner has typed, which may not be a safe address (and so is never
   // passed on) while the stored value stays whatever was last valid.
   const [text, setText] = useState(value?.kind === 'url' ? value.href : '');
+  // The last value this picker reported, so a different incoming value can be
+  // told apart from the echo of its own change and resync the local state.
+  const emitted = useRef<string>(JSON.stringify(value));
+  const emit = (target: LinkTarget | null) => {
+    emitted.current = JSON.stringify(target);
+    onChange(target);
+  };
+  useEffect(() => {
+    if (JSON.stringify(value) === emitted.current) return;
+    emitted.current = JSON.stringify(value);
+    setMode(modeOf(value));
+    setText(value?.kind === 'url' ? value.href : '');
+  }, [value]);
+  const unavailableId =
+    value?.kind === 'page' && value.pageId !== HOME_PAGE_ID && !pages.some((p) => p.id === value.pageId)
+      ? value.pageId
+      : null;
   const rejected = mode === 'url' && text.trim() !== '' && safeHref(text) === null;
 
   const handleMode = (next: string) => {
     setMode(next);
-    if (next === 'none') onChange(null);
+    if (next === 'none') emit(null);
     else if (next === 'url') {
       const href = safeHref(text);
-      onChange(href ? { kind: 'url', href } : null);
-    } else onChange({ kind: 'page', pageId: next.slice('page:'.length) });
+      emit(href ? { kind: 'url', href } : null);
+    } else emit({ kind: 'page', pageId: next.slice('page:'.length) });
   };
 
   const handleText = (next: string) => {
     setText(next);
     const href = safeHref(next);
-    if (href) onChange({ kind: 'url', href });
-    else if (next.trim() === '') onChange(null);
+    // An address that is rejected clears the link rather than leaving an older
+    // one in use; the unsafe text itself is never passed on.
+    emit(href ? { kind: 'url', href } : null);
   };
 
   return (
@@ -50,6 +68,9 @@ export const LinkPicker = ({ value, pages, onChange }: Props) => {
           {pages.map((p) => (
             <option key={p.id} value={`page:${p.id}`}>{p.title || p.slug}</option>
           ))}
+          {unavailableId && (
+            <option value={`page:${unavailableId}`} disabled>Unavailable page</option>
+          )}
           <option value="url">Outside address</option>
         </select>
       </div>

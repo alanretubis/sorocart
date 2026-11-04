@@ -1,3 +1,4 @@
+import { StorefrontView } from '@/components/storefront/StorefrontView';
 import { render, screen } from '@testing-library/react';
 import { ComponentRenderer } from '@/components/builder/ComponentRenderer';
 import { THEME_PRESETS } from '@/lib/themePresets';
@@ -128,4 +129,67 @@ test('legacy published blocks normalize and render without crashing', () => {
   unmount();
   renderBlock(legacyContact);
   expect(screen.getByRole('heading', { name: 'Contact Us' })).toBeInTheDocument();
+});
+
+test('on the canvas (interactive=false) the hero button is not a link', () => {
+  const { container } = render(
+    <ComponentRenderer
+      component={hero({ buttonLabel: 'Go', buttonLink: link({ kind: 'page', pageId: 'p1' }) })}
+      theme={theme}
+      publicKey="GABC"
+      products={[]}
+      productsLoading={false}
+      pages={pages}
+      basePath="/store/GABC"
+      interactive={false}
+    />,
+  );
+  expect(container.querySelector('a')).toBeNull();
+  expect(screen.getByText('Go')).toBeInTheDocument();
+});
+
+test('through StorefrontView the hero button is a real link', () => {
+  render(
+    <StorefrontView
+      components={[hero({ buttonLabel: 'Go', buttonLink: link({ kind: 'page', pageId: 'p1' }) })]}
+      theme={theme}
+      publicKey="GABC"
+      products={[]}
+      productsLoading={false}
+      pages={pages}
+      basePath="/store/GABC"
+    />,
+  );
+  expect(screen.getByRole('link', { name: 'Go' })).toHaveAttribute('href', '/store/GABC/about');
+});
+
+test('a legacy text block with only content renders it in italics', () => {
+  const [legacy] = normalizeComponents([{ id: 't', type: 'TEXT_BLOCK', position: 0, props: { content: 'Old words' } }]);
+  renderBlock(legacy);
+  const body = screen.getByText('Old words');
+  expect(body).toHaveClass('italic');
+  expect(body).toHaveClass('whitespace-pre-wrap');
+});
+
+test('the hero subtitle has no opacity reduction', () => {
+  renderBlock(hero({ subtitle: 'Sub' }));
+  expect(screen.getByText('Sub').className).not.toMatch(/opacity/);
+});
+
+test('the grid search input keeps its bottom spacing', () => {
+  const products = [
+    { id: '1', name: 'Mug', description: '', imageUrl: null, priceAmount: 1, priceAssetCode: 'XLM', inventory: 5, lowStockThreshold: 1 },
+  ];
+  render(
+    <ComponentRenderer
+      component={createComponent('PRODUCT_GRID', 'g', 0)}
+      theme={theme}
+      publicKey="GABC"
+      products={products as never}
+      productsLoading={false}
+      pages={pages}
+      basePath="/store/GABC"
+    />,
+  );
+  expect(screen.getByPlaceholderText('Search products...')).toHaveClass('mb-4');
 });

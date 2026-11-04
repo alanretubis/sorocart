@@ -19,14 +19,45 @@ test('typing in Hero title calls onChange with only that field changed', () => {
   expect(onChange).toHaveBeenCalledWith({ ...hero, props: { ...hero.props, title: 'Brand new' } });
 });
 
-test('LinkPicker rejects javascript: and does not call onChange', async () => {
+test('LinkPicker rejects javascript: and never passes it to onChange', async () => {
   const onChange = jest.fn();
   render(<LinkPicker value={null} pages={pages} onChange={onChange} />);
   await userEvent.selectOptions(screen.getByLabelText('Link'), 'url');
   onChange.mockClear();
   await userEvent.type(screen.getByLabelText('Address'), 'javascript:alert(1)');
   expect(screen.getByText('Enter a full address starting with https:// or mailto:')).toBeInTheDocument();
-  expect(onChange).not.toHaveBeenCalled();
+  for (const call of onChange.mock.calls) expect(call[0]).toBeNull();
+});
+
+test('editing a valid address to an invalid one clears the link', async () => {
+  const onChange = jest.fn();
+  render(<LinkPicker value={{ kind: 'url', href: 'https://example.com' }} pages={pages} onChange={onChange} />);
+  const input = screen.getByLabelText('Address');
+  await userEvent.clear(input);
+  await userEvent.type(input, 'javascript:alert(1)');
+  expect(onChange).toHaveBeenLastCalledWith(null);
+  for (const call of onChange.mock.calls) expect(JSON.stringify(call[0])).not.toContain('javascript');
+  expect(screen.getByText('Enter a full address starting with https:// or mailto:')).toBeInTheDocument();
+});
+
+test('a link to a deleted page shows as unavailable and can be changed to No link', async () => {
+  const onChange = jest.fn();
+  render(<LinkPicker value={{ kind: 'page', pageId: 'gone' }} pages={pages} onChange={onChange} />);
+  const select = screen.getByLabelText('Link');
+  expect(select).toHaveDisplayValue('Unavailable page');
+  expect(screen.getByRole('option', { name: 'Unavailable page' })).toBeDisabled();
+  await userEvent.selectOptions(select, 'none');
+  expect(onChange).toHaveBeenLastCalledWith(null);
+});
+
+test('changing value from outside updates the picker', () => {
+  const { rerender } = render(<LinkPicker value={{ kind: 'url', href: 'https://a.com' }} pages={pages} onChange={jest.fn()} />);
+  expect(screen.getByLabelText('Address')).toHaveValue('https://a.com');
+  rerender(<LinkPicker value={{ kind: 'page', pageId: 'p1' }} pages={pages} onChange={jest.fn()} />);
+  expect(screen.getByLabelText('Link')).toHaveDisplayValue('About');
+  expect(screen.queryByLabelText('Address')).not.toBeInTheDocument();
+  rerender(<LinkPicker value={null} pages={pages} onChange={jest.fn()} />);
+  expect(screen.getByLabelText('Link')).toHaveDisplayValue('No link');
 });
 
 test('LinkPicker lists Home and each page, and accepts a safe address', async () => {

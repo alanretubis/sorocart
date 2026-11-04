@@ -58,6 +58,7 @@ const SortableItem = ({ id, component, theme, publicKey, products, productsLoadi
             productsLoading={productsLoading}
             pages={pages}
             basePath={basePath}
+            interactive={false}
           />
         </div>
         <button

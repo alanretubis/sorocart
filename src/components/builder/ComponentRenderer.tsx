@@ -14,10 +14,12 @@ interface Props {
   productsLoading: boolean;
   pages: StorePage[];
   basePath: string;
+  // False on the builder canvas, where a button must never navigate away.
+  interactive?: boolean;
 }
 
 // Owner text is only ever rendered as React text children, never as HTML.
-export const ComponentRenderer = ({ component, theme, publicKey, products, productsLoading, pages, basePath }: Props) => {
+export const ComponentRenderer = ({ component, theme, publicKey, products, productsLoading, pages, basePath, interactive = true }: Props) => {
   switch (component.type) {
     case 'HERO': {
       const { title, subtitle, buttonLabel, buttonLink, align } = component.props;
@@ -29,9 +31,11 @@ export const ComponentRenderer = ({ component, theme, publicKey, products, produ
           style={{ backgroundColor: theme.primaryColor }}
         >
           {title && <h1 className="text-3xl font-bold break-words">{title}</h1>}
-          {subtitle && <p className="mt-2 text-lg opacity-90 break-words">{subtitle}</p>}
+          {subtitle && <p className="mt-2 text-lg break-words">{subtitle}</p>}
           {resolved &&
-            (resolved.external ? (
+            (!interactive ? (
+              <span className={buttonClass}>{buttonLabel}</span>
+            ) : resolved.external ? (
               <a href={resolved.href} target="_blank" rel="noopener noreferrer" className={buttonClass}>
                 {buttonLabel}
               </a>
@@ -56,7 +60,7 @@ export const ComponentRenderer = ({ component, theme, publicKey, products, produ
       return (
         <div className="p-10 border text-center rounded-lg my-4 shadow-sm" style={{ backgroundColor: theme.backgroundColor, color: theme.textColor, borderColor: theme.primaryColor }}>
           {component.props.heading && <h2 className="text-2xl font-bold mb-2 break-words">{component.props.heading}</h2>}
-          <p className="whitespace-pre-wrap break-words">{component.props.content}</p>
+          <p className="whitespace-pre-wrap break-words italic">{component.props.content}</p>
         </div>
       );
     case 'CONTACT_FORM':
