@@ -5,23 +5,28 @@ import { DEFAULT_THEME } from '@/hooks/useStoreLayout';
 export function usePublishedStore(publicKey: string | null) {
   const [components, setComponents] = useState<StoreComponent[]>([]);
   const [theme, setTheme] = useState<StoreTheme>(DEFAULT_THEME);
-  // The publicKey whose published snapshot has finished loading (successfully
-  // or not). isLoading is derived from it rather than stored separately so it
-  // is true on the very first render for a new publicKey.
+  // The publicKey whose published snapshot loaded successfully, and the one
+  // whose load failed. isLoading and error are derived from them rather than
+  // stored separately so both are right on the very first render for a new
+  // publicKey.
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
-  const isLoading = publicKey !== null && loadedKey !== publicKey;
+  const [failedKey, setFailedKey] = useState<string | null>(null);
+  const isLoading = publicKey !== null && loadedKey !== publicKey && failedKey !== publicKey;
+  const error = publicKey !== null && failedKey === publicKey;
 
   useEffect(() => {
-    if (!publicKey) {
-      // Forget the previous load so reconnecting (even with the same key)
-      // goes back through the loading state instead of showing stale data.
-      setLoadedKey(null);
-      return;
-    }
+    // Forget the previous load so reconnecting (even with the same key) goes
+    // back through the loading state instead of showing stale data.
+    setComponents([]);
+    setTheme(DEFAULT_THEME);
+    setLoadedKey(null);
+    setFailedKey(null);
+    if (!publicKey) return;
     let cancelled = false;
-    async function loadPublished() {
+    async function loadPublished(key: string) {
       try {
-        const res = await fetch(`/api/store/published?publicKey=${publicKey}`);
+        const res = await fetch(`/api/store/published?publicKey=${encodeURIComponent(key)}`);
+        if (!res.ok) throw new Error(`Published store request failed with status ${res.status}`);
         const data = await res.json();
         if (cancelled) return;
         setComponents(data.layout ?? []);
@@ -29,17 +34,18 @@ export function usePublishedStore(publicKey: string | null) {
         // have never been published, and any missing field must keep its
         // default value.
         setTheme({ ...DEFAULT_THEME, ...(data.theme ?? {}) });
+        setLoadedKey(key);
       } catch (e) {
-        if (!cancelled) console.error('Failed to load published store', e);
-      } finally {
-        if (!cancelled) setLoadedKey(publicKey);
+        if (cancelled) return;
+        console.error('Failed to load published store', e);
+        setFailedKey(key);
       }
     }
-    loadPublished();
+    loadPublished(publicKey);
     return () => {
       cancelled = true;
     };
   }, [publicKey]);
 
-  return { components, theme, isLoading };
+  return { components, theme, isLoading, error };
 }

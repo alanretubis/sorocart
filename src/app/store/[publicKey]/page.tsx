@@ -6,7 +6,7 @@ import { useProducts } from '@/hooks/useProducts';
 import { StorefrontView } from '@/components/storefront/StorefrontView';
 
 export default function StorefrontPage({ params }: { params: { publicKey: string } }) {
-  const { components, theme, isLoading: layoutLoading } = usePublishedStore(params.publicKey);
+  const { components, theme, isLoading: layoutLoading, error } = usePublishedStore(params.publicKey);
   const { products, isLoading: productsLoading } = useProducts(params.publicKey);
 
   if (layoutLoading) {
@@ -16,6 +16,14 @@ export default function StorefrontPage({ params }: { params: { publicKey: string
         <div className="h-24 bg-slate-200 rounded-lg animate-pulse" />
         <div className="h-24 bg-slate-200 rounded-lg animate-pulse" />
         <div className="h-24 bg-slate-200 rounded-lg animate-pulse" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-8 text-center text-slate-600" role="alert">
+        This store is temporarily unavailable. Please try again shortly.
       </div>
     );
   }

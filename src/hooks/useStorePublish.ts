@@ -3,8 +3,12 @@ import { useState, useEffect } from 'react';
 export interface UseStorePublishResult {
   publishedAt: string | null;
   isLoading: boolean;
+  // The status check failed, so a null publishedAt says nothing about whether
+  // the store has been published.
+  statusError: boolean;
   isPublishing: boolean;
-  publish: () => Promise<void>;
+  // Resolves true only when the snapshot was actually published.
+  publish: () => Promise<boolean>;
   error: string | null;
 }
 
@@ -16,12 +20,14 @@ export function useStorePublish(
 ): UseStorePublishResult {
   const [publishedAt, setPublishedAt] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [statusError, setStatusError] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     // Clear the previous wallet's publish state whenever the key changes.
     setPublishedAt(null);
+    setStatusError(false);
     setError(null);
     if (!publicKey) {
       setIsLoading(false);
@@ -33,12 +39,14 @@ export function useStorePublish(
     async function loadPublished() {
       try {
         const res = await fetch(`/api/store/published?publicKey=${encodeURIComponent(key)}`);
+        if (!res.ok) throw new Error(`Publish status request failed with status ${res.status}`);
         const data = await res.json();
-        if (!cancelled && res.ok) {
-          setPublishedAt(data.publishedAt ?? null);
-        }
+        if (!cancelled) setPublishedAt(data.publishedAt ?? null);
       } catch (e) {
-        console.error('Failed to load published store', e);
+        if (!cancelled) {
+          console.error('Failed to load published store', e);
+          setStatusError(true);
+        }
       } finally {
         if (!cancelled) setIsLoading(false);
       }
@@ -49,14 +57,14 @@ export function useStorePublish(
     };
   }, [publicKey]);
 
-  const publish = async () => {
-    if (!publicKey) return;
+  const publish = async (): Promise<boolean> => {
+    if (!publicKey) return false;
     setIsPublishing(true);
     setError(null);
     try {
       if (flushDraft && !(await flushDraft())) {
         setError("Your latest changes couldn't be saved, so nothing was published. Please try again.");
-        return;
+        return false;
       }
       const res = await fetch('/api/store/published', {
         method: 'POST',
@@ -66,15 +74,18 @@ export function useStorePublish(
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(data.error || 'Failed to publish store');
-        return;
+        return false;
       }
       setPublishedAt(data.publishedAt ?? null);
+      setStatusError(false);
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to publish store');
+      return false;
     } finally {
       setIsPublishing(false);
     }
   };
 
-  return { publishedAt, isLoading, isPublishing, publish, error };
+  return { publishedAt, isLoading, statusError, isPublishing, publish, error };
 }
