@@ -2,7 +2,6 @@ export const TEST_DATABASE_NAME = 'sorocart_test';
 export const DEFAULT_TEST_DATABASE_URL =
   'postgresql://postgres:postgres@localhost:5432/sorocart_test?schema=public';
 
-
 /**
  * Returns `url` unchanged if it points at exactly the `sorocart_test` database,
  * otherwise throws. Same rule as scripts/test-db.sh (strip the query string at

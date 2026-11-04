@@ -1,8 +1,7 @@
-import { expect, test } from './fixtures';
-import { generatePublicKey, withOwner } from './fixtures';
-import { deleteOwner, disconnectDb, leakedTestUsers, ownerRowCount } from './helpers/db';
+import { expect, generatePublicKey, requireBaseUrl, seedWallet, test, withOwner } from './fixtures';
+import { deleteOwner, ownerRowCount } from './helpers/db';
 import { contrastRatio, parseColor, sameRow } from './helpers/layout';
-import type { StoreComponent } from '../../src/types/store';
+import type { StoreComponent, StoreTheme } from '../../src/types/store';
 
 const hero = (id: string, title: string, position: number): StoreComponent => ({
   id,
@@ -13,9 +12,12 @@ const hero = (id: string, title: string, position: number): StoreComponent => ({
 
 const truncated = (key: string) => `${key.slice(0, 6)}...${key.slice(-6)}`;
 
-test.afterAll(async () => {
-  await disconnectDb();
-});
+const THEME: StoreTheme = {
+  primaryColor: '#ff0000',
+  backgroundColor: '#ffffff',
+  textColor: '#000000',
+  fontFamily: 'Inter',
+};
 
 test.describe('owner fixture', () => {
   test.describe.configure({ mode: 'parallel' });
@@ -38,18 +40,44 @@ test.describe('owner fixture', () => {
     expect((await owner.api.readDraft()).components).toHaveLength(2);
   });
 
-  test('owner A sees only its own blocks', async ({ owner }) => {
-    await owner.api.saveDraft({ components: [hero('a1', 'Alpha only title', 0)] });
-    await owner.page.goto('/');
-    await expect(owner.page.getByText('Alpha only title').first()).toBeVisible();
-    await expect(owner.page.getByText('Beta only title')).toHaveCount(0);
+  test('two owners at once each see only their own blocks', async ({ owner, browser, baseURL, playwright }, testInfo) => {
+    const use = testInfo.project.use;
+    await withOwner({ playwright, baseURL: requireBaseUrl(baseURL) }, async (second) => {
+      const ctx = await browser.newContext({
+        baseURL,
+        viewport: use.viewport ?? undefined,
+        hasTouch: use.hasTouch,
+        isMobile: use.isMobile,
+      });
+      try {
+        await seedWallet(ctx, second.publicKey);
+        const page2 = await ctx.newPage();
+        await owner.api.saveDraft({ components: [hero('a1', 'Alpha only title', 0)] });
+        await second.api.saveDraft({ components: [hero('b1', 'Beta only title', 0)] });
+        await Promise.all([owner.page.goto('/'), page2.goto('/')]);
+        // Positive assertions first so both pages have loaded before the negative ones.
+        await expect(owner.page.getByText('Alpha only title').first()).toBeVisible();
+        await expect(page2.getByText('Beta only title').first()).toBeVisible();
+        await expect(owner.page.getByText('Beta only title')).toHaveCount(0);
+        await expect(page2.getByText('Alpha only title')).toHaveCount(0);
+      } finally {
+        await ctx.close();
+      }
+    });
   });
 
-  test('owner B sees only its own blocks', async ({ owner }) => {
-    await owner.api.saveDraft({ components: [hero('b1', 'Beta only title', 0)] });
+  test('saveDraft keeps stored fields it is not given', async ({ owner }) => {
+    await owner.api.saveDraft({ components: [hero('k1', 'Kept title', 0)] });
+    await owner.api.saveDraft({ theme: THEME });
+    const draft = await owner.api.readDraft();
+    expect(draft.components).toHaveLength(1);
+    expect(draft.theme.primaryColor).toBe('#ff0000');
+    await owner.api.saveDraft({ components: [hero('k1', 'Kept title', 0), hero('k2', 'Added title', 1)] });
+    expect((await owner.api.readDraft()).theme.primaryColor).toBe('#ff0000');
     await owner.page.goto('/');
-    await expect(owner.page.getByText('Beta only title').first()).toBeVisible();
-    await expect(owner.page.getByText('Alpha only title')).toHaveCount(0);
+    await expect(owner.page.getByText('Kept title').first()).toBeVisible();
+    await owner.page.reload();
+    await expect(owner.page.getByText('Added title').first()).toBeVisible();
   });
 
   test('products and publishing work through the API', async ({ owner }) => {
@@ -81,24 +109,24 @@ test.describe('cleanup', () => {
       await deleteOwner(key);
     }
   });
+});
 
-  test('withOwner cleans up even when the body throws', async ({ playwright, baseURL }) => {
-    let seen = '';
-    await expect(
-      withOwner({ playwright, baseURL: baseURL ?? '' }, async (o) => {
-        seen = o.publicKey;
-        await o.api.saveDraft({ components: [hero('x', 'Doomed', 0)] });
-        expect(await ownerRowCount(seen)).toBeGreaterThan(0);
-        throw new Error('simulated failure');
-      }),
-    ).rejects.toThrow('simulated failure');
-    expect(await ownerRowCount(seen)).toBe(0);
+test.describe('owner fixture cleanup on failure', () => {
+  test.describe.configure({ mode: 'serial' });
+  const keys: string[] = [];
+
+  test('a failing test using the owner fixture', async ({ owner }) => {
+    test.fail(); // expected to fail: the body throws after creating rows
+    keys.push(owner.publicKey);
+    await owner.api.saveDraft({ components: [hero('f1', 'Doomed', 0)] });
+    await owner.api.addProduct({ name: 'Doomed product' });
+    expect(await ownerRowCount(owner.publicKey)).toBeGreaterThan(0);
+    throw new Error('simulated failure');
   });
 
-  test('no GTEST users remain once earlier runs have finished', async () => {
-    // Tests of the current run may be mid-flight, so only a loose bound is safe here;
-    // the strict check runs after the suite (see docs/testing.md).
-    expect(await leakedTestUsers()).toBeLessThan(10);
+  test('the failed test left no rows behind', async () => {
+    expect(keys).toHaveLength(1);
+    expect(await ownerRowCount(keys[0])).toBe(0);
   });
 });
 
@@ -107,6 +135,12 @@ test.describe('layout helpers (pure)', () => {
     expect(contrastRatio('rgb(0, 0, 0)', 'rgb(255, 255, 255)')).toBeCloseTo(21, 1);
     expect(contrastRatio('rgb(255,255,255)', 'rgb(255,255,255)')).toBeCloseTo(1, 2);
     expect(contrastRatio('rgba(119, 119, 119, 1)', 'rgb(255, 255, 255)')).toBeGreaterThan(4.4);
+    expect(contrastRatio('rgba(0,0,0,1)', 'rgb(255,255,255)')).toBeCloseTo(21, 1);
+  });
+
+  test('contrastRatio refuses translucent colours', () => {
+    expect(() => contrastRatio('rgba(0,0,0,0.5)', 'rgb(255,255,255)')).toThrow(/alpha/i);
+    expect(() => contrastRatio('rgb(0,0,0)', 'rgba(255,255,255,0.2)')).toThrow(/alpha/i);
   });
 
   test('parseColor', () => {

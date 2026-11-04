@@ -32,15 +32,16 @@ export class StoreApi {
     readonly publicKey: string,
   ) {}
 
-  /** Saves the draft. Omitted fields keep their stored values (the route only requires the layout). */
+  /** Saves the draft. Omitted fields keep their stored values (read-merge with the current draft). */
   async saveDraft(draft: Partial<StoreDraft>): Promise<void> {
+    const current = await this.readDraft();
     const res = await this.request.post('/api/store/layout', {
       data: {
         publicKey: this.publicKey,
-        layout: draft.components ?? [],
-        theme: draft.theme ?? {},
-        pages: draft.pages,
-        navigation: draft.navigation,
+        layout: draft.components ?? current.components,
+        theme: draft.theme ?? current.theme,
+        pages: draft.pages ?? current.pages,
+        navigation: draft.navigation !== undefined ? draft.navigation : current.navigation,
       },
     });
     await ok(res, 'saveDraft');

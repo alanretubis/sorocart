@@ -29,6 +29,9 @@ export async function computedStyle(locator: Locator, prop: string): Promise<str
   return locator.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), prop);
 }
 
+const centre = (r: Rect) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
+const isLocator = (t: { x: number; y: number } | Locator): t is Locator => 'boundingBox' in t;
+
 /** Drags with real mouse events in small steps so dnd-kit's 5px activation distance is met. */
 export async function dragWithMouse(
   page: Page,
@@ -38,18 +41,9 @@ export async function dragWithMouse(
 ): Promise<void> {
   const steps = opts.steps ?? 12;
   const start = await rectOf(from);
-  const sx = start.x + start.width / 2;
-  const sy = start.y + start.height / 2;
-  let tx: number;
-  let ty: number;
-  if ('x' in to && 'y' in to && typeof to.x === 'number') {
-    tx = to.x;
-    ty = to.y;
-  } else {
-    const end = await rectOf(to as Locator);
-    tx = end.x + end.width / 2;
-    ty = end.y + end.height / 2;
-  }
+  const { x: sx, y: sy } = centre(start);
+  const target = isLocator(to) ? centre(await rectOf(to)) : to;
+  const { x: tx, y: ty } = target;
   await page.mouse.move(sx, sy);
   await page.mouse.down();
   for (let i = 1; i <= steps; i++) {
@@ -81,10 +75,15 @@ function luminance({ r, g, b }: Rgba): number {
   return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 }
 
-/** WCAG contrast ratio between two computed colours (alpha is ignored). */
+/** WCAG contrast ratio between two opaque computed colours; throws on alpha < 1 (composite it first). */
 export function contrastRatio(fg: string, bg: string): number {
-  const l1 = luminance(parseColor(fg));
-  const l2 = luminance(parseColor(bg));
+  const opaque = (c: string): Rgba => {
+    const parsed = parseColor(c);
+    if (parsed.a < 1) throw new Error(`contrastRatio: "${c}" has alpha < 1; composite it onto its backdrop first`);
+    return parsed;
+  };
+  const l1 = luminance(opaque(fg));
+  const l2 = luminance(opaque(bg));
   const [hi, lo] = l1 >= l2 ? [l1, l2] : [l2, l1];
   return (hi + 0.05) / (lo + 0.05);
 }

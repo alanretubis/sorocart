@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { test as base, expect } from '@playwright/test';
-import type { APIRequestContext, Page, PlaywrightWorkerArgs } from '@playwright/test';
-import { deleteOwner } from './helpers/db';
+import type { APIRequestContext, BrowserContext, Page, PlaywrightWorkerArgs } from '@playwright/test';
+import { deleteOwner, disconnectDb } from './helpers/db';
 import { StoreApi } from './helpers/store';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -38,21 +38,34 @@ export async function withOwner<T>(
   }
 }
 
-export const test = base.extend<{ owner: Owner }>({
+export function requireBaseUrl(baseURL: string | undefined): string {
+  if (!baseURL) throw new Error('baseURL is not configured (see playwright.config.ts)');
+  return baseURL;
+}
+
+/** Writes the persisted wallet session before any navigation (zustand persist shape, version 0). */
+export async function seedWallet(context: BrowserContext, publicKey: string): Promise<void> {
+  await context.addInitScript(
+    ([key, value]) => window.localStorage.setItem(key, value),
+    [AUTH_STORAGE_KEY, JSON.stringify({ state: { publicKey, isConnected: true }, version: 0 })],
+  );
+}
+
+export const test = base.extend<{ owner: Owner }, { dbLifecycle: void }>({
+  // Worker-scoped, automatic: every spec that imports this `test` disconnects Prisma when its worker ends.
+  dbLifecycle: [
+    async ({}, use) => {
+      await use();
+      await disconnectDb();
+    },
+    { scope: 'worker', auto: true },
+  ],
+  // One code path: the fixture is `withOwner` plus a seeded page, so cleanup is shared.
   owner: async ({ context, page, baseURL, playwright }, use) => {
-    const publicKey = generatePublicKey();
-    const request = await playwright.request.newContext({ baseURL });
-    try {
-      // Seed the wallet session before any navigation (zustand persist shape, version 0).
-      await context.addInitScript(
-        ([key, value]) => window.localStorage.setItem(key, value),
-        [AUTH_STORAGE_KEY, JSON.stringify({ state: { publicKey, isConnected: true }, version: 0 })],
-      );
-      await use({ publicKey, page, api: new StoreApi(request, publicKey) });
-    } finally {
-      await request.dispose();
-      await deleteOwner(publicKey);
-    }
+    await withOwner({ playwright, baseURL: requireBaseUrl(baseURL) }, async ({ publicKey, api }) => {
+      await seedWallet(context, publicKey);
+      await use({ publicKey, page, api });
+    });
   },
 });
 
