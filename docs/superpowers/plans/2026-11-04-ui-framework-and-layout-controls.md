@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Move the builder's interface onto shadcn/ui (Radix + Tailwind), then let owners size and arrange blocks: width, height, spacing and appearance per block, with drag-and-drop for placing, resizing and reordering.
+**Goal:** Move the builder's interface onto shadcn/ui (Radix + Tailwind), then let owners size and arrange blocks: width, height, spacing and appearance per block, with drag-and-drop for placing, resizing and reordering. Finally, ship a ready-made Marketplace starter template that owners can begin from.
 
-**Architecture:** Two pull requests, in order. `feature/shadcn-ui` adds the component primitives and swaps the existing hand-written controls onto them with no change to stored data. `feature/layout-controls` adds an optional `layout` object to every block, renders pages on a 12-column grid, and extends the existing `@dnd-kit` canvas so blocks can sit side by side, be resized by dragging, and be dropped in from the palette. No schema change: `layout` lives inside the existing JSON.
+**Architecture:** Three pull requests, in order. `feature/shadcn-ui` adds the component primitives and swaps the existing hand-written controls onto them with no change to stored data. `feature/layout-controls` adds an optional `layout` object to every block, renders pages on a 12-column grid, and extends the existing `@dnd-kit` canvas so blocks can sit side by side, be resized by dragging, and be dropped in from the palette. A third PR adds starter templates built from those layout controls. No schema change: `layout` lives inside the existing JSON.
 
 **Tech Stack:** Next.js 14, Tailwind 3, shadcn/ui with Radix primitives (new), `class-variance-authority`, `clsx`, `tailwind-merge`, `tailwindcss-animate`, `sonner` (new), `@dnd-kit` (existing), Jest and React Testing Library.
 
@@ -36,9 +36,23 @@ Blocks flow left to right on a 12-column grid and wrap, so two 6-column blocks s
 - Insert: palette items can be dragged onto the canvas to insert before the block they land on, or appended. The Add buttons stay.
 - Lists: navigation links and pages can be dragged to reorder. The move up/down buttons stay as the fallback.
 
+**Starter templates.** A template is a complete draft (blocks with layouts, theme, extra pages, navigation) that an owner can start from. The first one, **Marketplace**, is the default: a dense, shop-first storefront.
+
+- Top navigation bar (dark, with the store's name and links to Home, Deals and Contact pages).
+- A full-width promotional banner (hero).
+- A search-first product grid, shown 4 across, followed by a second product grid for a "Today's picks" row.
+- Three side-by-side reassurance blocks (4 + 4 + 4): fast delivery, easy returns, payments secured on Stellar.
+- A Deals page with its own banner and grid, and a Contact page with the contact form.
+- A matching theme: dark slate navigation and text, a warm amber accent, light grey page background.
+
+It is an original layout in the same marketplace spirit: dense grids and a clear search and navigation hierarchy. It uses no third-party names, logos or artwork.
+
+Choosing a template never happens silently. An empty store shows a "Choose a starting point" card with Marketplace (recommended, preselected) and Blank. A "Start from template" action in the builder replaces the current draft only after an `AlertDialog` confirmation. Existing stores with content are never changed. Products are not part of a template.
+
 **Not in this phase:** free-form pixel positioning, nested containers, per-breakpoint layouts, dragging blocks between pages, new block types, image upload, dark mode for the builder, and auth.
 
 **Decisions for you (the plan assumes the answers shown):**
+4. The template is offered as a first-run choice and a confirmed replace, never applied automatically. Alternative: apply Marketplace to every new store with no choice.
 1. Hero text becomes dark on light primary colours (Sunset, Classic). Alternative: leave white and accept the contrast gap.
 2. Two PRs, shadcn first. Alternative: one PR.
 3. Structured 12-column layout, not free positioning. Free positioning is a much larger change and breaks mobile.
@@ -64,6 +78,7 @@ Blocks flow left to right on a 12-column grid and wrap, so two 6-column blocks s
 - Dragging must not fire while typing or clicking inside block content, and resizing must not start a reorder (Task 8).
 - Radix components work under Jest and in the browser: a Select, a Dialog and a toast open and close with keyboard only (Tasks 1 and 3).
 - A failed save mid-drag or mid-resize keeps the owner's change on screen and shows the existing save error banner (Task 8).
+- Applying a template to a store that already has content never happens without a confirmation, and replaces the whole draft in a single save (Task 10).
 
 ---
 
@@ -78,6 +93,10 @@ Blocks flow left to right on a 12-column grid and wrap, so two 6-column blocks s
 **PR 2: `feature/layout-controls`**
 - Create `src/lib/blockLayout.ts` (class lookup tables, `layoutOf`, `readableTextOn`), `src/components/builder/ResizeHandle.tsx`, `src/components/builder/SortableList.tsx`.
 - Modify `src/types/store.ts`, `src/lib/storeContent.ts`, `ComponentRenderer`, `StorefrontView`, `PreviewStorefront`, `Canvas`, `BlockSettings`, `ComponentPalette`, `PageManager`, `NavigationEditor`.
+
+**PR 3: `feature/default-template`**
+- Create `src/lib/templates.ts`, `src/components/builder/TemplatePicker.tsx`.
+- Modify `src/types/store.ts` (`ProductGridProps.columns`), `src/lib/storeContent.ts`, `ProductGridBlock.tsx`, `BlockSettings.tsx`, `src/app/page.tsx`.
 
 ---
 
@@ -288,8 +307,47 @@ Blocks flow left to right on a 12-column grid and wrap, so two 6-column blocks s
 
 ---
 
+# PR 3: Default template (starts after PR 2 is merged)
+
+## Task 10: Marketplace starter template
+
+**Files:**
+- Create: `src/lib/templates.ts`, `src/components/builder/TemplatePicker.tsx`
+- Modify: `src/types/store.ts`, `src/lib/storeContent.ts`, `src/components/builder/ProductGridBlock.tsx`, `ComponentRenderer.tsx`, `BlockSettings.tsx`, `src/app/page.tsx`
+- Test: `src/lib/__tests__/templates.test.ts`, `src/components/builder/__tests__/TemplatePicker.test.tsx`, additions to `storeContent.test.ts`, `BlockSettings.test.tsx`, `ProductGridBlock.test.tsx`
+
+**Interfaces:**
+- Consumes: Task 5 `BlockLayout`, `layoutOf`; `StoreDraft`; `validateContent`; `createComponent`.
+- Produces in `src/types/store.ts`: `ProductGridProps.columns?: 2 | 3 | 4 | 5` (absent means today's column count).
+- Produces in `src/lib/templates.ts`:
+  ```ts
+  export interface StoreTemplate { id: 'marketplace' | 'blank'; name: string; description: string; build: (newId: () => string) => StoreDraft }
+  export const STORE_TEMPLATES: readonly StoreTemplate[];
+  export const DEFAULT_TEMPLATE_ID: 'marketplace';
+  ```
+- Produces: `TemplatePicker({ onApply, disabled })` with `onApply: (draft: StoreDraft) => void`.
+
+- [ ] **Step 1: Write failing tests.**
+  - `templates.test.ts`: `DEFAULT_TEMPLATE_ID` is `'marketplace'`; `build(newId)` output passes `validateContent` (so it saves) and is unchanged by `normalizeDraft`; every block, page and link id is unique; Home has a banner hero first, two product grids with `columns: 4`, and three `TEXT_BLOCK`s each `layout.span === 4`; there are exactly the pages Deals and Contact, and every navigation link resolves to a real page; navigation style is `navbar`; two calls with different id generators give different ids but equal structure; the `blank` template builds empty components, no pages, null navigation.
+  - `ProductGridBlock.test.tsx`: `columns: 4` yields the 4-column class at `lg`, absent keeps the existing class list, each of 2–5 maps to a literal class.
+  - `BlockSettings.test.tsx`: the product grid Content tab has a Columns select (2–5); choosing 4 calls `onChange` with `props.columns === 4`; the default option omits the key.
+  - `storeContent.test.ts`: `columns: 6` is rejected by `validateContent` and ignored by `normalizeComponent`.
+  - `TemplatePicker.test.tsx`: shows Marketplace preselected and marked Recommended, and Blank; Apply calls `onApply` once with the chosen template's built draft; the Marketplace description lists its sections.
+  - Builder page behaviour (component test of the section that hosts the picker): a store with no Home blocks and no extra pages shows "Choose a starting point"; a store with content does not; "Start from template" on a store with content opens an `AlertDialog` and Cancel makes no `updateDraft` call; Confirm calls it once with the template's draft and the picker disappears.
+- [ ] **Step 2: Run them and confirm they fail.**
+- [ ] **Step 3: Implement.**
+  - Add `columns` to `ProductGridProps`, `normalizeComponent`, `validateContent`, `ProductGridBlock` (literal class table) and the product grid Content tab.
+  - Write `templates.ts` with the Marketplace draft described under Design and the Blank draft. Marketplace theme: `primaryColor` a warm amber, `backgroundColor` light grey, `textColor` dark slate, `fontFamily` `Inter`. Navigation brand text is the neutral placeholder `My Store`.
+  - `TemplatePicker` is a shadcn `Card` with a keyboard-operable single choice (radio inputs) and an Apply `Button`.
+  - In `src/app/page.tsx`, show the picker when the loaded draft has no Home blocks and no extra pages, and add a "Start from template" action that confirms before replacing a non-empty draft. Apply with a single `updateDraft({ components, theme, pages, navigation })` so it is one save.
+- [ ] **Step 4: Run the full suite and `tsc`.**
+- [ ] **Step 5: Browser check** with headless Chromium on a fresh test wallet (delete only rows you created): the empty store shows the picker with Marketplace preselected; Apply fills Home, Deals and Contact with the navigation bar; the editor opens each block; at 375 px the 4 + 4 + 4 blocks stack and nothing scrolls sideways; Preview then Publish, and the public page, `/deals` and `/contact` render; a store with content never shows the picker and "Start from template" asks first. Look at the screenshots.
+- [ ] **Step 6: Commit** `feat: add Marketplace starter template`
+
+---
+
 ## Self-Review
 
-- **Spec coverage:** shadcn adoption (Tasks 1–4); richer sizing (5–7); drag-and-drop for placement, resize, palette and lists (8–9); the two parked review findings (Task 2); the hero contrast gap (Tasks 5–6).
+- **Spec coverage:** shadcn adoption (Tasks 1–4); richer sizing (5–7); drag-and-drop for placement, resize, palette and lists (8–9); the default starter template (10); the two parked review findings (Task 2); the hero contrast gap (Tasks 5–6).
 - **Type consistency:** `BlockLayout`, `BlockSpan`, `layoutOf`, `nearestSpan`, `SPANS` and `readableTextOn` are defined in Task 5 and used with those names in Tasks 6–8. `ResizeHandle` and `SortableList` signatures are fixed in their own tasks.
-- **Proportion:** nine tasks for two pull requests; PR 1 is mechanical and PR 2 carries the new behaviour.
+- **Proportion:** ten tasks for three pull requests; PR 1 is mechanical, PR 2 carries the new behaviour and PR 3 is one task that uses it.
