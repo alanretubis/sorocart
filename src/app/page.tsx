@@ -11,6 +11,7 @@ import { ProductManager } from '@/components/builder/ProductManager';
 import { DashboardSummary } from '@/components/builder/DashboardSummary';
 import { SaveErrorBanner } from '@/components/builder/SaveErrorBanner';
 import { PublishPanel } from '@/components/builder/PublishPanel';
+import { NavigationEditor } from '@/components/builder/NavigationEditor';
 import { PageManager } from '@/components/builder/PageManager';
 import { HOME_PAGE_ID } from '@/lib/storeContent';
 import { StoreComponent, StoreDraft } from '@/types/store';
@@ -134,6 +135,13 @@ export default function Home() {
                   activePageId={activePageId}
                   onSelect={setSelectedPageId}
                   onChange={layoutHook.updateDraft}
+                />
+              )}
+              {!layoutHook.isLoading && !layoutHook.loadError && (
+                <NavigationEditor
+                  navigation={layoutHook.navigation}
+                  pages={layoutHook.pages}
+                  onChange={(navigation) => layoutHook.updateDraft({ navigation })}
                 />
               )}
               <DashboardSummary

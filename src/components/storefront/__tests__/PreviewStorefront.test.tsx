@@ -81,3 +81,9 @@ test('a load error offers Try again', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
   expect(retryLoad).toHaveBeenCalled();
 });
+
+test('shows the draft navigation, with links under the preview address', () => {
+  layout([text('h1', 'Home draft')], [about], { navigation: { style: 'navbar' as const, brand: 'Acme', links: [{ id: 'l1', label: 'About us', target: { kind: 'page' as const, pageId: 'p1' } }] } });
+  render(<PreviewStorefront publicKey="GABC" />);
+  expect(screen.getByRole('link', { name: 'About us' })).toHaveAttribute('href', '/store/GABC/preview/about');
+});

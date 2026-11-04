@@ -8,6 +8,8 @@ interface Props {
   value: LinkTarget | null;
   pages: StorePage[];
   onChange: (target: LinkTarget | null) => void;
+  // False for links that must always point somewhere, which hides "No link".
+  allowNone?: boolean;
 }
 
 const fieldClass = 'w-full p-2 text-sm text-slate-800 bg-slate-50 border border-slate-200 rounded-lg';
@@ -16,7 +18,7 @@ const labelClass = 'text-xs font-medium text-slate-500 block mb-1';
 const modeOf = (value: LinkTarget | null): string =>
   value === null ? 'none' : value.kind === 'page' ? `page:${value.pageId}` : 'url';
 
-export const LinkPicker = ({ value, pages, onChange }: Props) => {
+export const LinkPicker = ({ value, pages, onChange, allowNone = true }: Props) => {
   const uid = useId();
   const [mode, setMode] = useState(modeOf(value));
   // What the owner has typed, which may not be a safe address (and so is never
@@ -63,7 +65,7 @@ export const LinkPicker = ({ value, pages, onChange }: Props) => {
       <div>
         <label htmlFor={`${uid}-mode`} className={labelClass}>Link</label>
         <select id={`${uid}-mode`} value={mode} onChange={(e) => handleMode(e.target.value)} className={fieldClass}>
-          <option value="none">No link</option>
+          {allowNone && <option value="none">No link</option>}
           <option value={`page:${HOME_PAGE_ID}`}>Home</option>
           {pages.map((p) => (
             <option key={p.id} value={`page:${p.id}`}>{p.title || p.slug}</option>

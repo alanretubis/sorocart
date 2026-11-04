@@ -14,6 +14,7 @@ export function PreviewStorefront({ publicKey, slug }: { publicKey: string; slug
     components,
     theme,
     pages,
+    navigation,
     isLoading: layoutLoading,
     loadError,
     retryLoad,
@@ -119,6 +120,7 @@ export function PreviewStorefront({ publicKey, slug }: { publicKey: string; slug
         products={products}
         productsLoading={productsLoading}
         pages={pages}
+        navigation={navigation}
         basePath={`/store/${publicKey}/preview`}
         pageNotFound={shown.pageNotFound}
         activeSlug={slug ?? null}

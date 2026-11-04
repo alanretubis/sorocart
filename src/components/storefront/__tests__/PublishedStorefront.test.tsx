@@ -60,3 +60,15 @@ test('keeps the loading and error states', () => {
   render(<PublishedStorefront publicKey="GABC" />);
   expect(screen.getByText(/temporarily unavailable/)).toBeInTheDocument();
 });
+
+test('shows the published navigation, with links under the store address', () => {
+  state([text('h1', 'Home body')], [about], { navigation: { style: 'navbar' as const, brand: 'Acme', links: [{ id: 'l1', label: 'About us', target: { kind: 'page' as const, pageId: 'p1' } }] } });
+  render(<PublishedStorefront publicKey="GABC" />);
+  expect(screen.getByRole('link', { name: 'About us' })).toHaveAttribute('href', '/store/GABC/about');
+});
+
+test('shows no navigation when nothing is published', () => {
+  state([], [], { navigation: { style: 'navbar' as const, brand: 'Acme', links: [{ id: 'l1', label: 'About us', target: { kind: 'page' as const, pageId: 'p1' } }] } });
+  render(<PublishedStorefront publicKey="GABC" />);
+  expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+});

@@ -7,7 +7,7 @@ import { StorefrontView } from '@/components/storefront/StorefrontView';
 import { selectPage } from '@/lib/storeContent';
 
 export function PublishedStorefront({ publicKey, slug }: { publicKey: string; slug?: string }) {
-  const { components, theme, pages, isLoading: layoutLoading, error } = usePublishedStore(publicKey);
+  const { components, theme, pages, navigation, isLoading: layoutLoading, error } = usePublishedStore(publicKey);
   const { products, isLoading: productsLoading } = useProducts(publicKey);
 
   if (layoutLoading) {
@@ -42,6 +42,7 @@ export function PublishedStorefront({ publicKey, slug }: { publicKey: string; sl
       products={products}
       productsLoading={productsLoading}
       pages={pages}
+      navigation={isLive ? navigation : null}
       basePath={`/store/${publicKey}`}
       pageNotFound={shown.pageNotFound}
       activeSlug={isLive ? slug ?? null : null}
