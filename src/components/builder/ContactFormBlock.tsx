@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useId, useState } from 'react';
+import { BlockLayout } from '@/types/store';
+import { backgroundOf, cornersClass, paddingClass, readableTextOn } from '@/lib/blockLayout';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
@@ -18,13 +20,16 @@ interface Props {
   publicKey: string;
   heading: string;
   intro: string;
+  layout?: BlockLayout;
 }
 
 type SubmissionStatus = 'idle' | 'submitting' | 'success' | 'error';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export const ContactFormBlock = ({ publicKey, heading, intro }: Props) => {
+export const ContactFormBlock = ({ publicKey, heading, intro, layout }: Props) => {
+  const background = layout ? backgroundOf(layout) : null;
+  const textStyle = background ? { color: readableTextOn(background) } : undefined;
   const fieldId = useId();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -87,15 +92,16 @@ export const ContactFormBlock = ({ publicKey, heading, intro }: Props) => {
     // on an ancestor (the canvas scopes drag listeners to a handle, but this
     // block must stay safe regardless of where it is rendered).
     <div
-      className="p-6 bg-white rounded-2xl shadow-sm border border-slate-200 max-w-md mx-auto my-4"
+      className={`${layout ? paddingClass(layout, 'p-6') : 'p-6'} bg-white ${layout ? cornersClass(layout, 'rounded-2xl') : 'rounded-2xl'} shadow-sm border border-slate-200 max-w-md mx-auto my-4`}
+      style={background ? { backgroundColor: background, color: readableTextOn(background) } : undefined}
       onKeyDown={(e) => e.stopPropagation()}
     >
-      {heading && <h3 className="font-bold text-slate-800 mb-2 break-words">{heading}</h3>}
-      {intro && <p className="text-sm text-slate-600 mb-4 whitespace-pre-wrap break-words">{intro}</p>}
+      {heading && <h3 className="font-bold text-slate-800 mb-2 break-words" style={textStyle}>{heading}</h3>}
+      {intro && <p className="text-sm text-slate-600 mb-4 whitespace-pre-wrap break-words" style={textStyle}>{intro}</p>}
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-3">
         <div>
-          <Label htmlFor={`${fieldId}-name`} className={LABEL}>Name</Label>
+          <Label htmlFor={`${fieldId}-name`} className={LABEL} style={textStyle}>Name</Label>
           <Input
             id={`${fieldId}-name`}
             type="text"
@@ -106,7 +112,7 @@ export const ContactFormBlock = ({ publicKey, heading, intro }: Props) => {
         </div>
 
         <div>
-          <Label htmlFor={`${fieldId}-email`} className={LABEL}>Email</Label>
+          <Label htmlFor={`${fieldId}-email`} className={LABEL} style={textStyle}>Email</Label>
           <Input
             id={`${fieldId}-email`}
             type="text"
@@ -117,7 +123,7 @@ export const ContactFormBlock = ({ publicKey, heading, intro }: Props) => {
         </div>
 
         <div>
-          <Label htmlFor={`${fieldId}-message`} className={LABEL}>Message</Label>
+          <Label htmlFor={`${fieldId}-message`} className={LABEL} style={textStyle}>Message</Label>
           <Textarea
             id={`${fieldId}-message`}
             value={message}

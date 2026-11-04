@@ -4,6 +4,7 @@ import React, { useId } from 'react';
 import { NavLink, StoreNavigation, StorePage } from '@/types/store';
 import { HOME_PAGE_ID, MAX_LABEL, MAX_LINKS } from '@/lib/storeContent';
 import { LinkPicker } from '@/components/builder/LinkPicker';
+import { SortableList } from '@/components/builder/SortableList';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -53,6 +54,8 @@ export const NavigationEditor = ({ navigation, pages, onChange }: Props) => {
     [links[index], links[index + by]] = [links[index + by], links[index]];
     setLinks(links);
   };
+  // Unlabelled links are named by their position, so every control has a name.
+  const linkName = (l: NavLink) => l.label.trim() || `link ${(navigation?.links.indexOf(l) ?? 0) + 1}`;
   const addLink = () => {
     if (!navigation || atLimit) return;
     setLinks([...navigation.links, { id: crypto.randomUUID(), label: '', target: { kind: 'page', pageId: HOME_PAGE_ID } }]);
@@ -95,24 +98,33 @@ export const NavigationEditor = ({ navigation, pages, onChange }: Props) => {
               className={fieldClass}
             />
           </div>
-          <ul className="flex flex-col gap-3">
-            {navigation.links.map((l, i) => {
-              const name = l.label.trim() || `link ${i + 1}`;
+          <SortableList
+            items={navigation.links}
+            onReorder={setLinks}
+            label={linkName}
+            className="flex flex-col gap-3"
+            itemClassName="flex flex-col gap-2 p-3 border border-slate-200 rounded-lg bg-white"
+            renderItem={(l, handle) => {
+              const i = navigation.links.indexOf(l);
+              const name = linkName(l);
               return (
-                <li key={l.id} className="flex flex-col gap-2 p-3 border border-slate-200 rounded-lg">
-                  <div>
-                    <Label htmlFor={`${uid}-${l.id}-label`} className={labelClass}>{`Label for link ${i + 1}`}</Label>
-                    <Input
-                      id={`${uid}-${l.id}-label`}
-                      type="text"
-                      value={l.label}
-                      maxLength={MAX_LABEL}
-                      onChange={(e) => updateLink(l.id, { label: e.target.value })}
-                      className={fieldClass}
-                    />
-                    {l.label.trim() === '' && (
-                      <p className="mt-1 text-xs text-amber-700">Add a label or this link won&apos;t show.</p>
-                    )}
+                <>
+                  <div className="flex items-start gap-1">
+                    <div className="pt-5">{handle}</div>
+                    <div className="flex-1 min-w-0">
+                      <Label htmlFor={`${uid}-${l.id}-label`} className={labelClass}>{`Label for link ${i + 1}`}</Label>
+                      <Input
+                        id={`${uid}-${l.id}-label`}
+                        type="text"
+                        value={l.label}
+                        maxLength={MAX_LABEL}
+                        onChange={(e) => updateLink(l.id, { label: e.target.value })}
+                        className={fieldClass}
+                      />
+                      {l.label.trim() === '' && (
+                        <p className="mt-1 text-xs text-amber-700">Add a label or this link won&apos;t show.</p>
+                      )}
+                    </div>
                   </div>
                   <LinkPicker
                     value={l.target}
@@ -149,10 +161,10 @@ export const NavigationEditor = ({ navigation, pages, onChange }: Props) => {
                       Remove
                     </Button>
                   </div>
-                </li>
+                </>
               );
-            })}
-          </ul>
+            }}
+          />
           <Button type="button" onClick={addLink} disabled={atLimit}>
             Add link
           </Button>

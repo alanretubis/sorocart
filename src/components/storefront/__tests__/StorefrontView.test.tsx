@@ -85,3 +85,35 @@ describe('navigation', () => {
     expect(screen.getByText(/Powered by SoroCart/)).toBeInTheDocument();
   });
 });
+
+describe('grid', () => {
+  test('two span 6 blocks share one grid container', () => {
+    const layout = { span: 6 as const, minHeight: 'auto' as const, padding: 'default' as const, background: null, corners: 'default' as const };
+    const a = { ...createComponent('TEXT_BLOCK', 'a', 0), layout };
+    const b = { ...createComponent('TEXT_BLOCK', 'b', 1), layout };
+    const { container } = renderView({ components: [a, b] });
+    const grid = container.querySelector('.grid.grid-cols-12') as HTMLElement;
+    expect(grid.children).toHaveLength(2);
+    expect(grid.children[0]).toHaveClass('md:col-span-6');
+    expect(grid.children[1]).toHaveClass('md:col-span-6');
+  });
+
+  test('a sidebar navigation still lays the page out beside the content', () => {
+    const { container } = render(
+      <StorefrontView
+        components={[createComponent('TEXT_BLOCK', 't', 0)]}
+        theme={DEFAULT_THEME}
+        publicKey="GABC"
+        products={[]}
+        productsLoading={false}
+        pages={[]}
+        basePath="/store/GABC"
+        pageNotFound={false}
+        activeSlug={null}
+        navigation={{ style: 'sidebar', brand: 'Acme', links: [] }}
+      />,
+    );
+    expect(container.firstElementChild).toHaveClass('flex', 'flex-col', 'md:flex-row');
+    expect(container.querySelector('.grid.grid-cols-12')).not.toBeNull();
+  });
+});

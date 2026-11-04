@@ -1,7 +1,8 @@
 import React from 'react';
 import Link from 'next/link';
-import { StoreComponent, StorePage, StoreTheme } from '@/types/store';
+import { BlockLayout, StoreComponent, StorePage, StoreTheme } from '@/types/store';
 import { ProductDTO } from '@/types/product';
+import { HEX_COLOR, backgroundOf, blockClasses, contrastRatio, cornersClass, layoutOf, paddingClass, readableTextOn } from '@/lib/blockLayout';
 import { resolveLink } from '@/lib/storeContent';
 import { ProductGridBlock } from '@/components/builder/ProductGridBlock';
 import { ContactFormBlock } from '@/components/builder/ContactFormBlock';
@@ -16,31 +17,47 @@ interface Props {
   basePath: string;
   // False on the builder canvas, where a button must never navigate away.
   interactive?: boolean;
+  // False when the caller supplies the grid cell itself (the canvas does, so the
+  // sortable item is the cell).
+  wrap?: boolean;
 }
 
 // Owner text is only ever rendered as React text children, never as HTML.
-export const ComponentRenderer = ({ component, theme, publicKey, products, productsLoading, pages, basePath, interactive = true }: Props) => {
+export const ComponentRenderer = ({ wrap = true, ...props }: Props) => {
+  const block = <Block {...props} />;
+  return wrap ? <div className={blockClasses(layoutOf(props.component))}>{block}</div> : block;
+};
+
+const DARK_BUTTON = '#0f172a';
+
+const Block = ({ component, theme, publicKey, products, productsLoading, pages, basePath, interactive = true }: Props) => {
+  const layout: BlockLayout = layoutOf(component);
+  const background = backgroundOf(layout);
   switch (component.type) {
     case 'HERO': {
       const { title, subtitle, buttonLabel, buttonLink, align } = component.props;
       const resolved = buttonLabel.trim() && buttonLink ? resolveLink(buttonLink, pages, basePath) : null;
-      const buttonClass = 'inline-block mt-6 px-6 py-2 rounded-lg font-semibold bg-white text-slate-900 hover:bg-slate-100 transition';
+      const heroBackground = background ?? theme.primaryColor;
+      // A white button stays as it is unless it would not stand out from the hero.
+      const whiteButtonFails = HEX_COLOR.test(heroBackground) && contrastRatio('#ffffff', heroBackground) < 3;
+      const buttonClass = `inline-block mt-6 px-6 py-2 rounded-lg font-semibold transition ${whiteButtonFails ? 'hover:opacity-90' : 'bg-white text-slate-900 hover:bg-slate-100'}`;
+      const buttonStyle = whiteButtonFails ? { backgroundColor: DARK_BUTTON, color: readableTextOn(DARK_BUTTON) } : undefined;
       return (
         <div
-          className={`p-10 text-white rounded-lg my-4 shadow-md transition-colors ${align === 'left' ? 'text-left' : 'text-center'}`}
-          style={{ backgroundColor: theme.primaryColor }}
+          className={`${paddingClass(layout, 'p-10')} ${cornersClass(layout, 'rounded-lg')} my-4 shadow-md transition-colors ${align === 'left' ? 'text-left' : 'text-center'}`}
+          style={{ backgroundColor: heroBackground, color: readableTextOn(heroBackground) }}
         >
           {title && <h1 className="text-3xl font-bold break-words">{title}</h1>}
           {subtitle && <p className="mt-2 text-lg break-words">{subtitle}</p>}
           {resolved &&
             (!interactive ? (
-              <span className={buttonClass}>{buttonLabel}</span>
+              <span className={buttonClass} style={buttonStyle}>{buttonLabel}</span>
             ) : resolved.external ? (
-              <a href={resolved.href} target="_blank" rel="noopener noreferrer" className={buttonClass}>
+              <a href={resolved.href} target="_blank" rel="noopener noreferrer" className={buttonClass} style={buttonStyle}>
                 {buttonLabel}
               </a>
             ) : (
-              <Link href={resolved.href} className={buttonClass}>
+              <Link href={resolved.href} className={buttonClass} style={buttonStyle}>
                 {buttonLabel}
               </Link>
             ))}
@@ -54,17 +71,25 @@ export const ComponentRenderer = ({ component, theme, publicKey, products, produ
           isLoading={productsLoading}
           heading={component.props.heading}
           showSearch={component.props.showSearch}
+          layout={layout}
         />
       );
     case 'TEXT_BLOCK':
       return (
-        <div className="p-10 border text-center rounded-lg my-4 shadow-sm" style={{ backgroundColor: theme.backgroundColor, color: theme.textColor, borderColor: theme.primaryColor }}>
+        <div
+          className={`${paddingClass(layout, 'p-10')} border text-center ${cornersClass(layout, 'rounded-lg')} my-4 shadow-sm`}
+          style={{
+            backgroundColor: background ?? theme.backgroundColor,
+            color: background ? readableTextOn(background) : theme.textColor,
+            borderColor: theme.primaryColor,
+          }}
+        >
           {component.props.heading && <h2 className="text-2xl font-bold mb-2 break-words">{component.props.heading}</h2>}
           <p className="whitespace-pre-wrap break-words italic">{component.props.content}</p>
         </div>
       );
     case 'CONTACT_FORM':
-      return <ContactFormBlock publicKey={publicKey} heading={component.props.heading} intro={component.props.intro} />;
+      return <ContactFormBlock publicKey={publicKey} heading={component.props.heading} intro={component.props.intro} layout={layout} />;
     default:
       return <div className="p-4 bg-red-100 text-red-500 rounded-lg my-4">Unknown Component</div>;
   }

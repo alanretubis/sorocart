@@ -1,4 +1,5 @@
 import {
+  BlockLayout,
   ComponentType,
   LinkTarget,
   NavLink,
@@ -7,6 +8,8 @@ import {
   StoreNavigation,
   StorePage,
 } from '@/types/store';
+
+import { CORNERS, DEFAULT_LAYOUT, HEX_COLOR, MIN_HEIGHTS, PADDINGS, SPANS, isDefaultLayout } from '@/lib/blockLayout';
 
 export const HOME_PAGE_ID = 'home';
 
@@ -45,7 +48,44 @@ function normalizeLink(raw: unknown): LinkTarget | null {
   return null;
 }
 
+function pick<T>(allowed: readonly T[], v: unknown, fallback: T): T {
+  return allowed.includes(v as T) ? (v as T) : fallback;
+}
+
+function normalizeLayout(raw: unknown): BlockLayout | undefined {
+  if (!isObj(raw)) return undefined;
+  const layout: BlockLayout = {
+    span: pick(SPANS, raw.span, DEFAULT_LAYOUT.span),
+    minHeight: pick(MIN_HEIGHTS, raw.minHeight, DEFAULT_LAYOUT.minHeight),
+    padding: pick(PADDINGS, raw.padding, DEFAULT_LAYOUT.padding),
+    background: typeof raw.background === 'string' && HEX_COLOR.test(raw.background) ? raw.background.toLowerCase() : null,
+    corners: pick(CORNERS, raw.corners, DEFAULT_LAYOUT.corners),
+  };
+  return isDefaultLayout(layout) ? undefined : layout;
+}
+
+// The first invalid layout value, or null when the layout is absent or valid.
+function layoutError(raw: unknown): string | null {
+  if (raw === undefined) return null;
+  if (!isObj(raw)) return 'has an invalid layout';
+  if (raw.span !== undefined && !SPANS.includes(raw.span as BlockLayout['span'])) return 'has an invalid layout width';
+  if (raw.minHeight !== undefined && !MIN_HEIGHTS.includes(raw.minHeight as BlockLayout['minHeight'])) return 'has an invalid layout height';
+  if (raw.padding !== undefined && !PADDINGS.includes(raw.padding as BlockLayout['padding'])) return 'has an invalid layout padding';
+  if (raw.corners !== undefined && !CORNERS.includes(raw.corners as BlockLayout['corners'])) return 'has an invalid layout corner style';
+  if (raw.background !== undefined && raw.background !== null && !(typeof raw.background === 'string' && HEX_COLOR.test(raw.background)))
+    return 'has an invalid layout background colour';
+  return null;
+}
+
+// Wraps normalizeBase so every block type gets its layout handled in one place.
 function normalizeComponent(raw: unknown, index: number): StoreComponent | null {
+  const c = normalizeBase(raw, index);
+  if (!c) return null;
+  const layout = isObj(raw) ? normalizeLayout(raw.layout) : undefined;
+  return layout ? { ...c, layout } : c;
+}
+
+function normalizeBase(raw: unknown, index: number): StoreComponent | null {
   if (!isObj(raw) || typeof raw.id !== 'string' || !isBlockType(raw.type)) return null;
   const id = raw.id;
   const position = typeof raw.position === 'number' ? raw.position : index;
@@ -200,7 +240,10 @@ function checkBlocks(raw: unknown, where: string): { error: string } | { blocks:
   const blocks = normalizeComponents(raw);
   if (blocks.length !== raw.length) return { error: `${where} has an invalid block` };
   if (blocks.length > MAX_BLOCKS) return { error: `${where} has more than ${MAX_BLOCKS} blocks` };
-  for (const b of blocks) {
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i];
+    const bad = layoutError((raw[i] as Obj).layout);
+    if (bad) return { error: `${where}: block "${b.id}" ${bad}` };
     const tooLong = (v: string, max: number) => v.length > max;
     switch (b.type) {
       case 'HERO': {

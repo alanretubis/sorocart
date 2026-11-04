@@ -28,7 +28,7 @@
 
 Blocks flow left to right on a 12-column grid and wrap, so two 6-column blocks sit side by side and a 4 + 8 pair fills a row. Block order is still the array order, so API, preview, publish and legacy stores keep their meaning.
 
-**Readable text.** When a block's background is set (and for the hero's primary colour), text colour is chosen by contrast: white or slate-900, whichever is at least 4.5:1. This fixes the known hero contrast gap on Sunset and Classic, and **changes those two presets' hero text to dark**. Flagged for your decision below.
+**Readable text.** When a block's background is set (and for the hero's primary colour), text colour is chosen by contrast: white, slate-900 or black, whichever has the highest contrast on that colour (at least 4.5:1 wherever one of them reaches it; a few mid-tone colours top out a little below). This fixes the known hero contrast gap and **changes the hero text to dark on Classic, Sunset and Forest (and any custom primary where dark text wins)**; Classic is the default theme, so every store on it changes. Midnight stays white. Flagged for your decision below.
 
 **Drag-and-drop.**
 - Reorder: the existing handle, now on a grid (`rectSortingStrategy`), so dropping beside a block places them in the same row.
@@ -53,7 +53,7 @@ Choosing a template never happens silently. An empty store shows a "Choose a sta
 
 **Decisions for you (the plan assumes the answers shown):**
 4. The template is offered as a first-run choice and a confirmed replace, never applied automatically. Alternative: apply Marketplace to every new store with no choice.
-1. Hero text becomes dark on light primary colours (Sunset, Classic). Alternative: leave white and accept the contrast gap.
+1. Hero text becomes dark on Classic, Sunset and Forest (and any custom primary where dark text wins). Alternative: leave white and accept the contrast gap.
 2. Two PRs, shadcn first. Alternative: one PR.
 3. Structured 12-column layout, not free positioning. Free positioning is a much larger change and breaks mobile.
 

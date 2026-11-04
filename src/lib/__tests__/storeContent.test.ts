@@ -260,3 +260,52 @@ describe('validateContent', () => {
     bad({ layout, pages: [page('a', 'preview')] });
   });
 });
+
+describe('block layout', () => {
+  const raw = (layout?: unknown) => ({
+    id: 'b1',
+    position: 0,
+    type: 'TEXT_BLOCK',
+    props: { heading: 'h', content: 'c' },
+    ...(layout === undefined ? {} : { layout }),
+  });
+  const full = { span: 12, minHeight: 'auto', padding: 'default', background: null, corners: 'default' };
+
+  test('a legacy payload gets no layout key and stays that way', () => {
+    const out = normalizeComponents([raw(), createComponent('HERO', 'h', 1)]);
+    for (const c of out) expect('layout' in c).toBe(false);
+    expect(normalizeComponents(out).every((c) => !('layout' in c))).toBe(true);
+  });
+  test('an all-default layout is stripped', () => {
+    expect('layout' in normalizeComponents([raw(full)])[0]).toBe(false);
+  });
+  test('a partial layout is filled with defaults', () => {
+    expect(normalizeComponents([raw({ span: 6 })])[0].layout).toEqual({ ...full, span: 6 });
+  });
+  test('invalid fields fall back to the default for that field', () => {
+    expect(normalizeComponents([raw({ span: 5, padding: 'none', minHeight: 'huge', background: 'red' })])[0].layout).toEqual({
+      ...full,
+      padding: 'none',
+    });
+    expect('layout' in normalizeComponents([raw({ span: 5, minHeight: 'huge', background: 'red' })])[0]).toBe(false);
+    expect('layout' in normalizeComponents([raw('nope')])[0]).toBe(false);
+  });
+  test('normalizing twice changes nothing', () => {
+    const once = normalizeComponents([raw({ span: 6, background: '#1A2B3C', corners: 'square' }), raw({ span: 5 })]);
+    expect(normalizeComponents(JSON.parse(JSON.stringify(once)))).toEqual(once);
+  });
+  test('validateContent rejects invalid layout values and names the block', () => {
+    for (const l of [{ span: 5 }, { background: 'red' }, { minHeight: 'huge' }, { padding: 'x' }, { corners: 'x' }]) {
+      const r = validateContent({ layout: [raw(l)] });
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.error).toMatch(/b1/);
+    }
+    const r2 = validateContent({ layout: [], pages: [{ id: 'p', title: 'P', slug: 'p', components: [raw({ span: 5 })] }] });
+    expect(r2.ok).toBe(false);
+  });
+  test('validateContent accepts valid layouts', () => {
+    expect(validateContent({ layout: [raw({ background: '#1a2b3c' })] }).ok).toBe(true);
+    expect(validateContent({ layout: [raw({ background: null, span: 4, corners: 'rounded' })] }).ok).toBe(true);
+    expect(validateContent({ layout: [raw()] }).ok).toBe(true);
+  });
+});

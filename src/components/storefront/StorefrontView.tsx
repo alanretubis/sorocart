@@ -42,7 +42,7 @@ export function StorefrontView({ components, theme, publicKey, products, product
             {activeSlug === null ? "This store hasn't been set up yet." : "This page doesn't have any content yet."}
           </div>
         ) : (
-          <div className="flex flex-col gap-4">
+          <div className="grid grid-cols-12 gap-4">
             {components.map((component) => (
               <ComponentRenderer
                 key={component.id}
