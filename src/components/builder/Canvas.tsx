@@ -1,17 +1,18 @@
 'use client';
 
 import React, { useState } from 'react';
-import { DndContext, DragEndEvent, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
-import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
+import { DndContext, DragEndEvent, DragOverlay, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
+import { arrayMove, SortableContext, sortableKeyboardCoordinates, rectSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Bars3Icon } from '@heroicons/react/24/outline';
-import { StoreComponent, ComponentType, StorePage, StoreTheme } from '@/types/store';
+import { BlockSpan, StoreComponent, ComponentType, StorePage, StoreTheme } from '@/types/store';
 import { ProductDTO } from '@/types/product';
-import { blockClasses, layoutOf } from '@/lib/blockLayout';
+import { blockClasses, layoutOf, withLayout } from '@/lib/blockLayout';
 import { createComponent, MAX_BLOCKS } from '@/lib/storeContent';
 import { ComponentRenderer } from './ComponentRenderer';
 import { ComponentPalette } from './ComponentPalette';
 import { BlockSettings } from './BlockSettings';
+import { GRID_ATTR, ResizeHandle } from './ResizeHandle';
 
 const BLOCK_NAMES: Record<ComponentType, string> = {
   HERO: 'hero',
@@ -20,8 +21,7 @@ const BLOCK_NAMES: Record<ComponentType, string> = {
   CONTACT_FORM: 'contact form',
 };
 
-interface SortableItemProps {
-  id: string;
+interface PreviewProps {
   component: StoreComponent;
   theme: StoreTheme;
   publicKey: string;
@@ -29,26 +29,56 @@ interface SortableItemProps {
   productsLoading: boolean;
   pages: StorePage[];
   basePath: string;
+}
+
+// The block as it appears on the canvas, shared by the grid cell and the drag overlay.
+const BlockPreview = ({ component, theme, publicKey, products, productsLoading, pages, basePath }: PreviewProps) => (
+  <div className="flex-1 min-w-0 self-stretch flex flex-col [&>*]:flex-1 [&>*]:w-full" style={{ fontFamily: theme.fontFamily }}>
+    <ComponentRenderer
+      component={component}
+      theme={theme}
+      publicKey={publicKey}
+      products={products}
+      productsLoading={productsLoading}
+      pages={pages}
+      basePath={basePath}
+      interactive={false}
+      wrap={false}
+    />
+  </div>
+);
+
+interface SortableItemProps extends PreviewProps {
+  id: string;
+  name: string;
   editName: string;
   isOpen: boolean;
   onToggle: (id: string) => void;
-  onUpdate: (component: StoreComponent) => void;
+  onResize: (component: StoreComponent, span: BlockSpan) => void;
   onRemove: (id: string) => void;
 }
 
-const SortableItem = ({ id, component, theme, publicKey, products, productsLoading, pages, basePath, editName, isOpen, onToggle, onUpdate, onRemove }: SortableItemProps) => {
-  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id });
+const SortableItem = ({ id, name, editName, isOpen, onToggle, onResize, onRemove, ...preview }: SortableItemProps) => {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
+  // Translate only: with blocks of different widths a scale would stretch them.
   const style = {
-    transform: CSS.Transform.toString(transform),
+    transform: CSS.Translate.toString(transform),
     transition,
   };
+  const { component } = preview;
 
   // Drag listeners/attributes live ONLY on the handle button below, not on the
   // whole item, so pointer and Space/Enter key events inside block content
-  // (e.g. ContactFormBlock inputs) and the remove button never reach dnd-kit.
+  // (e.g. ContactFormBlock inputs), the resize handle and the remove button
+  // never reach dnd-kit.
   return (
-    <div ref={setNodeRef} style={style} className={blockClasses(layoutOf(component))}>
-      <div className="flex items-start gap-2">
+    <div
+      ref={setNodeRef}
+      style={style}
+      data-block-cell=""
+      className={`relative ${blockClasses(layoutOf(component))} ${isDragging ? 'opacity-50' : ''}`.trim()}
+    >
+      <div className="flex items-start gap-2 flex-1">
         <button
           type="button"
           aria-label="Drag to reorder component"
@@ -58,19 +88,7 @@ const SortableItem = ({ id, component, theme, publicKey, products, productsLoadi
         >
           <Bars3Icon className="h-5 w-5" />
         </button>
-        <div className="flex-1 min-w-0 self-stretch flex flex-col [&>*]:flex-1 [&>*]:w-full" style={{ fontFamily: theme.fontFamily }}>
-          <ComponentRenderer
-            component={component}
-            theme={theme}
-            publicKey={publicKey}
-            products={products}
-            productsLoading={productsLoading}
-            pages={pages}
-            basePath={basePath}
-            interactive={false}
-            wrap={false}
-          />
-        </div>
+        <BlockPreview {...preview} />
         <button
           type="button"
           aria-expanded={isOpen}
@@ -89,11 +107,7 @@ const SortableItem = ({ id, component, theme, publicKey, products, productsLoadi
           ×
         </button>
       </div>
-      {isOpen && (
-        <div className="ml-9">
-          <BlockSettings component={component} pages={pages} onChange={onUpdate} />
-        </div>
-      )}
+      <ResizeHandle span={layoutOf(component).span} label={name} onResize={(span) => onResize(component, span)} />
     </div>
   );
 };
@@ -163,7 +177,15 @@ export const Canvas = ({
 
   const handleToggle = (id: string) => setOpenId((current) => (current === id ? null : id));
 
+  // Same path as the Layout tab: the whole component goes through handleUpdate.
+  const handleResize = (component: StoreComponent, span: BlockSpan) =>
+    handleUpdate(withLayout(component, { ...layoutOf(component), span }));
+
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const active = activeId === null ? undefined : components.find((c) => c.id === activeId);
+
   const handleDragEnd = (event: DragEndEvent) => {
+    setActiveId(null);
     const { active, over } = event;
     if (over && active.id !== over.id) {
       const newComponents = [...components];
@@ -196,29 +218,65 @@ export const Canvas = ({
         <span className="text-xs text-green-600 font-medium bg-green-50 px-2 py-1 rounded border border-green-100">Draft auto-saving</span>
       </div>
       <ComponentPalette onAdd={handleAdd} atLimit={components.length >= MAX_BLOCKS} />
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-        <SortableContext items={components} strategy={verticalListSortingStrategy}>
-          <div className="grid grid-cols-12 gap-4">
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragStart={(e) => setActiveId(String(e.active.id))}
+        onDragEnd={handleDragEnd}
+        onDragCancel={() => setActiveId(null)}
+      >
+        <SortableContext items={components} strategy={rectSortingStrategy}>
+          <div className="grid grid-cols-12 gap-4" {...{ [GRID_ATTR]: '' }}>
             {components.map((comp, index) => (
-              <SortableItem
-                key={comp.id}
-                id={comp.id}
-                component={comp}
+              <React.Fragment key={comp.id}>
+                <SortableItem
+                  id={comp.id}
+                  component={comp}
+                  theme={theme}
+                  publicKey={publicKey}
+                  products={products}
+                  productsLoading={productsLoading}
+                  pages={pages}
+                  basePath={basePath}
+                  name={`${BLOCK_NAMES[comp.type]} block`}
+                  editName={editName(comp, index)}
+                  isOpen={openId === comp.id}
+                  onToggle={handleToggle}
+                  onResize={handleResize}
+                  onRemove={handleRemove}
+                />
+                {/* The settings panel is its own full-width grid row, right after its
+                    block, so narrow blocks still get a roomy editor. It is not part of
+                    the sortable cell, so it can never be dragged. */}
+                {openId === comp.id && (
+                  <div data-block-panel="" className="col-span-12 pl-9">
+                    <BlockSettings component={comp} pages={pages} onChange={handleUpdate} />
+                  </div>
+                )}
+              </React.Fragment>
+            ))}
+          </div>
+        </SortableContext>
+        {/* The overlay follows the pointer at the dragged block's own size while the
+            block itself stays in the grid as a faded placeholder. */}
+        <DragOverlay>
+          {active ? (
+            <div data-block-overlay="" className="flex items-start gap-2 h-full rounded-lg shadow-2xl ring-1 ring-slate-200 cursor-grabbing" style={{ backgroundColor: theme.backgroundColor, color: theme.textColor }}>
+              <span className="mt-4 p-1 text-slate-400">
+                <Bars3Icon className="h-5 w-5" />
+              </span>
+              <BlockPreview
+                component={active}
                 theme={theme}
                 publicKey={publicKey}
                 products={products}
                 productsLoading={productsLoading}
                 pages={pages}
                 basePath={basePath}
-                editName={editName(comp, index)}
-                isOpen={openId === comp.id}
-                onToggle={handleToggle}
-                onUpdate={handleUpdate}
-                onRemove={handleRemove}
               />
-            ))}
-          </div>
-        </SortableContext>
+            </div>
+          ) : null}
+        </DragOverlay>
       </DndContext>
     </div>
   );

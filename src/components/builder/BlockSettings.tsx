@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { BlockLayout, BlockSpan, StoreComponent, StorePage } from '@/types/store';
-import { CORNERS, DEFAULT_LAYOUT, HEX_COLOR, MIN_HEIGHTS, PADDINGS, SPANS, isDefaultLayout, layoutOf } from '@/lib/blockLayout';
+import { CORNERS, DEFAULT_LAYOUT, HEX_COLOR, MIN_HEIGHTS, PADDINGS, SPANS, isDefaultLayout, layoutOf, withLayout } from '@/lib/blockLayout';
 import { MAX_CONTENT, MAX_LABEL, MAX_SUBTITLE, MAX_TITLE, resolveLink } from '@/lib/storeContent';
 import { LinkPicker } from './LinkPicker';
 import { Input } from '@/components/ui/input';
@@ -101,11 +101,7 @@ const LayoutSettings = ({ component, onChange }: { component: StoreComponent; on
 
   const emit = (next: BlockLayout) => {
     emitted.current = next.background;
-    if (isDefaultLayout(next)) {
-      const rest = { ...component };
-      delete rest.layout;
-      onChange(rest);
-    } else onChange({ ...component, layout: next });
+    onChange(withLayout(component, next));
   };
   const set = (patch: Partial<BlockLayout>) => emit({ ...layout, ...patch });
   const trimmed = text.trim();

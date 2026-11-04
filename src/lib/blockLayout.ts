@@ -23,6 +23,14 @@ export const isDefaultLayout = (l: BlockLayout): boolean =>
   l.background === DEFAULT_LAYOUT.background &&
   l.corners === DEFAULT_LAYOUT.corners;
 
+// The component with this layout; a default layout is stored as no layout key.
+export function withLayout(c: StoreComponent, layout: BlockLayout): StoreComponent {
+  if (!isDefaultLayout(layout)) return { ...c, layout };
+  const rest = { ...c };
+  delete rest.layout;
+  return rest;
+}
+
 const luminance = (hex: string): number => {
   const [r, g, b] = [1, 3, 5].map((i) => {
     const v = parseInt(hex.slice(i, i + 2), 16) / 255;
