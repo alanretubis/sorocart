@@ -7,6 +7,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { Bars3Icon } from '@heroicons/react/24/outline';
 import { StoreComponent, ComponentType, StoreTheme } from '@/types/store';
 import { ProductDTO } from '@/types/product';
+import { createComponent } from '@/lib/storeContent';
 import { ComponentRenderer } from './ComponentRenderer';
 import { ComponentPalette } from './ComponentPalette';
 
@@ -98,21 +99,8 @@ export const Canvas = ({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
 
-  const defaultPropsFor = (type: ComponentType): any => {
-    switch (type) {
-      case 'HERO': return { title: 'New Hero Title' };
-      case 'TEXT_BLOCK': return { content: 'Edit this text...' };
-      default: return {};
-    }
-  };
-
   const handleAdd = (type: ComponentType) => {
-    const newComponent: StoreComponent = {
-      id: crypto.randomUUID(),
-      type,
-      props: defaultPropsFor(type),
-      position: components.length,
-    };
+    const newComponent = createComponent(type, crypto.randomUUID(), components.length);
     const updated = [...components, newComponent];
     setComponents(updated);
     saveStore(updated, theme);

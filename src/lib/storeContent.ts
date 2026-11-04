@@ -1,0 +1,262 @@
+import {
+  ComponentType,
+  LinkTarget,
+  NavLink,
+  StoreComponent,
+  StoreDraft,
+  StoreNavigation,
+  StorePage,
+} from '@/types/store';
+
+export const HOME_PAGE_ID = 'home';
+
+const RESERVED_SLUGS = ['preview'];
+const MAX_PAGES = 20;
+const MAX_BLOCKS = 40;
+const MAX_LINKS = 12;
+const MAX_LABEL = 40;
+const MAX_TITLE = 120;
+const MAX_SUBTITLE = 240;
+const MAX_CONTENT = 5000;
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+const BLOCK_TYPES: ComponentType[] = ['HERO', 'PRODUCT_GRID', 'TEXT_BLOCK', 'CONTACT_FORM'];
+const isBlockType = (v: unknown): v is ComponentType => BLOCK_TYPES.includes(v as ComponentType);
+
+export function createComponent(type: ComponentType, id: string, position: number): StoreComponent {
+  switch (type) {
+    case 'HERO':
+      return { id, position, type, props: { title: 'New Hero Title', subtitle: '', buttonLabel: '', buttonLink: null, align: 'center' } };
+    case 'TEXT_BLOCK':
+      return { id, position, type, props: { heading: '', content: 'Edit this text...' } };
+    case 'PRODUCT_GRID':
+      return { id, position, type, props: { heading: '', showSearch: true } };
+    case 'CONTACT_FORM':
+      return { id, position, type, props: { heading: 'Contact Us', intro: '' } };
+  }
+}
+
+function normalizeLink(raw: unknown): LinkTarget | null {
+  if (!isObj(raw)) return null;
+  if (raw.kind === 'page' && typeof raw.pageId === 'string') return { kind: 'page', pageId: raw.pageId };
+  if (raw.kind === 'url' && typeof raw.href === 'string') return { kind: 'url', href: raw.href };
+  return null;
+}
+
+function normalizeComponent(raw: unknown, index: number): StoreComponent | null {
+  if (!isObj(raw) || typeof raw.id !== 'string' || !isBlockType(raw.type)) return null;
+  const id = raw.id;
+  const position = typeof raw.position === 'number' ? raw.position : index;
+  const p = isObj(raw.props) ? raw.props : {};
+  switch (raw.type) {
+    case 'HERO':
+      return {
+        id,
+        position,
+        type: 'HERO',
+        props: {
+          title: str(p.title),
+          subtitle: str(p.subtitle),
+          buttonLabel: str(p.buttonLabel),
+          buttonLink: normalizeLink(p.buttonLink),
+          align: p.align === 'left' ? 'left' : 'center',
+        },
+      };
+    case 'TEXT_BLOCK':
+      return { id, position, type: 'TEXT_BLOCK', props: { heading: str(p.heading), content: str(p.content) } };
+    case 'PRODUCT_GRID':
+      return {
+        id,
+        position,
+        type: 'PRODUCT_GRID',
+        props: { heading: str(p.heading), showSearch: typeof p.showSearch === 'boolean' ? p.showSearch : true },
+      };
+    case 'CONTACT_FORM':
+      return { id, position, type: 'CONTACT_FORM', props: { heading: str(p.heading), intro: str(p.intro) } };
+  }
+}
+
+export function normalizeComponents(raw: unknown): StoreComponent[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item, i) => {
+    const c = normalizeComponent(item, i);
+    return c ? [c] : [];
+  });
+}
+
+export function normalizePages(raw: unknown): StorePage[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item) => {
+    if (!isObj(item) || typeof item.id !== 'string' || typeof item.slug !== 'string') return [];
+    return [{ id: item.id, title: str(item.title), slug: item.slug, components: normalizeComponents(item.components) }];
+  });
+}
+
+export function normalizeNavigation(raw: unknown): StoreNavigation | null {
+  if (!isObj(raw)) return null;
+  const links: NavLink[] = Array.isArray(raw.links)
+    ? raw.links.flatMap((l) => {
+        if (!isObj(l) || typeof l.id !== 'string') return [];
+        const target = normalizeLink(l.target);
+        return target ? [{ id: l.id, label: str(l.label), target }] : [];
+      })
+    : [];
+  return { style: raw.style === 'sidebar' ? 'sidebar' : 'navbar', brand: str(raw.brand), links };
+}
+
+export function safeHref(href: string): string | null {
+  const trimmed = typeof href === 'string' ? href.trim() : '';
+  try {
+    const { protocol } = new URL(trimmed);
+    return protocol === 'http:' || protocol === 'https:' || protocol === 'mailto:' ? trimmed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function slugify(title: string, taken: string[]): string {
+  const base =
+    title
+      .normalize('NFKD')
+      .replace(/[̀-ͯ]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'page';
+  const unavailable = (s: string) => taken.includes(s) || RESERVED_SLUGS.includes(s);
+  if (!unavailable(base)) return base;
+  for (let n = 2; ; n++) {
+    if (!unavailable(`${base}-${n}`)) return `${base}-${n}`;
+  }
+}
+
+export function resolveLink(
+  target: LinkTarget,
+  pages: StorePage[],
+  basePath: string,
+): { href: string; external: boolean } | null {
+  if (target.kind === 'url') {
+    const href = safeHref(target.href);
+    return href ? { href, external: true } : null;
+  }
+  if (target.pageId === HOME_PAGE_ID) return { href: basePath, external: false };
+  const found = pages.find((p) => p.id === target.pageId);
+  return found ? { href: `${basePath}/${found.slug}`, external: false } : null;
+}
+
+const clearHeroLinks = (components: StoreComponent[], pageId: string): StoreComponent[] =>
+  components.map((c) =>
+    c.type === 'HERO' && c.props.buttonLink?.kind === 'page' && c.props.buttonLink.pageId === pageId
+      ? { ...c, props: { ...c.props, buttonLink: null } }
+      : c,
+  );
+
+export function removePage(draft: StoreDraft, pageId: string): StoreDraft {
+  if (pageId === HOME_PAGE_ID) return draft;
+  return {
+    ...draft,
+    components: clearHeroLinks(draft.components, pageId),
+    pages: draft.pages
+      .filter((p) => p.id !== pageId)
+      .map((p) => ({ ...p, components: clearHeroLinks(p.components, pageId) })),
+    navigation: draft.navigation && {
+      ...draft.navigation,
+      links: draft.navigation.links.filter((l) => !(l.target.kind === 'page' && l.target.pageId === pageId)),
+    },
+  };
+}
+
+type Validated =
+  | { ok: true; layout: StoreComponent[]; pages?: StorePage[]; navigation?: StoreNavigation | null }
+  | { ok: false; error: string };
+
+const fail = (error: string): Validated => ({ ok: false, error });
+
+function checkLink(target: LinkTarget | null, where: string): string | null {
+  return target?.kind === 'url' && !safeHref(target.href) ? `${where} has an unsafe URL` : null;
+}
+
+function checkBlocks(raw: unknown, where: string): { error: string } | { blocks: StoreComponent[] } {
+  if (!Array.isArray(raw)) return { error: `${where} must be a list` };
+  if (raw.some((b) => !isObj(b) || !isBlockType(b.type))) return { error: `${where} has an unknown block type` };
+  const blocks = normalizeComponents(raw);
+  if (blocks.length !== raw.length) return { error: `${where} has an invalid block` };
+  if (blocks.length > MAX_BLOCKS) return { error: `${where} has more than ${MAX_BLOCKS} blocks` };
+  for (const b of blocks) {
+    const tooLong = (v: string, max: number) => v.length > max;
+    switch (b.type) {
+      case 'HERO': {
+        const { title, subtitle, buttonLabel, buttonLink } = b.props;
+        if (tooLong(title, MAX_TITLE)) return { error: `${where}: hero title is too long` };
+        if (tooLong(subtitle, MAX_SUBTITLE)) return { error: `${where}: hero subtitle is too long` };
+        if (tooLong(buttonLabel, MAX_LABEL)) return { error: `${where}: hero button label is too long` };
+        const linkError = checkLink(buttonLink, `${where}: hero button`);
+        if (linkError) return { error: linkError };
+        break;
+      }
+      case 'TEXT_BLOCK':
+        if (tooLong(b.props.heading, MAX_TITLE)) return { error: `${where}: text heading is too long` };
+        if (tooLong(b.props.content, MAX_CONTENT)) return { error: `${where}: text content is too long` };
+        break;
+      case 'PRODUCT_GRID':
+        if (tooLong(b.props.heading, MAX_TITLE)) return { error: `${where}: product grid heading is too long` };
+        break;
+      case 'CONTACT_FORM':
+        if (tooLong(b.props.heading, MAX_TITLE)) return { error: `${where}: contact heading is too long` };
+        if (tooLong(b.props.intro, MAX_SUBTITLE)) return { error: `${where}: contact intro is too long` };
+        break;
+    }
+  }
+  return { blocks };
+}
+
+export function validateContent(input: { layout: unknown; pages?: unknown; navigation?: unknown }): Validated {
+  const home = checkBlocks(input.layout, 'layout');
+  if ('error' in home) return fail(home.error);
+  const result: Extract<Validated, { ok: true }> = { ok: true, layout: home.blocks };
+
+  if (input.pages !== undefined) {
+    if (!Array.isArray(input.pages)) return fail('pages must be a list');
+    if (input.pages.length > MAX_PAGES) return fail(`at most ${MAX_PAGES} pages are allowed`);
+    const pages: StorePage[] = [];
+    const slugs = new Set<string>();
+    for (const raw of input.pages) {
+      if (!isObj(raw) || typeof raw.id !== 'string' || typeof raw.slug !== 'string' || typeof raw.title !== 'string') {
+        return fail('a page is malformed');
+      }
+      if (raw.title.length > MAX_TITLE) return fail('a page title is too long');
+      if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(raw.slug) || RESERVED_SLUGS.includes(raw.slug)) {
+        return fail(`page slug "${raw.slug}" is not allowed`);
+      }
+      if (slugs.has(raw.slug)) return fail(`duplicate page slug "${raw.slug}"`);
+      slugs.add(raw.slug);
+      const blocks = checkBlocks(raw.components, `page "${raw.title}"`);
+      if ('error' in blocks) return fail(blocks.error);
+      pages.push({ id: raw.id, title: raw.title, slug: raw.slug, components: blocks.blocks });
+    }
+    result.pages = pages;
+  }
+
+  if (input.navigation !== undefined) {
+    if (input.navigation === null) {
+      result.navigation = null;
+    } else {
+      if (!isObj(input.navigation)) return fail('navigation is malformed');
+      const nav = normalizeNavigation(input.navigation);
+      const rawLinks = input.navigation.links;
+      if (!nav || (rawLinks !== undefined && (!Array.isArray(rawLinks) || rawLinks.length !== nav.links.length))) {
+        return fail('navigation is malformed');
+      }
+      if (nav.links.length > MAX_LINKS) return fail(`at most ${MAX_LINKS} navigation links are allowed`);
+      if (nav.brand.length > MAX_LABEL) return fail('navigation brand is too long');
+      for (const l of nav.links) {
+        if (l.label.length > MAX_LABEL) return fail('a navigation label is too long');
+        const linkError = checkLink(l.target, 'a navigation link');
+        if (linkError) return fail(linkError);
+      }
+      result.navigation = nav;
+    }
+  }
+  return result;
+}
