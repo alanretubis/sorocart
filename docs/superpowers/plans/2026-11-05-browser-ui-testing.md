@@ -49,14 +49,14 @@ jsdom has no layout, no CSS cascade, no real pointer capture and no scrolling. T
 - Modify: `package.json`, `.gitignore`, `docs/testing.md`
 
 **Interfaces:**
-- Produces: `npm run test:e2e` (headless, desktop and mobile projects), `npm run test:e2e:ui` (Playwright UI mode), `npm run test:e2e:update` (update screenshot baselines), and `scripts/test-db.sh` which creates `sorocart_test` in the running Postgres container if missing and runs `prisma db push` against it.
+- Produces: `npm run test:e2e` (headless, desktop and mobile projects), `npm run test:e2e:ui` (Playwright UI mode), and `scripts/test-db.sh` which creates `sorocart_test` in the running Postgres container if missing and runs `prisma db push` against it.
 - Config: two projects, `desktop` (1280×800) and `mobile` (375×667 touch); `webServer` starts `next build && next start` on port 3100 with `DATABASE_URL` pointing at `sorocart_test`; traces and screenshots kept on failure; `reducedMotion: 'reduce'`; one retry in CI only.
 
 - [ ] **Step 1: Write the failing smoke test** (`smoke.spec.ts`): the home page loads, shows the heading `SoroCart`, has no console errors, and `/store/GTESTNOSUCHSTORE…` shows the "hasn't been set up yet" message.
 - [ ] **Step 2: Run it and confirm it fails** (`npm run test:e2e` is not defined yet).
 - [ ] **Step 3: Add the dependencies and config.** Install `@playwright/test`; pin the exact version; `npx playwright install chromium`. Implement `scripts/test-db.sh` (idempotent; refuses to run if `DATABASE_URL` does not end in `/sorocart_test`).
 - [ ] **Step 4: Run the smoke test and confirm it passes** on both projects.
-- [ ] **Step 5: Document.** Add a "Browser tests" section to `docs/testing.md`: how to run locally (host and container), where artifacts go, how to update baselines. Ignore `test-results/`, `playwright-report/`, `playwright/.cache/` in `.gitignore`.
+- [ ] **Step 5: Document.** Add a "Browser tests" section to `docs/testing.md`: how to run locally (host and container), where artifacts and review screenshots go (never committed). Ignore `test-results/`, `playwright-report/`, `playwright/.cache/` in `.gitignore`.
 - [ ] **Step 6: Commit** `test: add Playwright foundation and isolated test database`
 
 ## Task 2: Fixtures and helpers
