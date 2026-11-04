@@ -1,6 +1,8 @@
 'use client';
 
 import React from 'react';
+import { useDraggable } from '@dnd-kit/core';
+import { Bars3Icon } from '@heroicons/react/24/outline';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { ComponentType } from '@/types/store';
@@ -12,27 +14,67 @@ interface ComponentPaletteProps {
   atLimit?: boolean;
 }
 
-const PALETTE_ITEMS: { type: ComponentType; label: string }[] = [
-  { type: 'HERO', label: 'Add Hero' },
-  { type: 'PRODUCT_GRID', label: 'Add Product Grid' },
-  { type: 'TEXT_BLOCK', label: 'Add Text Block' },
-  { type: 'CONTACT_FORM', label: 'Add Contact Form' },
+// What a palette item carries while it is dragged; the canvas reads it on drop.
+export interface PaletteDragData {
+  kind: 'palette';
+  type: ComponentType;
+}
+
+export const PALETTE_ITEMS: { type: ComponentType; name: string; label: string }[] = [
+  { type: 'HERO', name: 'Hero', label: 'Add Hero' },
+  { type: 'PRODUCT_GRID', name: 'Product Grid', label: 'Add Product Grid' },
+  { type: 'TEXT_BLOCK', name: 'Text Block', label: 'Add Text Block' },
+  { type: 'CONTACT_FORM', name: 'Contact Form', label: 'Add Contact Form' },
 ];
+
+export const isPaletteDrag = (data: unknown): data is PaletteDragData =>
+  typeof data === 'object' &&
+  data !== null &&
+  'kind' in data &&
+  data.kind === 'palette' &&
+  'type' in data &&
+  PALETTE_ITEMS.some((item) => item.type === data.type);
+
+interface ItemProps {
+  type: ComponentType;
+  name: string;
+  label: string;
+  disabled: boolean;
+  onAdd: (type: ComponentType) => void;
+}
+
+// The grip drags the item onto the canvas; the Add button still appends it.
+// Drag listeners sit on the grip alone, so Space or Enter on Add still adds.
+const PaletteItem = ({ type, name, label, disabled, onAdd }: ItemProps) => {
+  const data: PaletteDragData = { kind: 'palette', type };
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: `palette-${type}`, data, disabled });
+  return (
+    <div ref={setNodeRef} className={`flex items-center gap-0.5 ${isDragging ? 'opacity-50' : ''}`.trim()}>
+      <button
+        type="button"
+        aria-label={`Drag ${name} onto the canvas`}
+        disabled={disabled}
+        className="p-1 text-slate-400 hover:text-slate-600 cursor-grab active:cursor-grabbing touch-none rounded disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+        {...attributes}
+        {...listeners}
+      >
+        <Bars3Icon className="h-4 w-4" />
+      </button>
+      <Button type="button" onClick={() => onAdd(type)} disabled={disabled}>
+        {label}
+      </Button>
+    </div>
+  );
+};
 
 export const ComponentPalette = ({ onAdd, atLimit = false }: ComponentPaletteProps) => {
   return (
     <Card className="p-6 mb-6">
-      <h3 className="font-bold text-slate-800 mb-4">Add Component</h3>
+      <h3 className="font-bold text-slate-800 mb-1">Add Component</h3>
+      <p className="text-xs text-slate-500 mb-4">Click to add at the end, or drag a grip onto the page.</p>
       <div className="flex flex-wrap gap-2">
-        {PALETTE_ITEMS.map(({ type, label }) => (
-          <Button
-            key={type}
-            type="button"
-            onClick={() => onAdd(type)}
-            disabled={atLimit}
-          >
-            {label}
-          </Button>
+        {PALETTE_ITEMS.map(({ type, name, label }) => (
+          <PaletteItem key={type} type={type} name={name} label={label} disabled={atLimit} onAdd={onAdd} />
         ))}
       </div>
       {atLimit && (

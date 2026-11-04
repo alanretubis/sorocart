@@ -17,6 +17,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
+import { SortableList } from '@/components/builder/SortableList';
 import { HOME_PAGE_ID, MAX_PAGES, MAX_TITLE, removePage, slugify } from '@/lib/storeContent';
 
 interface Props {
@@ -88,18 +89,30 @@ export const PageManager = ({ draft, activePageId, onSelect, onChange }: Props) 
         >
           Home
         </Button>
-        {draft.pages.map((p) => (
-          <Button
-            key={p.id}
-            type="button"
-            variant="outline"
-            aria-pressed={activePageId === p.id}
-            className={tabClass(activePageId === p.id)}
-            onClick={() => { onSelect(p.id); }}
-          >
-            {p.title}
-          </Button>
-        ))}
+        {/* Home is always first and fixed; only the extra pages reorder. The
+            list's own box is dissolved so its chips wrap in this row. */}
+        <SortableList
+          items={draft.pages}
+          onReorder={(pages) => onChange({ pages })}
+          label={(p) => p.title}
+          strategy="rect"
+          className="contents"
+          itemClassName="flex items-center"
+          renderItem={(p, handle) => (
+            <>
+              {handle}
+              <Button
+                type="button"
+                variant="outline"
+                aria-pressed={activePageId === p.id}
+                className={tabClass(activePageId === p.id)}
+                onClick={() => { onSelect(p.id); }}
+              >
+                {p.title}
+              </Button>
+            </>
+          )}
+        />
       </div>
 
       {activePage && (

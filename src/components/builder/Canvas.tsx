@@ -1,7 +1,22 @@
 'use client';
 
 import React, { useState } from 'react';
-import { DndContext, DragEndEvent, DragOverlay, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
+import {
+  Announcements,
+  ClientRect,
+  CollisionDetection,
+  DndContext,
+  DragEndEvent,
+  DragOverlay,
+  DragStartEvent,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  UniqueIdentifier,
+  useDroppable,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, rectSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Bars3Icon } from '@heroicons/react/24/outline';
@@ -10,7 +25,7 @@ import { ProductDTO } from '@/types/product';
 import { blockClasses, layoutOf, rowEnd, withLayout } from '@/lib/blockLayout';
 import { createComponent, MAX_BLOCKS } from '@/lib/storeContent';
 import { ComponentRenderer } from './ComponentRenderer';
-import { ComponentPalette } from './ComponentPalette';
+import { ComponentPalette, isPaletteDrag, PALETTE_ITEMS } from './ComponentPalette';
 import { BlockSettings } from './BlockSettings';
 import { ResizeHandle } from './ResizeHandle';
 
@@ -19,6 +34,58 @@ const BLOCK_NAMES: Record<ComponentType, string> = {
   PRODUCT_GRID: 'product grid',
   TEXT_BLOCK: 'text',
   CONTACT_FORM: 'contact form',
+};
+
+// The droppable around the grid: a palette item dropped on it, below the
+// blocks or on an empty page, is added at the end.
+export const CANVAS_END_ID = 'canvas-end';
+
+const within = (p: { x: number; y: number }, r: ClientRect) => p.x >= r.left && p.x <= r.left + r.width && p.y >= r.top && p.y <= r.top + r.height;
+
+// Blocks never collide with the canvas end, so reordering is exactly as
+// before. A palette item lands on the block under the pointer (it is inserted
+// before it), at the end when the pointer is below the last block, on the
+// nearest block in the gaps between, and nowhere outside the canvas.
+const collisionDetection: CollisionDetection = (args) => {
+  const blocks = args.droppableContainers.filter((c) => c.id !== CANVAS_END_ID);
+  if (!isPaletteDrag(args.active.data.current)) return closestCenter({ ...args, droppableContainers: blocks });
+  const p = args.pointerCoordinates;
+  if (!p) return closestCenter(args);
+  const area = args.droppableContainers.find((c) => c.id === CANVAS_END_ID)?.rect.current;
+  if (!area || !within(p, area)) return [];
+  const hit = blocks.find((c) => c.rect.current !== null && within(p, c.rect.current));
+  if (hit) return [{ id: hit.id }];
+  const bottoms = blocks.flatMap((c) => (c.rect.current ? [c.rect.current.top + c.rect.current.height] : []));
+  if (bottoms.length === 0 || p.y > Math.max(...bottoms)) return [{ id: CANVAS_END_ID }];
+  return closestCenter({ ...args, droppableContainers: blocks });
+};
+
+// Wraps the grid and a strip below it, so an empty page (and the space after
+// the last block) accepts a drop from the palette.
+const CanvasDropArea = ({ empty, paletteDrag, children }: { empty: boolean; paletteDrag: boolean; children: React.ReactNode }) => {
+  const { setNodeRef, isOver } = useDroppable({ id: CANVAS_END_ID });
+  const ready = paletteDrag && isOver;
+  return (
+    <div ref={setNodeRef} data-canvas-drop="">
+      {children}
+      {empty ? (
+        <div
+          className={`min-h-32 flex items-center justify-center rounded-lg border-2 border-dashed text-sm px-4 text-center ${ready ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-current opacity-60'}`}
+        >
+          Drag a block here, or use the buttons above.
+        </div>
+      ) : (
+        <div
+          aria-hidden="true"
+          className={`mt-4 h-10 flex items-center justify-center rounded-lg border-2 border-dashed text-xs ${
+            ready ? 'border-blue-500 bg-blue-50 text-blue-700' : paletteDrag ? 'border-current opacity-60' : 'border-transparent text-transparent'
+          }`}
+        >
+          Drop here to add at the end
+        </div>
+      )}
+    </div>
+  );
 };
 
 interface PreviewProps {
@@ -59,7 +126,9 @@ interface SortableItemProps extends PreviewProps {
 }
 
 const SortableItem = ({ id, name, editName, isOpen, onToggle, onResize, onRemove, ...preview }: SortableItemProps) => {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver, active } = useSortable({ id });
+  // A palette item over this block will be inserted before it.
+  const insertBefore = isOver && active !== null && isPaletteDrag(active.data.current);
   // Translate only: with blocks of different widths a scale would stretch them.
   const style = {
     transform: CSS.Translate.toString(transform),
@@ -78,6 +147,7 @@ const SortableItem = ({ id, name, editName, isOpen, onToggle, onResize, onRemove
       data-block-cell=""
       className={`relative ${blockClasses(layoutOf(component))} ${isDragging ? 'opacity-50' : ''}`.trim()}
     >
+      {insertBefore && <div data-insert-marker="" className="absolute -left-2 top-0 bottom-0 w-1 rounded bg-blue-500" />}
       <div className="flex items-start gap-2 flex-1">
         <button
           type="button"
@@ -150,12 +220,19 @@ export const Canvas = ({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
 
-  const handleAdd = (type: ComponentType) => {
-    const newComponent = createComponent(type, crypto.randomUUID(), components.length);
-    const updated = [...components, newComponent];
+  const atLimit = components.length >= MAX_BLOCKS;
+
+  // Add and a palette drop share this path. A new block's position is the index
+  // it lands at, as Add has always done; the array order is what is saved.
+  const insertAt = (type: ComponentType, index: number) => {
+    if (atLimit) return;
+    const newComponent = createComponent(type, crypto.randomUUID(), index);
+    const updated = [...components.slice(0, index), newComponent, ...components.slice(index)];
     setOpenId(newComponent.id);
     onChange(updated);
   };
+
+  const handleAdd = (type: ComponentType) => insertAt(type, components.length);
 
   const handleRemove = (id: string) => {
     const updated = components.filter((c) => c.id !== id);
@@ -186,19 +263,57 @@ export const Canvas = ({
     handleUpdate(withLayout(component, { ...layoutOf(component), span }));
 
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [paletteType, setPaletteType] = useState<ComponentType | null>(null);
   const active = activeId === null ? undefined : components.find((c) => c.id === activeId);
+  const paletteName = PALETTE_ITEMS.find((item) => item.type === paletteType)?.name;
+
+  // Screen readers hear what is being moved, not internal ids.
+  const dragName = (id: UniqueIdentifier) => {
+    const palette = PALETTE_ITEMS.find((item) => `palette-${item.type}` === id);
+    if (palette) return `new ${palette.name} block`;
+    const index = components.findIndex((c) => c.id === id);
+    return index === -1 ? 'Block' : `${BLOCK_NAMES[components[index].type]} block at position ${index + 1}`;
+  };
+  const targetName = (overId: UniqueIdentifier | undefined) => {
+    if (overId === undefined) return 'nothing';
+    if (overId === CANVAS_END_ID) return 'the end of the page';
+    const index = components.findIndex((c) => c.id === overId);
+    return index === -1 ? 'nothing' : `position ${index + 1} of ${components.length}`;
+  };
+  const announcements: Announcements = {
+    onDragStart: (id) => `Picked up the ${dragName(id)}.`,
+    onDragOver: (_id, overId) => `Over ${targetName(overId)}.`,
+    onDragEnd: (_id, overId) => (overId === undefined ? 'Dropped outside the page; nothing changed.' : 'Dropped.'),
+    onDragCancel: () => 'Cancelled; nothing changed.',
+  };
+
+  const clearDrag = () => {
+    setActiveId(null);
+    setPaletteType(null);
+  };
+
+  const handleDragStart = ({ active }: DragStartEvent) => {
+    const data = active.data.current;
+    if (isPaletteDrag(data)) setPaletteType(data.type);
+    else setActiveId(String(active.id));
+  };
 
   const handleDragEnd = (event: DragEndEvent) => {
-    setActiveId(null);
+    clearDrag();
     const { active, over } = event;
-    if (over && active.id !== over.id) {
-      const newComponents = [...components];
-      const oldIndex = components.findIndex((i) => i.id === active.id);
-      const newIndex = components.findIndex((i) => i.id === over.id);
-      
-      const updated = arrayMove(newComponents, oldIndex, newIndex);
-      onChange(updated);
+    if (!over) return;
+    const data = active.data.current;
+    if (isPaletteDrag(data)) {
+      // Insert before the block it lands on, or at the end on the canvas itself.
+      const index = over.id === CANVAS_END_ID ? components.length : components.findIndex((c) => c.id === over.id);
+      if (index !== -1) insertAt(data.type, index);
+      return;
     }
+    if (active.id === over.id) return;
+    const oldIndex = components.findIndex((i) => i.id === active.id);
+    const newIndex = over.id === CANVAS_END_ID ? components.length - 1 : components.findIndex((i) => i.id === over.id);
+    if (oldIndex === -1 || newIndex === -1 || oldIndex === newIndex) return;
+    onChange(arrayMove(components, oldIndex, newIndex));
   };
 
   if (isLoading) {
@@ -221,52 +336,62 @@ export const Canvas = ({
         <h2 className="text-2xl font-bold" style={{ color: theme.textColor }}>Store Preview</h2>
         <span className="text-xs text-green-600 font-medium bg-green-50 px-2 py-1 rounded border border-green-100">Draft auto-saving</span>
       </div>
-      <ComponentPalette onAdd={handleAdd} atLimit={components.length >= MAX_BLOCKS} />
+      {/* The palette shares the blocks' drag context so its items can be
+          dropped among them; each has its own grip, apart from the blocks'. */}
       <DndContext
         sensors={sensors}
-        collisionDetection={closestCenter}
-        onDragStart={(e) => setActiveId(String(e.active.id))}
+        collisionDetection={collisionDetection}
+        onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
-        onDragCancel={() => setActiveId(null)}
+        onDragCancel={clearDrag}
+        announcements={announcements}
       >
-        <SortableContext items={components} strategy={rectSortingStrategy}>
-          <div className="grid grid-cols-12 gap-4" data-block-grid="">
-            {/* One flat keyed list (not a list of pairs), so a block or the panel
-                moves between positions without remounting. */}
-            {components.flatMap((comp, index) => [
-              <SortableItem
-                key={comp.id}
-                id={comp.id}
-                component={comp}
-                theme={theme}
-                publicKey={publicKey}
-                products={products}
-                productsLoading={productsLoading}
-                pages={pages}
-                basePath={basePath}
-                name={`${BLOCK_NAMES[comp.type]} block`}
-                editName={editName(comp, index)}
-                isOpen={openId === comp.id}
-                onToggle={handleToggle}
-                onResize={handleResize}
-                onRemove={handleRemove}
-              />,
-              // The settings panel is its own full-width grid row after the last
-              // block of the open block's row, so it never splits a shared row and
-              // narrow blocks still get a roomy editor. It is not a sortable cell,
-              // so it can never be dragged.
-              open && index === panelAfter ? (
-                <div key={`settings-${open.id}`} data-block-panel="" className="col-span-12 pl-9">
-                  <BlockSettings component={open} pages={pages} onChange={handleUpdate} />
-                </div>
-              ) : null,
-            ])}
-          </div>
-        </SortableContext>
+        <ComponentPalette onAdd={handleAdd} atLimit={atLimit} />
+        <CanvasDropArea empty={components.length === 0} paletteDrag={paletteType !== null}>
+          <SortableContext items={components} strategy={rectSortingStrategy}>
+            <div className="grid grid-cols-12 gap-4" data-block-grid="">
+              {/* One flat keyed list (not a list of pairs), so a block or the panel
+                  moves between positions without remounting. */}
+              {components.flatMap((comp, index) => [
+                <SortableItem
+                  key={comp.id}
+                  id={comp.id}
+                  component={comp}
+                  theme={theme}
+                  publicKey={publicKey}
+                  products={products}
+                  productsLoading={productsLoading}
+                  pages={pages}
+                  basePath={basePath}
+                  name={`${BLOCK_NAMES[comp.type]} block`}
+                  editName={editName(comp, index)}
+                  isOpen={openId === comp.id}
+                  onToggle={handleToggle}
+                  onResize={handleResize}
+                  onRemove={handleRemove}
+                />,
+                // The settings panel is its own full-width grid row after the last
+                // block of the open block's row, so it never splits a shared row and
+                // narrow blocks still get a roomy editor. It is not a sortable cell,
+                // so it can never be dragged.
+                open && index === panelAfter ? (
+                  <div key={`settings-${open.id}`} data-block-panel="" className="col-span-12 pl-9">
+                    <BlockSettings component={open} pages={pages} onChange={handleUpdate} />
+                  </div>
+                ) : null,
+              ])}
+            </div>
+          </SortableContext>
+        </CanvasDropArea>
         {/* The overlay follows the pointer at the dragged block's own size while the
             block itself stays in the grid as a faded placeholder. */}
         <DragOverlay>
-          {active ? (
+          {paletteName ? (
+            <div data-palette-overlay="" className="inline-flex items-center gap-1 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground shadow-lg cursor-grabbing">
+              <Bars3Icon className="h-4 w-4" />
+              {paletteName}
+            </div>
+          ) : active ? (
             <div data-block-overlay="" className="flex items-start gap-2 h-full rounded-lg shadow-2xl ring-1 ring-slate-200 cursor-grabbing" style={{ backgroundColor: theme.backgroundColor, color: theme.textColor }}>
               <span className="mt-4 p-1 text-slate-400">
                 <Bars3Icon className="h-5 w-5" />

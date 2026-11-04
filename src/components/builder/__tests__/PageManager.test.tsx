@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { PageManager } from '@/components/builder/PageManager';
@@ -144,4 +145,54 @@ test('deleting uses removePage and returns selection to Home', async () => {
   expect(patch.navigation.links).toEqual([]);
   expect(patch.components[0].props.buttonLink).toBeNull();
   expect(onSelect).toHaveBeenCalledWith(HOME_PAGE_ID);
+});
+
+// --- Reordering pages by dragging -------------------------------------------
+
+const three = () => [page('p1', 'About', 'about'), page('p2', 'Shop', 'shop'), page('p3', 'FAQ', 'faq')];
+
+const dragPage = async (title: string, keys: string[]) => {
+  const user = userEvent.setup();
+  screen.getByRole('button', { name: `Drag to reorder ${title}` }).focus();
+  await user.keyboard(' ');
+  for (const k of keys) await user.keyboard(k);
+  await user.keyboard(' ');
+};
+
+test('every extra page has a drag handle; Home has none', () => {
+  setup(makeDraft(three()));
+  expect(screen.getAllByRole('button', { name: /^Drag to reorder / }).map((b) => b.getAttribute('aria-label'))).toEqual([
+    'Drag to reorder About',
+    'Drag to reorder Shop',
+    'Drag to reorder FAQ',
+  ]);
+  expect(screen.queryByRole('button', { name: 'Drag to reorder Home' })).not.toBeInTheDocument();
+});
+
+test('dragging a page reorders pages and changes nothing else', async () => {
+  const pages = three();
+  const { onChange, onSelect } = setup(makeDraft(pages), 'p1');
+  await dragPage('FAQ', ['{ArrowLeft}', '{ArrowLeft}']);
+  expect(onChange).toHaveBeenCalledTimes(1);
+  expect(onChange).toHaveBeenCalledWith({ pages: [pages[2], pages[0], pages[1]] });
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
+test('Home stays first and the active page stays selected after a reorder', async () => {
+  function Harness() {
+    const [draft, setDraft] = useState(makeDraft(three()));
+    const [active, setActive] = useState('p2');
+    return <PageManager draft={draft} activePageId={active} onSelect={setActive} onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))} />;
+  }
+  render(<Harness />);
+  await dragPage('Shop', ['{ArrowRight}']);
+  const chips = screen.getAllByRole('button', { pressed: false }).concat(screen.getAllByRole('button', { pressed: true }));
+  const order = screen
+    .getAllByRole('button')
+    .filter((b) => chips.includes(b))
+    .map((b) => b.textContent);
+  expect(order).toEqual(['Home', 'About', 'FAQ', 'Shop']);
+  expect(screen.getByRole('button', { name: 'Shop' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'Home' })).toHaveAttribute('aria-pressed', 'false');
+  expect(screen.getByLabelText('Page title')).toHaveValue('Shop');
 });

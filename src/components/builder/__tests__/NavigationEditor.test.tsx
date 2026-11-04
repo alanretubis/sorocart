@@ -64,6 +64,42 @@ test('move up and move down reorder links', () => {
   expect(onChange).toHaveBeenLastCalledWith(makeNav([links[0], links[2], links[1]]));
 });
 
+const dragLink = async (name: string, keys: string[]) => {
+  const user = userEvent.setup();
+  screen.getByRole('button', { name: `Drag to reorder ${name}` }).focus();
+  await user.keyboard(' ');
+  for (const k of keys) await user.keyboard(k);
+  await user.keyboard(' ');
+};
+
+test('each link has a drag handle named after it', () => {
+  setup(makeNav([link('a', 'A'), link('b', '')]));
+  expect(screen.getByRole('button', { name: 'Drag to reorder A' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Drag to reorder link 2' })).toBeInTheDocument();
+});
+
+test('dragging a link reorders navigation.links', async () => {
+  const links = [link('a', 'A'), link('b', 'B'), link('c', 'C')];
+  const onChange = setup(makeNav(links));
+  await dragLink('C', ['{ArrowUp}', '{ArrowUp}']);
+  expect(onChange).toHaveBeenCalledTimes(1);
+  expect(onChange).toHaveBeenCalledWith(makeNav([links[2], links[0], links[1]]));
+});
+
+test('after a drag the move buttons still work on the new order', async () => {
+  const Parent = ({ spy }: { spy: (n: StoreNavigation | null) => void }) => {
+    const [nav, setNav] = useState<StoreNavigation | null>(makeNav([link('a', 'A'), link('b', 'B'), link('c', 'C')]));
+    return <NavigationEditor navigation={nav} pages={pages} onChange={(n) => { spy(n); setNav(n); }} />;
+  };
+  const spy = jest.fn();
+  render(<Parent spy={spy} />);
+  await dragLink('A', ['{ArrowDown}']);
+  expect(spy).toHaveBeenLastCalledWith(makeNav([link('b', 'B'), link('a', 'A'), link('c', 'C')]));
+  expect(screen.getByLabelText('Label for link 1')).toHaveValue('B');
+  fireEvent.click(screen.getByRole('button', { name: 'Move A down' }));
+  expect(spy).toHaveBeenLastCalledWith(makeNav([link('b', 'B'), link('c', 'C'), link('a', 'A')]));
+});
+
 test('the first link cannot move up and the last cannot move down', () => {
   setup(makeNav([link('a', 'A'), link('b', 'B')]));
   expect(screen.getByRole('button', { name: 'Move A up' })).toBeDisabled();
