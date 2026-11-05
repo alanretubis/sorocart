@@ -2,7 +2,7 @@ import React from 'react';
 import { ProductDTO } from '@/types/product';
 import { ProductCard } from '@/components/builder/ProductCard';
 import { LISTING_SLUG } from '@/lib/storeContent';
-import { ListingSort, filterAndSortProducts } from '@/lib/productListing';
+import { LISTING_SORTS, ListingSort, filterAndSortProducts } from '@/lib/productListing';
 
 interface Props {
   products: ProductDTO[];
@@ -13,7 +13,7 @@ interface Props {
 }
 
 const SORT_LABELS: Record<ListingSort, string> = {
-  default: 'Featured',
+  default: 'Default',
   'price-asc': 'Price: low to high',
   'price-desc': 'Price: high to low',
   name: 'Name: A to Z',
@@ -58,8 +58,8 @@ export function ProductListing({ products, isLoading, query, sort, basePath }: P
             defaultValue={sort}
             className="rounded-md border border-slate-300 bg-white p-1.5 text-sm text-slate-800 focus-visible:ring-2 focus-visible:ring-blue-500"
           >
-            {Object.entries(SORT_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>{label}</option>
+            {LISTING_SORTS.map((value) => (
+              <option key={value} value={value}>{SORT_LABELS[value]}</option>
             ))}
           </select>
           <button type="submit" className="rounded-md bg-slate-800 px-3 py-1.5 text-sm font-medium text-white focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2">

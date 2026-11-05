@@ -4,7 +4,7 @@ import { canvasCell, hero, isDesktop, openBuilder, ordered, textBlock } from './
 import { pagesPanel, storePage } from './helpers/builder';
 import { formatViolations, staleExceptions, unexpectedViolations } from './helpers/axe';
 import type { A11yException, ScanPage } from './helpers/axe';
-import { computedStyle, contrastRatio, noHorizontalOverflow } from './helpers/layout';
+import { computedStyle, contrastRatio } from './helpers/layout';
 import { reviewShot } from './helpers/review-shots';
 import type { StoreApi } from './helpers/store';
 import type { StoreComponent, StoreTheme } from '../../src/types/store';

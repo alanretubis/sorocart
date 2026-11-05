@@ -65,6 +65,22 @@ test('the live link goes Home when the page no longer exists', async () => {
   expect(screen.getByRole('link', { name: 'View live store' })).toHaveAttribute('href', '/store/GABC');
 });
 
+test('the live link keeps the results address and its query', async () => {
+  layout([text('h1', 'Home draft')], [about]);
+  render(<PreviewStorefront publicKey="GABC" slug="products" search={{ q: ' mug ', sort: 'price-asc' }} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Publish Now' }));
+  await waitFor(() => expect(screen.getByText(/Published\./)).toBeInTheDocument());
+  expect(screen.getByRole('link', { name: 'View live store' })).toHaveAttribute('href', '/store/GABC/products?q=mug&sort=price-asc');
+});
+
+test('the live link to the results page has no query when there is none', async () => {
+  layout([text('h1', 'Home draft')], [about]);
+  render(<PreviewStorefront publicKey="GABC" slug="products" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Publish Now' }));
+  await waitFor(() => expect(screen.getByText(/Published\./)).toBeInTheDocument());
+  expect(screen.getByRole('link', { name: 'View live store' })).toHaveAttribute('href', '/store/GABC/products');
+});
+
 test('shows the draft-changed notice and publishes nothing', async () => {
   refreshDraft.mockResolvedValue('changed');
   layout([text('h1', 'Home draft')], [about]);

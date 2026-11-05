@@ -396,7 +396,7 @@ describe('image fields', () => {
   test('safeImageSrc rejects everything else', () => {
     const long = `https://img.example.com/${'a'.repeat(2049 - 24)}`;
     expect(long.length).toBe(2049);
-    for (const v of ['javascript:alert(1)', 'data:image/png;base64,AAA', 'mailto:a@b.co', '//img.example.com/a.png', '/a.png', 'https:evil.com', 'https:///x', '', long]) {
+    for (const v of ['javascript:alert(1)', 'data:image/png;base64,AAA', 'mailto:a@b.co', '//img.example.com/a.png', '/a.png', 'https:evil.com', 'https:///x', 'http:/x', '', long]) {
       expect(safeImageSrc(v)).toBeNull();
     }
   });

@@ -79,7 +79,14 @@ export function PreviewStorefront({ publicKey, slug, search }: { publicKey: stri
   const showListing = slug === LISTING_SLUG && !pages.some((p) => p.slug === LISTING_SLUG);
   // Publishing copies the draft, so the live page exists exactly when this
   // draft still has it; otherwise send shoppers Home.
-  const liveHref = slug && !shown.pageNotFound ? `/store/${publicKey}/${slug}` : `/store/${publicKey}`;
+  let liveHref = slug && !shown.pageNotFound ? `/store/${publicKey}/${slug}` : `/store/${publicKey}`;
+  if (showListing) {
+    const query = new URLSearchParams();
+    if (params.q) query.set('q', params.q);
+    if (params.sort !== 'default') query.set('sort', params.sort);
+    const qs = query.toString();
+    liveHref = `/store/${publicKey}/${LISTING_SLUG}${qs ? `?${qs}` : ''}`;
+  }
 
   return (
     <div>
