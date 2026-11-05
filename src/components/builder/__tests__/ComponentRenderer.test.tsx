@@ -1,5 +1,6 @@
 import { StorefrontView } from '@/components/storefront/StorefrontView';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { readableTextOn } from '@/lib/blockLayout';
 import { ComponentRenderer } from '@/components/builder/ComponentRenderer';
 import { THEME_PRESETS } from '@/lib/themePresets';
 import { createComponent, normalizeComponents } from '@/lib/storeContent';
@@ -274,5 +275,42 @@ describe('grid cell and appearance', () => {
     const form = renderBlock(withLayout(createComponent('CONTACT_FORM', 'c', 0), { padding: 'none', corners: 'square' }));
     expect(box(form.container)).toHaveClass('p-0', 'rounded-none');
     expect(box(form.container)).not.toHaveClass('p-6');
+  });
+});
+
+describe('hero background image', () => {
+  const IMG = 'https://example.com/hero.jpg';
+  const heroBox = (container: HTMLElement) => (container.firstElementChild as HTMLElement).firstElementChild as HTMLElement;
+
+  test('a hero with a valid imageUrl renders a decorative image behind the text', () => {
+    const { container } = renderBlock(hero({ title: 'Hi', imageUrl: IMG }));
+    const img = container.querySelector('img') as HTMLImageElement;
+    expect(img).toHaveAttribute('src', IMG);
+    expect(img).toHaveAttribute('alt', '');
+    expect(img).toHaveAttribute('aria-hidden', 'true');
+    expect(heroBox(container)).toContainElement(img);
+    expect(heroBox(container)).toHaveStyle({ color: '#ffffff' });
+    const overlay = container.querySelector('.bg-black\\/60');
+    expect(overlay).not.toBeNull();
+    expect(overlay).toHaveClass('bg-black/60');
+  });
+
+  test('a hero without an image renders exactly as before', () => {
+    const { container } = renderBlock(hero({ title: 'Hi' }));
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.querySelector('.bg-black\\/60')).toBeNull();
+  });
+
+  test.each(['javascript:alert(1)', 'data:image/png;base64,AAAA'])('a hero with an unsafe imageUrl renders no image and keeps the theme colours (%s)', (imageUrl) => {
+    const { container } = renderBlock(hero({ imageUrl }));
+    expect(container.querySelector('img')).toBeNull();
+    expect(heroBox(container)).toHaveStyle({ backgroundColor: theme.primaryColor, color: readableTextOn(theme.primaryColor) });
+  });
+
+  test('a hero image that fails to load is removed and the theme colours and readable text return', () => {
+    const { container } = renderBlock(hero({ imageUrl: IMG }));
+    fireEvent.error(container.querySelector('img') as HTMLImageElement);
+    expect(container.querySelector('img')).toBeNull();
+    expect(heroBox(container)).toHaveStyle({ backgroundColor: theme.primaryColor, color: readableTextOn(theme.primaryColor) });
   });
 });
