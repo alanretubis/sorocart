@@ -13,12 +13,12 @@ export interface StoreTemplate {
   build: (newId: () => string) => StoreDraft;
 }
 
-// Dark slate text on light grey (about 13:1) with a warm amber primary. Amber
-// heroes get dark text from readableTextOn.
+// Near-black text on a light grey page (about 16:1) with a deep navy primary.
+// A navy hero gets white text from readableTextOn.
 const MARKETPLACE_THEME: StoreTheme = {
-  primaryColor: '#f59e0b',
-  backgroundColor: '#f3f4f6',
-  textColor: '#1e293b',
+  primaryColor: '#232f3e',
+  backgroundColor: '#eaeded',
+  textColor: '#0f1111',
   fontFamily: 'Inter',
 };
 
@@ -30,7 +30,7 @@ const hero = (id: string, position: number, title: string, subtitle: string, but
   id,
   position,
   type: 'HERO',
-  props: { title, subtitle, buttonLabel: button?.label ?? '', buttonLink: button?.link ?? null, align: 'center' },
+  props: { title, subtitle, buttonLabel: button?.label ?? '', buttonLink: button?.link ?? null, align: 'left' },
 });
 
 const grid = (id: string, position: number, heading: string, showSearch: boolean): StoreComponent => ({

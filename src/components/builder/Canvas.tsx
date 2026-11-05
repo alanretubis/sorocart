@@ -1,5 +1,6 @@
 'use client';
 
+import { fontStack } from '@/lib/themePresets';
 import React, { useState } from 'react';
 import {
   Announcements,
@@ -100,7 +101,7 @@ interface PreviewProps {
 
 // The block as it appears on the canvas, shared by the grid cell and the drag overlay.
 const BlockPreview = ({ component, theme, publicKey, products, productsLoading, pages, basePath }: PreviewProps) => (
-  <div className="flex-1 min-w-0 self-stretch flex flex-col [&>*]:flex-1 [&>*]:w-full" style={{ fontFamily: theme.fontFamily }}>
+  <div className="flex-1 min-w-0 self-stretch flex flex-col [&>*]:flex-1 [&>*]:w-full" style={{ fontFamily: fontStack(theme) }}>
     <ComponentRenderer
       component={component}
       theme={theme}

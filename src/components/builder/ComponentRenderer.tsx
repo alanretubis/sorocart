@@ -38,16 +38,16 @@ const Block = ({ component, theme, publicKey, products, productsLoading, pages, 
       const { title, subtitle, buttonLabel, buttonLink, align } = component.props;
       const resolved = buttonLabel.trim() && buttonLink ? resolveLink(buttonLink, pages, basePath) : null;
       const heroBackground = background ?? theme.primaryColor;
-      // A white button stays as it is unless it would not stand out from the hero.
-      const whiteButtonFails = HEX_COLOR.test(heroBackground) && contrastRatio('#ffffff', heroBackground) < 3;
-      const buttonClass = `inline-block mt-6 px-6 py-2 rounded-lg font-semibold transition ${whiteButtonFails ? 'hover:opacity-90' : 'bg-white text-slate-900 hover:bg-slate-100'}`;
+      // The yellow button stays as it is unless it would not stand out from the hero.
+      const whiteButtonFails = HEX_COLOR.test(heroBackground) && contrastRatio('#ffd814', heroBackground) < 3;
+      const buttonClass = `inline-block mt-6 px-6 py-2 rounded-full font-semibold transition ${whiteButtonFails ? 'hover:opacity-90' : 'bg-[#ffd814] text-slate-900 hover:bg-[#f7ca00]'}`;
       const buttonStyle = whiteButtonFails ? { backgroundColor: DARK_BUTTON, color: readableTextOn(DARK_BUTTON) } : undefined;
       return (
         <div
-          className={`${paddingClass(layout, 'p-10')} ${cornersClass(layout, 'rounded-lg')} my-4 shadow-md transition-colors ${align === 'left' ? 'text-left' : 'text-center'}`}
-          style={{ backgroundColor: heroBackground, color: readableTextOn(heroBackground) }}
+          className={`${paddingClass(layout, 'px-6 py-12 md:px-12 md:py-16')} ${cornersClass(layout, 'rounded-md')} my-2 shadow-sm transition-colors ${align === 'left' ? 'text-left' : 'text-center'}`}
+          style={{ backgroundColor: heroBackground, color: readableTextOn(heroBackground), backgroundImage: `linear-gradient(135deg, rgba(255,255,255,0.08), rgba(0,0,0,0.18))` }}
         >
-          {title && <h1 className="text-3xl font-bold break-words">{title}</h1>}
+          {title && <h1 className="text-3xl font-bold break-words md:text-4xl">{title}</h1>}
           {subtitle && <p className="mt-2 text-lg break-words">{subtitle}</p>}
           {resolved &&
             (!interactive ? (
@@ -78,15 +78,14 @@ const Block = ({ component, theme, publicKey, products, productsLoading, pages, 
     case 'TEXT_BLOCK':
       return (
         <div
-          className={`${paddingClass(layout, 'p-10')} border text-center ${cornersClass(layout, 'rounded-lg')} my-4 shadow-sm`}
+          className={`${paddingClass(layout, 'p-6')} border border-slate-200 text-left ${cornersClass(layout, 'rounded-md')} my-2 shadow-sm`}
           style={{
-            backgroundColor: background ?? theme.backgroundColor,
+            backgroundColor: background ?? '#ffffff',
             color: background ? readableTextOn(background) : theme.textColor,
-            borderColor: theme.primaryColor,
           }}
         >
-          {component.props.heading && <h2 className="text-2xl font-bold mb-2 break-words">{component.props.heading}</h2>}
-          <p className="whitespace-pre-wrap break-words italic">{component.props.content}</p>
+          {component.props.heading && <h2 className="text-xl font-bold mb-2 break-words">{component.props.heading}</h2>}
+          <p className={`whitespace-pre-wrap break-words ${component.props.heading ? '' : 'italic'}`}>{component.props.content}</p>
         </div>
       );
     case 'CONTACT_FORM':

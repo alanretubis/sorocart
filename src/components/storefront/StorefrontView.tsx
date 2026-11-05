@@ -4,6 +4,8 @@ import React from 'react';
 import { StoreComponent, StoreNavigation as StoreNavigationConfig, StorePage, StoreTheme } from '@/types/store';
 import { ProductDTO } from '@/types/product';
 import { ComponentRenderer } from '@/components/builder/ComponentRenderer';
+import { readableTextOn } from '@/lib/blockLayout';
+import { fontStack } from '@/lib/themePresets';
 import { StoreNavigation } from '@/components/storefront/StoreNavigation';
 
 interface Props {
@@ -29,7 +31,8 @@ export function StorefrontView({ components, theme, publicKey, products, product
       style={{ backgroundColor: theme.backgroundColor, color: theme.textColor }}
     >
       <StoreNavigation navigation={navigation} pages={pages} basePath={basePath} activeSlug={activeSlug} theme={theme} />
-      <div className="max-w-4xl mx-auto p-8 w-full min-w-0 break-words" style={{ fontFamily: theme.fontFamily }}>
+      <div className="flex w-full min-w-0 flex-col" style={{ fontFamily: fontStack(theme) }}>
+      <div className="mx-auto w-full max-w-7xl min-w-0 flex-1 break-words p-3 md:p-6">
         {pageNotFound ? (
           <div className="text-center p-10 text-slate-500">
             <p>We couldn&apos;t find that page.</p>
@@ -57,7 +60,10 @@ export function StorefrontView({ components, theme, publicKey, products, product
             ))}
           </div>
         )}
-        <footer className="mt-12 px-4 py-3 rounded-lg border-t border-slate-200 bg-slate-50 text-center text-xs text-slate-600">Powered by SoroCart · Built on Stellar</footer>
+      </div>
+      <footer className="mt-8 px-4 py-6 text-center text-xs" style={{ backgroundColor: theme.primaryColor, color: readableTextOn(theme.primaryColor) }}>
+        Powered by SoroCart · Built on Stellar
+      </footer>
       </div>
     </div>
   );
