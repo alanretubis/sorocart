@@ -154,6 +154,6 @@ test('confirming Marketplace replaces the store and the picker stays hidden', as
   await userEvent.click(screen.getByRole('button', { name: 'Replace store' }));
   expect(updateDraft).toHaveBeenCalledTimes(1);
   const saved: StoreDraft = updateDraft.mock.calls[0][0];
-  expect(saved.navigation?.style).toBe('navbar');
+  expect(saved.navigation?.style).toBe('header');
   expect(screen.queryByRole('heading', { name: 'Choose a starting point' })).not.toBeInTheDocument();
 });

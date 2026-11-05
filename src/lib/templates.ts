@@ -91,7 +91,7 @@ function buildMarketplace(newId: () => string): StoreDraft {
       },
     ],
     navigation: {
-      style: 'navbar',
+      style: 'header',
       brand: 'My Store',
       links: [
         { id: newId(), label: 'Home', target: { kind: 'page', pageId: HOME_PAGE_ID } },
@@ -107,7 +107,7 @@ export const STORE_TEMPLATES: readonly StoreTemplate[] = [
     id: 'marketplace',
     name: 'Marketplace',
     description:
-      "A ready-to-edit shop: a promotional banner, Featured products and three highlights on Home, a Deals page, a Contact page and a navigation bar.",
+      "A ready-to-edit shop: a promotional banner, Featured products and three highlights on Home, a Deals page, a Contact page and a header with product search.",
     build: buildMarketplace,
   },
   {

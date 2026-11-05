@@ -4,12 +4,20 @@ import { canvasCell, hero, isDesktop, openBuilder, ordered, textBlock } from './
 import { pagesPanel, storePage } from './helpers/builder';
 import { formatViolations, staleExceptions, unexpectedViolations } from './helpers/axe';
 import type { A11yException, ScanPage } from './helpers/axe';
-import { computedStyle, contrastRatio } from './helpers/layout';
+import { computedStyle, contrastRatio, noHorizontalOverflow } from './helpers/layout';
 import { reviewShot } from './helpers/review-shots';
 import type { StoreApi } from './helpers/store';
 import type { StoreComponent, StoreTheme } from '../../src/types/store';
 // The app's own list (pure data; its only import is a type), so every preset the app offers is scanned.
 import { THEME_PRESETS } from '../../src/lib/themePresets';
+
+const PNG_1X1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+const IMAGE_URL = 'https://images.test/photo.png';
+
+/** Answers every request to the test image host with a 1x1 PNG; register before navigating. */
+async function serveImages(page: Page): Promise<void> {
+  await page.route('https://images.test/**', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: PNG_1X1 }));
+}
 
 const ALL_PAGES: ScanPage[] = ['builder', 'storefront', 'preview'];
 const SMALL_TEXT = 'Small text (12-14px, normal weight) needs 4.5:1 (WCAG 1.4.3).';
@@ -239,6 +247,47 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
     await page.goto(`/store/${publicKey}`);
     await waitForStorefront(page, MARKETPLACE_HERO);
     await reviewShot(page, 'marketplace-storefront');
+    await expectNoViolations(page, 'storefront');
+  });
+
+  test('the Marketplace storefront header', async ({ owner }) => {
+    const { page, api, publicKey } = owner;
+    await openBuilder(page, 0);
+    await page.getByRole('region', { name: 'Choose a starting point' }).getByRole('button', { name: 'Apply' }).click();
+    await expect.poll(async () => (await api.readDraft()).navigation?.style).toBe('header');
+    await api.publish();
+    await page.goto(`/store/${publicKey}`);
+    await waitForStorefront(page, MARKETPLACE_HERO);
+    await expect(page.getByRole('search').getByRole('searchbox', { name: 'Search products' })).toBeVisible();
+    await reviewShot(page, 'marketplace-header');
+    await expectNoViolations(page, 'storefront');
+  });
+
+  test('a product results page', async ({ owner }) => {
+    const { page, api, publicKey } = owner;
+    await api.addProduct({ name: 'Ceramic mug', priceAmount: 20 });
+    await api.addProduct({ name: 'Mug warmer', priceAmount: 12 });
+    await api.addProduct({ name: 'Steel bottle', priceAmount: 5 });
+    await api.saveDraft({ components: ordered([hero('h', HERO_TITLE)]), navigation: { style: 'header', brand: 'Test brand', links: [] } });
+    await api.publish();
+    await page.goto(`/store/${publicKey}/products?q=mug`);
+    await expect(page.getByText('Ceramic mug', { exact: true })).toBeVisible();
+    await expect(page.getByText('Steel bottle')).toHaveCount(0);
+    await expect(page.getByText(/^Loading (store|products)\.\.\.$/)).toHaveCount(0);
+    await reviewShot(page, 'product-results');
+    await expectNoViolations(page, 'storefront');
+  });
+
+  test('a hero with a background image', async ({ owner }) => {
+    const { page, api, publicKey } = owner;
+    await serveImages(page);
+    const base = hero('h', HERO_TITLE);
+    if (base.type !== 'HERO') throw new Error('expected a hero block');
+    await api.saveDraft({ components: ordered([{ ...base, props: { ...base.props, imageUrl: IMAGE_URL } }, textBlock('t', 'Below the hero')]) });
+    await api.publish();
+    await page.goto(`/store/${publicKey}`);
+    await waitForStorefront(page, HERO_TITLE);
+    await reviewShot(page, 'hero-image');
     await expectNoViolations(page, 'storefront');
   });
 });
