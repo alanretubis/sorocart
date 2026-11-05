@@ -57,6 +57,8 @@ interface SaveSession {
   // Result of the most recent finished save, which is the one carrying the
   // latest draft once nothing is in flight or pending.
   lastOk: boolean;
+  // Edits made while auto-save was off that no save has been queued for yet.
+  unsaved: boolean;
   waiters: Array<() => void>;
 }
 
@@ -66,6 +68,7 @@ const newSession = (key: string | null): SaveSession => ({
   pending: null,
   latest: null,
   lastOk: true,
+  unsaved: false,
   waiters: [],
 });
 const isBusy = (s: SaveSession) => s.inFlight || s.pending !== null;
@@ -94,7 +97,13 @@ async function postDraft(body: string): Promise<{ ok: true } | { ok: false; erro
   }
 }
 
-export function useStoreLayout(publicKey: string | null) {
+interface StoreLayoutOptions {
+  // When false, edits stay on screen and are only sent by flushSaves (the Save
+  // button, Publish). Defaults to true, the behaviour every other caller has.
+  autoSave?: boolean;
+}
+
+export function useStoreLayout(publicKey: string | null, { autoSave = true }: StoreLayoutOptions = {}) {
   const [draft, setDraft] = useState<StoreDraft>(EMPTY_DRAFT);
   // The latest draft, so a patch is always applied to the newest values and
   // never to a stale render's copy.
@@ -132,6 +141,9 @@ export function useStoreLayout(publicKey: string | null) {
   // the key changed still sees the current state when it finally runs.
   const loadedKeyRef = useRef<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // Mirrors of the current session's unsaved and in-flight state, for the UI.
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     // Nothing from the previous wallet (or the previous attempt) may carry
@@ -145,6 +157,8 @@ export function useStoreLayout(publicKey: string | null) {
     draftRef.current = EMPTY_DRAFT;
     setDraft(EMPTY_DRAFT);
     setSaveError(null);
+    setHasUnsavedChanges(false);
+    setIsSaving(false);
     setLoadedKey(null);
     setFailedKey(null);
     if (!publicKey) return;
@@ -184,7 +198,7 @@ export function useStoreLayout(publicKey: string | null) {
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
       const session = sessionRef.current;
-      if (session && (isBusy(session) || !session.lastOk)) {
+      if (session && (isBusy(session) || session.unsaved || !session.lastOk)) {
         e.preventDefault();
         e.returnValue = '';
       }
@@ -192,6 +206,13 @@ export function useStoreLayout(publicKey: string | null) {
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, []);
+
+  // Turning auto-save on sends whatever was held back while it was off.
+  useEffect(() => {
+    if (autoSave && sessionRef.current?.unsaved) void flushSaves();
+    // flushSaves is recreated every render; only the switch should trigger this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoSave]);
 
   const retryLoad = () => {
     if (!loadError) return;
@@ -205,6 +226,7 @@ export function useStoreLayout(publicKey: string | null) {
     if (session.inFlight) return;
     session.inFlight = true;
     busySessionsRef.current.add(session);
+    if (sessionRef.current === session) setIsSaving(true);
     try {
       while (session.pending !== null) {
         const body = session.pending;
@@ -216,6 +238,7 @@ export function useStoreLayout(publicKey: string | null) {
     } finally {
       session.inFlight = false;
       busySessionsRef.current.delete(session);
+      if (sessionRef.current === session) setIsSaving(false);
       wakeWaiters(session);
     }
   };
@@ -223,8 +246,13 @@ export function useStoreLayout(publicKey: string | null) {
   const queueSave = (session: SaveSession, body: string) => {
     session.latest = body;
     session.pending = body;
+    session.unsaved = false;
+    if (sessionRef.current === session) setHasUnsavedChanges(false);
     void pump(session);
   };
+
+  const bodyOf = (key: string, d: StoreDraft) =>
+    JSON.stringify({ publicKey: key, layout: d.components, theme: d.theme, pages: d.pages, navigation: d.navigation });
 
   // Applies a patch to the latest draft and saves it. Does nothing at all
   // until this key has loaded successfully: anything on screen before then is
@@ -236,16 +264,12 @@ export function useStoreLayout(publicKey: string | null) {
     const next: StoreDraft = { ...draftRef.current, ...defined };
     draftRef.current = next;
     setDraft(next);
-    queueSave(
-      session,
-      JSON.stringify({
-        publicKey,
-        layout: next.components,
-        theme: next.theme,
-        pages: next.pages,
-        navigation: next.navigation,
-      }),
-    );
+    if (autoSave) {
+      queueSave(session, bodyOf(publicKey, next));
+    } else {
+      session.unsaved = true;
+      setHasUnsavedChanges(true);
+    }
   };
 
   const waitForIdle = async (session: SaveSession) => {
@@ -263,6 +287,9 @@ export function useStoreLayout(publicKey: string | null) {
   const flushSaves = async (): Promise<boolean> => {
     const session = sessionRef.current;
     if (!publicKey || !session || session.key !== publicKey || loadedKeyRef.current !== publicKey) return false;
+    // Edits held back while auto-save was off are sent now: Save, Publish and
+    // switching auto-save on all come through here.
+    if (session.unsaved) queueSave(session, bodyOf(publicKey, draftRef.current));
     await waitForIdle(session);
     if (sessionRef.current !== session) return false;
     if (session.lastOk || session.latest === null) return true;
@@ -301,6 +328,8 @@ export function useStoreLayout(publicKey: string | null) {
     navigation: draft.navigation,
     updateDraft,
     saveError,
+    hasUnsavedChanges,
+    isSaving,
     flushSaves,
     refreshDraft,
     isLoading,

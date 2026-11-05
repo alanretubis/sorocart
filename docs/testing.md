@@ -200,7 +200,6 @@ npm run test:e2e:ui            # Playwright UI mode
   - `A11Y-001` meta-viewport: `maximumScale: 1` in `src/app/layout.tsx` blocks pinch-zoom. Fix: remove `maximumScale`.
   - `A11Y-004` color-contrast: "No products available yet." (slate-500 on slate-100, 4.34:1). Fix: slate-600.
   - `A11Y-005` color-contrast: builder "Disconnect" (red-500 on white, 3.76:1). Fix: red-600/700.
-  - `A11Y-006` color-contrast: "Draft auto-saving" badge (green-600 on green-50, 3.14:1). Fix: green-700.
   - `A11Y-007` color-contrast: Manage Products "N/A" thumbnail (slate-400 on slate-200, 2.07:1). Fix: slate-600, at least text-xs.
   - `A11Y-008` color-contrast: Manage Products "Delete" (red-500 on slate-50, 3.59:1). Fix: red-700.
   - `A11Y-009` color-contrast: inactive block-settings tab (slate-500 on slate-100, 4.34:1). Fix: darker `--muted-foreground`.

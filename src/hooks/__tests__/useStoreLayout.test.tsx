@@ -471,3 +471,79 @@ describe('beforeunload warning', () => {
     expect(fire()).toBe(false);
   });
 });
+
+describe('auto-save off', () => {
+  async function renderManual(key = 'K1') {
+    const net = mockFetch({ [key]: loaded() });
+    const hook = renderHook(
+      ({ autoSave }: { autoSave: boolean }) => useStoreLayout(key, { autoSave }),
+      { initialProps: { autoSave: false } },
+    );
+    await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
+    return { net, ...hook };
+  }
+
+  test('edits update the draft and mark it unsaved, but send nothing', async () => {
+    const { result, net } = await renderManual();
+    expect(result.current.hasUnsavedChanges).toBe(false);
+    act(() => result.current.updateDraft({ theme: red }));
+    expect(result.current.theme).toEqual(red);
+    expect(result.current.hasUnsavedChanges).toBe(true);
+    expect(net.posts).toHaveLength(0);
+  });
+
+  test('flushSaves sends the latest draft once and clears the unsaved mark', async () => {
+    const { result, net } = await renderManual();
+    act(() => result.current.updateDraft({ theme: red }));
+    act(() => result.current.updateDraft({ components: [hero('a', 'Edited')] }));
+    let done: boolean | undefined;
+    act(() => { void result.current.flushSaves().then((ok) => { done = ok; }); });
+    expect(net.posts).toHaveLength(1);
+    expect(net.posts[0].body.theme).toEqual(red);
+    expect(net.posts[0].body.layout[0]).toMatchObject({ props: { title: 'Edited' } });
+    expect(result.current.hasUnsavedChanges).toBe(false);
+    await waitFor(() => expect(result.current.isSaving).toBe(true));
+    await act(async () => net.posts[0].respond(true));
+    await waitFor(() => expect(done).toBe(true));
+    expect(result.current.isSaving).toBe(false);
+  });
+
+  test('flushSaves sends nothing when there is nothing unsaved', async () => {
+    const { result, net } = await renderManual();
+    await expect(result.current.flushSaves()).resolves.toBe(true);
+    expect(net.posts).toHaveLength(0);
+  });
+
+  test('turning auto-save on sends the held-back edits', async () => {
+    const { result, net, rerender } = await renderManual();
+    act(() => result.current.updateDraft({ theme: red }));
+    expect(net.posts).toHaveLength(0);
+    rerender({ autoSave: true });
+    await waitFor(() => expect(net.posts).toHaveLength(1));
+    expect(net.posts[0].body.theme).toEqual(red);
+    await act(async () => net.posts[0].respond(true));
+    expect(result.current.hasUnsavedChanges).toBe(false);
+  });
+
+  test('warns before the tab closes while edits are unsaved', async () => {
+    const { result, net } = await renderManual();
+    const fire = () => {
+      const e = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    expect(fire()).toBe(false);
+    act(() => result.current.updateDraft({ theme: red }));
+    expect(fire()).toBe(true);
+    act(() => { void result.current.flushSaves(); });
+    await act(async () => net.posts[0].respond(true));
+    expect(fire()).toBe(false);
+  });
+
+  test('with the default (auto-save on) an edit is sent straight away and nothing is unsaved', async () => {
+    const { result, net } = await renderLoaded();
+    act(() => result.current.updateDraft({ theme: red }));
+    expect(net.posts).toHaveLength(1);
+    expect(result.current.hasUnsavedChanges).toBe(false);
+  });
+});

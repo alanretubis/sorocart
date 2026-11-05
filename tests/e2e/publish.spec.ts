@@ -15,7 +15,7 @@ const heroTitle = async (api: StoreApi): Promise<string | undefined> => {
   return c?.type === 'HERO' ? c.props.title : undefined;
 };
 
-/** Edits the Home hero's title in the builder and waits for the autosave to store it. */
+/** Edits the Home hero's title in the builder and waits for auto-save to store it (the owner fixture turns it on). */
 async function editHeroTitle(page: Page, api: StoreApi, title: string): Promise<void> {
   const edit = page.getByRole('button', { name: 'Edit hero block' });
   // The Edit button toggles the settings panel; open it only if it is closed.

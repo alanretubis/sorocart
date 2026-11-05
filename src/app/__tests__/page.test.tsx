@@ -48,6 +48,8 @@ const layout = (over: { components?: StoreComponent[]; pages?: StorePage[]; isLo
     navigation: null,
     updateDraft: over.updateDraft ?? jest.fn(),
     saveError: null,
+    hasUnsavedChanges: false,
+    isSaving: false,
     flushSaves: jest.fn(async () => true),
     refreshDraft: jest.fn(async () => 'unchanged' as const),
     isLoading: over.isLoading ?? false,
@@ -106,4 +108,21 @@ test('a loaded store with content offers Start from template, and confirming foc
   expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Editing: Home' })).toHaveFocus();
   expect(mockToast).toHaveBeenCalledTimes(1);
+});
+
+test('the builder starts with auto-save off, and the switch turns it on and remembers it', async () => {
+  window.localStorage.clear();
+  layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)] });
+  const { unmount } = render(<Home />);
+  const toggle = screen.getByRole('switch', { name: 'Auto-save' });
+  expect(toggle).not.toBeChecked();
+  expect(mockLayout).toHaveBeenLastCalledWith(KEY, { autoSave: false });
+  await userEvent.click(toggle);
+  expect(toggle).toBeChecked();
+  expect(mockLayout).toHaveBeenLastCalledWith(KEY, { autoSave: true });
+  unmount();
+  layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)] });
+  render(<Home />);
+  expect(await screen.findByRole('switch', { name: 'Auto-save' })).toBeChecked();
+  window.localStorage.clear();
 });

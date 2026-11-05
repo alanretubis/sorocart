@@ -356,7 +356,6 @@ export const Canvas = ({
     >
       <div className="flex justify-between items-center mb-6">
         <h2 className="text-2xl font-bold" style={{ color: theme.textColor }}>Store Preview</h2>
-        <span className="text-xs text-green-600 font-medium bg-green-50 px-2 py-1 rounded border border-green-100">Draft auto-saving</span>
       </div>
       {/* The palette shares the blocks' drag context so its items can be
           dropped among them; each has its own grip, apart from the blocks'. */}
