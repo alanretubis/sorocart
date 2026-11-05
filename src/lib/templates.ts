@@ -24,7 +24,7 @@ const MARKETPLACE_THEME: StoreTheme = {
 
 // A third of the row; a small minimum height makes the three boxes in a row
 // the same height instead of each hugging its own text.
-const third: BlockLayout = { ...DEFAULT_LAYOUT, span: 4, minHeight: 'sm' };
+const third: BlockLayout = { ...DEFAULT_LAYOUT, span: 4, minHeight: 'sm', background: '#ffffff' };
 
 const hero = (id: string, position: number, title: string, subtitle: string, button?: { label: string; link: LinkTarget }): StoreComponent => ({
   id,
