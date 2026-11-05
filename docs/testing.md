@@ -176,13 +176,13 @@ Jest (jsdom) cannot check layout, real pointer input or scrolling, so `tests/e2e
 
 ```bash
 npx playwright install chromium   # once per machine (CI uses `npx playwright install --with-deps chromium`)
-docker compose up -d db        # Postgres must be running (port 5432 is published)
+docker compose up -d db        # only if you have no other Postgres on localhost:5432 (any container or install works)
 scripts/test-db.sh             # creates sorocart_test if missing, then `prisma db push` into it
 npm run test:e2e               # headless, `desktop` (1280x800) and `mobile` (375x667 touch) projects
 npm run test:e2e:ui            # Playwright UI mode
 ```
 
-- `scripts/test-db.sh` refuses to run unless the target database is exactly `sorocart_test`. Override the connection with `E2E_DATABASE_URL` (default `postgresql://postgres:postgres@localhost:5432/sorocart_test?schema=public`). `playwright.config.ts` enforces the same rule (`tests/e2e/helpers/test-db-url.ts`) and throws at load time for any other database name. The development database `sorocart` is never touched.
+- `scripts/test-db.sh` needs Postgres reachable on `localhost:5432` (any container or install). It uses `psql` if installed, otherwise `docker compose exec db psql`, and stops with "Could not reach Postgres" if neither works. It refuses to run unless the target database is exactly `sorocart_test`. Override the connection with `E2E_DATABASE_URL` (default `postgresql://postgres:postgres@localhost:5432/sorocart_test?schema=public`). `playwright.config.ts` enforces the same rule (`tests/e2e/helpers/test-db-url.ts`) and throws at load time for any other database name. The development database `sorocart` is never touched.
 - Isolation from the dev app: Playwright builds into `.next-e2e` (`NEXT_DIST_DIR`) and serves on port 3100, so the dev server on port 3000 and its `.next` build keep running. A server already listening on 3100 is NOT reused by default, because it may have been built against another database. Set `E2E_REUSE_SERVER=1` to reuse one locally for faster reruns, only if you started it yourself against `sorocart_test`; CI always starts a fresh one.
 - Artifacts (traces, failure screenshots) and review screenshots are saved under `test-results/` (reports in `playwright-report/`). They are git-ignored and **never committed**; there are no baseline images or pixel comparisons. Tests assert layout, computed styles and behaviour instead.
 
@@ -210,9 +210,9 @@ npm run test:e2e:ui            # Playwright UI mode
 ### UI check before every commit and in CI
 Rule: every feature branch that changes what a user sees adds or updates a browser test, and the UI check passes before each commit. Screenshots are never committed. In plans, a task's browser-check step is "the browser spec passes", not a manual look at the app.
 
-- `npm run test:ui` is the UI check: `npx tsc --noEmit`, `npm run test:ci`, `scripts/test-db.sh` (Postgres must be up: `docker compose up -d db`) and `npm run test:e2e`. Run it on the host.
+- `npm run test:ui` is the UI check: `npx tsc --noEmit`, `npm run test:ci`, `scripts/test-db.sh` (Postgres must be reachable on `localhost:5432`; `docker compose up -d db` if you have none) and `npm run test:e2e`. Run it on the host.
 - Enable the pre-commit hook once per clone with `npm run prepare` (sets `git config core.hooksPath .githooks`; `npm install` also runs it). The setting is shared by all worktrees of the clone. The hook (`.githooks/pre-commit`) runs `scripts/ui-check.sh` from the root of the current checkout, so it works in linked worktrees.
 - `scripts/ui-check.sh` runs `npm run test:ui` only when the staged changes (including deletions and moves) touch `src/` outside `__tests__` folders, `tests/e2e/` or `playwright.config.ts`; any other commit (docs, unit tests only) passes immediately. A failure blocks the commit.
 - Emergency bypass: `SKIP_UI_CHECK=1 git commit ...` prints a warning and skips the check. Note the reason in the pull-request description; CI still runs the browser tests. Agents follow the same rule and do not bypass it.
-- `npm run test:hooks` (`tests/hooks/ui-check.test.sh`) tests the hook and the script in a throwaway git repository with a stubbed `npm`.
-- CI: the `e2e` job in `.github/workflows/test.yml` starts a Postgres 15 service container whose database is `sorocart_test`, sets `E2E_DATABASE_URL` to it, syncs the schema with `prisma db push` (`scripts/test-db.sh` needs `docker compose`, so it is not used there), installs Chromium and runs `npm run test:e2e` on a fresh build. `playwright-report/` and `test-results/` (traces, failure and review screenshots) are uploaded as the `playwright-artifacts` artifact on every run, pass or fail, and kept for 14 days.
+- `npm run test:hooks` runs `tests/hooks/ui-check.test.sh` (the hook and the script in a throwaway git repository with a stubbed `npm`) and `tests/hooks/test-db.test.sh` (`scripts/test-db.sh` with stubbed `psql`, `docker` and `npx`).
+- CI: the `e2e` job in `.github/workflows/test.yml` starts a Postgres 15 service container whose database is `sorocart_test`, sets `E2E_DATABASE_URL` to it, syncs the schema with `prisma db push` (the service container is used directly, so `scripts/test-db.sh` is not needed there), installs Chromium and runs `npm run test:e2e` on a fresh build. `playwright-report/` and `test-results/` (traces, failure and review screenshots) are uploaded as the `playwright-artifacts` artifact on every run, pass or fail, and kept for 14 days.
