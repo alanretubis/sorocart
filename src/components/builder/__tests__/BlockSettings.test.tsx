@@ -368,3 +368,72 @@ describe('product grid columns', () => {
     expect('columns' in next.props).toBe(false);
   });
 });
+
+describe('image controls', () => {
+  test('the hero settings edit the background image address', () => {
+    const onChange = jest.fn();
+    const hero = createComponent('HERO', 'h', 0);
+    if (hero.type !== 'HERO') throw new Error('expected a hero block');
+    const { rerender } = render(<BlockSettings component={hero} pages={pages} onChange={onChange} />);
+    fireEvent.change(screen.getByLabelText('Background image address'), { target: { value: 'https://images.test/a.png' } });
+    expect(onChange).toHaveBeenLastCalledWith({ ...hero, props: { ...hero.props, imageUrl: 'https://images.test/a.png' } });
+
+    const withImage = { ...hero, props: { ...hero.props, imageUrl: 'https://images.test/a.png' } };
+    rerender(<BlockSettings component={withImage} pages={pages} onChange={onChange} />);
+    fireEvent.change(screen.getByLabelText('Background image address'), { target: { value: '' } });
+    const cleared = onChange.mock.calls[onChange.mock.calls.length - 1][0] as StoreComponent;
+    expect(cleared.type === 'HERO' && 'imageUrl' in cleared.props).toBe(false);
+  });
+
+  test('a whitespace-only hero address removes the key', () => {
+    const onChange = jest.fn();
+    const hero = createComponent('HERO', 'h', 0);
+    if (hero.type !== 'HERO') throw new Error('expected a hero block');
+    const withImage = { ...hero, props: { ...hero.props, imageUrl: 'https://images.test/a.png' } };
+    render(<BlockSettings component={withImage} pages={pages} onChange={onChange} />);
+    fireEvent.change(screen.getByLabelText('Background image address'), { target: { value: '   ' } });
+    const next = onChange.mock.calls[0][0] as StoreComponent;
+    expect(next.type === 'HERO' && 'imageUrl' in next.props).toBe(false);
+  });
+
+  test('the image settings edit address, alt text, caption and aspect', async () => {
+    const onChange = jest.fn();
+    const image = createComponent('IMAGE', 'i', 0);
+    if (image.type !== 'IMAGE') throw new Error('expected an image block');
+    render(<BlockSettings component={image} pages={pages} onChange={onChange} />);
+    fireEvent.change(screen.getByLabelText('Image address'), { target: { value: 'https://images.test/b.png' } });
+    expect(onChange).toHaveBeenLastCalledWith({ ...image, props: { ...image.props, imageUrl: 'https://images.test/b.png' } });
+    fireEvent.change(screen.getByLabelText('Alt text'), { target: { value: 'A cat' } });
+    expect(onChange).toHaveBeenLastCalledWith({ ...image, props: { ...image.props, alt: 'A cat' } });
+    fireEvent.change(screen.getByLabelText('Caption'), { target: { value: 'Sleepy' } });
+    expect(onChange).toHaveBeenLastCalledWith({ ...image, props: { ...image.props, caption: 'Sleepy' } });
+    await chooseOption('Aspect ratio', 'Wide (16:9)');
+    expect(onChange).toHaveBeenLastCalledWith({ ...image, props: { ...image.props, aspect: '16:9' } });
+  });
+
+  test('a whitespace-only image address is stored as empty', () => {
+    const onChange = jest.fn();
+    const image = createComponent('IMAGE', 'i', 0);
+    if (image.type !== 'IMAGE') throw new Error('expected an image block');
+    const withImage = { ...image, props: { ...image.props, imageUrl: 'https://images.test/b.png' } };
+    render(<BlockSettings component={withImage} pages={pages} onChange={onChange} />);
+    fireEvent.change(screen.getByLabelText('Image address'), { target: { value: '  ' } });
+    expect(onChange).toHaveBeenLastCalledWith({ ...withImage, props: { ...withImage.props, imageUrl: '' } });
+  });
+
+  test('an address that is not a valid https/http address shows a hint', () => {
+    const onChange = jest.fn();
+    const image = createComponent('IMAGE', 'i', 0);
+    if (image.type !== 'IMAGE') throw new Error('expected an image block');
+    const { rerender } = render(<BlockSettings component={image} pages={pages} onChange={onChange} />);
+    const input = screen.getByLabelText('Image address');
+    expect(input).toHaveAttribute('aria-invalid', 'false');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.change(input, { target: { value: 'javascript:alert(1)' } });
+    // The value is still saved, so the owner sees the server's refusal.
+    expect(onChange).toHaveBeenLastCalledWith({ ...image, props: { ...image.props, imageUrl: 'javascript:alert(1)' } });
+    rerender(<BlockSettings component={{ ...image, props: { ...image.props, imageUrl: 'javascript:alert(1)' } }} pages={pages} onChange={onChange} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Use an address that starts with https://');
+    expect(screen.getByLabelText('Image address')).toHaveAttribute('aria-invalid', 'true');
+  });
+});

@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { BlockLayout, BlockSpan, StoreComponent, StorePage } from '@/types/store';
+import { BlockLayout, BlockSpan, ImageAspect, StoreComponent, StorePage } from '@/types/store';
 import { CORNERS, DEFAULT_LAYOUT, HEX_COLOR, MIN_HEIGHTS, PADDINGS, SPANS, isDefaultLayout, layoutOf, withLayout } from '@/lib/blockLayout';
-import { GRID_COLUMNS, MAX_CONTENT, MAX_LABEL, MAX_SUBTITLE, MAX_TITLE, resolveLink } from '@/lib/storeContent';
+import { GRID_COLUMNS, IMAGE_ASPECTS, MAX_ALT, MAX_CAPTION, MAX_CONTENT, MAX_LABEL, MAX_SUBTITLE, MAX_TITLE, MAX_URL, resolveLink, safeImageSrc } from '@/lib/storeContent';
 import { LinkPicker } from './LinkPicker';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -41,6 +41,34 @@ const TextField = ({ id, label, value, max, multiline, onChange }: TextFieldProp
     )}
   </div>
 );
+
+const ASPECT_LABELS: Record<ImageAspect, string> = { auto: 'Auto', '1:1': 'Square (1:1)', '4:3': 'Landscape (4:3)', '16:9': 'Wide (16:9)' };
+
+// The address is saved as typed (the server refuses a bad one), but the owner is told early.
+const AddressField = ({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (value: string) => void }) => {
+  const invalid = value.trim() !== '' && !safeImageSrc(value.trim());
+  return (
+    <div>
+      <Label htmlFor={id} className={labelClass}>{label}</Label>
+      <Input
+        id={id}
+        type="text"
+        value={value}
+        maxLength={MAX_URL}
+        placeholder="https://"
+        aria-invalid={invalid}
+        aria-describedby={invalid ? `${id}-error` : undefined}
+        onChange={(e) => onChange(e.target.value)}
+        className={fieldClass}
+      />
+      {invalid && (
+        <p id={`${id}-error`} role="alert" className="mt-1 text-xs text-red-600">
+          Use an address that starts with https://
+        </p>
+      )}
+    </div>
+  );
+};
 
 const SPAN_LABELS: Record<BlockSpan, string> = {
   3: 'Quarter (3 of 12)',
@@ -189,6 +217,13 @@ export const BlockSettings = ({ component, pages, onChange }: Props) => {
     case 'HERO': {
       const { props } = component;
       const set = (patch: Partial<typeof props>) => onChange({ ...component, props: { ...props, ...patch } });
+      // An empty (or blank) address stores no key at all.
+      const setImageUrl = (value: string) => {
+        const next = { ...props };
+        if (value.trim() === '') delete next.imageUrl;
+        else next.imageUrl = value;
+        onChange({ ...component, props: next });
+      };
       const hiddenButton = props.buttonLabel.trim() !== '' && (!props.buttonLink || !resolveLink(props.buttonLink, pages, ''));
       fields = (
         <>
@@ -199,6 +234,7 @@ export const BlockSettings = ({ component, pages, onChange }: Props) => {
           {hiddenButton && (
             <p className="text-xs text-amber-700">The button won&apos;t show until you choose a link.</p>
           )}
+          <AddressField id={fid('image')} label="Background image address" value={props.imageUrl ?? ''} onChange={setImageUrl} />
           <div>
             <Label htmlFor={fid('align')} className={labelClass}>Alignment</Label>
             <Select value={props.align} onValueChange={(value) => set({ align: value === 'left' ? 'left' : 'center' })}>
@@ -260,6 +296,19 @@ export const BlockSettings = ({ component, pages, onChange }: Props) => {
               </SelectContent>
             </Select>
           </div>
+        </>
+      );
+      break;
+    }
+    case 'IMAGE': {
+      const { props } = component;
+      const set = (patch: Partial<typeof props>) => onChange({ ...component, props: { ...props, ...patch } });
+      fields = (
+        <>
+          <AddressField id={fid('image')} label="Image address" value={props.imageUrl} onChange={(value) => set({ imageUrl: value.trim() === '' ? '' : value })} />
+          <TextField id={fid('alt')} label="Alt text" value={props.alt} max={MAX_ALT} onChange={(alt) => set({ alt })} />
+          <TextField id={fid('caption')} label="Caption" value={props.caption} max={MAX_CAPTION} onChange={(caption) => set({ caption })} />
+          <Choice id={fid('aspect')} label="Aspect ratio" value={props.aspect} options={IMAGE_ASPECTS} labels={ASPECT_LABELS} onChange={(aspect) => set({ aspect })} />
         </>
       );
       break;
