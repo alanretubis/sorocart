@@ -21,6 +21,8 @@ import { HOME_PAGE_ID } from '@/lib/storeContent';
 import { StoreComponent, StoreDraft } from '@/types/store';
 import { useStoreLayout } from '@/hooks/useStoreLayout';
 import { useProducts } from '@/hooks/useProducts';
+import { useAutoSavePreference } from '@/hooks/useAutoSavePreference';
+import { SaveControls } from '@/components/builder/SaveControls';
 import { useContactSubmissionCount } from '@/hooks/useContactSubmissionCount';
 
 export default function Home() {
@@ -41,7 +43,8 @@ export default function Home() {
   // (sidebar) and Canvas. Both must read and save the SAME copy: with separate
   // hook instances, a theme edit would persist stale components (deleting
   // blocks) and a canvas edit would persist a stale theme (reverting presets).
-  const layoutHook = useStoreLayout(isConnected ? publicKey : null);
+  const [autoSave, setAutoSave] = useAutoSavePreference();
+  const layoutHook = useStoreLayout(isConnected ? publicKey : null, { autoSave });
   // Single owner of products state, shared by ProductManager (sidebar) and
   // every PRODUCT_GRID block on the canvas so the preview stays in sync.
   const productsHook = useProducts(isConnected ? publicKey : null);
@@ -189,6 +192,13 @@ export default function Home() {
                 <SaveErrorBanner message={layoutHook.saveError} onRetry={() => { void layoutHook.flushSaves(); }} />
                 {!layoutHook.isLoading && (
                   <>
+                    <SaveControls
+                      autoSave={autoSave}
+                      onAutoSaveChange={setAutoSave}
+                      hasUnsavedChanges={layoutHook.hasUnsavedChanges}
+                      isSaving={layoutHook.isSaving}
+                      onSave={() => { void layoutHook.flushSaves(); }}
+                    />
                     {storeIsEmpty && <StartingPoint ready={draftReady} isEmpty onApply={applyTemplate} focusAfterApply={editingHeading} />}
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                       <h3 ref={editingHeading} tabIndex={-1} className="text-lg font-semibold text-slate-800 dark:text-white focus:outline-none">

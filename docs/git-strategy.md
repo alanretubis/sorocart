@@ -45,7 +45,7 @@ To ensure stability, features will be developed and merged in the following sequ
 
 ### Phase 6: Public Storefront & Shopping MVP
 - `feature/public-storefront`: `/store/{publicKey}` route rendering a store's published snapshot read-only for shoppers. Gates every feature below — no public shopping surface exists yet.
-- `feature/store-publish-preview`: Draft/publish split. Builder edits auto-save to a draft, `/store/{publicKey}` shows only the explicitly published snapshot, and `/store/{publicKey}/preview` shows the draft with a Publish action.
+- `feature/store-publish-preview`: Draft/publish split. Builder edits are saved to a draft (auto-save is off by default; the owner can switch it on, or press Save changes), `/store/{publicKey}` shows only the explicitly published snapshot, and `/store/{publicKey}/preview` shows the draft with a Publish action.
 - `feature/product-search-filter`: Client-side search/filter over the storefront's product grid.
 - `feature/low-stock-indicator`: Inventory threshold field plus a visual low-stock badge in the Product Manager.
 - `feature/theme-presets`: One-click starter theme presets in the Theme Editor, as an alternative to configuring colors from scratch.
