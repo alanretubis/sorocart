@@ -17,3 +17,6 @@ public/fallback-*.js
 test-results/
 playwright-report/
 playwright/.cache/
+
+# Local compose override (copy of docker-compose.override.example.yml)
+docker-compose.override.yml
