@@ -49,8 +49,7 @@ jobs:
       - run: npm ci
       - run: npx prisma generate
       - run: npx playwright install --with-deps chromium
-      # scripts/test-db.sh creates the database through `docker compose exec db`, which does not
-      # exist here; the service container already created sorocart_test, so only sync the schema.
+      # The service container already created sorocart_test, so only sync the schema.
       - name: Sync the Prisma schema into sorocart_test
         run: DATABASE_URL="$E2E_DATABASE_URL" npx prisma db push --skip-generate
       - run: npm run test:e2e

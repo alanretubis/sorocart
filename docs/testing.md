@@ -30,15 +30,15 @@ docker compose exec -T app npx tsc --noEmit
 ```
 After changing dependencies, rebuild with `docker compose up --build -d -V app` (`-V` refreshes the anonymous `node_modules` volume; never use `down -v`, which wipes the database).
 
+CI (`.github/workflows/test.yml`) runs on pull requests to `develop` and `main`: the `test` job runs `npx tsc --noEmit`, `npm run test:ci` and `npm run test:hooks`; the `e2e` job runs the browser tests (see [UI check before every commit and in CI](#ui-check-before-every-commit-and-in-ci)).
+
 ### Running the app against an existing database
-Use this when another checkout already runs Postgres on 5432. Fill in the placeholders, then start only the app:
+Use this when another checkout already runs Postgres on 5432. Copy the example, fill in the placeholders, then start only the app:
 ```bash
 cp docker-compose.override.example.yml docker-compose.override.yml
 docker compose up -d --no-deps app   # never plain `up`: it would start a second database and clash on 5432
 ```
 `docker-compose.override.yml` is git-ignored and local only; Compose loads it automatically, so while it exists it silently changes every `docker compose up`. Delete it to return to the default setup.
-
-CI (`.github/workflows/test.yml`) runs on pull requests to `develop` and `main`: the `test` job runs `npx tsc --noEmit`, `npm run test:ci` and `npm run test:hooks`; the `e2e` job runs the browser tests (see [UI check before every commit and in CI](#ui-check-before-every-commit-and-in-ci)).
 
 ---
 

@@ -17,6 +17,16 @@ if [ "$DB_NAME" != "sorocart_test" ]; then
   exit 1
 fi
 
+# Only URL form is accepted: a libpq key/value string would pass the checks
+# here but be read by psql as a different server and database.
+case "$URL" in
+  postgres://* | postgresql://*) ;;
+  *)
+    echo "Refusing to run: E2E_DATABASE_URL must start with postgresql://" >&2
+    exit 1
+    ;;
+esac
+
 # The part between "://" and the last "/" is user:password@host:port. An extra
 # "/" or "?" there (e.g. in an unescaped password) makes libpq read a different
 # host or database than the name guard above checked, so refuse it.

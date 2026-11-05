@@ -81,7 +81,9 @@ for label in psql docker; do
     "postgresql://postgres:postgres@localhost:5432/?schema=public" \
     "postgresql://postgres:5432/x@localhost:5432/sorocart_test" \
     "postgresql://postgres:a?b@localhost:5432/sorocart_test" \
-    "postgresql://postgres:a?b/c@localhost:5432/sorocart_test?schema=public"; do
+    "postgresql://postgres:a?b/c@localhost:5432/sorocart_test?schema=public" \
+    "host=evil.example dbname=x/sorocart_test" \
+    "localhost:5432/sorocart_test"; do
     run_db "$P" E2E_DATABASE_URL="$url"
     if [ "$RC" -eq 1 ] && grep -q 'Refusing to run' <<<"$ERR" \
       && [ ! -s "$PSQL_LOG" ] && [ ! -s "$DOCKER_LOG" ] && [ ! -s "$NPX_LOG" ]; then
