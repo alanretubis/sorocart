@@ -36,3 +36,4 @@ This document provides instructions for AI agents contributing to the SoroCart c
 - **Security:** Never commit private keys or seed phrases to Git. Use `.env` files.
 - **Blockchain Costs:** Always default to **Testnet** for all development.
 - **PWA Performance:** Keep the offline cache minimal. Do not store large binary files in IndexedDB.
+- **UI Checks:** A change to what a user sees adds or updates a browser test, and `npm run test:ui` passes before every commit (the pre-commit hook enforces it once `npm run prepare` is run; see `docs/testing.md`). Never commit screenshots.

@@ -4,7 +4,7 @@
 
 **Testing Requirement**
 
-Every feature branch must include automated tests before merging. Add unit/integration tests for new components or APIs, and ensure the test suite passes on CI. Include both passing and failing test examples in the documentation (see `docs/testing.md`).
+Every feature branch must include automated tests before merging. Add unit/integration tests for new components or APIs, and ensure the test suite passes on CI. Include both passing and failing test examples in the documentation (see `docs/testing.md`). Every feature branch that changes what a user sees adds or updates a browser test (`tests/e2e/`), and the UI check (`npm run test:ui`, enforced by the pre-commit hook) passes before each commit. Screenshots are never committed.
 SoroCart follows a **Feature-Branch Workflow** based on GitFlow principles but optimized for rapid PWA development.
 
 ### 1. Core Branches

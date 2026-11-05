@@ -30,7 +30,7 @@ docker compose exec -T app npx tsc --noEmit
 ```
 After changing dependencies, rebuild with `docker compose up --build -d -V app` (`-V` refreshes the anonymous `node_modules` volume; never use `down -v`, which wipes the database).
 
-CI (`.github/workflows/test.yml`) runs `npx tsc --noEmit` and `npm run test:ci` on pull requests to `develop` and `main`.
+CI (`.github/workflows/test.yml`) runs on pull requests to `develop` and `main`: the `test` job runs `npx tsc --noEmit`, `npm run test:ci` and `npm run test:hooks`; the `e2e` job runs the browser tests (see [UI check before every commit and in CI](#ui-check-before-every-commit-and-in-ci)).
 
 ---
 
@@ -160,6 +160,7 @@ Both scripts are defined in `package.json`.
 ## Checklist for Feature Branches
 - [ ] Added/updated unit tests for new components or hooks.
 - [ ] Added/updated integration tests for API routes.
+- [ ] If the branch changes what a user sees: added/updated a browser test in `tests/e2e/`, and `npm run test:ui` passed before each commit (screenshots are never committed).
 - [ ] All tests pass locally (`npm test`).
 - [ ] CI pipeline runs the tests and reports success.
 - [ ] Documented test cases (both passing and intentionally failing examples) in this file.
@@ -208,3 +209,13 @@ npm run test:e2e:ui            # Playwright UI mode
   - `A11Y-010` color-contrast: empty-canvas drop hint (opacity-60, 4.04:1). Fix: no opacity, slate-600.
 - The `contrast` describe in the same spec also measures computed colours (`contrastRatio`, at least 4.5:1) for each preset's hero title, subtitle and button, and for a block with a custom background.
 - `helpers/review-shots.ts`: `reviewShot(page, name)` saves a full-page PNG to `test-results/review/<project>-<name>.png` (Marketplace storefront, each preset's hero, the mixed-layout builder canvas, at both project widths). It asserts nothing; the images are for a person or agent to look at after a run and are never committed.
+
+### UI check before every commit and in CI
+Rule: every feature branch that changes what a user sees adds or updates a browser test, and the UI check passes before each commit. Screenshots are never committed. In plans, a task's browser-check step is "the browser spec passes", not a manual look at the app.
+
+- `npm run test:ui` is the UI check: `npx tsc --noEmit`, `npm run test:ci`, `scripts/test-db.sh` (Postgres must be up: `docker compose up -d db`) and `npm run test:e2e`. Run it on the host.
+- Enable the pre-commit hook once per clone with `npm run prepare` (sets `git config core.hooksPath .githooks`; `npm install` also runs it). The setting is shared by all worktrees of the clone. The hook (`.githooks/pre-commit`) runs `scripts/ui-check.sh` from the root of the current checkout, so it works in linked worktrees.
+- `scripts/ui-check.sh` runs `npm run test:ui` only when the staged changes (including deletions and moves) touch `src/` outside `__tests__` folders, `tests/e2e/` or `playwright.config.ts`; any other commit (docs, unit tests only) passes immediately. A failure blocks the commit.
+- Emergency bypass: `SKIP_UI_CHECK=1 git commit ...` prints a warning and skips the check. Note the reason in the pull-request description; CI still runs the browser tests. Agents follow the same rule and do not bypass it.
+- `npm run test:hooks` (`tests/hooks/ui-check.test.sh`) tests the hook and the script in a throwaway git repository with a stubbed `npm`.
+- CI: the `e2e` job in `.github/workflows/test.yml` starts a Postgres 15 service container whose database is `sorocart_test`, sets `E2E_DATABASE_URL` to it, syncs the schema with `prisma db push` (`scripts/test-db.sh` needs `docker compose`, so it is not used there), installs Chromium and runs `npm run test:e2e` on a fresh build. `playwright-report/` and `test-results/` (traces, failure and review screenshots) are uploaded as the `playwright-artifacts` artifact on every run, pass or fail, and kept for 14 days.
