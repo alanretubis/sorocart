@@ -198,8 +198,6 @@ npm run test:e2e:ui            # Playwright UI mode
 - Known failures live in `KNOWN_EXCEPTIONS` at the top of the spec. Each has a stable id, the axe rule, the kinds of page it applies to (`builder`, `storefront`, `preview`), the reason and the suggested fix. A document-level rule (`meta-viewport`) is disabled on those pages; an element exception accepts only nodes that match its exact selector and text for that rule, so every other element is still checked for that rule on every page. The `stale exceptions` tests scan a page known to show each entry with only its rule and no filtering, and fail with the id to remove once the app is fixed. Add an entry only for a genuine app issue reported to the owner; never to make a scan pass.
 - Current exceptions (to be filed by the owner; there is no issue tracker yet):
   - `A11Y-001` meta-viewport: `maximumScale: 1` in `src/app/layout.tsx` blocks pinch-zoom. Fix: remove `maximumScale`.
-  - `A11Y-002` color-contrast: product card "No image" (slate-400 on slate-200, 2.07:1). Fix: slate-600.
-  - `A11Y-003` color-contrast: product card "Inventory: n" (slate-400 on white, 2.56:1). Fix: slate-500 or darker.
   - `A11Y-004` color-contrast: "No products available yet." (slate-500 on slate-100, 4.34:1). Fix: slate-600.
   - `A11Y-005` color-contrast: builder "Disconnect" (red-500 on white, 3.76:1). Fix: red-600/700.
   - `A11Y-006` color-contrast: "Draft auto-saving" badge (green-600 on green-50, 3.14:1). Fix: green-700.

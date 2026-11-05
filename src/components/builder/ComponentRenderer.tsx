@@ -78,10 +78,11 @@ const Block = ({ component, theme, publicKey, products, productsLoading, pages, 
     case 'TEXT_BLOCK':
       return (
         <div
-          className={`${paddingClass(layout, 'p-6')} border border-slate-200 text-left ${cornersClass(layout, 'rounded-md')} my-2 shadow-sm`}
+          className={`${paddingClass(layout, 'p-6')} border text-left ${cornersClass(layout, 'rounded-md')} my-2 shadow-sm`}
           style={{
-            backgroundColor: background ?? '#ffffff',
+            backgroundColor: background ?? theme.backgroundColor,
             color: background ? readableTextOn(background) : theme.textColor,
+            borderColor: theme.primaryColor,
           }}
         >
           {component.props.heading && <h2 className="text-xl font-bold mb-2 break-words">{component.props.heading}</h2>}

@@ -31,24 +31,6 @@ const KNOWN_EXCEPTIONS: A11yException[] = [
     fix: 'Remove maximumScale from the viewport export (or set it to at least 5).',
   },
   {
-    id: 'A11Y-002',
-    rule: 'color-contrast',
-    scope: 'element',
-    pages: ALL_PAGES,
-    element: { selector: 'div.h-32 > span.text-slate-400', text: 'No image' },
-    reason: `Product card "No image" placeholder (ProductGridBlock): slate-400 on slate-200, 2.07:1. ${SMALL_TEXT}`,
-    fix: 'Use text-slate-600 for the placeholder label.',
-  },
-  {
-    id: 'A11Y-003',
-    rule: 'color-contrast',
-    scope: 'element',
-    pages: ALL_PAGES,
-    element: { selector: 'p.text-xs.text-slate-400', text: /^Inventory: \d+$/ },
-    reason: `Product card "Inventory: n" (ProductGridBlock): slate-400 on white, 2.56:1. ${SMALL_TEXT}`,
-    fix: 'Use text-slate-500 or darker.',
-  },
-  {
     id: 'A11Y-004',
     rule: 'color-contrast',
     scope: 'element',
@@ -285,7 +267,7 @@ test.describe('stale exceptions', () => {
   });
 
   // The ids the probe tests below check; every exception must be in one of them.
-  const PROBED = ['A11Y-001', 'A11Y-004', 'A11Y-005', 'A11Y-006', 'A11Y-010', 'A11Y-002', 'A11Y-003', 'A11Y-007', 'A11Y-008', 'A11Y-009'];
+  const PROBED = ['A11Y-001', 'A11Y-004', 'A11Y-005', 'A11Y-006', 'A11Y-010', 'A11Y-007', 'A11Y-008', 'A11Y-009'];
 
   test('every exception id is unique and probed below', () => {
     const ids = KNOWN_EXCEPTIONS.map((e) => e.id);
@@ -305,14 +287,14 @@ test.describe('stale exceptions', () => {
     expect(await staleExceptions(page, byId('A11Y-004'))).toEqual([]);
   });
 
-  test('a builder with a product and block settings open still shows A11Y-002, 003, 007, 008 and 009', async ({ owner }) => {
+  test('a builder with a product and block settings open still shows A11Y-007, 008 and 009', async ({ owner }) => {
     const { page, api } = owner;
     await seedMixedStore(api);
     await openBuilder(page, 5);
     await expect(canvasCell(page, PRODUCT_NAME)).toBeVisible();
     await page.getByRole('button', { name: 'Edit hero block' }).click();
     await expect(page.getByRole('tab', { name: 'Layout' })).toBeVisible();
-    expect(await staleExceptions(page, byId('A11Y-002', 'A11Y-003', 'A11Y-007', 'A11Y-008', 'A11Y-009'))).toEqual([]);
+    expect(await staleExceptions(page, byId('A11Y-007', 'A11Y-008', 'A11Y-009'))).toEqual([]);
   });
 });
 
