@@ -2,7 +2,7 @@ FROM node:22-alpine
 RUN apk add --no-cache openssl python3 make g++
 WORKDIR /app
 COPY package*.json ./
-RUN npm install --legacy-peer-deps
+RUN npm ci
 COPY . .
 RUN npx prisma generate
 EXPOSE 3000
