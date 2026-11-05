@@ -32,12 +32,16 @@ export async function computedStyle(locator: Locator, prop: string): Promise<str
 const centre = (r: Rect) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
 const isLocator = (t: { x: number; y: number } | Locator): t is Locator => 'boundingBox' in t;
 
-/** Drags with real mouse events in small steps so dnd-kit's 5px activation distance is met. */
+/**
+ * Drags with real mouse events in small steps so dnd-kit's 5px activation distance is met.
+ * `beforeRelease` runs with the button still down at the target, so a test can wait for the
+ * page to show the drop target (as a person would) before letting go.
+ */
 export async function dragWithMouse(
   page: Page,
   from: Locator,
   to: { x: number; y: number } | Locator,
-  opts: { steps?: number } = {},
+  opts: { steps?: number; beforeRelease?: () => Promise<void> } = {},
 ): Promise<void> {
   const steps = opts.steps ?? 12;
   const start = await rectOf(from);
@@ -49,6 +53,7 @@ export async function dragWithMouse(
   for (let i = 1; i <= steps; i++) {
     await page.mouse.move(sx + ((tx - sx) * i) / steps, sy + ((ty - sy) * i) / steps);
   }
+  if (opts.beforeRelease) await opts.beforeRelease();
   await page.mouse.up();
 }
 
