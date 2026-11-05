@@ -4,7 +4,7 @@
 
 **Testing Requirement**
 
-Every feature branch must include automated tests before merging. Add unit/integration tests for new components or APIs, and ensure the test suite passes on CI. Include both passing and failing test examples in the documentation (see `docs/testing.md`).
+Every feature branch must include automated tests before merging. Add unit/integration tests for new components or APIs, and ensure the test suite passes on CI. Include both passing and failing test examples in the documentation (see `docs/testing.md`). Every feature branch that changes what a user sees adds or updates a browser test (`tests/e2e/`), and the UI check (`npm run test:ui`, enforced by the pre-commit hook) passes before each commit. Screenshots are never committed.
 SoroCart follows a **Feature-Branch Workflow** based on GitFlow principles but optimized for rapid PWA development.
 
 ### 1. Core Branches
@@ -80,6 +80,21 @@ Note: numbered after Phase 9 but independent of Phases 7–9, so it can be built
 - `feature/default-template`: Starter templates (a Marketplace layout as the default, and Blank), offered when a store is empty and through a confirmed "Start from template" action. Depends on `feature/layout-controls`.
 
 Note: depends on Phase 10 (`feature/store-customization`). Layout settings live inside the existing block JSON, so there is no schema change. The Phase 6 deployment blocker still applies.
+
+### Phase 12: Browser UI Testing (proposed)
+- `feature/browser-ui-tests`: Real-browser tests (Playwright on Chromium) that check what a shopper or owner actually sees: layout geometry, interactions with real pointer and keyboard input and accessibility scans, against an isolated test database. Screenshots are review artifacts and are never committed. UI checking runs before every commit and in CI. Plan: `docs/superpowers/plans/2026-11-05-browser-ui-testing.md`.
+
+Note: proposal only, pending approval. Should land before Phase 13 so the marketplace components are built with browser tests from the start.
+
+### Phase 13: Marketplace Components (proposed)
+- `feature/image-support`: Image addresses on the hero and a standalone Image block.
+- `feature/product-merchandising`: Product `category`, `featured` and `compareAtPrice`; deal badges; product grid source, limit and sort.
+- `feature/store-header`: A header navigation style with product search, a department strip and "All" menu; notice banner; product listing page with filters.
+- `feature/promo-cards`: Promo cards (a hero rail of tall cards, 2×2 tile cards and link cards), feature strip and a scrolling product row.
+- `feature/footer`: Store-level footer and optional hero slides.
+- `feature/marketplace-template-v2`: Rebuild the default template from the new components.
+
+Note: proposal only, pending approval. Depends on Phase 11. Review and plan: `docs/superpowers/plans/2026-11-05-marketplace-components-recommendation.md`.
 
 ## Merge Criteria
 Every feature branch must meet the following before merging into `develop`:

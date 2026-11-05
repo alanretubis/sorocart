@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Enabled by `npm run prepare` (git config core.hooksPath .githooks).
+# Resolves the root of the current checkout, so it works in linked worktrees.
+set -euo pipefail
+
+ROOT="$(git rev-parse --show-toplevel)"
+exec bash "$ROOT/scripts/ui-check.sh"

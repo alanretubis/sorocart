@@ -11,3 +11,9 @@ public/sw.js.map
 public/workbox-*.js
 public/workbox-*.js.map
 public/fallback-*.js
+
+# Playwright browser tests (never commit screenshots or reports)
+.next-e2e/
+test-results/
+playwright-report/
+playwright/.cache/

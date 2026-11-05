@@ -30,7 +30,7 @@ docker compose exec -T app npx tsc --noEmit
 ```
 After changing dependencies, rebuild with `docker compose up --build -d -V app` (`-V` refreshes the anonymous `node_modules` volume; never use `down -v`, which wipes the database).
 
-CI (`.github/workflows/test.yml`) runs `npx tsc --noEmit` and `npm run test:ci` on pull requests to `develop` and `main`.
+CI (`.github/workflows/test.yml`) runs on pull requests to `develop` and `main`: the `test` job runs `npx tsc --noEmit`, `npm run test:ci` and `npm run test:hooks`; the `e2e` job runs the browser tests (see [UI check before every commit and in CI](#ui-check-before-every-commit-and-in-ci)).
 
 ---
 
@@ -160,6 +160,7 @@ Both scripts are defined in `package.json`.
 ## Checklist for Feature Branches
 - [ ] Added/updated unit tests for new components or hooks.
 - [ ] Added/updated integration tests for API routes.
+- [ ] If the branch changes what a user sees: added/updated a browser test in `tests/e2e/`, and `npm run test:ui` passed before each commit (screenshots are never committed).
 - [ ] All tests pass locally (`npm test`).
 - [ ] CI pipeline runs the tests and reports success.
 - [ ] Documented test cases (both passing and intentionally failing examples) in this file.
@@ -167,3 +168,54 @@ Both scripts are defined in `package.json`.
 Following this guide ensures every new feature is well‑tested, reducing regressions and keeping the codebase reliable.
 
 After dependency changes, rebuild with `docker compose up --build -d -V app` because `node_modules` is an anonymous volume (never `docker compose down -v`; that would wipe the database).
+
+---
+
+## Browser tests (Playwright)
+Jest (jsdom) cannot check layout, real pointer input or scrolling, so `tests/e2e/*.spec.ts` run the real app in Chromium. They run on the **host** (not in the `app` container), against a production build served on port 3100 and an isolated Postgres database.
+
+```bash
+npx playwright install chromium   # once per machine (CI uses `npx playwright install --with-deps chromium`)
+docker compose up -d db        # Postgres must be running (port 5432 is published)
+scripts/test-db.sh             # creates sorocart_test if missing, then `prisma db push` into it
+npm run test:e2e               # headless, `desktop` (1280x800) and `mobile` (375x667 touch) projects
+npm run test:e2e:ui            # Playwright UI mode
+```
+
+- `scripts/test-db.sh` refuses to run unless the target database is exactly `sorocart_test`. Override the connection with `E2E_DATABASE_URL` (default `postgresql://postgres:postgres@localhost:5432/sorocart_test?schema=public`). `playwright.config.ts` enforces the same rule (`tests/e2e/helpers/test-db-url.ts`) and throws at load time for any other database name. The development database `sorocart` is never touched.
+- Isolation from the dev app: Playwright builds into `.next-e2e` (`NEXT_DIST_DIR`) and serves on port 3100, so the dev server on port 3000 and its `.next` build keep running. A server already listening on 3100 is NOT reused by default, because it may have been built against another database. Set `E2E_REUSE_SERVER=1` to reuse one locally for faster reruns, only if you started it yourself against `sorocart_test`; CI always starts a fresh one.
+- Artifacts (traces, failure screenshots) and review screenshots are saved under `test-results/` (reports in `playwright-report/`). They are git-ignored and **never committed**; there are no baseline images or pixel comparisons. Tests assert layout, computed styles and behaviour instead.
+
+### Fixtures and helpers (`tests/e2e`)
+- `import { test, expect } from './fixtures'` adds an `owner` fixture: `{ publicKey, page, api }`. `publicKey` is unique per test (`GTEST` + 51 random base32 characters). The page already has the wallet session seeded (the persisted `sorocart-auth-storage` entry is written before any navigation), so `/` opens connected. `api` (`helpers/store.ts`) wraps the real routes: `saveDraft`, `publish`, `addProduct`, `readPublic(slug?)`, `readDraft`. After the test, pass or fail, all of the owner's rows are deleted through `helpers/db.ts` (`deleteOwner`, `ownerRowCount`), which only connects to a database that passes the `sorocart_test` guard.
+- `helpers/layout.ts`: `rectOf`, `sameRow` (takes rects), `noHorizontalOverflow`, `computedStyle`, `dragWithMouse` (stepped mouse moves so dnd-kit's 5px activation distance is met; `beforeRelease` lets a test wait for the drop target to show before letting go), `contrastRatio`/`parseColor` (WCAG, computed `rgb()` colours).
+- `helpers/blocks.ts`: block factories (`hero`, `textBlock`, `ordered`), locators for the builder canvas (`canvasGrid`, `canvasCell`, `canvasTitles`, `openBuilder`) and the public grid (`publicGrid`, `publicCell`), and `expectedSpanWidth` (the width a span should have in the measured grid).
+- `helpers/builder.ts`: page and nav link factories (`storePage`, `pageLink`, `navbar`), locators for the builder's Pages and Navigation panels (`pagesPanel`, `pageChips`, `navigationPanel`, `navRows`, `navLabels`) and the storefront navigation (`storeNav`), and drag helpers for the sidebar lists (`scrollToCentre`, `inMiddleBand`, `isShifted`, which tells when a drop target has made way so a drag can release).
+- Pointer drags keep their start and end points in the middle 60% of the viewport: dnd-kit auto-scrolls the window while the pointer is in the outer 20%, which moves the page under the pointer and drops on the wrong block.
+
+### Accessibility, contrast and review screenshots
+- `tests/e2e/a11y.spec.ts` runs an axe scan (`@axe-core/playwright`, tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`) of the builder (empty, a mixed-layout draft, a block's settings open, the template and delete-page dialogs), the published storefront for each theme preset in `src/lib/themePresets.ts` (each scan first checks the preset's colours are on the page), the Marketplace storefront and the draft preview, and expects no violations. A failure lists one line per violation (rule id, impact, selectors and markup) and attaches the full axe output as `axe-violations.json`. The scanning helpers are in `helpers/axe.ts`.
+- Known failures live in `KNOWN_EXCEPTIONS` at the top of the spec. Each has a stable id, the axe rule, the kinds of page it applies to (`builder`, `storefront`, `preview`), the reason and the suggested fix. A document-level rule (`meta-viewport`) is disabled on those pages; an element exception accepts only nodes that match its exact selector and text for that rule, so every other element is still checked for that rule on every page. The `stale exceptions` tests scan a page known to show each entry with only its rule and no filtering, and fail with the id to remove once the app is fixed. Add an entry only for a genuine app issue reported to the owner; never to make a scan pass.
+- Current exceptions (to be filed by the owner; there is no issue tracker yet):
+  - `A11Y-001` meta-viewport: `maximumScale: 1` in `src/app/layout.tsx` blocks pinch-zoom. Fix: remove `maximumScale`.
+  - `A11Y-002` color-contrast: product card "No image" (slate-400 on slate-200, 2.07:1). Fix: slate-600.
+  - `A11Y-003` color-contrast: product card "Inventory: n" (slate-400 on white, 2.56:1). Fix: slate-500 or darker.
+  - `A11Y-004` color-contrast: "No products available yet." (slate-500 on slate-100, 4.34:1). Fix: slate-600.
+  - `A11Y-005` color-contrast: builder "Disconnect" (red-500 on white, 3.76:1). Fix: red-600/700.
+  - `A11Y-006` color-contrast: "Draft auto-saving" badge (green-600 on green-50, 3.14:1). Fix: green-700.
+  - `A11Y-007` color-contrast: Manage Products "N/A" thumbnail (slate-400 on slate-200, 2.07:1). Fix: slate-600, at least text-xs.
+  - `A11Y-008` color-contrast: Manage Products "Delete" (red-500 on slate-50, 3.59:1). Fix: red-700.
+  - `A11Y-009` color-contrast: inactive block-settings tab (slate-500 on slate-100, 4.34:1). Fix: darker `--muted-foreground`.
+  - `A11Y-010` color-contrast: empty-canvas drop hint (opacity-60, 4.04:1). Fix: no opacity, slate-600.
+- The `contrast` describe in the same spec also measures computed colours (`contrastRatio`, at least 4.5:1) for each preset's hero title, subtitle and button, and for a block with a custom background.
+- `helpers/review-shots.ts`: `reviewShot(page, name)` saves a full-page PNG to `test-results/review/<project>-<name>.png` (Marketplace storefront, each preset's hero, the mixed-layout builder canvas, at both project widths). It asserts nothing; the images are for a person or agent to look at after a run and are never committed.
+
+### UI check before every commit and in CI
+Rule: every feature branch that changes what a user sees adds or updates a browser test, and the UI check passes before each commit. Screenshots are never committed. In plans, a task's browser-check step is "the browser spec passes", not a manual look at the app.
+
+- `npm run test:ui` is the UI check: `npx tsc --noEmit`, `npm run test:ci`, `scripts/test-db.sh` (Postgres must be up: `docker compose up -d db`) and `npm run test:e2e`. Run it on the host.
+- Enable the pre-commit hook once per clone with `npm run prepare` (sets `git config core.hooksPath .githooks`; `npm install` also runs it). The setting is shared by all worktrees of the clone. The hook (`.githooks/pre-commit`) runs `scripts/ui-check.sh` from the root of the current checkout, so it works in linked worktrees.
+- `scripts/ui-check.sh` runs `npm run test:ui` only when the staged changes (including deletions and moves) touch `src/` outside `__tests__` folders, `tests/e2e/` or `playwright.config.ts`; any other commit (docs, unit tests only) passes immediately. A failure blocks the commit.
+- Emergency bypass: `SKIP_UI_CHECK=1 git commit ...` prints a warning and skips the check. Note the reason in the pull-request description; CI still runs the browser tests. Agents follow the same rule and do not bypass it.
+- `npm run test:hooks` (`tests/hooks/ui-check.test.sh`) tests the hook and the script in a throwaway git repository with a stubbed `npm`.
+- CI: the `e2e` job in `.github/workflows/test.yml` starts a Postgres 15 service container whose database is `sorocart_test`, sets `E2E_DATABASE_URL` to it, syncs the schema with `prisma db push` (`scripts/test-db.sh` needs `docker compose`, so it is not used there), installs Chromium and runs `npm run test:e2e` on a fresh build. `playwright-report/` and `test-results/` (traces, failure and review screenshots) are uploaded as the `playwright-artifacts` artifact on every run, pass or fail, and kept for 14 days.

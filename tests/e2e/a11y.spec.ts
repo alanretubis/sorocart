@@ -1,0 +1,349 @@
+import type { Locator, Page } from '@playwright/test';
+import { expect, test } from './fixtures';
+import { canvasCell, hero, isDesktop, openBuilder, ordered, textBlock } from './helpers/blocks';
+import { pagesPanel, storePage } from './helpers/builder';
+import { formatViolations, staleExceptions, unexpectedViolations } from './helpers/axe';
+import type { A11yException, ScanPage } from './helpers/axe';
+import { computedStyle, contrastRatio } from './helpers/layout';
+import { reviewShot } from './helpers/review-shots';
+import type { StoreApi } from './helpers/store';
+import type { StoreComponent, StoreTheme } from '../../src/types/store';
+// The app's own list (pure data; its only import is a type), so every preset the app offers is scanned.
+import { THEME_PRESETS } from '../../src/lib/themePresets';
+
+const ALL_PAGES: ScanPage[] = ['builder', 'storefront', 'preview'];
+const SMALL_TEXT = 'Small text (12-14px, normal weight) needs 4.5:1 (WCAG 1.4.3).';
+
+/**
+ * Known, reported accessibility failures. Each has a stable id, the axe rule, where it occurs, why it
+ * fails and the suggested fix. Document-level rules are disabled on the listed pages; element
+ * exceptions accept only that exact element for that rule, so every other node is still checked.
+ * The `stale exceptions` tests fail when an entry no longer reproduces, so fixed issues get removed.
+ * Add an entry only for a genuine app issue reported to the owner, never to make a scan pass.
+ */
+const KNOWN_EXCEPTIONS: A11yException[] = [
+  {
+    id: 'A11Y-001',
+    rule: 'meta-viewport',
+    scope: 'document',
+    pages: ALL_PAGES,
+    reason: 'src/app/layout.tsx sets `maximumScale: 1`, so the viewport meta has maximum-scale=1 and pinch-zoom is blocked (WCAG 1.4.4).',
+    fix: 'Remove maximumScale from the viewport export (or set it to at least 5).',
+  },
+  {
+    id: 'A11Y-002',
+    rule: 'color-contrast',
+    scope: 'element',
+    pages: ALL_PAGES,
+    element: { selector: 'div.h-32 > span.text-slate-400', text: 'No image' },
+    reason: `Product card "No image" placeholder (ProductGridBlock): slate-400 on slate-200, 2.07:1. ${SMALL_TEXT}`,
+    fix: 'Use text-slate-600 for the placeholder label.',
+  },
+  {
+    id: 'A11Y-003',
+    rule: 'color-contrast',
+    scope: 'element',
+    pages: ALL_PAGES,
+    element: { selector: 'p.text-xs.text-slate-400', text: /^Inventory: \d+$/ },
+    reason: `Product card "Inventory: n" (ProductGridBlock): slate-400 on white, 2.56:1. ${SMALL_TEXT}`,
+    fix: 'Use text-slate-500 or darker.',
+  },
+  {
+    id: 'A11Y-004',
+    rule: 'color-contrast',
+    scope: 'element',
+    pages: ALL_PAGES,
+    element: { selector: 'p.text-slate-500', text: 'No products available yet.' },
+    reason: `Product grid empty state (ProductGridBlock): slate-500 on slate-100, 4.34:1. ${SMALL_TEXT}`,
+    fix: 'Use text-slate-600.',
+  },
+  {
+    id: 'A11Y-005',
+    rule: 'color-contrast',
+    scope: 'element',
+    pages: ['builder'],
+    element: { selector: 'button.text-red-500', text: 'Disconnect' },
+    reason: `Builder "Disconnect" button (src/app/page.tsx): red-500 on white, 3.76:1. ${SMALL_TEXT}`,
+    fix: 'Use text-red-600 or text-red-700.',
+  },
+  {
+    id: 'A11Y-006',
+    rule: 'color-contrast',
+    scope: 'element',
+    pages: ['builder'],
+    element: { selector: 'span.text-green-600', text: 'Draft auto-saving' },
+    reason: `Canvas "Draft auto-saving" badge (Canvas.tsx): green-600 on green-50, 3.14:1. ${SMALL_TEXT}`,
+    fix: 'Use text-green-700 or darker.',
+  },
+  {
+    id: 'A11Y-007',
+    rule: 'color-contrast',
+    scope: 'element',
+    pages: ['builder'],
+    element: { selector: 'div.text-slate-400', text: 'N/A' },
+    reason: `Manage Products "N/A" thumbnail (ProductManager.tsx): slate-400 on slate-200 at 10px, 2.07:1. ${SMALL_TEXT}`,
+    fix: 'Use text-slate-600 and at least text-xs.',
+  },
+  {
+    id: 'A11Y-008',
+    rule: 'color-contrast',
+    scope: 'element',
+    pages: ['builder'],
+    element: { selector: 'button.text-red-500[aria-haspopup="dialog"]', text: 'Delete' },
+    reason: `Manage Products "Delete" button (ProductManager.tsx): red-500 on slate-50, 3.59:1. ${SMALL_TEXT}`,
+    fix: 'Use text-red-700.',
+  },
+  {
+    id: 'A11Y-009',
+    rule: 'color-contrast',
+    scope: 'element',
+    pages: ['builder'],
+    element: { selector: '[role="tab"][data-state="inactive"]' },
+    reason: `Inactive block-settings tab (ui/tabs.tsx, text-muted-foreground on bg-muted): slate-500 on slate-100, 4.34:1. ${SMALL_TEXT}`,
+    fix: 'Darken --muted-foreground, or give inactive tab triggers text-slate-600.',
+  },
+  {
+    id: 'A11Y-010',
+    rule: 'color-contrast',
+    scope: 'element',
+    pages: ['builder'],
+    element: { selector: 'div.border-dashed.opacity-60', text: 'Drag a block here, or use the buttons above.' },
+    reason: `Empty-canvas drop hint (Canvas.tsx, opacity-60): effective #787f89 on white, 4.04:1. ${SMALL_TEXT}`,
+    fix: 'Drop opacity-60 and use text-slate-600.',
+  },
+];
+
+// The Marketplace template's Home hero (src/lib/templates.ts).
+const MARKETPLACE_HERO = 'Everything you need, delivered';
+
+const HERO_TITLE = 'Accessible hero';
+const PRODUCT_NAME = 'Ceramic mug';
+
+/** A draft with every block type and mixed widths: full hero, two halves, a third plus two-thirds. */
+const mixedLayout = (): StoreComponent[] =>
+  ordered([
+    {
+      id: 'h',
+      position: 0,
+      type: 'HERO',
+      props: { title: HERO_TITLE, subtitle: 'A short subtitle', buttonLabel: 'Shop now', buttonLink: { kind: 'url', href: 'https://example.com' }, align: 'center' },
+    },
+    textBlock('t1', 'Left half', { span: 6 }),
+    textBlock('t2', 'Right half', { span: 6, background: '#1e3a8a' }),
+    { id: 'g', position: 0, type: 'PRODUCT_GRID', props: { heading: 'Featured products', showSearch: true, columns: 3 }, layout: { span: 8, minHeight: 'auto', padding: 'default', background: null, corners: 'default' } },
+    { id: 'c', position: 0, type: 'CONTACT_FORM', props: { heading: 'Get in touch', intro: 'We reply within a day.' }, layout: { span: 4, minHeight: 'auto', padding: 'default', background: null, corners: 'default' } },
+  ]);
+
+async function expectNoViolations(page: Page, kind: ScanPage): Promise<void> {
+  const violations = await unexpectedViolations(page, kind, KNOWN_EXCEPTIONS);
+  // Compared as formatted lines so a failure names the rule and the elements, not a JSON dump.
+  expect(formatViolations(violations)).toEqual([]);
+}
+
+/**
+ * Waits until the storefront has rendered its blocks and the product list. The loading skeletons are
+ * matched by their screen-reader text, not by role=status, because the preview's feedback banners
+ * also use role=status.
+ */
+async function waitForStorefront(page: Page, heroTitle: string, productName?: string): Promise<void> {
+  await expect(page.getByRole('heading', { name: heroTitle })).toBeVisible();
+  if (productName) await expect(page.getByText(productName, { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Loading (store|products)\.\.\.$/)).toHaveCount(0);
+}
+
+async function seedMixedStore(api: StoreApi, theme?: StoreTheme): Promise<void> {
+  await api.addProduct({ name: PRODUCT_NAME, description: 'Holds a full cup of coffee.', priceAmount: 12.5, inventory: 8 });
+  await api.saveDraft({ components: mixedLayout(), ...(theme ? { theme } : {}) });
+}
+
+/** The box that paints a block's background: the parent of its heading. */
+const boxOf = (scope: Page | Locator, title: string, level: 1 | 2): Locator =>
+  scope.getByRole('heading', { name: title, level }).locator('..');
+
+/** `#rrggbb` as the browser's computed `rgb(r, g, b)`. */
+function hexToRgb(hex: string): string {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
+}
+
+/** The page shows this theme: the hero paints its primary colour, a plain text block its background and text colour. */
+async function expectThemeApplied(page: Page, theme: StoreTheme): Promise<void> {
+  await expect.poll(() => computedStyle(boxOf(page, HERO_TITLE, 1), 'background-color')).toBe(hexToRgb(theme.primaryColor));
+  const plain = boxOf(page, 'Left half', 2);
+  await expect.poll(() => computedStyle(plain, 'background-color')).toBe(hexToRgb(theme.backgroundColor));
+  await expect.poll(() => computedStyle(plain, 'color')).toBe(hexToRgb(theme.textColor));
+}
+
+async function expectReadable(text: Locator, box: Locator): Promise<number> {
+  const ratio = contrastRatio(await computedStyle(text, 'color'), await computedStyle(box, 'background-color'));
+  expect(ratio, `contrast of ${text.toString()}`).toBeGreaterThanOrEqual(4.5);
+  return ratio;
+}
+
+test('the app offers the theme presets the scans expect', () => {
+  // Guards the import: an empty or renamed list would silently scan nothing.
+  expect(THEME_PRESETS.map((p) => p.name)).toEqual(['Classic', 'Sunset', 'Forest', 'Midnight']);
+});
+
+test.describe('axe scan (WCAG 2.1 A and AA)', () => {
+  test('the builder with an empty store', async ({ owner }) => {
+    const { page } = owner;
+    await openBuilder(page, 0);
+    await expect(page.getByRole('region', { name: 'Choose a starting point' })).toBeVisible();
+    await expectNoViolations(page, 'builder');
+  });
+
+  test('the builder with a mixed-layout draft', async ({ owner }) => {
+    const { page, api } = owner;
+    await seedMixedStore(api);
+    await openBuilder(page, 5);
+    await expect(canvasCell(page, PRODUCT_NAME)).toBeVisible();
+    await reviewShot(page, 'builder-mixed-layout');
+    await expectNoViolations(page, 'builder');
+  });
+
+  test("the builder with a block's settings open", async ({ owner }) => {
+    const { page, api } = owner;
+    await seedMixedStore(api);
+    await openBuilder(page, 5);
+    const edit = page.getByRole('button', { name: 'Edit hero block' });
+    await edit.click();
+    await expect(edit).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByLabel('Title', { exact: true })).toBeVisible();
+    await expectNoViolations(page, 'builder');
+    await page.getByRole('tab', { name: 'Layout' }).click();
+    await expect(page.getByLabel('Background colour', { exact: true })).toBeVisible();
+    await expectNoViolations(page, 'builder');
+  });
+
+  test('the builder with the template picker dialog open', async ({ owner }) => {
+    const { page, api } = owner;
+    await seedMixedStore(api);
+    await openBuilder(page, 5);
+    await page.getByRole('button', { name: 'Start from template' }).click();
+    const dialog = page.getByRole('alertdialog', { name: 'Replace your current store?' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('radio', { name: /^Marketplace/ })).toBeChecked();
+    await expectNoViolations(page, 'builder');
+  });
+
+  test('the builder with the delete-page confirmation open', async ({ owner }) => {
+    const { page, api } = owner;
+    await api.saveDraft({ components: ordered([hero('h', HERO_TITLE)]), pages: [storePage('p1', 'About', 'about', ordered([textBlock('a', 'About us')]))] });
+    await openBuilder(page, 1);
+    await pagesPanel(page).getByRole('button', { name: 'About', exact: true }).click();
+    await pagesPanel(page).getByRole('button', { name: 'Delete page' }).click();
+    await expect(page.getByRole('alertdialog', { name: 'Delete "About"?' })).toBeVisible();
+    await expectNoViolations(page, 'builder');
+  });
+
+  for (const { name, theme } of THEME_PRESETS) {
+    test(`the published storefront with the ${name} theme`, async ({ owner }) => {
+      const { page, api, publicKey } = owner;
+      await seedMixedStore(api, theme);
+      await api.publish();
+      await page.goto(`/store/${publicKey}`);
+      await waitForStorefront(page, HERO_TITLE, PRODUCT_NAME);
+      await expectThemeApplied(page, theme);
+      await expectNoViolations(page, 'storefront');
+    });
+  }
+
+  test('the draft preview', async ({ owner }) => {
+    const { page, api, publicKey } = owner;
+    await seedMixedStore(api);
+    await page.goto(`/store/${publicKey}/preview`);
+    await waitForStorefront(page, HERO_TITLE, PRODUCT_NAME);
+    await expectNoViolations(page, 'preview');
+  });
+
+  test('the Marketplace storefront', async ({ owner }) => {
+    const { page, api, publicKey } = owner;
+    await openBuilder(page, 0);
+    await page.getByRole('region', { name: 'Choose a starting point' }).getByRole('button', { name: 'Apply' }).click();
+    await expect.poll(async () => (await api.readDraft()).components.length).toBe(5);
+    await api.publish();
+    await page.goto(`/store/${publicKey}`);
+    await waitForStorefront(page, MARKETPLACE_HERO);
+    await reviewShot(page, 'marketplace-storefront');
+    await expectNoViolations(page, 'storefront');
+  });
+});
+
+test.describe('stale exceptions', () => {
+  // Each exception is scanned with only its rule and no filtering on a page known to show it; if it
+  // no longer fails there, the test names the entry to remove. The elements are the same at both
+  // widths, so one project is enough.
+  test.beforeEach(({}, info) => {
+    test.skip(!isDesktop(info), 'exceptions do not depend on the viewport; checked once, on desktop');
+  });
+
+  const byId = (...ids: string[]): A11yException[] => ids.map((id) => {
+    const e = KNOWN_EXCEPTIONS.find((x) => x.id === id);
+    if (!e) throw new Error(`no exception ${id}`);
+    return e;
+  });
+
+  // The ids the probe tests below check; every exception must be in one of them.
+  const PROBED = ['A11Y-001', 'A11Y-004', 'A11Y-005', 'A11Y-006', 'A11Y-010', 'A11Y-002', 'A11Y-003', 'A11Y-007', 'A11Y-008', 'A11Y-009'];
+
+  test('every exception id is unique and probed below', () => {
+    const ids = KNOWN_EXCEPTIONS.map((e) => e.id);
+    expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
+    expect([...PROBED].sort()).toEqual([...ids].sort());
+  });
+
+  test('the empty builder and an empty product grid still show A11Y-001, 004, 005, 006 and 010', async ({ owner }) => {
+    const { page, api, publicKey } = owner;
+    await openBuilder(page, 0);
+    await expect(page.getByText('Drag a block here, or use the buttons above.')).toBeVisible();
+    expect(await staleExceptions(page, byId('A11Y-001', 'A11Y-005', 'A11Y-006', 'A11Y-010'))).toEqual([]);
+    await api.saveDraft({ components: mixedLayout() });
+    await page.goto(`/store/${publicKey}/preview`);
+    await waitForStorefront(page, HERO_TITLE);
+    await expect(page.getByText('No products available yet.')).toBeVisible();
+    expect(await staleExceptions(page, byId('A11Y-004'))).toEqual([]);
+  });
+
+  test('a builder with a product and block settings open still shows A11Y-002, 003, 007, 008 and 009', async ({ owner }) => {
+    const { page, api } = owner;
+    await seedMixedStore(api);
+    await openBuilder(page, 5);
+    await expect(canvasCell(page, PRODUCT_NAME)).toBeVisible();
+    await page.getByRole('button', { name: 'Edit hero block' }).click();
+    await expect(page.getByRole('tab', { name: 'Layout' })).toBeVisible();
+    expect(await staleExceptions(page, byId('A11Y-002', 'A11Y-003', 'A11Y-007', 'A11Y-008', 'A11Y-009'))).toEqual([]);
+  });
+});
+
+test.describe('contrast', () => {
+  for (const { name, theme } of THEME_PRESETS) {
+    test(`the ${name} hero text is readable on its background`, async ({ owner }) => {
+      const { page, api, publicKey } = owner;
+      await api.saveDraft({ components: mixedLayout(), theme });
+      await api.publish();
+      await page.goto(`/store/${publicKey}`);
+      const box = boxOf(page, HERO_TITLE, 1);
+      await expect(box).toBeVisible();
+      // The hero paints the theme's primary colour unless the block sets its own background.
+      await expectThemeApplied(page, theme);
+      await expectReadable(box.getByRole('heading', { name: HERO_TITLE }), box);
+      await expectReadable(box.getByText('A short subtitle'), box);
+      const button = box.getByRole('link', { name: 'Shop now' });
+      await expectReadable(button, button);
+      await reviewShot(page, `hero-${name}`);
+    });
+  }
+
+  test('a block with a custom background keeps its text readable', async ({ owner }) => {
+    const { page, api, publicKey } = owner;
+    await api.saveDraft({ components: mixedLayout() });
+    await api.publish();
+    await page.goto(`/store/${publicKey}`);
+    const box = boxOf(page, 'Right half', 2);
+    await expect(box).toBeVisible();
+    await expect.poll(() => computedStyle(box, 'background-color')).toBe('rgb(30, 58, 138)');
+    await expectReadable(box.getByRole('heading', { name: 'Right half' }), box);
+    await expectReadable(box.getByText('Body text'), box);
+  });
+});
