@@ -4,9 +4,10 @@ import React from 'react';
 import { usePublishedStore } from '@/hooks/usePublishedStore';
 import { useProducts } from '@/hooks/useProducts';
 import { StorefrontView } from '@/components/storefront/StorefrontView';
-import { selectPage } from '@/lib/storeContent';
+import { LISTING_SLUG, selectPage } from '@/lib/storeContent';
+import { parseListingParams } from '@/lib/productListing';
 
-export function PublishedStorefront({ publicKey, slug }: { publicKey: string; slug?: string }) {
+export function PublishedStorefront({ publicKey, slug, search }: { publicKey: string; slug?: string; search?: { q?: string | string[]; sort?: string | string[] } }) {
   const { components, theme, pages, navigation, isLoading: layoutLoading, error } = usePublishedStore(publicKey);
   const { products, isLoading: productsLoading } = useProducts(publicKey);
 
@@ -34,6 +35,10 @@ export function PublishedStorefront({ publicKey, slug }: { publicKey: string; sl
   const isLive = components.length > 0 || pages.length > 0;
   const shown = isLive ? selectPage(components, pages, slug) : { components: [], pageNotFound: false };
 
+  // The results page is served at /products unless the owner has a page with that slug.
+  const params = parseListingParams(search ?? {});
+  const showListing = isLive && slug === LISTING_SLUG && !pages.some((p) => p.slug === LISTING_SLUG);
+
   return (
     <StorefrontView
       components={shown.components}
@@ -46,6 +51,7 @@ export function PublishedStorefront({ publicKey, slug }: { publicKey: string; sl
       basePath={`/store/${publicKey}`}
       pageNotFound={shown.pageNotFound}
       activeSlug={isLive ? slug ?? null : null}
+      listing={showListing ? { query: params.q, sort: params.sort } : undefined}
     />
   );
 }

@@ -6,6 +6,8 @@ import { ProductDTO } from '@/types/product';
 import { ComponentRenderer } from '@/components/builder/ComponentRenderer';
 import { readableTextOn } from '@/lib/blockLayout';
 import { fontStack } from '@/lib/themePresets';
+import { ProductListing } from '@/components/storefront/ProductListing';
+import { ListingSort } from '@/lib/productListing';
 import { StoreNavigation } from '@/components/storefront/StoreNavigation';
 
 interface Props {
@@ -22,9 +24,11 @@ interface Props {
   // Slug of the page being shown; null means Home.
   activeSlug: string | null;
   navigation: StoreNavigationConfig | null;
+  // When set, the product results page replaces the page blocks.
+  listing?: { query: string; sort: ListingSort };
 }
 
-export function StorefrontView({ components, theme, publicKey, products, productsLoading, pages, basePath, pageNotFound, activeSlug, navigation }: Props) {
+export function StorefrontView({ components, theme, publicKey, products, productsLoading, pages, basePath, pageNotFound, activeSlug, navigation, listing }: Props) {
   return (
     <div
       className={`min-h-screen w-full transition-colors duration-300 ${navigation?.style === 'sidebar' ? 'flex flex-col md:flex-row' : ''}`}
@@ -33,7 +37,9 @@ export function StorefrontView({ components, theme, publicKey, products, product
       <StoreNavigation navigation={navigation} pages={pages} basePath={basePath} activeSlug={activeSlug} theme={theme} />
       <div className="flex w-full min-w-0 flex-col" style={{ fontFamily: fontStack(theme) }}>
       <div className="mx-auto w-full max-w-7xl min-w-0 flex-1 break-words p-3 md:p-6">
-        {pageNotFound ? (
+        {listing ? (
+          <ProductListing products={products} isLoading={productsLoading} query={listing.query} sort={listing.sort} basePath={basePath} />
+        ) : pageNotFound ? (
           <div className="text-center p-10 text-slate-500">
             <p>We couldn&apos;t find that page.</p>
             <a href={basePath} className="mt-4 inline-block font-medium underline">

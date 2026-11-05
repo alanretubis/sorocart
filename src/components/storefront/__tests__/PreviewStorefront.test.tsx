@@ -87,3 +87,18 @@ test('shows the draft navigation, with links under the preview address', () => {
   render(<PreviewStorefront publicKey="GABC" />);
   expect(screen.getByRole('link', { name: 'About us' })).toHaveAttribute('href', '/store/GABC/preview/about');
 });
+
+describe('product results page', () => {
+  test('slug products with no such page shows the listing', () => {
+    layout([text('h1', 'Home draft')], [about]);
+    render(<PreviewStorefront publicKey="GABC" slug="products" search={{ q: 'mug' }} />);
+    expect(screen.getByText('No products match “mug”.')).toBeInTheDocument();
+  });
+  test('an owner page with slug products wins', () => {
+    const owned: StorePage = { id: 'p2', title: 'Products', slug: 'products', components: [text('o1', 'Owner products')] };
+    layout([text('h1', 'Home draft')], [owned]);
+    render(<PreviewStorefront publicKey="GABC" slug="products" />);
+    expect(screen.getByText('Owner products')).toBeInTheDocument();
+    expect(screen.queryByText('All products')).not.toBeInTheDocument();
+  });
+});

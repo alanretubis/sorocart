@@ -443,3 +443,12 @@ describe('image fields', () => {
     expect(validateContent({ layout: [{ id: 'i1', position: 0, type: 'IMAGE', props: { imageUrl: '', alt: '', caption: '' } }] }).ok).toBe(true);
   });
 });
+
+test('slugify never returns products for a new page', () => {
+  expect(slugify('Products', [])).toBe('products-2');
+});
+
+test('validateContent still accepts an existing page with slug "products"', () => {
+  const page = { id: 'p1', title: 'Products', slug: 'products', components: [] };
+  expect(validateContent({ layout: [], pages: [page] }).ok).toBe(true);
+});
