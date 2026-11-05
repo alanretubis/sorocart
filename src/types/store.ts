@@ -71,7 +71,7 @@ export interface NavLink {
 }
 
 export interface StoreNavigation {
-  style: 'navbar' | 'sidebar';
+  style: 'navbar' | 'sidebar' | 'header';
   brand: string;
   links: NavLink[];
 }

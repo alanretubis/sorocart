@@ -23,6 +23,7 @@ const STYLES: { value: 'none' | StoreNavigation['style']; label: string }[] = [
   { value: 'none', label: 'None' },
   { value: 'navbar', label: 'Navbar' },
   { value: 'sidebar', label: 'Sidebar' },
+  { value: 'header', label: 'Header with search' },
 ];
 
 const targetName = (target: NavLink['target'], pages: StorePage[]): string => {

@@ -1,8 +1,10 @@
 import React from 'react';
 import { StoreNavigation as StoreNavigationConfig, StorePage, StoreTheme } from '@/types/store';
-import { HOME_PAGE_ID, resolveLink } from '@/lib/storeContent';
+import { HOME_PAGE_ID, LISTING_SLUG, MAX_QUERY, resolveLink } from '@/lib/storeContent';
 import { readableTextOn } from '@/lib/blockLayout';
 import { fontStack } from '@/lib/themePresets';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 
 interface Props {
   navigation: StoreNavigationConfig | null;
@@ -31,7 +33,9 @@ export function StoreNavigation({ navigation, pages, basePath, activeSlug, theme
     return [{ id: link.id, label, ...resolved, current }];
   });
   const brand = navigation.brand.trim();
-  if (!brand && links.length === 0) return null;
+  const header = navigation.style === 'header';
+  // The header always shows its search, so it is never empty.
+  if (!header && !brand && links.length === 0) return null;
 
   const sidebar = navigation.style === 'sidebar';
 
@@ -81,11 +85,29 @@ export function StoreNavigation({ navigation, pages, basePath, activeSlug, theme
       className="w-full"
       style={{ backgroundColor: theme.primaryColor, color: readableTextOn(theme.primaryColor), fontFamily: fontStack(theme) }}
     >
-      {brand && (
-        <div className="px-4 py-3 md:px-6">
-          <span className="min-w-0 break-words text-2xl font-bold tracking-tight" style={{ borderBottom: '3px solid currentColor' }}>
-            {brand}
-          </span>
+      {(brand || header) && (
+        <div className={`px-4 py-3 md:px-6 ${header ? 'flex flex-wrap items-center justify-between gap-3' : ''}`}>
+          {brand && (
+            <span className="min-w-0 break-words text-2xl font-bold tracking-tight" style={{ borderBottom: '3px solid currentColor' }}>
+              {brand}
+            </span>
+          )}
+          {header && (
+            // A plain GET form: works without client JavaScript.
+            <form role="search" action={`${basePath}/${LISTING_SLUG}`} method="get" className="flex w-full min-w-0 gap-2 sm:w-auto sm:flex-1 sm:max-w-md">
+              <label htmlFor="store-search-q" className="sr-only">Search products</label>
+              <Input
+                id="store-search-q"
+                type="search"
+                name="q"
+                maxLength={MAX_QUERY}
+                className="min-w-0 flex-1 bg-white text-slate-900"
+              />
+              <Button type="submit" className="bg-[#ffd814] text-slate-900 hover:bg-[#f7ca00]">
+                Search
+              </Button>
+            </form>
+          )}
         </div>
       )}
       {links.length > 0 && (

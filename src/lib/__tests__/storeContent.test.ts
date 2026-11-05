@@ -158,6 +158,11 @@ test('removePage removes the page plus nav links and hero buttons pointing at it
   expect(removePage({ ...draft, navigation: null }, 'p1').navigation).toBeNull();
 });
 
+test('normalizeNavigation keeps the header style, and an unknown style becomes navbar', () => {
+  expect(normalizeNavigation({ style: 'header', brand: 'B', links: [] })?.style).toBe('header');
+  expect(normalizeNavigation({ style: 'weird', brand: 'B', links: [] })?.style).toBe('navbar');
+});
+
 describe('validateContent', () => {
   const layout = [createComponent('TEXT_BLOCK', 't', 0)];
   const long = (n: number) => 'x'.repeat(n);
@@ -181,6 +186,11 @@ describe('validateContent', () => {
       expect(r.navigation?.links).toHaveLength(1);
     }
   });
+  test('validateContent accepts a header navigation', () => {
+    const r = validateContent({ layout, navigation: nav({ style: 'header' }) });
+    expect(r.ok && r.navigation?.style).toBe('header');
+  });
+
   test('accepts a legacy layout with no pages or navigation', () => {
     const r = validateContent({ layout: [{ id: 'h', type: 'HERO', props: { title: 'Mine' }, position: 0 }] });
     expect(r.ok).toBe(true);

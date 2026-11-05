@@ -20,6 +20,9 @@ export const MAX_PAGES = 20;
 export const MAX_BLOCKS = 100;
 export const MAX_LINKS = 12;
 export const MAX_LABEL = 40;
+// Address segment of the product listing / search results page, and the longest search a shopper can submit.
+export const LISTING_SLUG = 'products';
+export const MAX_QUERY = 100;
 export const MAX_TITLE = 120;
 export const MAX_SUBTITLE = 240;
 export const MAX_CONTENT = 5000;
@@ -170,7 +173,7 @@ export function normalizeNavigation(raw: unknown): StoreNavigation | null {
         return target ? [{ id: l.id, label: str(l.label), target }] : [];
       })
     : [];
-  return { style: raw.style === 'sidebar' ? 'sidebar' : 'navbar', brand: str(raw.brand), links };
+  return { style: raw.style === 'sidebar' || raw.style === 'header' ? raw.style : 'navbar', brand: str(raw.brand), links };
 }
 
 export function safeHref(href: string): string | null {

@@ -230,3 +230,9 @@ describe('with a controlled parent', () => {
     expect(screen.getByText(/until then this link points to https:\/\/a\.com/)).toBeInTheDocument();
   });
 });
+
+test('the navigation editor offers Header with search', () => {
+  const onChange = setup(makeNav([link('a', 'First')]));
+  fireEvent.click(screen.getByRole('radio', { name: 'Header with search' }));
+  expect(onChange).toHaveBeenCalledWith({ ...makeNav([link('a', 'First')]), style: 'header' });
+});
