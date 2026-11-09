@@ -12,7 +12,7 @@
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "test:ui": "npx tsc --noEmit && npm run test:ci && bash scripts/test-db.sh && npm run test:e2e",
-    "test:hooks": "bash tests/hooks/ui-check.test.sh",
+    "test:hooks": "bash tests/hooks/ui-check.test.sh && bash tests/hooks/test-db.test.sh",
     "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true"
   },
   "dependencies": {

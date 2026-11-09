@@ -1,0 +1,21 @@
+# Copy to docker-compose.override.yml (git-ignored) to run only the app against a
+# Postgres container that another checkout already runs. Compose loads that file
+# automatically, so no .env is needed. Replace each <placeholder> below.
+services:
+  app:
+    environment:
+      # <existing-db-container>: name of the running Postgres container (see `docker ps`).
+      - DATABASE_URL=postgresql://postgres:postgres@<existing-db-container>:5432/sorocart?schema=public
+      - STELLAR_NETWORK=testnet
+      - STELLAR_HORIZON_URL=https://horizon-testnet.stellar.org
+      # Dev-only placeholder; use any throwaway string locally.
+      - NEXTAUTH_SECRET=your-secret-here
+      - NEXTAUTH_URL=http://localhost:3000
+    # existing_db_network: the docker network that container is on (see `docker network ls`).
+    networks: [default, existing_db_network]
+
+networks:
+  existing_db_network:
+    # Replace `existing_db_network` above with the real network name (the key and
+    # the name must match), e.g. `docker inspect <container> -f '{{json .NetworkSettings.Networks}}'`.
+    external: true
