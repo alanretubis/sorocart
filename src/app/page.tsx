@@ -23,6 +23,8 @@ import { useStoreLayout } from '@/hooks/useStoreLayout';
 import { useProducts } from '@/hooks/useProducts';
 import { useAutoSavePreference } from '@/hooks/useAutoSavePreference';
 import { SaveControls } from '@/components/builder/SaveControls';
+import { SidebarToggle } from '@/components/builder/SidebarToggle';
+import { useSidebarCollapsedPreference } from '@/hooks/useSidebarCollapsedPreference';
 import { useContactSubmissionCount } from '@/hooks/useContactSubmissionCount';
 
 export default function Home() {
@@ -44,6 +46,9 @@ export default function Home() {
   // hook instances, a theme edit would persist stale components (deleting
   // blocks) and a canvas edit would persist a stale theme (reverting presets).
   const [autoSave, setAutoSave] = useAutoSavePreference();
+  const [sidebarCollapsed, setSidebarCollapsed] = useSidebarCollapsedPreference();
+  // The element at the end of the sidebar that the canvas renders its palette into.
+  const [paletteSlot, setPaletteSlot] = useState<HTMLElement | null>(null);
   const layoutHook = useStoreLayout(isConnected ? publicKey : null, { autoSave });
   // Single owner of products state, shared by ProductManager (sidebar) and
   // every PRODUCT_GRID block on the canvas so the preview stays in sync.
@@ -139,8 +144,18 @@ export default function Home() {
         </div>
 
         {isConnected && layoutHook && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 mt-8">
-            <div className="lg:col-span-3 flex flex-col gap-8">
+          <div className="mt-8">
+          <div className="mb-4">
+            <SidebarToggle collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed(!sidebarCollapsed)} controls="builder-sidebar" />
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            {/* Hidden (not just collapsed) so nothing inside can be tabbed to. On wide
+                screens it scrolls on its own, so the palette at its end stays reachable. */}
+            <div
+              id="builder-sidebar"
+              hidden={sidebarCollapsed}
+              className={`${sidebarCollapsed ? 'hidden' : 'flex'} lg:col-span-3 flex-col gap-8 lg:sticky lg:top-4 lg:self-start lg:max-h-[70vh] lg:overflow-y-auto`}
+            >
               <PublishPanel
                 publicKey={publicKey!}
                 flushDraft={layoutHook.flushSaves}
@@ -178,8 +193,9 @@ export default function Home() {
                 addProduct={productsHook.addProduct}
                 removeProduct={productsHook.removeProduct}
               />
+              <div ref={setPaletteSlot} />
             </div>
-            <div className="lg:col-span-9">
+            <div className={sidebarCollapsed ? 'lg:col-span-12' : 'lg:col-span-9'}>
               {layoutHook.loadError ? (
                 <Alert variant="destructive" className="w-full max-w-4xl mx-auto text-center">
                   <p className="mb-4">We couldn&apos;t load your store. Your saved draft hasn&apos;t been changed.</p>
@@ -220,10 +236,12 @@ export default function Home() {
                   isLoading={layoutHook.isLoading}
                   products={productsHook.products}
                   productsLoading={productsHook.isLoading}
+                  paletteSlot={paletteSlot}
                 />
                 </>
               )}
             </div>
+          </div>
           </div>
         )}
 

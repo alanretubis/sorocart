@@ -126,3 +126,33 @@ test('the builder starts with auto-save off, and the switch turns it on and reme
   expect(await screen.findByRole('switch', { name: 'Auto-save' })).toBeChecked();
   window.localStorage.clear();
 });
+
+test('the builder sidebar starts open with the palette as its last section', () => {
+  window.localStorage.clear();
+  layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)] });
+  render(<Home />);
+  const sidebar = document.getElementById('builder-sidebar')!;
+  expect(sidebar).not.toHaveAttribute('hidden');
+  expect(screen.getByRole('button', { name: 'Hide sidebar' })).toHaveAttribute('aria-expanded', 'true');
+  expect(sidebar).toContainElement(screen.getByRole('button', { name: 'Add Hero' }));
+  const headings = Array.from(sidebar.querySelectorAll('h3')).map((h) => h.textContent);
+  expect(headings.slice(-2)).toEqual(['Manage Products', 'Add Component']);
+});
+
+test('hiding the sidebar hides all of it, keeps the toggle, and is remembered', async () => {
+  window.localStorage.clear();
+  layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)] });
+  const { unmount } = render(<Home />);
+  await userEvent.click(screen.getByRole('button', { name: 'Hide sidebar' }));
+  expect(document.getElementById('builder-sidebar')).toHaveAttribute('hidden');
+  expect(screen.queryByRole('button', { name: 'Add Hero' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Show sidebar' })).toHaveAttribute('aria-expanded', 'false');
+  unmount();
+  layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)] });
+  render(<Home />);
+  expect(await screen.findByRole('button', { name: 'Show sidebar' })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Show sidebar' }));
+  expect(document.getElementById('builder-sidebar')).not.toHaveAttribute('hidden');
+  expect(screen.getByRole('button', { name: 'Add Hero' })).toBeInTheDocument();
+  window.localStorage.clear();
+});

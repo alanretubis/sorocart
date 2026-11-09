@@ -2,6 +2,7 @@
 
 import { fontStack } from '@/lib/themePresets';
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Announcements,
   ClientRect,
@@ -208,6 +209,11 @@ interface CanvasProps {
   isLoading: boolean;
   products: ProductDTO[];
   productsLoading: boolean;
+  // Where to render the component palette. Left out, the palette sits above the
+  // blocks. Given, it is rendered inside that element (the builder sidebar) and
+  // nothing renders until the element exists (null). It stays inside the canvas'
+  // drag context, so its items can still be dropped among the blocks.
+  paletteSlot?: HTMLElement | null;
 }
 
 export const Canvas = ({
@@ -219,6 +225,7 @@ export const Canvas = ({
   isLoading,
   products,
   productsLoading,
+  paletteSlot,
 }: CanvasProps) => {
   // Only one block's settings are open at a time. The block keeps its key, so
   // editing never remounts it and typing keeps focus and cursor position.
@@ -352,7 +359,7 @@ export const Canvas = ({
 
   return (
     <div 
-      className="w-full max-w-4xl mx-auto p-8 shadow-xl rounded-xl border border-slate-200 transition-colors duration-300"
+      className="w-full p-8 shadow-xl rounded-xl border border-slate-200 transition-colors duration-300"
       style={{ backgroundColor: theme.backgroundColor, color: theme.textColor }}
     >
       <div className="flex justify-between items-center mb-6">
@@ -369,7 +376,11 @@ export const Canvas = ({
         announcements={announcements}
         screenReaderInstructions={KEYBOARD_REORDER_INSTRUCTIONS}
       >
-        <ComponentPalette onAdd={handleAdd} atLimit={atLimit} />
+        {paletteSlot === undefined ? (
+          <ComponentPalette onAdd={handleAdd} atLimit={atLimit} />
+        ) : (
+          paletteSlot && createPortal(<ComponentPalette onAdd={handleAdd} atLimit={atLimit} className="" />, paletteSlot)
+        )}
         <CanvasDropArea empty={components.length === 0} paletteDrag={paletteType !== null}>
           <SortableContext items={shown} strategy={rectSortingStrategy}>
             <div className="grid grid-cols-12 gap-4" data-block-grid="">
