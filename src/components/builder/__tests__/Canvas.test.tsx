@@ -469,3 +469,62 @@ describe('the settings panel goes after the last block of its row', () => {
     expect(heading).toHaveFocus();
   });
 });
+
+describe('palette slot', () => {
+  const renderWithSlot = (slot: HTMLElement | null) =>
+    render(
+      <Canvas
+        publicKey="GABC"
+        components={blocks(1)}
+        onChange={jest.fn()}
+        theme={THEME_PRESETS[0].theme}
+        pages={[]}
+        isLoading={false}
+        products={[]}
+        productsLoading={false}
+        paletteSlot={slot}
+      />,
+    );
+
+  test('with a slot, the palette renders inside it and not in the canvas', () => {
+    const slot = document.createElement('div');
+    document.body.appendChild(slot);
+    const { container } = renderWithSlot(slot);
+    expect(slot).toContainElement(screen.getByRole('button', { name: 'Add Hero' }));
+    expect(container).not.toContainElement(screen.getByRole('button', { name: 'Add Hero' }));
+    slot.remove();
+  });
+
+  test('a palette in a slot still adds blocks through the canvas', () => {
+    const slot = document.createElement('div');
+    document.body.appendChild(slot);
+    const onChange = jest.fn();
+    render(
+      <Canvas
+        publicKey="GABC"
+        components={blocks(1)}
+        onChange={onChange}
+        theme={THEME_PRESETS[0].theme}
+        pages={[]}
+        isLoading={false}
+        products={[]}
+        productsLoading={false}
+        paletteSlot={slot}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Add Hero' }));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0][0]).toHaveLength(2);
+    slot.remove();
+  });
+
+  test('with a slot that is not there yet (null), nothing renders until it exists', () => {
+    renderWithSlot(null);
+    expect(screen.queryByRole('button', { name: 'Add Hero' })).not.toBeInTheDocument();
+  });
+
+  test('without the prop, the palette stays above the blocks as before', () => {
+    const { container } = renderCanvas(1);
+    expect(container).toContainElement(screen.getByRole('button', { name: 'Add Hero' }));
+  });
+});

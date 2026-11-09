@@ -12,6 +12,8 @@ interface ComponentPaletteProps {
   onAdd: (type: ComponentType) => void;
   // The current page is at its block limit.
   atLimit?: boolean;
+  // Spacing around the card; the default leaves room above the blocks.
+  className?: string;
 }
 
 // What a palette item carries while it is dragged; the canvas reads it on drop.
@@ -76,9 +78,9 @@ const PaletteItem = ({ type, name, label, disabled, onAdd }: ItemProps) => {
   );
 };
 
-export const ComponentPalette = ({ onAdd, atLimit = false }: ComponentPaletteProps) => {
+export const ComponentPalette = ({ onAdd, atLimit = false, className = 'mb-6' }: ComponentPaletteProps) => {
   return (
-    <Card className="p-6 mb-6">
+    <Card className={`p-6 ${className}`.trim()}>
       <h3 className="font-bold text-slate-800 mb-1">Add Component</h3>
       <p className="text-xs text-slate-500 mb-4">Click to add at the end, or drag a grip onto the page.</p>
       <div className="flex flex-wrap gap-2">

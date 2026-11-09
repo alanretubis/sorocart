@@ -156,7 +156,11 @@ test('a palette drag inserts a new block before the block it lands on', async ({
   await api.saveDraft({ components: ordered([textBlock('a', 'Text Alpha'), textBlock('b', 'Text Beta'), textBlock('c', 'Text Gamma')]) });
   await openBuilder(page, 3);
   const paletteGrip = page.getByRole('button', { name: 'Drag Hero onto the canvas' });
-  await scrollElementTo(paletteGrip, 170);
+  // The palette is the last section of the sidebar, which scrolls on its own: bring the canvas
+  // into view first (the sidebar sticks to the top once the page has scrolled), then reveal the
+  // grip inside the sidebar.
+  await scrollElementTo(canvasGrid(page), 170);
+  await paletteGrip.scrollIntoViewIfNeeded();
   const beta = canvasCell(page, 'Text Beta');
   await expectInMiddleBand(page, paletteGrip);
   await expectInMiddleBand(page, beta);

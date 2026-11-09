@@ -42,6 +42,7 @@ To ensure stability, features will be developed and merged in the following sequ
 ### Phase 5: Optimization & PWA
 - `feature/offline-cache`: IndexedDB implementation for store snapshots.
 - `feature/mobile-ux-polish`: Mobile-first UI adjustments and PWA performance tuning.
+- `feature/collapsible-sidebar`: The builder's component palette joins the left sidebar as its last section, and the whole sidebar collapses to a single toggle icon (open by default, remembered per browser).
 
 ### Phase 6: Public Storefront & Shopping MVP
 - `feature/public-storefront`: `/store/{publicKey}` route rendering a store's published snapshot read-only for shoppers. Gates every feature below — no public shopping surface exists yet.
