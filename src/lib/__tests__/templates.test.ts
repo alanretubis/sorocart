@@ -95,10 +95,13 @@ describe('marketplace', () => {
     expect(text).not.toMatch(/sale|limited|discount|% off/i);
   });
 
+  test('the marketplace template uses the header navigation style', () => {
+    expect(draft.navigation?.style).toBe('header');
+  });
+
   test('a navigation bar links Home, Deals and Contact, each to a real page', () => {
     const nav = draft.navigation;
     if (!nav) throw new Error('missing navigation');
-    expect(nav.style).toBe('navbar');
     expect(nav.brand).toBe('My Store');
     expect(nav.links.map((l) => l.label)).toEqual(['Home', 'Deals', 'Contact']);
     const pageIds = [HOME_PAGE_ID, ...draft.pages.map((p) => p.id)];

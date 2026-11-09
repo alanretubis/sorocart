@@ -101,3 +101,35 @@ test('the link list can shrink below its content width so long unbroken labels w
   renderNav(nav({ links: [{ id: 'x', label: 'W'.repeat(40), target: { kind: 'page', pageId: 'home' } }] }));
   expect(screen.getByRole('list')).toHaveClass('min-w-0', 'max-w-full');
 });
+
+describe('header style', () => {
+  const header = (over: Partial<Nav> = {}) => nav({ style: 'header', ...over });
+
+  test('the header style renders a search form that submits to the results address', () => {
+    const { unmount } = renderNav(header());
+    const form = screen.getByRole('search');
+    expect(form).toHaveAttribute('action', '/store/GABC/products');
+    expect(form).toHaveAttribute('method', 'get');
+    const input = screen.getByRole('searchbox', { name: 'Search products' });
+    expect(input).toHaveAttribute('name', 'q');
+    expect(input).toHaveAttribute('maxlength', '100');
+    expect(screen.getByRole('button', { name: 'Search' })).toBeInTheDocument();
+    unmount();
+    renderNav(header(), null, '/store/GABC/preview');
+    expect(screen.getByRole('search')).toHaveAttribute('action', '/store/GABC/preview/products');
+  });
+
+  test('the header shows its search even with no brand and no links', () => {
+    renderNav(header({ brand: '', links: [] }));
+    expect(screen.getByRole('search')).toBeInTheDocument();
+  });
+
+  test("the header lists the owner's links in a strip below the search", () => {
+    renderNav(header(), 'about');
+    const form = screen.getByRole('search');
+    const about = screen.getByRole('link', { name: 'About us' });
+    expect(about).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current');
+    expect(form.compareDocumentPosition(about) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});

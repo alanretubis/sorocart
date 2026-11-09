@@ -158,6 +158,11 @@ test('removePage removes the page plus nav links and hero buttons pointing at it
   expect(removePage({ ...draft, navigation: null }, 'p1').navigation).toBeNull();
 });
 
+test('normalizeNavigation keeps the header style, and an unknown style becomes navbar', () => {
+  expect(normalizeNavigation({ style: 'header', brand: 'B', links: [] })?.style).toBe('header');
+  expect(normalizeNavigation({ style: 'weird', brand: 'B', links: [] })?.style).toBe('navbar');
+});
+
 describe('validateContent', () => {
   const layout = [createComponent('TEXT_BLOCK', 't', 0)];
   const long = (n: number) => 'x'.repeat(n);
@@ -181,6 +186,11 @@ describe('validateContent', () => {
       expect(r.navigation?.links).toHaveLength(1);
     }
   });
+  test('validateContent accepts a header navigation', () => {
+    const r = validateContent({ layout, navigation: nav({ style: 'header' }) });
+    expect(r.ok && r.navigation?.style).toBe('header');
+  });
+
   test('accepts a legacy layout with no pages or navigation', () => {
     const r = validateContent({ layout: [{ id: 'h', type: 'HERO', props: { title: 'Mine' }, position: 0 }] });
     expect(r.ok).toBe(true);
@@ -386,7 +396,7 @@ describe('image fields', () => {
   test('safeImageSrc rejects everything else', () => {
     const long = `https://img.example.com/${'a'.repeat(2049 - 24)}`;
     expect(long.length).toBe(2049);
-    for (const v of ['javascript:alert(1)', 'data:image/png;base64,AAA', 'mailto:a@b.co', '//img.example.com/a.png', '/a.png', 'https:evil.com', 'https:///x', '', long]) {
+    for (const v of ['javascript:alert(1)', 'data:image/png;base64,AAA', 'mailto:a@b.co', '//img.example.com/a.png', '/a.png', 'https:evil.com', 'https:///x', 'http:/x', '', long]) {
       expect(safeImageSrc(v)).toBeNull();
     }
   });
@@ -432,4 +442,13 @@ describe('image fields', () => {
     expect(validateContent({ layout: [img({ aspect: '2:1' })] })).toEqual({ ok: false, error: 'layout: block "i1" has an invalid aspect ratio' });
     expect(validateContent({ layout: [{ id: 'i1', position: 0, type: 'IMAGE', props: { imageUrl: '', alt: '', caption: '' } }] }).ok).toBe(true);
   });
+});
+
+test('slugify never returns products for a new page', () => {
+  expect(slugify('Products', [])).toBe('products-2');
+});
+
+test('validateContent still accepts an existing page with slug "products"', () => {
+  const page = { id: 'p1', title: 'Products', slug: 'products', components: [] };
+  expect(validateContent({ layout: [], pages: [page] }).ok).toBe(true);
 });

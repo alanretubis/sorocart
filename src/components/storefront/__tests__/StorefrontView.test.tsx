@@ -117,3 +117,26 @@ describe('grid', () => {
     expect(container.querySelector('.grid.grid-cols-12')).not.toBeNull();
   });
 });
+
+describe('listing', () => {
+  test('shows the listing instead of the page blocks, with the navigation', () => {
+    render(
+      <StorefrontView
+        components={[createComponent('TEXT_BLOCK', 't1', 0)]}
+        theme={DEFAULT_THEME}
+        publicKey="GABC"
+        products={[]}
+        productsLoading={false}
+        pages={[]}
+        basePath="/store/GABC"
+        pageNotFound={false}
+        activeSlug="products"
+        navigation={{ style: 'navbar', brand: 'Acme', links: [] }}
+        listing={{ query: 'mug', sort: 'default' }}
+      />,
+    );
+    expect(screen.getByText('No products match “mug”.')).toBeInTheDocument();
+    expect(screen.queryByText('Edit this text...')).not.toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Store navigation' })).toBeInTheDocument();
+  });
+});

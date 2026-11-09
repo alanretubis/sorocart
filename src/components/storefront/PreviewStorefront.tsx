@@ -5,11 +5,12 @@ import { useStoreLayout } from '@/hooks/useStoreLayout';
 import { useProducts } from '@/hooks/useProducts';
 import { useStorePublish } from '@/hooks/useStorePublish';
 import { StorefrontView } from '@/components/storefront/StorefrontView';
-import { selectPage } from '@/lib/storeContent';
+import { LISTING_SLUG, selectPage } from '@/lib/storeContent';
+import { parseListingParams } from '@/lib/productListing';
 
 type PublishFeedback = 'published' | 'draft-changed' | 'check-failed' | null;
 
-export function PreviewStorefront({ publicKey, slug }: { publicKey: string; slug?: string }) {
+export function PreviewStorefront({ publicKey, slug, search }: { publicKey: string; slug?: string; search?: { q?: string | string[]; sort?: string | string[] } }) {
   const {
     components,
     theme,
@@ -73,9 +74,19 @@ export function PreviewStorefront({ publicKey, slug }: { publicKey: string; slug
   }
 
   const shown = selectPage(components, pages, slug);
+  // The results page is served at /products unless the owner has a page with that slug.
+  const params = parseListingParams(search ?? {});
+  const showListing = slug === LISTING_SLUG && !pages.some((p) => p.slug === LISTING_SLUG);
   // Publishing copies the draft, so the live page exists exactly when this
   // draft still has it; otherwise send shoppers Home.
-  const liveHref = slug && !shown.pageNotFound ? `/store/${publicKey}/${slug}` : `/store/${publicKey}`;
+  let liveHref = slug && !shown.pageNotFound ? `/store/${publicKey}/${slug}` : `/store/${publicKey}`;
+  if (showListing) {
+    const query = new URLSearchParams();
+    if (params.q) query.set('q', params.q);
+    if (params.sort !== 'default') query.set('sort', params.sort);
+    const qs = query.toString();
+    liveHref = `/store/${publicKey}/${LISTING_SLUG}${qs ? `?${qs}` : ''}`;
+  }
 
   return (
     <div>
@@ -124,6 +135,7 @@ export function PreviewStorefront({ publicKey, slug }: { publicKey: string; slug
         basePath={`/store/${publicKey}/preview`}
         pageNotFound={shown.pageNotFound}
         activeSlug={slug ?? null}
+        listing={showListing ? { query: params.q, sort: params.sort } : undefined}
       />
     </div>
   );

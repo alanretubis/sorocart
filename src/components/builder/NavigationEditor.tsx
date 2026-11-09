@@ -23,6 +23,7 @@ const STYLES: { value: 'none' | StoreNavigation['style']; label: string }[] = [
   { value: 'none', label: 'None' },
   { value: 'navbar', label: 'Navbar' },
   { value: 'sidebar', label: 'Sidebar' },
+  { value: 'header', label: 'Header with search' },
 ];
 
 const targetName = (target: NavLink['target'], pages: StorePage[]): string => {
@@ -65,7 +66,7 @@ export const NavigationEditor = ({ navigation, pages, onChange }: Props) => {
     <Card className="p-6 h-fit">
       <h3 className="font-bold text-slate-800 mb-1">Navigation</h3>
       <p className="text-xs text-slate-500 mb-4">Navigation appears in Preview and on the live store.</p>
-      <div role="radiogroup" aria-label="Navigation style" className="flex gap-2 mb-4">
+      <div role="radiogroup" aria-label="Navigation style" className="flex flex-wrap gap-2 mb-4">
         {STYLES.map((s) => (
           <label
             key={s.value}

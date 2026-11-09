@@ -86,15 +86,15 @@ Note: depends on Phase 10 (`feature/store-customization`). Layout settings live 
 
 Note: proposal only, pending approval. Should land before Phase 13 so the marketplace components are built with browser tests from the start.
 
-### Phase 13: Marketplace Components (proposed)
-- `feature/image-support`: Image addresses on the hero and a standalone Image block.
+### Phase 13: Marketplace Components (in progress)
+- `feature/image-support` (done): Image addresses on the hero and a standalone Image block.
 - `feature/product-merchandising`: Product `category`, `featured` and `compareAtPrice`; deal badges; product grid source, limit and sort.
-- `feature/store-header`: A header navigation style with product search, a department strip and "All" menu; notice banner; product listing page with filters.
+- `feature/store-header` (done): A header navigation style with product search and a product results page with sorting; the Marketplace template now uses it. Deferred to later branches: the department strip and "All" menu (they need product categories), filters and the "newest" sort, and the notice banner.
 - `feature/promo-cards`: Promo cards (a hero rail of tall cards, 2×2 tile cards and link cards), feature strip and a scrolling product row.
 - `feature/footer`: Store-level footer and optional hero slides.
 - `feature/marketplace-template-v2`: Rebuild the default template from the new components.
 
-Note: proposal only, pending approval. Depends on Phase 11. Review and plan: `docs/superpowers/plans/2026-11-05-marketplace-components-recommendation.md`.
+Note: `feature/image-support` and `feature/store-header` are done; the remaining branches are a proposal only, pending approval. Depends on Phase 11. Review and plan: `docs/superpowers/plans/2026-11-05-marketplace-components-recommendation.md`.
 
 ## Merge Criteria
 Every feature branch must meet the following before merging into `develop`:

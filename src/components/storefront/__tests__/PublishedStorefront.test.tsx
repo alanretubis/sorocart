@@ -72,3 +72,25 @@ test('shows no navigation when nothing is published', () => {
   render(<PublishedStorefront publicKey="GABC" />);
   expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
 });
+
+describe('product results page', () => {
+  test('slug products with no such page shows the listing', () => {
+    state([text('h1', 'Home body')], [about]);
+    render(<PublishedStorefront publicKey="GABC" slug="products" search={{ q: ['mug'] }} />);
+    expect(screen.getByText('No products match “mug”.')).toBeInTheDocument();
+    expect(screen.queryByText("We couldn't find that page.")).not.toBeInTheDocument();
+  });
+  test('an owner page with slug products wins', () => {
+    const owned: StorePage = { id: 'p2', title: 'Products', slug: 'products', components: [text('o1', 'Owner products')] };
+    state([text('h1', 'Home body')], [owned]);
+    render(<PublishedStorefront publicKey="GABC" slug="products" />);
+    expect(screen.getByText('Owner products')).toBeInTheDocument();
+    expect(screen.queryByText('All products')).not.toBeInTheDocument();
+  });
+  test('is not shown when nothing is published', () => {
+    state([], []);
+    render(<PublishedStorefront publicKey="GABC" slug="products" />);
+    expect(screen.getByText("This store hasn't been set up yet.")).toBeInTheDocument();
+    expect(screen.queryByText('All products')).not.toBeInTheDocument();
+  });
+});
