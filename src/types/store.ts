@@ -1,4 +1,4 @@
-export type ComponentType = 'HERO' | 'PRODUCT_GRID' | 'TEXT_BLOCK' | 'CONTACT_FORM';
+export type ComponentType = 'HERO' | 'PRODUCT_GRID' | 'TEXT_BLOCK' | 'CONTACT_FORM' | 'IMAGE';
 
 export type LinkTarget = { kind: 'page'; pageId: string } | { kind: 'url'; href: string };
 
@@ -8,6 +8,7 @@ export interface HeroProps {
   buttonLabel: string;
   buttonLink: LinkTarget | null;
   align: 'left' | 'center';
+  imageUrl?: string;
 }
 export interface TextBlockProps {
   heading: string;
@@ -20,6 +21,13 @@ export interface ProductGridProps {
   heading: string;
   showSearch: boolean;
   columns?: GridColumns;
+}
+export type ImageAspect = 'auto' | '1:1' | '4:3' | '16:9';
+export interface ImageProps {
+  imageUrl: string;
+  alt: string;
+  caption: string;
+  aspect: ImageAspect;
 }
 export interface ContactFormProps {
   heading: string;
@@ -39,7 +47,8 @@ export type StoreComponent =
   | { id: string; position: number; type: 'HERO'; props: HeroProps; layout?: BlockLayout }
   | { id: string; position: number; type: 'TEXT_BLOCK'; props: TextBlockProps; layout?: BlockLayout }
   | { id: string; position: number; type: 'PRODUCT_GRID'; props: ProductGridProps; layout?: BlockLayout }
-  | { id: string; position: number; type: 'CONTACT_FORM'; props: ContactFormProps; layout?: BlockLayout };
+  | { id: string; position: number; type: 'CONTACT_FORM'; props: ContactFormProps; layout?: BlockLayout }
+  | { id: string; position: number; type: 'IMAGE'; props: ImageProps; layout?: BlockLayout };
 
 export interface StoreTheme {
   primaryColor: string;

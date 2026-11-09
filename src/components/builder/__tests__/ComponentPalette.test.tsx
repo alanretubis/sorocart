@@ -3,6 +3,7 @@ import { act, render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Active, DndContextProps, DragEndEvent, Over } from '@dnd-kit/core';
 import { Canvas } from '@/components/builder/Canvas';
+import { ComponentPalette } from '@/components/builder/ComponentPalette';
 import { THEME_PRESETS } from '@/lib/themePresets';
 import { createComponent, MAX_BLOCKS } from '@/lib/storeContent';
 import { ComponentType, StoreComponent } from '@/types/store';
@@ -188,4 +189,11 @@ test('a block dropped on itself changes nothing', () => {
   const onChange = renderCanvas(blocks(3));
   drop(blockActive('b1'), overId('b1'));
   expect(onChange).not.toHaveBeenCalled();
+});
+
+test('the palette offers Add Image and adds an IMAGE block', async () => {
+  const onAdd = jest.fn();
+  render(<ComponentPalette onAdd={onAdd} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Add Image' }));
+  expect(onAdd).toHaveBeenCalledWith('IMAGE');
 });

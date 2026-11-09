@@ -9,6 +9,7 @@ import {
   normalizePages,
   removePage,
   resolveLink,
+  safeImageSrc,
   safeHref,
   slugify,
   validateContent,
@@ -351,5 +352,84 @@ describe('product grid columns', () => {
       expect(r.ok).toBe(true);
       if (r.ok) expect(r.layout).toEqual(normalizeComponents([grid(columns)]));
     }
+  });
+});
+
+describe('image fields', () => {
+  const img = (props: Record<string, unknown> = {}, id = 'i1') => ({
+    id,
+    position: 0,
+    type: 'IMAGE',
+    props: { imageUrl: '', alt: '', caption: '', aspect: 'auto', ...props },
+  });
+  const hero = (props: Record<string, unknown> = {}) => ({
+    id: 'h1',
+    position: 0,
+    type: 'HERO',
+    props: { title: 'T', subtitle: '', buttonLabel: '', buttonLink: null, align: 'center', ...props },
+  });
+
+  test('createComponent builds an empty IMAGE block', () => {
+    expect(createComponent('IMAGE', 'x', 2)).toEqual({
+      id: 'x',
+      position: 2,
+      type: 'IMAGE',
+      props: { imageUrl: '', alt: '', caption: '', aspect: 'auto' },
+    });
+  });
+
+  test('safeImageSrc accepts https and http addresses', () => {
+    expect(safeImageSrc('https://img.example.com/a.png')).toBe('https://img.example.com/a.png');
+    expect(safeImageSrc('  http://img.example.com/a.png ')).toBe('http://img.example.com/a.png');
+  });
+
+  test('safeImageSrc rejects everything else', () => {
+    const long = `https://img.example.com/${'a'.repeat(2049 - 24)}`;
+    expect(long.length).toBe(2049);
+    for (const v of ['javascript:alert(1)', 'data:image/png;base64,AAA', 'mailto:a@b.co', '//img.example.com/a.png', '/a.png', 'https:evil.com', 'https:///x', '', long]) {
+      expect(safeImageSrc(v)).toBeNull();
+    }
+  });
+
+  test('normalizeComponents keeps a hero imageUrl only when it is a non-empty string', () => {
+    const [absent] = normalizeComponents([hero()]);
+    expect('imageUrl' in absent.props).toBe(false);
+    for (const imageUrl of ['', 5]) {
+      const [c] = normalizeComponents([hero({ imageUrl })]);
+      expect('imageUrl' in c.props).toBe(false);
+    }
+    const [kept] = normalizeComponents([hero({ imageUrl: 'https://i.example.com/a.png' })]);
+    expect(kept.props).toMatchObject({ imageUrl: 'https://i.example.com/a.png' });
+  });
+
+  test("normalizeComponents fills a missing IMAGE block's props", () => {
+    const [c] = normalizeComponents([{ id: 'i', type: 'IMAGE', props: { imageUrl: 'https://i.example.com/a.png', aspect: 'weird' } }]);
+    expect(c.props).toEqual({ imageUrl: 'https://i.example.com/a.png', alt: '', caption: '', aspect: 'auto' });
+    const [d] = normalizeComponents([{ id: 'i', type: 'IMAGE' }]);
+    expect(d.props).toEqual({ imageUrl: '', alt: '', caption: '', aspect: 'auto' });
+  });
+
+  test('validateContent accepts an image block with an empty address and with a valid one', () => {
+    expect(validateContent({ layout: [img()] }).ok).toBe(true);
+    expect(validateContent({ layout: [img({ imageUrl: 'https://i.example.com/a.png', aspect: '16:9' })] }).ok).toBe(true);
+    expect(validateContent({ layout: [hero({ imageUrl: 'https://i.example.com/a.png' })] }).ok).toBe(true);
+  });
+
+  test('validateContent rejects an unsafe image address', () => {
+    expect(validateContent({ layout: [img({ imageUrl: 'javascript:alert(1)' })] })).toEqual({ ok: false, error: 'layout: image address is unsafe' });
+    expect(validateContent({ layout: [hero({ imageUrl: 'javascript:alert(1)' })] })).toEqual({ ok: false, error: 'layout: hero image address is unsafe' });
+  });
+
+  test('validateContent rejects too-long alt, caption and address', () => {
+    expect(validateContent({ layout: [img({ alt: 'a'.repeat(201) })] })).toEqual({ ok: false, error: 'layout: image alt text is too long' });
+    expect(validateContent({ layout: [img({ caption: 'a'.repeat(201) })] })).toEqual({ ok: false, error: 'layout: image caption is too long' });
+    const long = `https://img.example.com/${'a'.repeat(2049 - 24)}`;
+    expect(validateContent({ layout: [img({ imageUrl: long })] })).toEqual({ ok: false, error: 'layout: image address is too long' });
+    expect(validateContent({ layout: [hero({ imageUrl: long })] })).toEqual({ ok: false, error: 'layout: hero image address is too long' });
+  });
+
+  test('validateContent rejects an unknown aspect', () => {
+    expect(validateContent({ layout: [img({ aspect: '2:1' })] })).toEqual({ ok: false, error: 'layout: block "i1" has an invalid aspect ratio' });
+    expect(validateContent({ layout: [{ id: 'i1', position: 0, type: 'IMAGE', props: { imageUrl: '', alt: '', caption: '' } }] }).ok).toBe(true);
   });
 });

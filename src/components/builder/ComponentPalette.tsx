@@ -25,6 +25,7 @@ export const PALETTE_ITEMS: { type: ComponentType; name: string; label: string }
   { type: 'PRODUCT_GRID', name: 'Product Grid', label: 'Add Product Grid' },
   { type: 'TEXT_BLOCK', name: 'Text Block', label: 'Add Text Block' },
   { type: 'CONTACT_FORM', name: 'Contact Form', label: 'Add Contact Form' },
+  { type: 'IMAGE', name: 'Image', label: 'Add Image' },
 ];
 
 export const isPaletteDrag = (data: unknown): data is PaletteDragData =>

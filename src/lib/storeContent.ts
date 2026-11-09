@@ -2,6 +2,7 @@ import {
   BlockLayout,
   ComponentType,
   GridColumns,
+  ImageAspect,
   LinkTarget,
   NavLink,
   StoreComponent,
@@ -22,15 +23,21 @@ export const MAX_LABEL = 40;
 export const MAX_TITLE = 120;
 export const MAX_SUBTITLE = 240;
 export const MAX_CONTENT = 5000;
+export const MAX_URL = 2048;
+export const MAX_ALT = 200;
+export const MAX_CAPTION = 200;
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
-const BLOCK_TYPES: ComponentType[] = ['HERO', 'PRODUCT_GRID', 'TEXT_BLOCK', 'CONTACT_FORM'];
+const BLOCK_TYPES: ComponentType[] = ['HERO', 'PRODUCT_GRID', 'TEXT_BLOCK', 'CONTACT_FORM', 'IMAGE'];
 const isBlockType = (v: unknown): v is ComponentType => BLOCK_TYPES.includes(v as ComponentType);
 
 export const GRID_COLUMNS: readonly GridColumns[] = [2, 3, 4, 5];
 export const isGridColumns = (v: unknown): v is GridColumns => GRID_COLUMNS.some((c) => c === v);
+
+export const IMAGE_ASPECTS: readonly ImageAspect[] = ['auto', '1:1', '4:3', '16:9'];
+export const isImageAspect = (v: unknown): v is ImageAspect => IMAGE_ASPECTS.some((a) => a === v);
 
 export function createComponent(type: ComponentType, id: string, position: number): StoreComponent {
   switch (type) {
@@ -42,6 +49,8 @@ export function createComponent(type: ComponentType, id: string, position: numbe
       return { id, position, type, props: { heading: '', showSearch: true } };
     case 'CONTACT_FORM':
       return { id, position, type, props: { heading: 'Contact Us', intro: '' } };
+    case 'IMAGE':
+      return { id, position, type, props: { imageUrl: '', alt: '', caption: '', aspect: 'auto' } };
   }
 }
 
@@ -106,6 +115,8 @@ function normalizeBase(raw: unknown, index: number): StoreComponent | null {
           buttonLabel: str(p.buttonLabel),
           buttonLink: normalizeLink(p.buttonLink),
           align: p.align === 'left' ? 'left' : 'center',
+          // Kept only when a non-empty string; an absent address stays absent.
+          ...(typeof p.imageUrl === 'string' && p.imageUrl !== '' ? { imageUrl: p.imageUrl } : {}),
         },
       };
     case 'TEXT_BLOCK':
@@ -124,6 +135,13 @@ function normalizeBase(raw: unknown, index: number): StoreComponent | null {
       };
     case 'CONTACT_FORM':
       return { id, position, type: 'CONTACT_FORM', props: { heading: typeof p.heading === 'string' ? p.heading : 'Contact Us', intro: str(p.intro) } };
+    case 'IMAGE':
+      return {
+        id,
+        position,
+        type: 'IMAGE',
+        props: { imageUrl: str(p.imageUrl), alt: str(p.alt), caption: str(p.caption), aspect: isImageAspect(p.aspect) ? p.aspect : 'auto' },
+      };
   }
 }
 
@@ -168,6 +186,13 @@ export function safeHref(href: string): string | null {
   } catch {
     return null;
   }
+}
+
+// An address an <img> may load: http or https only, never mailto, and bounded.
+export function safeImageSrc(src: string): string | null {
+  const href = safeHref(src);
+  if (!href || href.length > MAX_URL || href.toLowerCase().startsWith('mailto:')) return null;
+  return href;
 }
 
 export function slugify(title: string, taken: string[]): string {
@@ -262,6 +287,10 @@ function checkBlocks(raw: unknown, where: string): { error: string } | { blocks:
         if (tooLong(buttonLabel, MAX_LABEL)) return { error: `${where}: hero button label is too long` };
         const linkError = checkLink(buttonLink, `${where}: hero button`);
         if (linkError) return { error: linkError };
+        if (b.props.imageUrl !== undefined) {
+          if (tooLong(b.props.imageUrl, MAX_URL)) return { error: `${where}: hero image address is too long` };
+          if (!safeImageSrc(b.props.imageUrl)) return { error: `${where}: hero image address is unsafe` };
+        }
         break;
       }
       case 'TEXT_BLOCK':
@@ -274,6 +303,19 @@ function checkBlocks(raw: unknown, where: string): { error: string } | { blocks:
         const rawProps = (raw[i] as Obj).props;
         if (isObj(rawProps) && rawProps.columns !== undefined && !isGridColumns(rawProps.columns))
           return { error: `${where}: block "${b.id}" has an invalid column count` };
+        break;
+      }
+      case 'IMAGE': {
+        const { imageUrl, alt, caption } = b.props;
+        if (tooLong(alt, MAX_ALT)) return { error: `${where}: image alt text is too long` };
+        if (tooLong(caption, MAX_CAPTION)) return { error: `${where}: image caption is too long` };
+        if (tooLong(imageUrl, MAX_URL)) return { error: `${where}: image address is too long` };
+        // An unfilled block is allowed; a filled one must be a safe address.
+        if (imageUrl !== '' && !safeImageSrc(imageUrl)) return { error: `${where}: image address is unsafe` };
+        // Normalizing repairs an unknown ratio, so check what was sent.
+        const rawProps = (raw[i] as Obj).props;
+        if (isObj(rawProps) && rawProps.aspect !== undefined && !isImageAspect(rawProps.aspect))
+          return { error: `${where}: block "${b.id}" has an invalid aspect ratio` };
         break;
       }
       case 'CONTACT_FORM':

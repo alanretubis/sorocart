@@ -35,6 +35,7 @@ const BLOCK_NAMES: Record<ComponentType, string> = {
   PRODUCT_GRID: 'product grid',
   TEXT_BLOCK: 'text',
   CONTACT_FORM: 'contact form',
+  IMAGE: 'image',
 };
 
 // The droppable around the grid: a palette item dropped on it, below the
