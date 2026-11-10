@@ -180,6 +180,47 @@ describe('ProductRowSettings', () => {
     expect(screen.getByText(/limit of 24/i)).toBeInTheDocument();
   });
 
+  test('ids of deleted products do not count toward the pick limit', () => {
+    const many = Array.from({ length: 26 }, (_, i) => product(`p${i}`, { name: `Item ${i}` }));
+    const ids = [...many.slice(0, 23).map((p) => p.id), 'gone'];
+    setup(rowOf({ source: 'picked', productIds: ids }), many);
+    expect(ids).toHaveLength(24);
+    expect(screen.getByLabelText(/Item 25/)).toBeEnabled();
+    expect(screen.getByText(/23 of 24 picked/)).toBeInTheDocument();
+    expect(screen.queryByText(/Limit of 24 reached/)).not.toBeInTheDocument();
+  });
+
+  test('24 live picks disable the unticked boxes and keep the ticked ones usable', () => {
+    const many = Array.from({ length: 26 }, (_, i) => product(`p${i}`, { name: `Item ${i}` }));
+    setup(rowOf({ source: 'picked', productIds: many.slice(0, 24).map((p) => p.id) }), many);
+    expect(screen.getByLabelText(/Item 25/)).toBeDisabled();
+    expect(screen.getByLabelText(/Item 3,/)).toBeEnabled();
+    expect(screen.getByText(/24 of 24 picked/)).toBeInTheDocument();
+  });
+
+  test('a toggle after deletions drops the stale ids and keeps the tick order of the live ones', () => {
+    const { onChange, rerender } = setup(rowOf({ source: 'picked', productIds: ['c', 'gone', 'a'] }));
+    fireEvent.click(screen.getByLabelText(/Product b/));
+    expect(lastProps(onChange).productIds).toEqual(['c', 'a', 'b']);
+    rerender(<BlockSettings component={rowOf({ source: 'picked', productIds: ['c', 'gone', 'a'] })} pages={[]} products={PRODUCTS} onChange={onChange} />);
+    fireEvent.click(screen.getByLabelText(/Product a/));
+    expect(lastProps(onChange).productIds).toEqual(['c']);
+  });
+
+  test('when every pick is stale the owner can pick again', () => {
+    const { onChange } = setup(rowOf({ source: 'picked', productIds: ['x', 'y'] }));
+    expect(screen.getByText(/0 of 24 picked/)).toBeInTheDocument();
+    PRODUCTS.forEach((p) => expect(screen.getByLabelText(new RegExp(p.name))).toBeEnabled());
+    fireEvent.click(screen.getByLabelText(/Product a/));
+    expect(lastProps(onChange).productIds).toEqual(['a']);
+  });
+
+  test('with an empty products list nothing can be toggled, so picks are never wiped', () => {
+    const { onChange } = setup(rowOf({ source: 'picked', productIds: ['c', 'a'] }), []);
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   test('typing in the heading and label updates the props', () => {
     const { onChange } = setup(rowOf());
     fireEvent.change(screen.getByLabelText('Heading'), { target: { value: 'Deals' } });

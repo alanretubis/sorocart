@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { openBuilder } from './helpers/blocks';
+import { hero, openBuilder, ordered } from './helpers/blocks';
 import { noHorizontalOverflow } from './helpers/layout';
 import type { StoreApi } from './helpers/store';
 import type { ProductDTO } from '../../src/types/product';
@@ -74,7 +74,7 @@ test('a product row shows all products, then a picked selection in pick order, a
 test('deleting a picked product leaves the others and no error', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   const [a, b, c] = await addProducts(api, 'Chair', 3);
-  await api.saveDraft({ components: [row({ source: 'picked', productIds: [b.id, a.id, c.id] })] });
+  await api.saveDraft({ components: ordered([hero('h', 'Welcome'), row({ source: 'picked', productIds: [b.id, a.id, c.id] })]) });
   await api.publish();
 
   await page.goto(`/store/${publicKey}`);
@@ -92,6 +92,8 @@ test('deleting a picked product leaves the others and no error', async ({ owner 
   // With every pick gone the block, and its heading, disappear.
   for (const p of [b, c]) expect((await page.request.delete(`/api/store/products/${p.id}`)).ok()).toBe(true);
   await page.reload();
+  // Wait for another block to render, so the row's absence is not just an unrendered page.
+  await expect(page.getByRole('heading', { name: 'Welcome' })).toBeVisible();
   await expect(page.getByText(/Loading (store|products)\.\.\./)).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Featured products' })).toHaveCount(0);
 });

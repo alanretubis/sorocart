@@ -988,5 +988,6 @@ describe('product row fields', () => {
     expect(validateContent({ layout: [row({ productIds: ['a', 5] })] })).toEqual({ ok: false, error: 'layout: block "r1" has an invalid product id' });
     expect(validateContent({ layout: [row({ productIds: 'a' })] })).toEqual({ ok: false, error: 'layout: block "r1" has an invalid product id' });
     expect(validateContent({ layout: [row({ productIds: ['a'.repeat(65)] })] })).toEqual({ ok: false, error: 'layout: product row product id is too long' });
+    expect(validateContent({ layout: [row({ productIds: ['a', ''] })] })).toEqual({ ok: false, error: 'layout: block "r1" has an invalid product id' });
   });
 });

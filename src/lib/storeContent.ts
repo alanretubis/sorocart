@@ -625,7 +625,7 @@ function checkProductRow(b: Extract<StoreComponent, { type: 'PRODUCT_ROW' }>, ra
   if (!isObj(rawProps)) return null;
   const { productIds, source, limit } = rawProps;
   if (productIds !== undefined) {
-    if (!Array.isArray(productIds) || productIds.some((v) => typeof v !== 'string')) return `${where}: block "${b.id}" has an invalid product id`;
+    if (!Array.isArray(productIds) || productIds.some((v) => typeof v !== 'string' || v === '')) return `${where}: block "${b.id}" has an invalid product id`;
     if (productIds.length > MAX_PICKED) return `${where}: product row has more than ${MAX_PICKED} picked products`;
     if (productIds.some((v) => v.length > MAX_PRODUCT_ID)) return `${where}: product row product id is too long`;
   }

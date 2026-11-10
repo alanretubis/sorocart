@@ -22,10 +22,16 @@ export const ProductRowSettings = ({ component, products, onChange }: Props) => 
   const fid = (name: string) => `${component.id}-${name}`;
   const { props } = component;
   const set = (patch: Partial<typeof props>) => onChange({ ...component, props: { ...props, ...patch } });
-  const atLimit = props.productIds.length >= MAX_PICKED;
+  // Ids of deleted products can never be unticked, so they neither count nor survive a toggle.
+  const existing = new Set(products.map((p) => p.id));
+  const live = props.productIds.filter((id) => existing.has(id));
+  const atLimit = live.length >= MAX_PICKED;
   // Pick order is tick order: a new pick goes last, unticking drops only that id.
-  const toggle = (id: string, on: boolean) =>
-    set({ productIds: on ? [...props.productIds.filter((p) => p !== id), id] : props.productIds.filter((p) => p !== id) });
+  // A box only exists while the list has products, so an empty list never rewrites the picks.
+  const toggle = (id: string, on: boolean) => {
+    const rest = live.filter((p) => p !== id);
+    set({ productIds: on ? [...rest, id] : rest });
+  };
   return (
     <>
       <TextField id={fid('heading')} label="Heading" value={props.heading} max={MAX_TITLE} onChange={(heading) => set({ heading })} />
@@ -39,7 +45,7 @@ export const ProductRowSettings = ({ component, products, onChange }: Props) => 
             <>
               <ul className="flex max-h-64 flex-col gap-1 overflow-y-auto rounded-md border border-slate-200 p-2">
                 {products.map((product) => {
-                  const checked = props.productIds.includes(product.id);
+                  const checked = live.includes(product.id);
                   const id = fid(`pick-${product.id}`);
                   return (
                     <li key={product.id} className="flex items-start gap-2">
@@ -60,7 +66,7 @@ export const ProductRowSettings = ({ component, products, onChange }: Props) => 
               </ul>
               <p className="mt-1 text-xs text-slate-600">
                 {atLimit ? `Limit of ${MAX_PICKED} reached. ` : ''}
-                {props.productIds.length} of {MAX_PICKED} picked, shown in the order you pick them.
+                {live.length} of {MAX_PICKED} picked, shown in the order you pick them.
               </p>
             </>
           )}
