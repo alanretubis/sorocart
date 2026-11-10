@@ -18,6 +18,8 @@ import {
   ImageAspect,
   LinkTarget,
   NoticeTone,
+  ProductRowProps,
+  RowSource,
   NavLink,
   StoreComponent,
   StoreDraft,
@@ -56,11 +58,14 @@ export const MAX_QUOTE = 400;
 export const MAX_GALLERY = 12;
 export const MAX_FOOTER_COLUMNS = 4;
 export const MAX_FOOTER_LINKS = 6;
+export const MAX_ROW_LIMIT = 12;
+export const MAX_PICKED = 24;
+export const MAX_PRODUCT_ID = 64;
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
-const BLOCK_TYPES: ComponentType[] = ['HERO', 'PRODUCT_GRID', 'TEXT_BLOCK', 'CONTACT_FORM', 'IMAGE', 'BUTTON', 'DIVIDER', 'FEATURE_STRIP', 'FAQ', 'TESTIMONIALS', 'NOTICE_BANNER', 'GALLERY', 'FOOTER'];
+const BLOCK_TYPES: ComponentType[] = ['HERO', 'PRODUCT_GRID', 'TEXT_BLOCK', 'CONTACT_FORM', 'IMAGE', 'BUTTON', 'DIVIDER', 'FEATURE_STRIP', 'FAQ', 'TESTIMONIALS', 'NOTICE_BANNER', 'GALLERY', 'FOOTER', 'PRODUCT_ROW'];
 const isBlockType = (v: unknown): v is ComponentType => BLOCK_TYPES.includes(v as ComponentType);
 
 export const GRID_COLUMNS: readonly GridColumns[] = [2, 3, 4, 5];
@@ -93,6 +98,16 @@ export const isDividerHeight = (v: unknown): v is DividerHeight => DIVIDER_HEIGH
 
 export const GALLERY_COLUMNS: readonly GalleryColumns[] = [2, 3, 4];
 export const isGalleryColumns = (v: unknown): v is GalleryColumns => GALLERY_COLUMNS.some((c) => c === v);
+
+export const ROW_SOURCES: readonly RowSource[] = ['all', 'picked'];
+export const isRowSource = (v: unknown): v is RowSource => ROW_SOURCES.some((s) => s === v);
+export const ROW_LIMITS: readonly number[] = Array.from({ length: MAX_ROW_LIMIT }, (_, i) => i + 1);
+const ROW_DEFAULTS: ProductRowProps = { heading: 'Featured products', source: 'all', productIds: [], limit: 8, showSeeAll: true, seeAllLabel: 'See all' };
+// Strings of 1 to 64 characters, each once, in their order; anything else is dropped.
+const normalizeProductIds = (raw: unknown): string[] =>
+  Array.isArray(raw) ? Array.from(new Set(raw.filter((v): v is string => typeof v === 'string' && v !== '' && v.length <= MAX_PRODUCT_ID))) : [];
+const normalizeRowLimit = (raw: unknown): number =>
+  typeof raw === 'number' && Number.isFinite(raw) ? Math.min(MAX_ROW_LIMIT, Math.max(1, Math.round(raw))) : ROW_DEFAULTS.limit;
 
 export const FEATURE_ICONS: readonly FeatureIcon[] = ['truck', 'rotate-ccw', 'shield-check', 'headset', 'gift', 'leaf', 'star', 'tag'];
 export const isFeatureIcon = (v: unknown): v is FeatureIcon => FEATURE_ICONS.some((i) => i === v);
@@ -161,6 +176,8 @@ export function createComponent(type: ComponentType, id: string, position: numbe
       };
     case 'GALLERY':
       return { id, position, type, props: { heading: '', images: [], columns: 3 } };
+    case 'PRODUCT_ROW':
+      return { id, position, type, props: { ...ROW_DEFAULTS, productIds: [] } };
     case 'FOOTER':
       return {
         id,
@@ -334,6 +351,20 @@ function normalizeBase(raw: unknown, index: number): StoreComponent | null {
         position,
         type: 'FOOTER',
         props: { columns: normalizeItems(p.columns, footerColumn), copyright: str(p.copyright), backToTop: typeof p.backToTop === 'boolean' ? p.backToTop : true },
+      };
+    case 'PRODUCT_ROW':
+      return {
+        id,
+        position,
+        type: 'PRODUCT_ROW',
+        props: {
+          heading: typeof p.heading === 'string' ? p.heading : ROW_DEFAULTS.heading,
+          source: isRowSource(p.source) ? p.source : 'all',
+          productIds: normalizeProductIds(p.productIds),
+          limit: normalizeRowLimit(p.limit),
+          showSeeAll: typeof p.showSeeAll === 'boolean' ? p.showSeeAll : true,
+          seeAllLabel: typeof p.seeAllLabel === 'string' ? p.seeAllLabel : ROW_DEFAULTS.seeAllLabel,
+        },
       };
     case 'TESTIMONIALS':
       return {
@@ -587,6 +618,22 @@ function checkFooterBlock(b: Extract<StoreComponent, { type: 'FOOTER' }>, rawPro
   return null;
 }
 
+// Normalizing repairs a bad source, limit or id, so these are checked on what was sent.
+function checkProductRow(b: Extract<StoreComponent, { type: 'PRODUCT_ROW' }>, rawProps: unknown, where: string): string | null {
+  if (b.props.heading.length > MAX_TITLE) return `${where}: product row heading is too long`;
+  if (b.props.seeAllLabel.length > MAX_LABEL) return `${where}: product row see all label is too long`;
+  if (!isObj(rawProps)) return null;
+  const { productIds, source, limit } = rawProps;
+  if (productIds !== undefined) {
+    if (!Array.isArray(productIds) || productIds.some((v) => typeof v !== 'string')) return `${where}: block "${b.id}" has an invalid product id`;
+    if (productIds.length > MAX_PICKED) return `${where}: product row has more than ${MAX_PICKED} picked products`;
+    if (productIds.some((v) => v.length > MAX_PRODUCT_ID)) return `${where}: product row product id is too long`;
+  }
+  if (source !== undefined && !isRowSource(source)) return `${where}: block "${b.id}" has an invalid source`;
+  if (limit !== undefined && !(typeof limit === 'number' && limit >= 1 && limit <= MAX_ROW_LIMIT)) return `${where}: block "${b.id}" has an invalid limit`;
+  return null;
+}
+
 function checkBlocks(raw: unknown, where: string): { error: string } | { blocks: StoreComponent[] } {
   if (!Array.isArray(raw)) return { error: `${where} must be a list` };
   if (raw.some((b) => !isObj(b) || !isBlockType(b.type))) return { error: `${where} has an unknown block type` };
@@ -681,6 +728,11 @@ function checkBlocks(raw: unknown, where: string): { error: string } | { blocks:
       }
       case 'FOOTER': {
         const error = checkFooterBlock(b, (raw[i] as Obj).props, where);
+        if (error) return { error };
+        break;
+      }
+      case 'PRODUCT_ROW': {
+        const error = checkProductRow(b, (raw[i] as Obj).props, where);
         if (error) return { error };
         break;
       }

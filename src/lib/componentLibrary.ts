@@ -1,4 +1,4 @@
-import { BellRing, CircleHelp, Image as ImageIcon, Images, LayoutGrid, Mail, Megaphone, Minus, MousePointerClick, PanelBottom, Quote, ShoppingBag, Type, type LucideIcon } from 'lucide-react';
+import { BellRing, CircleHelp, Image as ImageIcon, Images, LayoutGrid, Mail, Megaphone, Minus, MousePointerClick, PanelBottom, Quote, Rows3, ShoppingBag, Type, type LucideIcon } from 'lucide-react';
 import type { ComponentType } from '@/types/store';
 
 export type LibraryGroup = 'banners' | 'products' | 'content' | 'media' | 'forms' | 'page';
@@ -58,6 +58,15 @@ export const LIBRARY: readonly LibraryEntry[] = [
     group: 'products',
     keywords: ['shop', 'catalog', 'items', 'store'],
     icon: ShoppingBag,
+  },
+  {
+    type: 'PRODUCT_ROW',
+    name: 'Product Row',
+    label: 'Add Product Row',
+    description: 'A sideways-scrolling row of products, all of them or ones you pick.',
+    group: 'products',
+    keywords: ['featured', 'carousel', 'scroll', 'slider', 'deals'],
+    icon: Rows3,
   },
   {
     type: 'TEXT_BLOCK',

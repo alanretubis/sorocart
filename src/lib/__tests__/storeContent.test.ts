@@ -3,6 +3,8 @@ import {
   MAX_BLOCKS,
   MAX_LINKS,
   MAX_PAGES,
+  MAX_PICKED,
+  MAX_ROW_LIMIT,
   MAX_URL,
   createComponent,
   normalizeComponents,
@@ -897,5 +899,94 @@ describe('footer link targets', () => {
     const [f] = normalizeComponents([foot([good, page])]);
     expect(f.type === 'FOOTER' && f.props.columns[0].links).toEqual([good, page]);
     expect(validateContent({ layout: [foot([good, page])] }).ok).toBe(true);
+  });
+});
+
+describe('product row fields', () => {
+  const row = (props: Record<string, unknown> = {}, id = 'r1') => ({
+    id,
+    position: 0,
+    type: 'PRODUCT_ROW',
+    props: { heading: 'Featured products', source: 'all', productIds: [], limit: 8, showSeeAll: true, seeAllLabel: 'See all', ...props },
+  });
+  const propsOf = (raw: unknown) => {
+    const [c] = normalizeComponents([raw]);
+    return c.type === 'PRODUCT_ROW' ? c.props : null;
+  };
+
+  test('createComponent builds the default PRODUCT_ROW', () => {
+    expect(createComponent('PRODUCT_ROW', 'x', 1)).toEqual({
+      id: 'x',
+      position: 1,
+      type: 'PRODUCT_ROW',
+      props: { heading: 'Featured products', source: 'all', productIds: [], limit: 8, showSeeAll: true, seeAllLabel: 'See all' },
+    });
+  });
+
+  test('exports the limits', () => {
+    expect(MAX_ROW_LIMIT).toBe(12);
+    expect(MAX_PICKED).toBe(24);
+  });
+
+  test('a missing props object normalizes to the defaults', () => {
+    expect(propsOf({ id: 'r', type: 'PRODUCT_ROW' })).toEqual(row().props);
+  });
+
+  test('normalize repairs an unknown source, non-array ids and a bad limit', () => {
+    expect(propsOf(row({ source: 'random' }))?.source).toBe('all');
+    expect(propsOf(row({ productIds: 'a' }))?.productIds).toEqual([]);
+    expect(propsOf(row({ limit: 99 }))?.limit).toBe(12);
+    expect(propsOf(row({ limit: 0 }))?.limit).toBe(1);
+    expect(propsOf(row({ limit: -4 }))?.limit).toBe(1);
+    expect(propsOf(row({ limit: 3.6 }))?.limit).toBe(4);
+    expect(propsOf(row({ limit: 'x' }))?.limit).toBe(8);
+  });
+
+  test('normalize drops non-string and over-long ids and removes duplicates, keeping order', () => {
+    expect(propsOf(row({ productIds: ['b', 7, null, 'a', 'b', '', 'c'.repeat(65), 'a'] }))?.productIds).toEqual(['b', 'a']);
+  });
+
+  test('normalize keeps valid choices', () => {
+    expect(propsOf(row({ source: 'picked', productIds: ['z', 'y'], limit: 12, showSeeAll: false, seeAllLabel: '', heading: '' }))).toEqual({
+      heading: '',
+      source: 'picked',
+      productIds: ['z', 'y'],
+      limit: 12,
+      showSeeAll: false,
+      seeAllLabel: '',
+    });
+  });
+
+  test('validateContent accepts a valid row, 24 ids and the limits', () => {
+    const ids = Array.from({ length: 24 }, (_, i) => `p${i}`);
+    expect(validateContent({ layout: [row({ source: 'picked', productIds: ids, limit: 12 })] }).ok).toBe(true);
+    expect(validateContent({ layout: [row({ heading: 'a'.repeat(120), seeAllLabel: 'b'.repeat(40), limit: 1 })] }).ok).toBe(true);
+    expect(validateContent({ layout: [row({ productIds: ['a'.repeat(64)] })] }).ok).toBe(true);
+  });
+
+  test('validateContent rejects more than 24 picked products', () => {
+    const ids = Array.from({ length: 25 }, (_, i) => `p${i}`);
+    expect(validateContent({ layout: [row({ source: 'picked', productIds: ids })] })).toEqual({
+      ok: false,
+      error: 'layout: product row has more than 24 picked products',
+    });
+  });
+
+  test('validateContent rejects an over-long heading or label', () => {
+    expect(validateContent({ layout: [row({ heading: 'a'.repeat(121) })] })).toEqual({ ok: false, error: 'layout: product row heading is too long' });
+    expect(validateContent({ layout: [row({ seeAllLabel: 'a'.repeat(41) })] })).toEqual({ ok: false, error: 'layout: product row see all label is too long' });
+  });
+
+  test('validateContent rejects a limit outside 1 to 12 and an unknown source, read from the raw props', () => {
+    expect(validateContent({ layout: [row({ limit: 0 })] })).toEqual({ ok: false, error: 'layout: block "r1" has an invalid limit' });
+    expect(validateContent({ layout: [row({ limit: 13 })] })).toEqual({ ok: false, error: 'layout: block "r1" has an invalid limit' });
+    expect(validateContent({ layout: [row({ limit: '5' })] })).toEqual({ ok: false, error: 'layout: block "r1" has an invalid limit' });
+    expect(validateContent({ layout: [row({ source: 'random' })] })).toEqual({ ok: false, error: 'layout: block "r1" has an invalid source' });
+  });
+
+  test('validateContent rejects non-string and over-long ids and a non-array list', () => {
+    expect(validateContent({ layout: [row({ productIds: ['a', 5] })] })).toEqual({ ok: false, error: 'layout: block "r1" has an invalid product id' });
+    expect(validateContent({ layout: [row({ productIds: 'a' })] })).toEqual({ ok: false, error: 'layout: block "r1" has an invalid product id' });
+    expect(validateContent({ layout: [row({ productIds: ['a'.repeat(65)] })] })).toEqual({ ok: false, error: 'layout: product row product id is too long' });
   });
 });

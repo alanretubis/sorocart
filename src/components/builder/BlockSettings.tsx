@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { StoreComponent, StorePage } from '@/types/store';
+import { ProductDTO } from '@/types/product';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { LayoutSettings } from './settings/LayoutSettings';
 import { HeroSettings } from './settings/HeroSettings';
@@ -15,16 +16,19 @@ import { DividerSettings } from './settings/DividerSettings';
 import { FeatureStripSettings } from './settings/FeatureStripSettings';
 import { GallerySettings } from './settings/GallerySettings';
 import { FooterSettings } from './settings/FooterSettings';
+import { ProductRowSettings } from './settings/ProductRowSettings';
 import { FaqSettings } from './settings/FaqSettings';
 import { TestimonialsSettings } from './settings/TestimonialsSettings';
 
 interface Props {
   component: StoreComponent;
   pages: StorePage[];
+  // The store's products, for settings that pick from them.
+  products?: ProductDTO[];
   onChange: (component: StoreComponent) => void;
 }
 
-export const BlockSettings = ({ component, pages, onChange }: Props) => {
+export const BlockSettings = ({ component, pages, products = [], onChange }: Props) => {
   // Every field builds its change from the props it was rendered with and calls
   // onChange in the same event, so a keystroke reaches the draft synchronously.
   let fields: React.ReactNode = null;
@@ -64,6 +68,9 @@ export const BlockSettings = ({ component, pages, onChange }: Props) => {
       break;
     case 'FOOTER':
       fields = <FooterSettings component={component} pages={pages} onChange={onChange} />;
+      break;
+    case 'PRODUCT_ROW':
+      fields = <ProductRowSettings component={component} pages={pages} products={products} onChange={onChange} />;
       break;
     case 'CONTACT_FORM':
       fields = <ContactFormSettings component={component} pages={pages} onChange={onChange} />;

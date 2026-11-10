@@ -278,6 +278,27 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
     });
   }
 
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`a store with a product row, in ${scheme} mode`, async ({ owner }) => {
+      const { page, api, publicKey } = owner;
+      for (let i = 1; i <= 10; i++) await api.addProduct({ name: `Row product ${i}`, priceAmount: i, description: 'A fine thing for the shelf.' });
+      await api.saveDraft({
+        components: ordered([
+          hero('h', HERO_TITLE),
+          { id: 'pr', position: 0, type: 'PRODUCT_ROW', props: { heading: 'Featured products', source: 'all', productIds: [], limit: 12, showSeeAll: true, seeAllLabel: 'See all' } },
+        ]),
+      });
+      await api.publish();
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(`/store/${publicKey}`);
+      await page.evaluate((s) => document.documentElement.classList.toggle('dark', s === 'dark'), scheme);
+      await waitForStorefront(page, HERO_TITLE);
+      await expect(page.getByRole('region', { name: 'Featured products' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Scroll right' })).toBeVisible();
+      await expectNoViolations(page, 'storefront');
+    });
+  }
+
   test('axe: gallery and footer have no violations in light and dark', async ({ owner }) => {
     const { page, api, publicKey } = owner;
     await page.route('https://images.test/**', (route) =>

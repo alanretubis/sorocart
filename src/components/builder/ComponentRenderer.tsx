@@ -11,6 +11,7 @@ import { DividerBlock } from '@/components/builder/DividerBlock';
 import { FeatureStripBlock } from '@/components/builder/FeatureStripBlock';
 import { FaqBlock } from '@/components/builder/FaqBlock';
 import { TestimonialsBlock } from '@/components/builder/TestimonialsBlock';
+import { ProductRowBlock } from '@/components/builder/ProductRowBlock';
 import { GalleryBlock } from '@/components/builder/GalleryBlock';
 import { FooterBlock } from '@/components/builder/FooterBlock';
 import { ContactFormBlock } from '@/components/builder/ContactFormBlock';
@@ -53,6 +54,8 @@ const Block = ({ component, theme, publicKey, products, productsLoading, pages, 
           layout={layout}
         />
       );
+    case 'PRODUCT_ROW':
+      return <ProductRowBlock {...component.props} layout={layout} theme={theme} products={products} isLoading={productsLoading} basePath={basePath} interactive={interactive} />;
     case 'TEXT_BLOCK':
       return (
         <div
