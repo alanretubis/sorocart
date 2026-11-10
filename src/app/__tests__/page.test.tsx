@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'sonner';
 import Home from '@/app/page';
@@ -226,13 +226,23 @@ test('wide: selecting a block shows its settings in the right pane and hides the
   const right = settingsPane()!;
   const edit = screen.getByRole('button', { name: 'Edit text block' });
   await userEvent.click(edit);
-  expect(within(right).getByRole('heading', { name: 'Text block settings' })).toHaveFocus();
+  const settingsHeading = within(right).getByRole('heading', { name: 'Text block settings' });
+  expect(settingsHeading).toHaveFocus();
   expect(document.querySelector('[data-block-panel]')).toBeNull();
   expect(within(right).queryByRole('heading', { name: 'Manage Products' })).not.toBeInTheDocument();
-  expect(within(right).queryByRole('heading', { name: 'Publish' })).not.toBeInTheDocument();
+  // Publish stays pinned above the settings; the other sections give way.
+  const publish = within(right).getByRole('heading', { name: 'Publish', level: 3 });
+  expect(publish).toBeVisible();
+  expect(publish.compareDocumentPosition(settingsHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  for (const name of STORE_SECTIONS.slice(1)) {
+    expect(within(right).queryByRole('heading', { name, level: 3 })).not.toBeInTheDocument();
+  }
+  expect(within(right).getAllByRole('heading', { name: 'Publish', level: 3 })).toHaveLength(1);
   await userEvent.click(within(right).getByRole('button', { name: 'Close' }));
   expect(within(right).queryByRole('heading', { name: 'Text block settings' })).not.toBeInTheDocument();
-  expect(within(right).getByRole('heading', { name: 'Manage Products' })).toBeInTheDocument();
+  for (const name of STORE_SECTIONS) {
+    expect(within(right).getByRole('heading', { name, level: 3 })).toBeVisible();
+  }
   expect(edit).toHaveFocus();
   expect(edit).toHaveAttribute('aria-expanded', 'false');
 });
@@ -260,6 +270,27 @@ test('wide: the right pane toggle hides it and the choice is remembered under it
   expect(document.getElementById('builder-sidebar')).toHaveAttribute('hidden');
   expect(window.localStorage.getItem(SETTINGS_COLLAPSED_STORAGE_KEY)).toBe('false');
   expect(window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY)).toBe('true');
+});
+
+test('wide: switching page with a block selected clears the selection and shows all the store sections', async () => {
+  mockWidth(true);
+  const about: StorePage = { id: 'p-about', title: 'About', slug: 'about', components: [createComponent('HERO', 'h1', 0)] };
+  layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)], pages: [about] });
+  render(<Home />);
+  await screen.findByRole('button', { name: 'Hide settings panel' });
+  const right = settingsPane()!;
+  await userEvent.click(screen.getByRole('button', { name: 'Edit text block' }));
+  expect(within(right).getByRole('heading', { name: 'Text block settings' })).toBeInTheDocument();
+  expect(within(right).queryByRole('heading', { name: 'Pages', level: 3 })).not.toBeInTheDocument();
+  // The Pages section is hidden while a block is selected, so the page is switched with a
+  // direct click on its (hidden, still mounted) button: the selection must clear anyway.
+  fireEvent.click(within(right).getByRole('button', { name: 'About', hidden: true }));
+  expect(screen.getByRole('heading', { name: 'Editing: About' })).toBeInTheDocument();
+  expect(within(right).queryByRole('heading', { name: 'Hero block settings' })).not.toBeInTheDocument();
+  expect(right.querySelector('[data-settings-slot]')).toHaveAttribute('hidden');
+  for (const name of STORE_SECTIONS) {
+    expect(within(right).getByRole('heading', { name, level: 3 })).toBeVisible();
+  }
 });
 
 test('selection clears when the page changes', async () => {

@@ -124,15 +124,18 @@ export default function Home() {
   };
 
   // Built once and placed in the sidebar (narrow) or the right pane (wide), so
-  // the same hook results feed both.
+  // the same hook results feed both. Publish is separate: wide screens pin it above
+  // the settings while the other sections swap with them.
+  const publishPanel = (
+    <PublishPanel
+      publicKey={publicKey!}
+      flushDraft={layoutHook.flushSaves}
+      canPublish={!layoutHook.isLoading && !layoutHook.loadError}
+      previewSlug={activePage?.slug}
+    />
+  );
   const storeSections = (
     <>
-      <PublishPanel
-        publicKey={publicKey!}
-        flushDraft={layoutHook.flushSaves}
-        canPublish={!layoutHook.isLoading && !layoutHook.loadError}
-        previewSlug={activePage?.slug}
-      />
       {!layoutHook.isLoading && !layoutHook.loadError && (
         <PageManager
           draft={draft}
@@ -243,6 +246,7 @@ export default function Home() {
                 ? `${sidebarCollapsed ? 'hidden' : 'flex'} min-w-0 flex-col gap-8 lg:sticky lg:top-4 lg:self-start lg:max-h-[70vh] lg:overflow-y-auto`
                 : `${sidebarCollapsed ? 'hidden' : 'flex'} lg:col-span-3 flex-col gap-8 lg:sticky lg:top-4 lg:self-start lg:max-h-[70vh] lg:overflow-y-auto`}
             >
+              {!wide && publishPanel}
               {!wide && storeSections}
               <div ref={setPaletteSlot} />
             </div>
@@ -302,6 +306,8 @@ export default function Home() {
                 hidden={settingsCollapsed}
                 className={`${settingsCollapsed ? 'hidden' : 'flex'} min-w-0 flex-col gap-8 xl:sticky xl:top-4 xl:self-start xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto`}
               >
+                {/* Pinned above the settings so it is visible with or without a selection. */}
+                {publishPanel}
                 {/* Always rendered, so it exists before the first selection and the
                     canvas can move focus to the panel header when Edit opens it. */}
                 <div

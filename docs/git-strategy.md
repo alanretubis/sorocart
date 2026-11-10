@@ -93,6 +93,7 @@ Note: proposal only, pending approval. Should land before Phase 13 so the market
 - `feature/store-header` (done): A header navigation style with product search and a product results page with sorting; the Marketplace template now uses it. Deferred to later branches: the department strip and "All" menu (they need product categories), filters and the "newest" sort, and the notice banner.
 - `feature/promo-cards`: Promo cards (a hero rail of tall cards, 2×2 tile cards and link cards), feature strip and a scrolling product row.
 - `feature/footer`: Store-level footer and optional hero slides.
+- `feature/wide-builder-layout`: The builder fills the width with a searchable component library on the left and a settings panel on the right.
 - `feature/marketplace-template-v2`: Rebuild the default template from the new components.
 
 Note: `feature/image-support` and `feature/store-header` are done; the remaining branches are a proposal only, pending approval. Depends on Phase 11. Review and plan: `docs/superpowers/plans/2026-11-05-marketplace-components-recommendation.md`.

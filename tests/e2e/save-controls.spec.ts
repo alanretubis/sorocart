@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { hero, openBuilder, ordered, showStoreSections } from './helpers/blocks';
+import { hero, openBuilder, ordered } from './helpers/blocks';
 import type { StoreApi } from './helpers/store';
 
 const heroTitle = async (api: StoreApi): Promise<string | undefined> => {
@@ -49,9 +49,8 @@ test.describe('auto-save off (the default)', () => {
     await api.saveDraft({ components: ordered([hero('h', before)]) });
     await openBuilder(page, 1);
     await typeHeroTitle(page, after);
+    // The draft still holds the old value: only Publish can send the edit.
     expect(await heroTitle(api)).toBe(before);
-
-    await showStoreSections(page);
     await page.getByRole('button', { name: 'Publish', exact: true }).click();
     await expect(page.getByText('Store published')).toBeVisible();
     expect(await heroTitle(api)).toBe(after);

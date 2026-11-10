@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { hero, openBuilder, ordered, showStoreSections } from './helpers/blocks';
+import { hero, openBuilder, ordered } from './helpers/blocks';
 import { storePage } from './helpers/builder';
 import type { StoreApi } from './helpers/store';
 
@@ -70,7 +70,6 @@ test('an edit made after publishing does not change the public page', async ({ o
   await openBuilder(page, 1);
   await expect(page.getByText('Not published yet')).toBeVisible();
   await editHeroTitle(page, api, v2);
-  await showStoreSections(page);
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
   await expect(page.getByText('Store published')).toBeVisible();
   await expect.poll(async () => {
