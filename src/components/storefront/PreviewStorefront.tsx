@@ -136,6 +136,7 @@ export function PreviewStorefront({ publicKey, slug, search }: { publicKey: stri
         pageNotFound={shown.pageNotFound}
         activeSlug={slug ?? null}
         listing={showListing ? { query: params.q, sort: params.sort } : undefined}
+        preview
       />
     </div>
   );

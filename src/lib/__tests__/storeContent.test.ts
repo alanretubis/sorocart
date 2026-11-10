@@ -1,6 +1,7 @@
 import {
   HOME_PAGE_ID,
   MAX_BLOCKS,
+  MAX_LABEL,
   MAX_LINKS,
   MAX_PAGES,
   MAX_PICKED,
@@ -1119,5 +1120,44 @@ describe('promo rail fields', () => {
     expect(links(out.pages[0].components)).toEqual(expected);
     // The original draft is not changed.
     expect(links(draft.components)?.[0]).toEqual(['a', { kind: 'page', pageId: 'p1' }]);
+  });
+});
+
+describe('newsletter fields', () => {
+  const DEFAULTS = { heading: 'Stay in the loop', intro: 'Get news about new products and offers.', buttonLabel: 'Subscribe', successMessage: 'Thanks for subscribing!' };
+  const block = (props: Record<string, unknown> = {}) => ({ id: 'n1', position: 0, type: 'NEWSLETTER', props: { ...DEFAULTS, ...props } });
+  const propsOf = (raw: unknown) => {
+    const [c] = normalizeComponents([raw]);
+    return c.type === 'NEWSLETTER' ? c.props : null;
+  };
+
+  test('createComponent builds the default NEWSLETTER', () => {
+    const c = createComponent('NEWSLETTER', 'x', 2);
+    expect(c).toEqual({ id: 'x', position: 2, type: 'NEWSLETTER', props: DEFAULTS });
+    expect(validateContent({ layout: [c] }).ok).toBe(true);
+  });
+
+  test('normalize repairs a missing props object and missing or non-text fields to the defaults', () => {
+    expect(propsOf({ id: 'n', type: 'NEWSLETTER' })).toEqual(DEFAULTS);
+    expect(propsOf({ id: 'n', type: 'NEWSLETTER', props: { heading: 5, intro: null, buttonLabel: ['x'], successMessage: {} } })).toEqual(DEFAULTS);
+    expect(propsOf({ id: 'n', type: 'NEWSLETTER', props: { heading: 'News', extra: 1 } })).toEqual({ ...DEFAULTS, heading: 'News' });
+  });
+
+  test('normalize keeps text the owner cleared', () => {
+    expect(propsOf(block({ heading: '', intro: '' }))).toEqual({ ...DEFAULTS, heading: '', intro: '' });
+  });
+
+  test('validateContent rejects over-long fields with the exact messages', () => {
+    expect(validateContent({ layout: [block({ heading: 'a'.repeat(MAX_TITLE + 1) })] })).toEqual({ ok: false, error: 'layout: newsletter heading is too long' });
+    expect(validateContent({ layout: [block({ intro: 'a'.repeat(MAX_SUBTITLE + 1) })] })).toEqual({ ok: false, error: 'layout: newsletter intro is too long' });
+    expect(validateContent({ layout: [block({ buttonLabel: 'a'.repeat(MAX_LABEL + 1) })] })).toEqual({ ok: false, error: 'layout: newsletter button label is too long' });
+    expect(validateContent({ layout: [block({ successMessage: 'a'.repeat(MAX_SUBTITLE + 1) })] })).toEqual({ ok: false, error: 'layout: newsletter success message is too long' });
+    expect(
+      validateContent({ layout: [block({ heading: 'a'.repeat(MAX_TITLE), intro: 'a'.repeat(MAX_SUBTITLE), buttonLabel: 'a'.repeat(MAX_LABEL), successMessage: 'a'.repeat(MAX_SUBTITLE) })] }).ok,
+    ).toBe(true);
+  });
+
+  test('validateContent accepts a newsletter on an extra page', () => {
+    expect(validateContent({ layout: [], pages: [{ id: 'p1', title: 'News', slug: 'news', components: [block()] }] }).ok).toBe(true);
   });
 });

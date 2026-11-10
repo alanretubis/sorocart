@@ -11,7 +11,7 @@ SoroCart is a Progressive Web App (PWA) that allows entrepreneurs and creators t
 
 ## Key Features
 ### 1. Store Builder (The Editor)
-- **Visual Canvas:** A drag-and-drop editor to place components (Product Grids, Hero Banners, Contact Forms): drag one in from the palette (or click Add), then reorder and resize blocks on the grid. Pages and navigation links are reordered by dragging too.
+- **Visual Canvas:** A drag-and-drop editor to place components (Product Grids, Hero Banners, Contact Forms, Newsletter sign-ups): drag one in from the palette (or click Add), then reorder and resize blocks on the grid. Pages and navigation links are reordered by dragging too.
 - **Starter Templates:** A new, empty store starts from a ready-made Marketplace (banner, product grids, highlights, Deals and Contact pages, navigation bar) or a blank page. An existing store can switch with "Start from template", which asks before replacing anything.
 - **Theme Customization:** Real-time styling updates (colors, typography).
 - **Product Management:** Simple interface to upload images, set prices in Stellar assets, and manage inventory.

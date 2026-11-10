@@ -19,6 +19,7 @@ describe('componentLibrary', () => {
       { type: 'DIVIDER', name: 'Divider', label: 'Add Divider' },
       { type: 'FOOTER', name: 'Footer', label: 'Add Footer' },
       { type: 'CONTACT_FORM', name: 'Contact Form', label: 'Add Contact Form' },
+      { type: 'NEWSLETTER', name: 'Newsletter', label: 'Add Newsletter' },
     ]);
   });
 
@@ -62,6 +63,7 @@ describe('componentLibrary', () => {
       FOOTER: true,
       PRODUCT_ROW: true,
       PROMO_RAIL: true,
+      NEWSLETTER: true,
     };
     expect([...LIBRARY.map((e) => e.type)].sort()).toEqual(Object.keys(REQUIRED).sort());
   });
@@ -107,6 +109,11 @@ describe('componentLibrary', () => {
   it('Promo Rail is in banners, found by its keywords', () => {
     expect(libraryEntry('PROMO_RAIL').group).toBe('banners');
     for (const k of ['cards', 'carousel', 'promotions', 'slider', 'deals']) expect(filterLibrary(k).map((e) => e.type)).toContain('PROMO_RAIL');
+  });
+
+  it('Newsletter is in forms, found by its keywords', () => {
+    expect(libraryEntry('NEWSLETTER').group).toBe('forms');
+    for (const k of ['email', 'subscribe', 'mailing list', 'signup']) expect(filterLibrary(k).map((e) => e.type)).toContain('NEWSLETTER');
   });
 
   it('no two entries share a type', () => {

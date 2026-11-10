@@ -16,6 +16,7 @@ import { PromoRailBlock } from '@/components/builder/PromoRailBlock';
 import { GalleryBlock } from '@/components/builder/GalleryBlock';
 import { FooterBlock } from '@/components/builder/FooterBlock';
 import { ContactFormBlock } from '@/components/builder/ContactFormBlock';
+import { NewsletterBlock } from '@/components/builder/NewsletterBlock';
 
 interface Props {
   component: StoreComponent;
@@ -27,6 +28,8 @@ interface Props {
   basePath: string;
   // False on the builder canvas, where a button must never navigate away.
   interactive?: boolean;
+  // True in the owner's draft preview, where a form must not store anything.
+  preview?: boolean;
   // False when the caller supplies the grid cell itself (the canvas does, so the
   // sortable item is the cell).
   wrap?: boolean;
@@ -38,7 +41,7 @@ export const ComponentRenderer = ({ wrap = true, ...props }: Props) => {
   return wrap ? <div className={`${blockClasses(layoutOf(props.component))} empty:hidden`}>{block}</div> : block;
 };
 
-const Block = ({ component, theme, publicKey, products, productsLoading, pages, basePath, interactive = true }: Props) => {
+const Block = ({ component, theme, publicKey, products, productsLoading, pages, basePath, interactive = true, preview = false }: Props) => {
   const layout: BlockLayout = layoutOf(component);
   const background = backgroundOf(layout);
   switch (component.type) {
@@ -100,6 +103,8 @@ const Block = ({ component, theme, publicKey, products, productsLoading, pages, 
       return <FooterBlock {...component.props} layout={layout} theme={theme} pages={pages} basePath={basePath} interactive={interactive} />;
     case 'CONTACT_FORM':
       return <ContactFormBlock publicKey={publicKey} heading={component.props.heading} intro={component.props.intro} layout={layout} />;
+    case 'NEWSLETTER':
+      return <NewsletterBlock {...component.props} layout={layout} theme={theme} publicKey={publicKey} interactive={interactive} preview={preview} />;
     default:
       return <div className="p-4 bg-red-100 text-red-500 rounded-lg my-4">Unknown Component</div>;
   }
