@@ -85,6 +85,8 @@ export const ScrollRow = ({ label, children, className = '' }: Props) => {
       >
         {children}
       </div>
+      {/* The arrows use aria-disabled, not disabled, at the ends so a keyboard
+          user who reaches the end keeps focus on the (inert) arrow. */}
       {flags.overflowing && (
         <>
           <Button
@@ -93,9 +95,9 @@ export const ScrollRow = ({ label, children, className = '' }: Props) => {
             size="icon"
             aria-label="Scroll left"
             aria-controls={trackId}
-            disabled={flags.atStart}
-            onClick={() => scrollByPage(-1)}
-            className="absolute left-1 top-1/2 h-9 w-9 -translate-y-1/2 rounded-full bg-background shadow"
+            aria-disabled={flags.atStart ? true : undefined}
+            onClick={() => { if (!flags.atStart) scrollByPage(-1); }}
+            className="absolute left-1 top-1/2 h-9 w-9 -translate-y-1/2 rounded-full bg-background shadow aria-disabled:cursor-default aria-disabled:opacity-50"
           >
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           </Button>
@@ -105,9 +107,9 @@ export const ScrollRow = ({ label, children, className = '' }: Props) => {
             size="icon"
             aria-label="Scroll right"
             aria-controls={trackId}
-            disabled={flags.atEnd}
-            onClick={() => scrollByPage(1)}
-            className="absolute right-1 top-1/2 h-9 w-9 -translate-y-1/2 rounded-full bg-background shadow"
+            aria-disabled={flags.atEnd ? true : undefined}
+            onClick={() => { if (!flags.atEnd) scrollByPage(1); }}
+            className="absolute right-1 top-1/2 h-9 w-9 -translate-y-1/2 rounded-full bg-background shadow aria-disabled:cursor-default aria-disabled:opacity-50"
           >
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </Button>

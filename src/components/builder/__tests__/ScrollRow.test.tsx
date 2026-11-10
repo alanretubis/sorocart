@@ -75,13 +75,13 @@ describe('ScrollRow', () => {
   it('shows both buttons when it overflows; left is disabled at the start, right at the end', () => {
     overflow();
     const { unmount } = render(row());
-    expect(screen.getByRole('button', { name: /scroll left/i })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /scroll right/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /scroll left/i })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: /scroll right/i })).not.toHaveAttribute('aria-disabled');
     unmount();
     metrics.scrollLeft = 700;
     render(row());
-    expect(screen.getByRole('button', { name: /scroll left/i })).toBeEnabled();
-    expect(screen.getByRole('button', { name: /scroll right/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /scroll left/i })).not.toHaveAttribute('aria-disabled');
+    expect(screen.getByRole('button', { name: /scroll right/i })).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('clicking Scroll right calls scrollBy with a positive left offset about one width, behavior smooth', async () => {
@@ -120,13 +120,13 @@ describe('ScrollRow', () => {
       metrics.scrollLeft = 350;
       fireEvent.scroll(track);
     });
-    expect(screen.getByRole('button', { name: /scroll left/i })).toBeEnabled();
-    expect(screen.getByRole('button', { name: /scroll right/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /scroll left/i })).not.toHaveAttribute('aria-disabled');
+    expect(screen.getByRole('button', { name: /scroll right/i })).not.toHaveAttribute('aria-disabled');
     act(() => {
       metrics.scrollLeft = 700;
       fireEvent.scroll(track);
     });
-    expect(screen.getByRole('button', { name: /scroll right/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /scroll right/i })).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('the buttons sit inside the labelled row and control the track', () => {
@@ -163,12 +163,37 @@ describe('ScrollRow', () => {
     expect(screen.getByText('Three')).toHaveFocus();
   });
 
-  it('leaves arrow keys to native scrolling', async () => {
+  it('leaves arrow keys to native scrolling on a focusable track', async () => {
     overflow();
     render(row());
+    const track = screen.getByRole('region').querySelector('[data-scroll-track]') as HTMLElement;
+    expect(track).toHaveAttribute('tabindex', '0');
     const user = userEvent.setup();
     await user.tab();
-    await user.keyboard('{ArrowRight}');
+    expect(track).toHaveFocus();
+    await user.keyboard('{ArrowRight}{ArrowLeft}');
     expect(scrollBy).not.toHaveBeenCalled();
+  });
+
+  it('keeps focus on the arrow at the end and the dead arrow does nothing', async () => {
+    overflow();
+    scrollBy.mockImplementation(({ left }: ScrollToOptions) => {
+      metrics.scrollLeft = Math.min(700, metrics.scrollLeft + (left ?? 0));
+    });
+    render(row());
+    const right = screen.getByRole('button', { name: /scroll right/i });
+    right.focus();
+    const track = screen.getByRole('region').querySelector('[data-scroll-track]') as HTMLElement;
+    const user = userEvent.setup();
+    for (let i = 0; i < 4 && right.getAttribute('aria-disabled') !== 'true'; i += 1) {
+      await user.keyboard('{Enter}');
+      act(() => { fireEvent.scroll(track); });
+    }
+    expect(right).toHaveAttribute('aria-disabled', 'true');
+    expect(document.activeElement).toBe(right);
+    expect(document.activeElement).not.toBe(document.body);
+    const calls = scrollBy.mock.calls.length;
+    await user.keyboard('{Enter}');
+    expect(scrollBy).toHaveBeenCalledTimes(calls);
   });
 });
