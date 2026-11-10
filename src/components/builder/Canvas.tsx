@@ -1,7 +1,7 @@
 'use client';
 
 import { fontStack } from '@/lib/themePresets';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Announcements,
@@ -28,6 +28,7 @@ import { createComponent, MAX_BLOCKS } from '@/lib/storeContent';
 import { ComponentRenderer } from './ComponentRenderer';
 import { ComponentPalette, isPaletteDrag, PALETTE_ITEMS } from './ComponentPalette';
 import { BlockSettings } from './BlockSettings';
+import { SettingsPanel } from './SettingsPanel';
 import { ResizeHandle } from './ResizeHandle';
 import { HandleProps, KEYBOARD_REORDER_INSTRUCTIONS, useKeyboardReorder } from '@/hooks/useKeyboardReorder';
 
@@ -65,20 +66,44 @@ const collisionDetection: CollisionDetection = (args) => {
 
 // Wraps the grid and a strip below it, so an empty page (and the space after
 // the last block) accepts a drop from the palette.
-const CanvasDropArea = ({ empty, paletteDrag, children }: { empty: boolean; paletteDrag: boolean; children: React.ReactNode }) => {
+const CanvasDropArea = ({
+  empty,
+  paletteDrag,
+  onEmptyClick,
+  children,
+}: {
+  empty: boolean;
+  paletteDrag: boolean;
+  // Given, a click on empty canvas (not on a block, handle or button) calls it.
+  onEmptyClick?: () => void;
+  children: React.ReactNode;
+}) => {
   const { setNodeRef, isOver } = useDroppable({ id: CANVAS_END_ID });
   const ready = paletteDrag && isOver;
+  // Empty space is the area itself, the grid's gaps and the strip below. A click
+  // only counts when it also started there, so the click that ends a drag (which
+  // can land on the area) never clears the selection.
+  const downOnEmpty = useRef(false);
+  const isEmptySpace = (target: EventTarget) =>
+    target instanceof HTMLElement && (target.hasAttribute('data-canvas-drop') || target.hasAttribute('data-block-grid') || target.hasAttribute('data-canvas-strip'));
   return (
-    <div ref={setNodeRef} data-canvas-drop="">
+    <div
+      ref={setNodeRef}
+      data-canvas-drop=""
+      onPointerDownCapture={onEmptyClick ? (e) => { downOnEmpty.current = isEmptySpace(e.target); } : undefined}
+      onClick={onEmptyClick ? (e) => { if (downOnEmpty.current && isEmptySpace(e.target)) onEmptyClick(); downOnEmpty.current = false; } : undefined}
+    >
       {children}
       {empty ? (
         <div
+          data-canvas-strip=""
           className={`min-h-32 flex items-center justify-center rounded-lg border-2 border-dashed text-sm px-4 text-center ${ready ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-current opacity-60'}`}
         >
           Drag a block here, or use the buttons above.
         </div>
       ) : (
         <div
+          data-canvas-strip=""
           aria-hidden="true"
           className={`mt-4 h-10 flex items-center justify-center rounded-lg border-2 border-dashed text-xs ${
             ready ? 'border-blue-500 bg-blue-50 text-blue-700' : paletteDrag ? 'border-current opacity-60' : 'border-transparent text-transparent'
@@ -125,12 +150,13 @@ interface SortableItemProps extends PreviewProps {
   lifted: boolean;
   handleProps: HandleProps;
   isOpen: boolean;
+  registerEdit: (id: string, el: HTMLButtonElement | null) => void;
   onToggle: (id: string) => void;
   onResize: (component: StoreComponent, span: BlockSpan) => void;
   onRemove: (id: string) => void;
 }
 
-const SortableItem = ({ id, name, lifted, handleProps, isOpen, onToggle, onResize, onRemove, ...preview }: SortableItemProps) => {
+const SortableItem = ({ id, name, lifted, handleProps, isOpen, registerEdit, onToggle, onResize, onRemove, ...preview }: SortableItemProps) => {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver, active } = useSortable({ id });
   // A palette item over this block will be inserted before it.
   const insertBefore = isOver && active !== null && isPaletteDrag(active.data.current);
@@ -151,8 +177,9 @@ const SortableItem = ({ id, name, lifted, handleProps, isOpen, onToggle, onResiz
       style={style}
       data-block-cell=""
       data-lifted={lifted ? '' : undefined}
+      data-selected={isOpen ? '' : undefined}
       className={`relative ${blockClasses(layoutOf(component))} ${isDragging ? 'opacity-50' : ''} ${
-        lifted ? 'z-10 rounded-lg ring-2 ring-blue-400 shadow-lg' : ''
+        lifted ? 'z-10 rounded-lg ring-2 ring-blue-400 shadow-lg' : isOpen ? 'rounded-lg ring-2 ring-blue-500' : ''
       }`.trim()}
     >
       {insertBefore && <div data-insert-marker="" className="absolute -left-2 top-0 bottom-0 w-1 rounded bg-blue-500" />}
@@ -174,6 +201,7 @@ const SortableItem = ({ id, name, lifted, handleProps, isOpen, onToggle, onResiz
         <BlockPreview {...preview} />
         <button
           type="button"
+          ref={(el) => registerEdit(id, el)}
           aria-expanded={isOpen}
           aria-label={`Edit ${name}`}
           className="mt-4 px-2 py-1 text-xs font-medium text-blue-600 hover:text-blue-700 border border-blue-200 rounded"
@@ -214,6 +242,14 @@ interface CanvasProps {
   // nothing renders until the element exists (null). It stays inside the canvas'
   // drag context, so its items can still be dropped among the blocks.
   paletteSlot?: HTMLElement | null;
+  // Which block is selected (its settings are open). Given, the owner controls
+  // it and hears changes through onSelect; left out, the canvas keeps its own.
+  selectedId?: string | null;
+  onSelect?: (id: string | null) => void;
+  // Where to render the selected block's settings. Left out, they open inline
+  // below the block's row. Given, they render inside that element (the builder's
+  // settings pane); nothing renders until the element exists (null).
+  settingsSlot?: HTMLElement | null;
 }
 
 export const Canvas = ({
@@ -226,10 +262,37 @@ export const Canvas = ({
   products,
   productsLoading,
   paletteSlot,
+  selectedId,
+  onSelect,
+  settingsSlot,
 }: CanvasProps) => {
   // Only one block's settings are open at a time. The block keeps its key, so
   // editing never remounts it and typing keeps focus and cursor position.
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [ownOpenId, setOwnOpenId] = useState<string | null>(null);
+  const openId = selectedId === undefined ? ownOpenId : selectedId;
+  const setOpenId = (id: string | null) => {
+    if (selectedId === undefined) setOwnOpenId(id);
+    onSelect?.(id);
+  };
+  const inSlot = settingsSlot !== undefined;
+  const editButtons = useRef(new Map<string, HTMLButtonElement>());
+  const registerEdit = (id: string, el: HTMLButtonElement | null) => {
+    if (el) editButtons.current.set(id, el);
+    else editButtons.current.delete(id);
+  };
+  // Set when the owner picks a block with its Edit button: the panel header then
+  // takes focus once it exists. A block added from the library does not.
+  const focusPanelFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!settingsSlot || openId === null || focusPanelFor.current !== openId) return;
+    focusPanelFor.current = null;
+    settingsSlot.querySelector<HTMLElement>('[data-settings-header]')?.focus();
+  }, [openId, settingsSlot]);
+  const closeSettings = () => {
+    const id = openId;
+    setOpenId(null);
+    if (id !== null) editButtons.current.get(id)?.focus();
+  };
   const basePath = `/store/${publicKey}`;
 
   // `distance` constraint: a drag only activates once the pointer has moved
@@ -284,7 +347,14 @@ export const Canvas = ({
   const open = openIndex === -1 ? undefined : shown[openIndex];
   const panelAfter = openIndex === -1 ? -1 : rowEnd(shown.map((c) => layoutOf(c).span), openIndex);
 
-  const handleToggle = (id: string) => setOpenId((current) => (current === id ? null : id));
+  const handleToggle = (id: string) => {
+    if (openId === id) {
+      setOpenId(null);
+      return;
+    }
+    if (inSlot) focusPanelFor.current = id;
+    setOpenId(id);
+  };
 
   // Same path as the Layout tab: the whole component goes through handleUpdate.
   const handleResize = (component: StoreComponent, span: BlockSpan) =>
@@ -381,7 +451,11 @@ export const Canvas = ({
         ) : (
           paletteSlot && createPortal(<ComponentPalette onAdd={handleAdd} atLimit={atLimit} className="" />, paletteSlot)
         )}
-        <CanvasDropArea empty={components.length === 0} paletteDrag={paletteType !== null}>
+        <CanvasDropArea
+          empty={components.length === 0}
+          paletteDrag={paletteType !== null}
+          onEmptyClick={inSlot && openId !== null ? () => setOpenId(null) : undefined}
+        >
           <SortableContext items={shown} strategy={rectSortingStrategy}>
             <div className="grid grid-cols-12 gap-4" data-block-grid="">
               {/* One flat keyed list (not a list of pairs), so a block or the panel
@@ -401,6 +475,7 @@ export const Canvas = ({
                   lifted={keyboard.liftedId === comp.id}
                   handleProps={keyboard.handleProps(comp)}
                   isOpen={openId === comp.id}
+                  registerEdit={registerEdit}
                   onToggle={handleToggle}
                   onResize={handleResize}
                   onRemove={handleRemove}
@@ -409,7 +484,7 @@ export const Canvas = ({
                 // block of the open block's row, so it never splits a shared row and
                 // narrow blocks still get a roomy editor. It is not a sortable cell,
                 // so it can never be dragged.
-                open && index === panelAfter ? (
+                !inSlot && open && index === panelAfter ? (
                   <div key={`settings-${open.id}`} data-block-panel="" className="col-span-12 pl-9">
                     <BlockSettings component={open} pages={pages} onChange={handleUpdate} />
                   </div>
@@ -447,6 +522,14 @@ export const Canvas = ({
       <div aria-live="assertive" aria-atomic="true" className="sr-only">
         {keyboard.message}
       </div>
+      {/* Keyed by the block, so switching blocks starts a fresh panel while typing
+          (which only changes the block's props) never remounts it. */}
+      {settingsSlot && open && createPortal(
+        <SettingsPanel key={open.id} name={nameOf(open)} onClose={closeSettings}>
+          <BlockSettings component={open} pages={pages} onChange={handleUpdate} />
+        </SettingsPanel>,
+        settingsSlot,
+      )}
     </div>
   );
 };
