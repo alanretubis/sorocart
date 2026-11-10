@@ -116,6 +116,8 @@ const CanvasDropArea = ({
   );
 };
 
+const INTERACTIVE = 'a, button, input, select, textarea, label, [role="button"], [contenteditable]';
+
 interface PreviewProps {
   component: StoreComponent;
   theme: StoreTheme;
@@ -124,11 +126,16 @@ interface PreviewProps {
   productsLoading: boolean;
   pages: StorePage[];
   basePath: string;
+  onClick?: () => void;
 }
 
 // The block as it appears on the canvas, shared by the grid cell and the drag overlay.
-const BlockPreview = ({ component, theme, publicKey, products, productsLoading, pages, basePath }: PreviewProps) => (
-  <div className="flex-1 min-w-0 self-stretch flex flex-col [&>*]:flex-1 [&>*]:w-full" style={{ fontFamily: fontStack(theme) }}>
+const BlockPreview = ({ component, theme, publicKey, products, productsLoading, pages, basePath, onClick }: PreviewProps) => (
+  <div
+    className="flex-1 min-w-0 self-stretch flex flex-col [&>*]:flex-1 [&>*]:w-full"
+    style={{ fontFamily: fontStack(theme) }}
+    onClick={onClick ? (e) => { if (!(e.target instanceof Element && e.target.closest(INTERACTIVE))) onClick(); } : undefined}
+  >
     <ComponentRenderer
       component={component}
       theme={theme}
@@ -152,11 +159,13 @@ interface SortableItemProps extends PreviewProps {
   isOpen: boolean;
   registerEdit: (id: string, el: HTMLButtonElement | null) => void;
   onToggle: (id: string) => void;
+  // Given (wide layout), a click on the block's preview selects it.
+  onSelectClick?: (id: string) => void;
   onResize: (component: StoreComponent, span: BlockSpan) => void;
   onRemove: (id: string) => void;
 }
 
-const SortableItem = ({ id, name, lifted, handleProps, isOpen, registerEdit, onToggle, onResize, onRemove, ...preview }: SortableItemProps) => {
+const SortableItem = ({ id, name, lifted, handleProps, isOpen, registerEdit, onToggle, onSelectClick, onResize, onRemove, ...preview }: SortableItemProps) => {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver, active } = useSortable({ id });
   // A palette item over this block will be inserted before it.
   const insertBefore = isOver && active !== null && isPaletteDrag(active.data.current);
@@ -198,7 +207,7 @@ const SortableItem = ({ id, name, lifted, handleProps, isOpen, registerEdit, onT
         >
           <Bars3Icon className="h-5 w-5" />
         </button>
-        <BlockPreview {...preview} />
+        <BlockPreview {...preview} onClick={onSelectClick ? () => onSelectClick(id) : undefined} />
         <button
           type="button"
           ref={(el) => registerEdit(id, el)}
@@ -228,6 +237,8 @@ const SortableItem = ({ id, name, lifted, handleProps, isOpen, registerEdit, onT
 // read and persist the same copy of the store. Calling useStoreLayout here as
 // well would create a second, divergent copy and each side's save would
 // overwrite the other's changes.
+export type SelectReason = 'edit' | 'click' | 'add' | 'clear';
+
 interface CanvasProps {
   publicKey: string;
   components: StoreComponent[];
@@ -245,7 +256,9 @@ interface CanvasProps {
   // Which block is selected (its settings are open). Given, the owner controls
   // it and hears changes through onSelect; left out, the canvas keeps its own.
   selectedId?: string | null;
-  onSelect?: (id: string | null) => void;
+  // Why the selection changed: Edit button, a click on a block, a block added from
+  // the library, or cleared (Close, Escape, empty canvas, removal).
+  onSelect?: (id: string | null, reason: SelectReason) => void;
   // Where to render the selected block's settings. Left out, they open inline
   // below the block's row. Given, they render inside that element (the builder's
   // settings pane); nothing renders until the element exists (null).
@@ -270,9 +283,9 @@ export const Canvas = ({
   // editing never remounts it and typing keeps focus and cursor position.
   const [ownOpenId, setOwnOpenId] = useState<string | null>(null);
   const openId = selectedId === undefined ? ownOpenId : selectedId;
-  const setOpenId = (id: string | null) => {
+  const setOpenId = (id: string | null, reason: SelectReason) => {
     if (selectedId === undefined) setOwnOpenId(id);
-    onSelect?.(id);
+    onSelect?.(id, reason);
   };
   const inSlot = settingsSlot !== undefined;
   const editButtons = useRef(new Map<string, HTMLButtonElement>());
@@ -290,7 +303,7 @@ export const Canvas = ({
   }, [openId, settingsSlot]);
   const closeSettings = () => {
     const id = openId;
-    setOpenId(null);
+    setOpenId(null, 'clear');
     if (id !== null) editButtons.current.get(id)?.focus();
   };
   const basePath = `/store/${publicKey}`;
@@ -309,7 +322,7 @@ export const Canvas = ({
     if (atLimit) return;
     const newComponent = createComponent(type, crypto.randomUUID(), index);
     const updated = [...components.slice(0, index), newComponent, ...components.slice(index)];
-    setOpenId(newComponent.id);
+    setOpenId(newComponent.id, 'add');
     onChange(updated);
   };
 
@@ -317,7 +330,7 @@ export const Canvas = ({
 
   const handleRemove = (id: string) => {
     const updated = components.filter((c) => c.id !== id);
-    if (openId === id) setOpenId(null);
+    if (openId === id) setOpenId(null, 'clear');
     onChange(updated);
   };
 
@@ -349,11 +362,17 @@ export const Canvas = ({
 
   const handleToggle = (id: string) => {
     if (openId === id) {
-      setOpenId(null);
+      setOpenId(null, 'clear');
       return;
     }
     if (inSlot) focusPanelFor.current = id;
-    setOpenId(id);
+    setOpenId(id, 'edit');
+  };
+
+  // Wide layout only: a click on a block's preview selects it (never toggles it
+  // off, never moves focus). Interactive content keeps its own clicks.
+  const handleSelectClick = (id: string) => {
+    if (openId !== id) setOpenId(id, 'click');
   };
 
   // Same path as the Layout tab: the whole component goes through handleUpdate.
@@ -454,7 +473,7 @@ export const Canvas = ({
         <CanvasDropArea
           empty={components.length === 0}
           paletteDrag={paletteType !== null}
-          onEmptyClick={inSlot && openId !== null ? () => setOpenId(null) : undefined}
+          onEmptyClick={inSlot && openId !== null ? () => setOpenId(null, 'clear') : undefined}
         >
           <SortableContext items={shown} strategy={rectSortingStrategy}>
             <div className="grid grid-cols-12 gap-4" data-block-grid="">
@@ -477,6 +496,7 @@ export const Canvas = ({
                   isOpen={openId === comp.id}
                   registerEdit={registerEdit}
                   onToggle={handleToggle}
+                  onSelectClick={inSlot ? handleSelectClick : undefined}
                   onResize={handleResize}
                   onRemove={handleRemove}
                 />,

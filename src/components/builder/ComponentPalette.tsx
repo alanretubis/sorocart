@@ -57,26 +57,26 @@ const PaletteItem = ({ entry, disabled, onAdd }: ItemProps) => {
     attributes: { tabIndex: -1 },
   });
   return (
-    <div ref={setNodeRef} className={`flex items-start gap-1 ${isDragging ? 'opacity-50' : ''}`.trim()}>
-      <button
-        type="button"
-        aria-label={`Drag ${name} onto the canvas`}
-        disabled={disabled}
-        className="p-1 text-slate-400 hover:text-slate-600 cursor-grab active:cursor-grabbing touch-none rounded disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
-        {...attributes}
-        aria-describedby={undefined}
-        {...listeners}
-      >
-        <Bars3Icon className="h-4 w-4" />
-      </button>
-      <Icon aria-hidden="true" className="mt-1.5 h-4 w-4 shrink-0 text-slate-500" />
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium text-slate-800">{name}</p>
-        <p className="text-xs text-slate-500">{description}</p>
+    <div ref={setNodeRef} className={`${isDragging ? 'opacity-50' : ''}`.trim()}>
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          aria-label={`Drag ${name} onto the canvas`}
+          disabled={disabled}
+          className="p-1 text-slate-400 hover:text-slate-600 cursor-grab active:cursor-grabbing touch-none rounded disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+          {...attributes}
+          aria-describedby={undefined}
+          {...listeners}
+        >
+          <Bars3Icon className="h-4 w-4" />
+        </button>
+        <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-500" />
+        <p className="min-w-0 flex-1 text-sm font-medium text-slate-800">{name}</p>
+        <Button type="button" size="sm" className="shrink-0" onClick={() => onAdd(type)} disabled={disabled}>
+          {label}
+        </Button>
       </div>
-      <Button type="button" size="sm" onClick={() => onAdd(type)} disabled={disabled}>
-        {label}
-      </Button>
+      <p className="mt-1 text-xs text-slate-500 line-clamp-2">{description}</p>
     </div>
   );
 };

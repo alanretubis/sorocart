@@ -348,3 +348,22 @@ test('resizing from wide to narrow with a block selected keeps it selected and m
   expect(within(settingsPane()!).getByRole('heading', { name: 'Text block settings' })).toBeInTheDocument();
   expect(document.querySelector('[data-block-panel]')).toBeNull();
 });
+
+test('wide: Edit on a block reveals a collapsed settings pane and focuses its header; a library Add does not reopen it', async () => {
+  mockWidth(true);
+  window.localStorage.setItem(SETTINGS_COLLAPSED_STORAGE_KEY, 'true');
+  layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)] });
+  render(<Home />);
+  await screen.findByRole('button', { name: 'Show settings panel' });
+  expect(settingsPane()).toHaveAttribute('hidden');
+  await userEvent.click(screen.getByRole('button', { name: 'Edit text block' }));
+  expect(settingsPane()).not.toHaveAttribute('hidden');
+  expect(within(settingsPane()!).getByRole('heading', { name: 'Text block settings' })).toHaveFocus();
+  expect(screen.getByRole('button', { name: 'Hide settings panel' })).toBeInTheDocument();
+  // Collapse again, then add from the library: the owner's choice stands.
+  await userEvent.click(screen.getByRole('button', { name: 'Hide settings panel' }));
+  expect(settingsPane()).toHaveAttribute('hidden');
+  await userEvent.click(screen.getByRole('button', { name: 'Add Hero' }));
+  expect(settingsPane()).toHaveAttribute('hidden');
+  expect(screen.getByRole('button', { name: 'Show settings panel' })).toBeInTheDocument();
+});

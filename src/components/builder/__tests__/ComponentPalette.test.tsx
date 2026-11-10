@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { Active, DndContextProps, DragEndEvent, Over } from '@dnd-kit/core';
 import { Canvas } from '@/components/builder/Canvas';
 import { ComponentPalette } from '@/components/builder/ComponentPalette';
+import { LIBRARY } from '@/lib/componentLibrary';
 import { THEME_PRESETS } from '@/lib/themePresets';
 import { createComponent, MAX_BLOCKS } from '@/lib/storeContent';
 import { ComponentType, StoreComponent } from '@/types/store';
@@ -214,11 +215,17 @@ describe('the searchable library', () => {
     for (const name of NAMES) {
       expect(screen.getByRole('button', { name: `Drag ${name} onto the canvas` })).toBeInTheDocument();
       const add = screen.getByRole('button', { name: `Add ${name}` });
-      const item = add.parentElement as HTMLElement;
+      const item = add.parentElement!.parentElement as HTMLElement;
       expect(item.querySelector('svg.lucide')).not.toBeNull();
       expect(item).toHaveTextContent(name);
     }
     expect(screen.getByText('A large banner with a title, subtitle and button.')).toBeInTheDocument();
+    // Every library entry shows its own description, clamped to two lines below the name row.
+    for (const entry of LIBRARY) {
+      const description = screen.getByText(entry.description);
+      expect(description).toHaveClass('text-xs', 'line-clamp-2');
+      expect(screen.getByRole('button', { name: `Add ${entry.name}` }).parentElement).not.toContainElement(description);
+    }
   });
 
   test('typing in the search field narrows the list and announces the count', async () => {

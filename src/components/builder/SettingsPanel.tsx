@@ -21,16 +21,16 @@ export const SettingsPanel = ({ name, onClose, children }: SettingsPanelProps) =
     data-settings-panel=""
     className="flex flex-col gap-3"
     onKeyDownCapture={(e) => {
-      if (e.key === 'Escape' && !e.defaultPrevented) {
+      if (e.key === 'Escape' && !e.defaultPrevented && !e.nativeEvent.isComposing) {
         e.stopPropagation();
         onClose();
       }
     }}
   >
     <div className="flex items-center justify-between gap-2">
-      <h2 data-settings-header="" tabIndex={-1} className="text-sm font-semibold rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
+      <h3 data-settings-header="" tabIndex={-1} className="text-sm font-semibold text-slate-800 dark:text-white rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400">
         {name.charAt(0).toUpperCase() + name.slice(1)} settings
-      </h2>
+      </h3>
       <Button type="button" variant="outline" size="sm" onClick={onClose}>
         Close
       </Button>

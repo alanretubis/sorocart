@@ -626,13 +626,73 @@ describe('selection and the settings slot', () => {
     const { rerender } = render(<Canvas {...props(mk())} settingsSlot={slot} selectedId="t" onSelect={onSelect} />);
     expect(inSlot(slot).getByRole('heading', { name: 'Text block settings' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Edit hero block' }));
-    expect(onSelect).toHaveBeenLastCalledWith('h');
+    expect(onSelect).toHaveBeenLastCalledWith('h', 'edit');
     // The owner has not changed selectedId, so the canvas still shows the text block.
     expect(inSlot(slot).getByRole('heading', { name: 'Text block settings' })).toBeInTheDocument();
     rerender(<Canvas {...props(mk())} settingsSlot={slot} selectedId={null} onSelect={onSelect} />);
     expect(slot).toBeEmptyDOMElement();
     await userEvent.click(inSlot(slot).queryByRole('button', { name: 'Close' }) ?? screen.getByRole('button', { name: 'Edit text block' }));
-    expect(onSelect).toHaveBeenLastCalledWith('t');
+    expect(onSelect).toHaveBeenLastCalledWith('t', 'edit');
+  });
+
+  describe('click to select (settings slot only)', () => {
+    const heroCell = () => screen.getByRole('button', { name: 'Edit hero block' }).closest('[data-block-cell]') as HTMLElement;
+    const heroText = () => within(heroCell()).getByRole('heading');
+
+    test('clicking a block selects it with reason click, without moving focus, and does not toggle it off', async () => {
+      const slot = makeSlot();
+      const onSelect = jest.fn();
+      render(<Canvas {...props(mk())} settingsSlot={slot} onSelect={onSelect} />);
+      await userEvent.click(heroText());
+      expect(onSelect).toHaveBeenCalledTimes(1);
+      expect(onSelect).toHaveBeenLastCalledWith('h', 'click');
+      expect(inSlot(slot).getByRole('heading', { name: 'Hero block settings' })).toBeInTheDocument();
+      expect(inSlot(slot).getByRole('heading', { name: 'Hero block settings' })).not.toHaveFocus();
+      await userEvent.click(heroText());
+      expect(inSlot(slot).getByRole('heading', { name: 'Hero block settings' })).toBeInTheDocument();
+    });
+
+    test('Edit, Remove, the drag handle and the resize handle do not also select by click', async () => {
+      const slot = makeSlot();
+      const onSelect = jest.fn();
+      render(<Canvas {...props(mk())} settingsSlot={slot} onSelect={onSelect} />);
+      await userEvent.click(within(heroCell()).getByRole('button', { name: 'Edit hero block' }));
+      expect(onSelect.mock.calls).toEqual([['h', 'edit']]);
+      onSelect.mockClear();
+      await userEvent.click(within(heroCell()).getByRole('button', { name: /^Drag to reorder/ }));
+      await userEvent.click(within(heroCell()).getByRole('slider'));
+      expect(onSelect).not.toHaveBeenCalled();
+      await userEvent.click(within(heroCell()).getByRole('button', { name: 'Remove component' }));
+      expect(onSelect.mock.calls.every((c) => c[1] === 'clear')).toBe(true);
+    });
+
+    test('a click on an interactive element inside a block does not select it', async () => {
+      const slot = makeSlot();
+      const onSelect = jest.fn();
+      const grid = createComponent('PRODUCT_GRID', 'g', 0);
+      render(<Canvas {...props([grid])} settingsSlot={slot} onSelect={onSelect} />);
+      const cell = screen.getByRole('button', { name: /^Edit / }).closest('[data-block-cell]') as HTMLElement;
+      const input = document.createElement('input');
+      input.setAttribute('aria-label', 'inside');
+      cell.querySelector('.flex-1.min-w-0')!.appendChild(input);
+      await userEvent.click(input);
+      expect(onSelect).not.toHaveBeenCalled();
+    });
+
+    test('without a slot a click does not select', async () => {
+      const onSelect = jest.fn();
+      render(<Canvas {...props(mk())} onSelect={onSelect} />);
+      await userEvent.click(heroText());
+      expect(onSelect).not.toHaveBeenCalled();
+    });
+
+    test('the library Add reports reason add', async () => {
+      const slot = makeSlot();
+      const onSelect = jest.fn();
+      render(<Canvas {...props(mk())} settingsSlot={slot} onSelect={onSelect} />);
+      await userEvent.click(screen.getByRole('button', { name: 'Add Image' }));
+      expect(onSelect).toHaveBeenLastCalledWith('new-id', 'add');
+    });
   });
 
   test("the selected block's cell is marked", async () => {
@@ -674,7 +734,7 @@ describe('selection and the settings slot', () => {
     expect(onSelect).not.toHaveBeenCalled();
     expect(inSlot(slot).getByRole('heading', { name: 'Hero block settings' })).toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
-    expect(onSelect).toHaveBeenLastCalledWith(null);
+    expect(onSelect).toHaveBeenLastCalledWith(null, 'clear');
     expect(slot).toBeEmptyDOMElement();
     expect(edit).toHaveFocus();
   });

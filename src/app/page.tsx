@@ -293,7 +293,12 @@ export default function Home() {
                   productsLoading={productsHook.isLoading}
                   paletteSlot={paletteSlot}
                   selectedId={selection}
-                  onSelect={setSelectedId}
+                  onSelect={(id, reason) => {
+                    // Edit or a click on a block must show its settings, even in a pane the
+                    // owner collapsed; a block added from the library leaves it alone.
+                    if (wide && settingsCollapsed && id !== null && (reason === 'edit' || reason === 'click')) setSettingsCollapsed(false);
+                    setSelectedId(id);
+                  }}
                   settingsSlot={wide ? settingsSlot : undefined}
                 />
                 </>
