@@ -105,9 +105,10 @@ function normalizeItems<T extends { id: string }>(raw: unknown, make: (id: strin
 const featureItem = (id: string, p: Obj): FeatureItem => ({ id, icon: isFeatureIcon(p.icon) ? p.icon : 'star', title: str(p.title), text: str(p.text) });
 const faqItem = (id: string, p: Obj): FaqItem => ({ id, question: str(p.question), answer: str(p.answer) });
 const galleryImage = (id: string, p: Obj): GalleryImage => ({ id, imageUrl: str(p.imageUrl), alt: str(p.alt) });
-// A link whose target is missing or malformed points at the home page; the owner can change it.
-const footerLink = (id: string, p: Obj): FooterLink => ({ id, label: str(p.label), target: normalizeLink(p.target) ?? { kind: 'page', pageId: HOME_PAGE_ID } });
-const footerColumn = (id: string, p: Obj): FooterColumn => ({ id, heading: str(p.heading), links: normalizeItems(p.links, footerLink) });
+// A link whose target is missing or malformed is dropped: it is never redirected somewhere else.
+const footerLinks = (raw: unknown): FooterLink[] =>
+  normalizeItems(raw, (id, p) => ({ id, label: str(p.label), target: normalizeLink(p.target) })).flatMap((l) => (l.target ? [{ ...l, target: l.target }] : []));
+const footerColumn = (id: string, p: Obj): FooterColumn => ({ id, heading: str(p.heading), links: footerLinks(p.links) });
 const testimonialItem = (id: string, p: Obj): TestimonialItem => ({ id, quote: str(p.quote), name: str(p.name), place: str(p.place) });
 
 // Item ids only need to be unique within a block; the fallback covers environments without randomUUID.
@@ -545,6 +546,14 @@ function checkFooterBlock(b: Extract<StoreComponent, { type: 'FOOTER' }>, rawPro
   if (rawColumns !== undefined && !Array.isArray(rawColumns)) return `${where}: block "${b.id}" columns must be a list`;
   if (Array.isArray(rawColumns) && rawColumns.some((c) => isObj(c) && c.links !== undefined && !Array.isArray(c.links))) {
     return `${where}: block "${b.id}" links must be a list`;
+  }
+  // Normalizing drops a link without a valid target, so check what was sent.
+  if (Array.isArray(rawColumns)) {
+    for (const c of rawColumns) {
+      if (isObj(c) && Array.isArray(c.links) && c.links.some((l) => isObj(l) && typeof l.id === 'string' && l.id !== '' && normalizeLink(l.target) === null)) {
+        return `${where}: footer link has an invalid target`;
+      }
+    }
   }
   if (b.props.columns.length > MAX_FOOTER_COLUMNS) return `${where}: footer has more than ${MAX_FOOTER_COLUMNS} columns`;
   if (b.props.copyright.length > MAX_SUBTITLE) return `${where}: footer copyright is too long`;

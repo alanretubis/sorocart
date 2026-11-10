@@ -841,3 +841,35 @@ describe('footer fields', () => {
     expect(inner.type === 'FOOTER' && inner.props.columns[0].links).toEqual([]);
   });
 });
+
+describe('footer link targets', () => {
+  const good = { id: 'ok', label: 'Fine', target: { kind: 'url', href: 'https://shop.example.com' } };
+  const foot = (links: unknown[]) => ({
+    id: 'f1',
+    position: 0,
+    type: 'FOOTER',
+    props: { columns: [{ id: 'c1', heading: 'Col', links }], copyright: '', backToTop: true },
+  });
+  const MALFORMED: Array<[string, Record<string, unknown>]> = [
+    ['missing', { id: 'bad', label: 'Returns' }],
+    ['an unknown kind', { id: 'bad', label: 'Returns', target: { kind: 'bogus' } }],
+    ['a non-string href', { id: 'bad', label: 'Returns', target: { kind: 'url', href: 5 } }],
+    ['a non-string page id', { id: 'bad', label: 'Returns', target: { kind: 'page', pageId: 5 } }],
+  ];
+
+  test.each(MALFORMED)('a link with %s target is dropped by normalizeComponents, never turned into Home', (_name, bad) => {
+    const [f] = normalizeComponents([foot([bad, good])]);
+    expect(f.type === 'FOOTER' && f.props.columns[0].links).toEqual([good]);
+  });
+
+  test.each(MALFORMED)('a link with %s target is rejected by validateContent', (_name, bad) => {
+    expect(validateContent({ layout: [foot([good, bad])] })).toEqual({ ok: false, error: 'layout: footer link has an invalid target' });
+  });
+
+  test('a valid link is untouched', () => {
+    const page = { id: 'p', label: 'About', target: { kind: 'page', pageId: 'p1' } };
+    const [f] = normalizeComponents([foot([good, page])]);
+    expect(f.type === 'FOOTER' && f.props.columns[0].links).toEqual([good, page]);
+    expect(validateContent({ layout: [foot([good, page])] }).ok).toBe(true);
+  });
+});

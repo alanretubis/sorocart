@@ -171,7 +171,7 @@ describe('focus after a removal, robustness', () => {
     expect(document.activeElement?.getAttribute('aria-label') ?? '').not.toMatch(/^Drag to reorder/);
   });
 
-  test('focus moves before the browser paints: the handle already has focus after the click handler returns', async () => {
+  test('removing the first row moves focus to the next row handle', async () => {
     render(<Harness initial={[row('a', 'A'), row('b', 'B')]} max={5} />);
     fireEvent.click(screen.getByRole('button', { name: 'Remove A' }));
     expect(screen.getByRole('button', { name: 'Drag to reorder B' })).toHaveFocus();

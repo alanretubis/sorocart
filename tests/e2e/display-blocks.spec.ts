@@ -399,8 +399,8 @@ test("a footer's links navigate and Back to top scrolls to the top", async ({ ow
   await expect(page).toHaveURL(`/store/${publicKey}/about-us`);
 });
 
-test('a footer can be added and edited with a nested links list,', async ({ owner }) => {
-  const { page, api } = owner;
+test('a footer can be added, edited with a nested links list, published and seen', async ({ owner }) => {
+  const { page, api, publicKey } = owner;
   await api.saveDraft({ pages: [ABOUT] });
   await openBuilder(page, 0);
   await page.getByRole('button', { name: 'Add Footer' }).click();
@@ -417,4 +417,16 @@ test('a footer can be added and edited with a nested links list,', async ({ owne
       return f?.type === 'FOOTER' ? [f.props.copyright, f.props.columns[0]?.links.map((l) => [l.label, l.target])] : null;
     })
     .toEqual(['(c) My shop', [['Home', { kind: 'page', pageId: 'home' }], ['About', { kind: 'page', pageId: 'about-id' }]]]);
+  await page.getByRole('button', { name: 'Publish', exact: true }).click();
+  await expect(page.getByText('Store published')).toBeVisible();
+
+  await page.goto(`/store/${publicKey}`);
+  await expect(page.getByText('(c) My shop')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Shop', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Help', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Home', exact: true })).toHaveAttribute('href', `/store/${publicKey}`);
+  await expect(page.getByRole('link', { name: 'About', exact: true })).toHaveAttribute('href', `/store/${publicKey}/about-us`);
+  const copyright = await page.getByText('(c) My shop').boundingBox();
+  const powered = await page.getByText('Powered by SoroCart').boundingBox();
+  expect(copyright && powered && powered.y > copyright.y).toBe(true);
 });
