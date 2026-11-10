@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { X } from 'lucide-react';
 import { BlockLayout, NoticeBannerProps, StorePage } from '@/types/store';
@@ -34,12 +34,34 @@ const rememberDismissed = (key: string): void => {
   }
 };
 
+const FOCUSABLE = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].map((sel) => `${sel}:not([tabindex="-1"])`).join(', ');
+
+// The element that should take focus when the banner (and the button that had it) goes away:
+// the next focusable one after the banner in document order, else the nearest one before it.
+const focusAfter = (banner: HTMLElement): void => {
+  const all = Array.from(document.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => !banner.contains(el) && !el.closest('[hidden]'));
+  const next = all.find((el) => banner.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const previous = [...all].reverse().find((el) => banner.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING);
+  (next ?? previous)?.focus();
+};
+
 export const NoticeBannerBlock = ({ text, link, linkLabel, tone, dismissible, storeKey, blockId, layout, pages, basePath, interactive }: NoticeBannerBlockProps) => {
   // Visible on the server and the first client render; a stored dismissal hides it after mount.
   const [hidden, setHidden] = useState(false);
+  // True once the mount effect has read storage, so tests can tell a visible banner from one not yet checked.
+  const [checked, setChecked] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
   const key = dismissKey(storeKey, blockId);
   useEffect(() => {
     if (interactive && wasDismissed(key)) setHidden(true);
+    setChecked(true);
   }, [interactive, key]);
 
   const body = text.trim();
@@ -59,8 +81,9 @@ export const NoticeBannerBlock = ({ text, link, linkLabel, tone, dismissible, st
 
   return (
     <div
-      role="region"
-      aria-label="Notice"
+      ref={ref}
+      data-notice=""
+      data-dismissal-checked={checked ? 'true' : undefined}
       className={`${paddingClass(layout, 'px-4 py-3')} my-2 flex items-center gap-3 rounded-md text-left`}
       style={{ backgroundColor: colors.background, color: colors.text }}
     >
@@ -85,6 +108,8 @@ export const NoticeBannerBlock = ({ text, link, linkLabel, tone, dismissible, st
           aria-label="Dismiss notice"
           onClick={() => {
             rememberDismissed(key);
+            // Move focus before the banner unmounts so it never falls to the body.
+            if (ref.current) focusAfter(ref.current);
             setHidden(true);
           }}
           className="shrink-0 rounded p-1 hover:opacity-70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"

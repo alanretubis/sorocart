@@ -1,3 +1,4 @@
+import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { BlockSettings } from '@/components/builder/BlockSettings';
 import { ComponentRenderer } from '@/components/builder/ComponentRenderer';
@@ -74,7 +75,7 @@ describe('NoticeBannerBlock', () => {
 
   test('uses the fixed colours of its tone', () => {
     renderBlock(banner({ tone: 'alert' }));
-    const region = screen.getByRole('region', { name: 'Notice' });
+    const region = screen.getByText('Free delivery on orders over 50 XLM').closest('[data-notice]');
     expect(region).toHaveStyle({ backgroundColor: NOTICE_TONE_COLORS.alert.background, color: NOTICE_TONE_COLORS.alert.text });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
@@ -145,6 +146,59 @@ describe('NoticeBannerBlock', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Dismiss notice' }));
     });
     expect(screen.queryByText('Free delivery on orders over 50 XLM')).not.toBeInTheDocument();
+  });
+
+  test('a banner is not a landmark', () => {
+    renderBlock(banner());
+    expect(screen.queryByRole('region')).not.toBeInTheDocument();
+    expect(screen.getByText('Free delivery on orders over 50 XLM').closest('[data-notice]')).not.toHaveAttribute('role');
+  });
+
+  test('data-dismissal-checked is set after the mount effect has read storage, also when the read fails', () => {
+    const { unmount } = renderBlock(banner());
+    expect(screen.getByText('Free delivery on orders over 50 XLM').closest('[data-notice]')).toHaveAttribute('data-dismissal-checked', 'true');
+    unmount();
+    jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    renderBlock(banner());
+    expect(screen.getByText('Free delivery on orders over 50 XLM').closest('[data-notice]')).toHaveAttribute('data-dismissal-checked', 'true');
+  });
+
+  describe('focus after dismissing', () => {
+    const page = (after: React.ReactNode, before: React.ReactNode = null) =>
+      render(
+        <>
+          {before}
+          <ComponentRenderer component={banner()} theme={theme} publicKey="GABC" products={[]} productsLoading={false} pages={pages} basePath="/store/GABC" />
+          {after}
+        </>,
+      );
+
+    test('moves to the next focusable element after the banner', () => {
+      page(<><span>plain</span><button>Next</button></>, <button>Before</button>);
+      screen.getByRole('button', { name: 'Dismiss notice' }).focus();
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss notice' }));
+      expect(screen.getByRole('button', { name: 'Next' })).toHaveFocus();
+    });
+
+    test('skips tabindex -1 and disabled elements', () => {
+      page(<><button tabIndex={-1}>Skip</button><button disabled>Off</button><a href="/x">Link</a></>);
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss notice' }));
+      expect(screen.getByRole('link', { name: 'Link' })).toHaveFocus();
+    });
+
+    test('with nothing after it, moves to the nearest preceding focusable element', () => {
+      page(null, <><button>Far</button><button>Near</button></>);
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss notice' }));
+      expect(screen.getByRole('button', { name: 'Near' })).toHaveFocus();
+    });
+
+    test('with nothing focusable anywhere, does not throw', () => {
+      page(null);
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss notice' }));
+      expect(screen.queryByText('Free delivery on orders over 50 XLM')).not.toBeInTheDocument();
+    });
   });
 
   test('on the canvas (interactive false) the dismiss button is not offered and the banner is always shown', () => {

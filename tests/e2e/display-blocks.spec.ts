@@ -211,7 +211,7 @@ test('a notice banner can be added, edited, published and dismissed; it returns 
   await api.publish();
 
   await page.goto(`/store/${publicKey}`);
-  const region = page.getByRole('region', { name: 'Notice' });
+  const region = page.locator('[data-notice]');
   await expect(region).toContainText('Sale ends <b>Friday</b>');
   await expect(region.locator('b')).toHaveCount(0);
   await expect(region.getByRole('link', { name: 'See the sale' })).toHaveAttribute('href', `/store/${publicKey}/about-us`);
@@ -228,7 +228,7 @@ test('a notice banner can be added, edited, published and dismissed; it returns 
   try {
     const other = await fresh.newPage();
     await other.goto(`/store/${publicKey}`);
-    await expect(other.getByRole('region', { name: 'Notice' })).toBeVisible();
+    await expect(other.locator('[data-notice][data-dismissal-checked="true"]')).toBeVisible();
   } finally {
     await fresh.close();
   }
@@ -245,6 +245,7 @@ test('the dismissal is scoped by store and by block', async ({ owner }) => {
     window.sessionStorage.setItem(`sorocart-notice-dismissed:${k}:other-block`, '1');
   }, publicKey);
   await page.reload();
+  await expect(page.locator('[data-notice][data-dismissal-checked="true"]')).toBeVisible();
   await expect(page.getByText('Scoped notice')).toBeVisible();
   await page.evaluate((k) => window.sessionStorage.setItem(`sorocart-notice-dismissed:${k}:n1`, '1'), publicKey);
   await page.reload();
@@ -258,12 +259,29 @@ test('two banners on one page dismiss independently', async ({ owner }) => {
   await page.goto(`/store/${publicKey}`);
   await expect(page.getByText('First notice')).toBeVisible();
   await expect(page.getByText('Second notice')).toBeVisible();
-  await page.getByRole('region', { name: 'Notice' }).filter({ hasText: 'First notice' }).getByRole('button', { name: 'Dismiss notice' }).click();
+  await page.locator('[data-notice]').filter({ hasText: 'First notice' }).getByRole('button', { name: 'Dismiss notice' }).click();
   await expect(page.getByText('First notice')).toHaveCount(0);
   await expect(page.getByText('Second notice')).toBeVisible();
   await page.reload();
-  await expect(page.getByText('Second notice')).toBeVisible();
+  await expect(page.locator('[data-notice][data-dismissal-checked="true"]').filter({ hasText: 'Second notice' })).toBeVisible();
   await expect(page.getByText('First notice')).toHaveCount(0);
+});
+
+test('dismissing a banner with the keyboard moves focus to the next focusable element, not the page body', async ({ owner }) => {
+  const { page, api, publicKey } = owner;
+  await api.saveDraft({ components: [{ ...notice('n1', 'First notice', 'info'), position: 0 }, { ...notice('n2', 'Second notice', 'alert'), position: 1 }] });
+  await api.publish();
+  await page.goto(`/store/${publicKey}`);
+  const first = page.locator('[data-notice]').filter({ hasText: 'First notice' });
+  await expect(first.locator('xpath=self::*[@data-dismissal-checked="true"]')).toBeVisible();
+  const dismiss = first.getByRole('button', { name: 'Dismiss notice' });
+  for (let i = 0; i < 30 && !(await dismiss.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
+  await expect(dismiss).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(first).toHaveCount(0);
+  const second = page.locator('[data-notice]').filter({ hasText: 'Second notice' }).getByRole('button', { name: 'Dismiss notice' });
+  await expect(second).toBeFocused();
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
 });
 
 const PNG_1X1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
