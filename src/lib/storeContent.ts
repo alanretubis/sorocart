@@ -19,6 +19,7 @@ import {
   LinkTarget,
   NoticeTone,
   ProductRowProps,
+  PromoCard,
   RowSource,
   NavLink,
   StoreComponent,
@@ -61,11 +62,12 @@ export const MAX_FOOTER_LINKS = 6;
 export const MAX_ROW_LIMIT = 12;
 export const MAX_PICKED = 24;
 export const MAX_PRODUCT_ID = 64;
+export const MAX_PROMO_CARDS = 8;
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
-const BLOCK_TYPES: ComponentType[] = ['HERO', 'PRODUCT_GRID', 'TEXT_BLOCK', 'CONTACT_FORM', 'IMAGE', 'BUTTON', 'DIVIDER', 'FEATURE_STRIP', 'FAQ', 'TESTIMONIALS', 'NOTICE_BANNER', 'GALLERY', 'FOOTER', 'PRODUCT_ROW'];
+const BLOCK_TYPES: ComponentType[] = ['HERO', 'PRODUCT_GRID', 'TEXT_BLOCK', 'CONTACT_FORM', 'IMAGE', 'BUTTON', 'DIVIDER', 'FEATURE_STRIP', 'FAQ', 'TESTIMONIALS', 'NOTICE_BANNER', 'GALLERY', 'FOOTER', 'PRODUCT_ROW', 'PROMO_RAIL'];
 const isBlockType = (v: unknown): v is ComponentType => BLOCK_TYPES.includes(v as ComponentType);
 
 export const GRID_COLUMNS: readonly GridColumns[] = [2, 3, 4, 5];
@@ -124,6 +126,15 @@ const galleryImage = (id: string, p: Obj): GalleryImage => ({ id, imageUrl: str(
 const footerLinks = (raw: unknown): FooterLink[] =>
   normalizeItems(raw, (id, p) => ({ id, label: str(p.label), target: normalizeLink(p.target) })).flatMap((l) => (l.target ? [{ ...l, target: l.target }] : []));
 const footerColumn = (id: string, p: Obj): FooterColumn => ({ id, heading: str(p.heading), links: footerLinks(p.links) });
+const promoCard = (id: string, p: Obj): PromoCard => ({
+  id,
+  heading: str(p.heading),
+  subline: str(p.subline),
+  imageUrl: str(p.imageUrl),
+  finePrint: str(p.finePrint),
+  background: typeof p.background === 'string' && HEX_COLOR.test(p.background) ? p.background.toLowerCase() : null,
+  link: normalizeLink(p.link),
+});
 const testimonialItem = (id: string, p: Obj): TestimonialItem => ({ id, quote: str(p.quote), name: str(p.name), place: str(p.place) });
 
 // Item ids only need to be unique within a block; the fallback covers environments without randomUUID.
@@ -178,6 +189,20 @@ export function createComponent(type: ComponentType, id: string, position: numbe
       return { id, position, type, props: { heading: '', images: [], columns: 3 } };
     case 'PRODUCT_ROW':
       return { id, position, type, props: { ...ROW_DEFAULTS, productIds: [] } };
+    case 'PROMO_RAIL':
+      return {
+        id,
+        position,
+        type,
+        props: {
+          heading: '',
+          cards: [
+            { id: newItemId(), heading: 'New arrivals', subline: 'Fresh picks for the season', imageUrl: '', finePrint: '', background: '#e0f2fe', link: null },
+            { id: newItemId(), heading: 'Home essentials', subline: 'Everyday things, made well', imageUrl: '', finePrint: '', background: '#fef3c7', link: null },
+            { id: newItemId(), heading: 'Gift ideas', subline: 'Something for everyone', imageUrl: '', finePrint: '', background: '#dcfce7', link: null },
+          ],
+        },
+      };
     case 'FOOTER':
       return {
         id,
@@ -352,6 +377,8 @@ function normalizeBase(raw: unknown, index: number): StoreComponent | null {
         type: 'FOOTER',
         props: { columns: normalizeItems(p.columns, footerColumn), copyright: str(p.copyright), backToTop: typeof p.backToTop === 'boolean' ? p.backToTop : true },
       };
+    case 'PROMO_RAIL':
+      return { id, position, type: 'PROMO_RAIL', props: { heading: str(p.heading), cards: normalizeItems(p.cards, promoCard) } };
     case 'PRODUCT_ROW':
       return {
         id,
@@ -477,6 +504,8 @@ const clearHeroLinks = (components: StoreComponent[], pageId: string): StoreComp
       return { ...c, props: { ...c.props, link: null } };
     if (c.type === 'NOTICE_BANNER' && c.props.link?.kind === 'page' && c.props.link.pageId === pageId)
       return { ...c, props: { ...c.props, link: null } };
+    if (c.type === 'PROMO_RAIL' && c.props.cards.some((k) => k.link && pointsAt(k.link, pageId)))
+      return { ...c, props: { ...c.props, cards: c.props.cards.map((k) => (k.link && pointsAt(k.link, pageId) ? { ...k, link: null } : k)) } };
     if (c.type === 'FOOTER' && c.props.columns.some((col) => col.links.some((l) => pointsAt(l.target, pageId))))
       return {
         ...c,
@@ -618,6 +647,31 @@ function checkFooterBlock(b: Extract<StoreComponent, { type: 'FOOTER' }>, rawPro
   return null;
 }
 
+// Normalizing repairs a bad list or background, so these are checked on what was sent.
+function checkPromoRail(b: Extract<StoreComponent, { type: 'PROMO_RAIL' }>, rawProps: unknown, where: string): string | null {
+  const rawCards = isObj(rawProps) ? rawProps.cards : undefined;
+  if (rawCards !== undefined && !Array.isArray(rawCards)) return `${where}: block "${b.id}" cards must be a list`;
+  if (Array.isArray(rawCards) && rawCards.some((c) => isObj(c) && c.background !== undefined && c.background !== null && !(typeof c.background === 'string' && HEX_COLOR.test(c.background)))) {
+    return `${where}: promo card has an invalid background`;
+  }
+  if (b.props.heading.length > MAX_TITLE) return `${where}: promo rail heading is too long`;
+  if (b.props.cards.length > MAX_PROMO_CARDS) return `${where}: promo rail has more than ${MAX_PROMO_CARDS} cards`;
+  const ids = new Set<string>();
+  for (const card of b.props.cards) {
+    if (ids.has(card.id)) return `${where}: duplicate item id "${card.id}"`;
+    ids.add(card.id);
+    if (card.heading.length > MAX_TITLE) return `${where}: promo card heading is too long`;
+    if (card.subline.length > MAX_SUBTITLE) return `${where}: promo card subline is too long`;
+    if (card.finePrint.length > MAX_SUBTITLE) return `${where}: promo card fine print is too long`;
+    if (card.imageUrl.length > MAX_URL) return `${where}: promo card image address is too long`;
+    // An unfilled image is allowed; a filled one must be a safe address.
+    if (card.imageUrl !== '' && !safeImageSrc(card.imageUrl)) return `${where}: promo card image address is unsafe`;
+    const error = checkLink(card.link, `${where}: promo card link`);
+    if (error) return error;
+  }
+  return null;
+}
+
 // Normalizing repairs a bad source, limit or id, so these are checked on what was sent.
 function checkProductRow(b: Extract<StoreComponent, { type: 'PRODUCT_ROW' }>, rawProps: unknown, where: string): string | null {
   if (b.props.heading.length > MAX_TITLE) return `${where}: product row heading is too long`;
@@ -728,6 +782,11 @@ function checkBlocks(raw: unknown, where: string): { error: string } | { blocks:
       }
       case 'FOOTER': {
         const error = checkFooterBlock(b, (raw[i] as Obj).props, where);
+        if (error) return { error };
+        break;
+      }
+      case 'PROMO_RAIL': {
+        const error = checkPromoRail(b, (raw[i] as Obj).props, where);
         if (error) return { error };
         break;
       }

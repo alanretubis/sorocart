@@ -1,8 +1,10 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { BlockLayout, BlockSpan, ImageAspect } from '@/types/store';
 import { MAX_URL, safeImageSrc } from '@/lib/storeContent';
+import { HEX_COLOR } from '@/lib/blockLayout';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
@@ -114,3 +116,85 @@ export function Choice<T extends string | number>({ id, label, value, options, l
     </div>
   );
 }
+
+interface ColorFieldProps {
+  id: string;
+  label: string;
+  value: string | null;
+  onChange: (value: string | null) => void;
+  // Told whenever the typed text stops or starts being a valid colour.
+  onInvalidChange?: (invalid: boolean) => void;
+}
+
+// A #rrggbb colour as text, a native picker and Clear. Only a valid colour (or nothing) is reported;
+// a half-typed one stays in the field with an error until it is fixed.
+export const ColorField = ({ id, label, value, onChange, onInvalidChange }: ColorFieldProps) => {
+  const [text, setText] = useState(value ?? '');
+  // The last colour this field reported, to tell an outside change from its own echo.
+  const emitted = useRef<string | null>(value);
+  useEffect(() => {
+    if (value === emitted.current) return;
+    emitted.current = value;
+    setText(value ?? '');
+  }, [value]);
+  const trimmed = text.trim();
+  const invalid = trimmed !== '' && !HEX_COLOR.test(trimmed);
+  useEffect(() => {
+    onInvalidChange?.(invalid);
+  }, [invalid, onInvalidChange]);
+  const emit = (next: string | null) => {
+    emitted.current = next;
+    onChange(next);
+  };
+  return (
+    <div>
+      <Label htmlFor={id} className={labelClass}>{label}</Label>
+      <div className="flex items-center gap-2">
+        <Input
+          id={id}
+          type="text"
+          value={text}
+          maxLength={7}
+          placeholder="#rrggbb"
+          aria-invalid={invalid}
+          aria-describedby={invalid ? `${id}-error` : undefined}
+          className={fieldClass}
+          onChange={(e) => {
+            const v = e.target.value;
+            setText(v);
+            if (v.trim() === '') emit(null);
+            else if (HEX_COLOR.test(v.trim())) emit(v.trim());
+          }}
+        />
+        <input
+          type="color"
+          aria-label={`${label} picker`}
+          className="h-9 w-10 shrink-0 cursor-pointer rounded-md border border-slate-200 bg-slate-50 p-1"
+          value={value && HEX_COLOR.test(value) ? value.toLowerCase() : '#ffffff'}
+          onChange={(e) => {
+            setText(e.target.value);
+            emit(e.target.value);
+          }}
+        />
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-label={`Clear ${label.toLowerCase()}`}
+          disabled={text === ''}
+          onClick={() => {
+            setText('');
+            emit(null);
+          }}
+        >
+          Clear
+        </Button>
+      </div>
+      {invalid && (
+        <p id={`${id}-error`} role="alert" className="mt-1 text-xs text-red-600">
+          Enter a colour like #1a2b3c.
+        </p>
+      )}
+    </div>
+  );
+};

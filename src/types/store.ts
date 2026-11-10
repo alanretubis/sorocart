@@ -1,4 +1,4 @@
-export type ComponentType = 'HERO' | 'PRODUCT_GRID' | 'TEXT_BLOCK' | 'CONTACT_FORM' | 'IMAGE' | 'BUTTON' | 'DIVIDER' | 'FEATURE_STRIP' | 'FAQ' | 'TESTIMONIALS' | 'NOTICE_BANNER' | 'GALLERY' | 'FOOTER' | 'PRODUCT_ROW';
+export type ComponentType = 'HERO' | 'PRODUCT_GRID' | 'TEXT_BLOCK' | 'CONTACT_FORM' | 'IMAGE' | 'BUTTON' | 'DIVIDER' | 'FEATURE_STRIP' | 'FAQ' | 'TESTIMONIALS' | 'NOTICE_BANNER' | 'GALLERY' | 'FOOTER' | 'PRODUCT_ROW' | 'PROMO_RAIL';
 
 export type LinkTarget = { kind: 'page'; pageId: string } | { kind: 'url'; href: string };
 
@@ -108,6 +108,20 @@ export interface NoticeBannerProps {
   tone: NoticeTone;
   dismissible: boolean;
 }
+export interface PromoCard {
+  id: string;
+  heading: string;
+  subline: string;
+  imageUrl: string;
+  finePrint: string;
+  // #rrggbb, or null for the default card colour.
+  background: string | null;
+  link: LinkTarget | null;
+}
+export interface PromoRailProps {
+  heading: string;
+  cards: PromoCard[];
+}
 export type RowSource = 'all' | 'picked';
 export interface ProductRowProps {
   heading: string;
@@ -146,7 +160,8 @@ export type StoreComponent =
   | { id: string; position: number; type: 'NOTICE_BANNER'; props: NoticeBannerProps; layout?: BlockLayout }
   | { id: string; position: number; type: 'GALLERY'; props: GalleryProps; layout?: BlockLayout }
   | { id: string; position: number; type: 'FOOTER'; props: FooterProps; layout?: BlockLayout }
-  | { id: string; position: number; type: 'PRODUCT_ROW'; props: ProductRowProps; layout?: BlockLayout };
+  | { id: string; position: number; type: 'PRODUCT_ROW'; props: ProductRowProps; layout?: BlockLayout }
+  | { id: string; position: number; type: 'PROMO_RAIL'; props: PromoRailProps; layout?: BlockLayout };
 
 export interface StoreTheme {
   primaryColor: string;

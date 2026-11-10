@@ -1,11 +1,13 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { hero, openBuilder, ordered } from './helpers/blocks';
+import { hero, openBuilder, ordered, textBlock } from './helpers/blocks';
+import { storePage } from './helpers/builder';
+import { computedStyle, contrastRatio } from './helpers/layout';
 import { noHorizontalOverflow } from './helpers/layout';
 import type { StoreApi } from './helpers/store';
 import type { ProductDTO } from '../../src/types/product';
-import type { ProductRowProps, StoreComponent } from '../../src/types/store';
+import type { PromoCard, ProductRowProps, StoreComponent } from '../../src/types/store';
 
 /** Opens a block's settings; a block just added from the palette may already have them open. */
 async function openSettings(page: Page, name: string): Promise<void> {
@@ -194,4 +196,204 @@ test('the arrows do not cover the first or last card', async ({ owner }) => {
   }
   await expect(right).toHaveAttribute('aria-disabled', 'true');
   expect(await reaches(cards(page).last(), 'right')).toBe(true);
+});
+
+// ---- Promo rail ----
+
+const PNG_1X1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+const GOOD_IMAGE = 'https://images.test/card.png';
+const BROKEN_IMAGE = 'https://images.test/broken.png';
+const ABOUT = storePage('about-id', 'About us', 'about-us', [textBlock('t', 'About heading')]);
+const SALE = storePage('sale-id', 'Sale', 'sale', [textBlock('t2', 'Sale heading')]);
+
+/** Answers the test image host: 404 for anything named broken, a 1x1 PNG otherwise. Register before navigating. */
+async function serveCardImages(page: Page): Promise<void> {
+  await page.route('https://images.test/**', (route) =>
+    route.request().url().endsWith('/broken.png') ? route.fulfill({ status: 404 }) : route.fulfill({ status: 200, contentType: 'image/png', body: PNG_1X1 }),
+  );
+}
+
+const card = (id: string, extra: Partial<PromoCard> = {}): PromoCard => ({ id, heading: `Card ${id}`, subline: '', imageUrl: '', finePrint: '', background: null, link: null, ...extra });
+const rail = (cards: PromoCard[], heading = 'Deals'): StoreComponent => ({ id: 'rail1', position: 0, type: 'PROMO_RAIL', props: { heading, cards } });
+
+test('a promo rail is added, edited and published, and its card link navigates', async ({ owner }) => {
+  const { page, api, publicKey } = owner;
+  await serveCardImages(page);
+  await api.saveDraft({ pages: [ABOUT] });
+  await openBuilder(page, 0);
+
+  await page.getByRole('button', { name: 'Add Promo Rail' }).click();
+  await openSettings(page, 'promo rail');
+  await page.getByLabel('Heading', { exact: true }).fill('Weekend deals');
+  await page.getByLabel('Card heading', { exact: true }).first().fill('Hot <b>picks</b>');
+  await page.getByLabel('Image address', { exact: true }).first().fill(GOOD_IMAGE);
+  await page.getByLabel('Card background colour', { exact: true }).first().fill('#112233');
+  await page.getByRole('combobox', { name: 'Link' }).first().click();
+  await page.getByRole('option', { name: 'About us' }).click();
+  await expect
+    .poll(async () => {
+      const [first] = (await api.readDraft()).components;
+      const c = first?.type === 'PROMO_RAIL' ? first.props.cards[0] : undefined;
+      return c ? [c.heading, c.imageUrl, c.background, c.link] : null;
+    })
+    .toEqual(['Hot <b>picks</b>', GOOD_IMAGE, '#112233', { kind: 'page', pageId: 'about-id' }]);
+  await page.getByRole('button', { name: 'Publish', exact: true }).click();
+  await expect(page.getByText('Store published')).toBeVisible();
+
+  await page.goto(`/store/${publicKey}`);
+  await expect(page.getByRole('heading', { name: 'Weekend deals' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Weekend deals' })).toBeVisible();
+  await expect(cards(page)).toHaveCount(3);
+  const first = page.getByRole('link', { name: 'Hot <b>picks</b>' });
+  await expect(first).toHaveAttribute('href', `/store/${publicKey}/about-us`);
+  expect(await computedStyle(first, 'background-color')).toBe('rgb(17, 34, 51)');
+  expect(contrastRatio(await computedStyle(first, 'color'), 'rgb(17, 34, 51)')).toBeGreaterThanOrEqual(4.5);
+  await expect(first.locator('img')).toHaveAttribute('alt', '');
+  await first.click();
+  await expect(page).toHaveURL(`/store/${publicKey}/about-us`);
+  await expect(page.getByRole('heading', { name: 'About heading' })).toBeVisible();
+});
+
+test('a promo rail with images, links and colours is published and each card link navigates', async ({ owner }) => {
+  const { page, api, publicKey } = owner;
+  await serveCardImages(page);
+  await page.context().route('https://elsewhere.test/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<title>Elsewhere</title><h1>Elsewhere</h1>' }));
+  await api.saveDraft({
+    pages: [ABOUT, SALE],
+    components: ordered([
+      hero('h', 'Welcome'),
+      rail([
+        card('a', { heading: 'About', subline: 'Who we are', imageUrl: GOOD_IMAGE, finePrint: 'Since 2020', background: '#fef3c7', link: { kind: 'page', pageId: 'about-id' } }),
+        card('b', { heading: 'Sale', imageUrl: GOOD_IMAGE, background: '#0f172a', link: { kind: 'page', pageId: 'sale-id' } }),
+        card('c', { heading: 'Elsewhere', background: '#dcfce7', link: { kind: 'url', href: 'https://elsewhere.test/page' } }),
+        card('d', { heading: 'Just a card' }),
+      ]),
+    ]),
+  });
+  await api.publish();
+  const home = `/store/${publicKey}`;
+
+  await page.goto(home);
+  await expect(cards(page)).toHaveCount(4);
+  // Only the cards with a link are links; the static card is not.
+  await expect(page.getByRole('region', { name: 'Deals' }).getByRole('link')).toHaveCount(3);
+  await expect(page.getByRole('link', { name: 'Just a card' })).toHaveCount(0);
+  expect(await computedStyle(page.getByRole('link', { name: 'Sale' }), 'color')).toBe('rgb(255, 255, 255)');
+
+  await page.getByRole('link', { name: 'About' }).click();
+  await expect(page).toHaveURL(`${home}/about-us`);
+  await expect(page.getByRole('heading', { name: 'About heading' })).toBeVisible();
+
+  await page.goto(home);
+  await page.getByRole('link', { name: 'Sale' }).click();
+  await expect(page).toHaveURL(`${home}/sale`);
+  await expect(page.getByRole('heading', { name: 'Sale heading' })).toBeVisible();
+
+  await page.goto(home);
+  const popup = page.waitForEvent('popup');
+  await page.getByRole('link', { name: 'Elsewhere' }).click();
+  const opened = await popup;
+  await expect(opened).toHaveURL('https://elsewhere.test/page');
+});
+
+test('a card whose image fails still shows its heading, readable', async ({ owner }) => {
+  const { page, api, publicKey } = owner;
+  await serveCardImages(page);
+  await api.saveDraft({
+    components: ordered([rail([card('a', { heading: 'Lost picture', subline: 'Still here', imageUrl: BROKEN_IMAGE, background: '#1e3a8a' }), card('b', { heading: 'Fine picture', imageUrl: GOOD_IMAGE })])]),
+  });
+  await api.publish();
+
+  await page.goto(`/store/${publicKey}`);
+  const broken = cards(page).filter({ hasText: 'Lost picture' });
+  await expect(broken).toBeVisible();
+  // The failed picture is removed, not left as a broken icon; the working one stays.
+  await expect(broken.locator('img')).toHaveCount(0);
+  await expect(cards(page).filter({ hasText: 'Fine picture' }).locator('img')).toHaveCount(1);
+  await expect(broken.getByText('Still here')).toBeVisible();
+  const bg = await computedStyle(broken, 'background-color');
+  expect(bg).toBe('rgb(30, 58, 138)');
+  expect(contrastRatio(await computedStyle(broken.getByRole('heading'), 'color'), bg)).toBeGreaterThanOrEqual(4.5);
+});
+
+test('an unsafe card link is refused by the server and the draft is unchanged', async ({ owner }) => {
+  const { api } = owner;
+  const safe = rail([card('a', { link: { kind: 'url', href: 'https://example.com/ok' } })]);
+  await api.saveDraft({ components: ordered([safe]) });
+  const refused = await api.saveLayoutRaw([rail([card('a', { link: { kind: 'url', href: 'javascript:alert(1)' } })])]);
+  expect(refused.status).toBe(400);
+  expect(refused.error).toBe('layout: promo card link has an unsafe URL');
+  const badImage = await api.saveLayoutRaw([rail([card('a', { imageUrl: 'data:image/png;base64,AAAA' })])]);
+  expect(badImage.status).toBe(400);
+  expect(badImage.error).toBe('layout: promo card image address is unsafe');
+  const [stored] = (await api.readDraft()).components;
+  expect(stored?.type === 'PROMO_RAIL' && stored.props.cards.map((c) => c.link)).toEqual([{ kind: 'url', href: 'https://example.com/ok' }]);
+});
+
+test('the rail scrolls with its buttons and the page does not scroll sideways at 375 px', async ({ owner }) => {
+  const { page, api, publicKey } = owner;
+  await api.saveDraft({ components: [rail(Array.from({ length: 8 }, (_, i) => card(`c${i}`, { subline: 'A line of text', background: '#e0f2fe' })))] });
+  await api.publish();
+
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`/store/${publicKey}`);
+    await expect(cards(page)).toHaveCount(8);
+    const left = page.getByRole('button', { name: 'Scroll left' });
+    const right = page.getByRole('button', { name: 'Scroll right' });
+    await expect(right).toBeVisible();
+    await expect(left).toHaveAttribute('aria-disabled', 'true');
+    expect(await noHorizontalOverflow(page)).toBe(true);
+    await right.click();
+    await expect.poll(() => scrollLeft(track(page))).toBeGreaterThan(100);
+    await expect(left).not.toHaveAttribute('aria-disabled', 'true');
+    expect(await noHorizontalOverflow(page)).toBe(true);
+    for (let i = 0; i < 12 && (await right.getAttribute('aria-disabled')) !== 'true'; i++) {
+      await right.click();
+      await page.waitForTimeout(100);
+    }
+    await expect(right).toHaveAttribute('aria-disabled', 'true');
+    expect(await noHorizontalOverflow(page)).toBe(true);
+  }
+  // About five cards show at 1280 px.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`/store/${publicKey}`);
+  const trackBox = await track(page).boundingBox();
+  const visible = await cards(page).evaluateAll((els, box) => els.filter((el) => {
+    const r = el.getBoundingClientRect();
+    return box !== null && r.left >= box.x - 1 && r.right <= box.x + box.width + 1;
+  }).length, trackBox);
+  expect(visible).toBeGreaterThanOrEqual(4);
+  expect(visible).toBeLessThanOrEqual(5);
+});
+
+test('the arrows do not intercept a click on the first or last promo card', async ({ owner }) => {
+  const { page, api, publicKey } = owner;
+  await api.saveDraft({
+    pages: [ABOUT],
+    components: [rail(Array.from({ length: 8 }, (_, i) => card(`c${i}`, { link: { kind: 'page', pageId: 'about-id' } })))],
+  });
+  await api.publish();
+
+  await page.goto(`/store/${publicKey}`);
+  await expect(cards(page)).toHaveCount(8);
+  const right = page.getByRole('button', { name: 'Scroll right' });
+  await expect(right).toBeVisible();
+  const reaches = (c: Locator, edge: 'left' | 'right') =>
+    c.evaluate((el, side) => {
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(side === 'left' ? r.left + 6 : r.right - 6, r.top + r.height / 2);
+      return hit !== null && el.contains(hit);
+    }, edge);
+
+  expect(await reaches(cards(page).first(), 'left')).toBe(true);
+  for (let i = 0; i < 12 && (await right.getAttribute('aria-disabled')) !== 'true'; i++) {
+    await right.click();
+    await page.waitForTimeout(100);
+  }
+  await expect(right).toHaveAttribute('aria-disabled', 'true');
+  expect(await reaches(cards(page).last(), 'right')).toBe(true);
+  // A real click on the last card goes to its link, not to an arrow.
+  await cards(page).last().click();
+  await expect(page).toHaveURL(`/store/${publicKey}/about-us`);
 });

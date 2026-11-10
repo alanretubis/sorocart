@@ -17,6 +17,7 @@ import { FeatureStripSettings } from './settings/FeatureStripSettings';
 import { GallerySettings } from './settings/GallerySettings';
 import { FooterSettings } from './settings/FooterSettings';
 import { ProductRowSettings } from './settings/ProductRowSettings';
+import { PromoRailSettings } from './settings/PromoRailSettings';
 import { FaqSettings } from './settings/FaqSettings';
 import { TestimonialsSettings } from './settings/TestimonialsSettings';
 
@@ -71,6 +72,9 @@ export const BlockSettings = ({ component, pages, products = [], onChange }: Pro
       break;
     case 'PRODUCT_ROW':
       fields = <ProductRowSettings component={component} pages={pages} products={products} onChange={onChange} />;
+      break;
+    case 'PROMO_RAIL':
+      fields = <PromoRailSettings component={component} pages={pages} onChange={onChange} />;
       break;
     case 'CONTACT_FORM':
       fields = <ContactFormSettings component={component} pages={pages} onChange={onChange} />;

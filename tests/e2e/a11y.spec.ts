@@ -299,6 +299,48 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
     });
   }
 
+  test('axe: the promo rail and the product row have no violations in light and dark', async ({ owner }) => {
+    const { page, api, publicKey } = owner;
+    await page.route('https://images.test/**', (route) =>
+      route.request().url().endsWith('/broken.png') ? route.fulfill({ status: 404 }) : route.fulfill({ status: 200, contentType: 'image/png', body: PNG_1X1 }),
+    );
+    for (let i = 1; i <= 8; i++) await api.addProduct({ name: `Both product ${i}`, priceAmount: i, description: 'A fine thing for the shelf.' });
+    await api.saveDraft({
+      pages: [storePage('about-id', 'About us', 'about-us')],
+      components: ordered([
+        hero('h', HERO_TITLE),
+        {
+          id: 'pr',
+          position: 0,
+          type: 'PROMO_RAIL',
+          props: {
+            heading: 'Weekend deals',
+            cards: [
+              { id: 'k1', heading: 'Linked card', subline: 'With a picture', imageUrl: IMAGE_URL, finePrint: 'Terms apply', background: '#fef3c7', link: { kind: 'page', pageId: 'about-id' } },
+              { id: 'k2', heading: 'Dark card', subline: 'Light text', imageUrl: 'https://images.test/broken.png', finePrint: '', background: '#000000', link: null },
+              { id: 'k3', heading: 'Plain card', subline: 'Default colour', imageUrl: '', finePrint: '', background: null, link: { kind: 'url', href: 'https://example.com' } },
+              { id: 'k4', heading: 'Mid card', subline: 'A mid-tone', imageUrl: '', finePrint: 'Small print', background: '#7b7b7b', link: null },
+              { id: 'k5', heading: 'Blue card', subline: 'Deep blue', imageUrl: '', finePrint: '', background: '#1d4ed8', link: null },
+              { id: 'k6', heading: 'Sixth card', subline: '', imageUrl: '', finePrint: '', background: '#dcfce7', link: null },
+            ],
+          },
+        },
+        { id: 'pw', position: 0, type: 'PRODUCT_ROW', props: { heading: 'Featured products', source: 'all', productIds: [], limit: 12, showSeeAll: true, seeAllLabel: 'See all' } },
+      ]),
+    });
+    await api.publish();
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(`/store/${publicKey}`);
+      await page.evaluate((s) => document.documentElement.classList.toggle('dark', s === 'dark'), scheme);
+      await waitForStorefront(page, HERO_TITLE);
+      await expect(page.getByRole('region', { name: 'Weekend deals' })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Featured products' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Dark card' })).toBeVisible();
+      await expectNoViolations(page, 'storefront');
+    }
+  });
+
   test('axe: gallery and footer have no violations in light and dark', async ({ owner }) => {
     const { page, api, publicKey } = owner;
     await page.route('https://images.test/**', (route) =>

@@ -91,13 +91,14 @@ Note: proposal only, pending approval. Should land before Phase 13 so the market
 - `feature/image-support` (done): Image addresses on the hero and a standalone Image block.
 - `feature/product-merchandising`: Product `category`, `featured` and `compareAtPrice`; deal badges; product grid source, limit and sort.
 - `feature/store-header` (done): A header navigation style with product search and a product results page with sorting; the Marketplace template now uses it. Deferred to later branches: the department strip and "All" menu (they need product categories), filters and the "newest" sort, and the notice banner.
-- `feature/promo-cards`: Promo cards (a hero rail of tall cards, 2×2 tile cards and link cards), feature strip and a scrolling product row.
+- `feature/promo-cards`: Promo cards (2×2 tile cards and link cards).
 - `feature/footer`: Store-level footer and optional hero slides.
 - `feature/display-blocks`: Eight blocks that need no new data: Button, Divider, Feature strip, FAQ, Testimonials, Notice banner, Image gallery and Footer, with a shared list editor for their settings.
+- `feature/promo-rail-and-product-row` (done): A promo card rail and a product row, both scrolling sideways.
 - `feature/wide-builder-layout`: The builder fills the width with a searchable component library on the left and a settings panel on the right.
 - `feature/marketplace-template-v2`: Rebuild the default template from the new components.
 
-Note: `feature/image-support` and `feature/store-header` are done; the remaining branches are a proposal only, pending approval. Depends on Phase 11. Review and plan: `docs/superpowers/plans/2026-11-05-marketplace-components-recommendation.md`.
+Note: `feature/image-support`, `feature/store-header` and `feature/promo-rail-and-product-row` are done; the remaining branches are a proposal only, pending approval. Depends on Phase 11. Review and plan: `docs/superpowers/plans/2026-11-05-marketplace-components-recommendation.md`.
 
 ## Merge Criteria
 Every feature branch must meet the following before merging into `develop`:

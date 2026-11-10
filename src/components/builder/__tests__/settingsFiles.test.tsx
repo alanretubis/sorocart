@@ -17,6 +17,7 @@ const LABELS: Array<[ComponentType, string[]]> = [
   ['TESTIMONIALS', ['Heading', 'Quote', 'Name', 'Place']],
   ['GALLERY', ['Heading', 'Columns']],
   ['FOOTER', ['Copyright', 'Show a Back to top button', 'Column heading']],
+  ['PROMO_RAIL', ['Heading', 'Card heading', 'Subline', 'Image address', 'Fine print', 'Card background colour']],
   ['PRODUCT_ROW', ['Heading', 'Source', 'Number of products', 'Show a See all link', 'See all label']],
 ];
 
@@ -39,6 +40,7 @@ import { TestimonialsSettings } from '@/components/builder/settings/Testimonials
 import { GallerySettings } from '@/components/builder/settings/GallerySettings';
 import { FooterSettings } from '@/components/builder/settings/FooterSettings';
 import { NoticeBannerSettings } from '@/components/builder/settings/NoticeBannerSettings';
+import { PromoRailSettings } from '@/components/builder/settings/PromoRailSettings';
 import { ProductRowSettings } from '@/components/builder/settings/ProductRowSettings';
 import { LayoutSettings } from '@/components/builder/settings/LayoutSettings';
 
@@ -57,6 +59,7 @@ test.each([
   ['GallerySettings', GallerySettings],
   ['FooterSettings', FooterSettings],
   ['ProductRowSettings', ProductRowSettings],
+  ['PromoRailSettings', PromoRailSettings],
   ['LayoutSettings', LayoutSettings],
 ])('%s is exported as a function component', (_name, component) => {
   expect(typeof component).toBe('function');

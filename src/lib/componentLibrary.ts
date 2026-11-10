@@ -1,4 +1,4 @@
-import { BellRing, CircleHelp, Image as ImageIcon, Images, LayoutGrid, Mail, Megaphone, Minus, MousePointerClick, PanelBottom, Quote, Rows3, ShoppingBag, Type, type LucideIcon } from 'lucide-react';
+import { BellRing, GalleryHorizontalEnd, CircleHelp, Image as ImageIcon, Images, LayoutGrid, Mail, Megaphone, Minus, MousePointerClick, PanelBottom, Quote, Rows3, ShoppingBag, Type, type LucideIcon } from 'lucide-react';
 import type { ComponentType } from '@/types/store';
 
 export type LibraryGroup = 'banners' | 'products' | 'content' | 'media' | 'forms' | 'page';
@@ -49,6 +49,15 @@ export const LIBRARY: readonly LibraryEntry[] = [
     group: 'banners',
     keywords: ['announcement', 'sale', 'promo', 'alert', 'notice'],
     icon: BellRing,
+  },
+  {
+    type: 'PROMO_RAIL',
+    name: 'Promo Rail',
+    label: 'Add Promo Rail',
+    description: 'A sideways-scrolling row of tall promo cards, each with a picture and a link.',
+    group: 'banners',
+    keywords: ['cards', 'carousel', 'promotions', 'slider', 'deals'],
+    icon: GalleryHorizontalEnd,
   },
   {
     type: 'PRODUCT_GRID',
