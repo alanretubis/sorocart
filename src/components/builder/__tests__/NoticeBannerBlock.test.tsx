@@ -166,6 +166,12 @@ describe('NoticeBannerBlock', () => {
   });
 
   describe('focus after dismissing', () => {
+    // jsdom has no layout, so every element reports no boxes; give the elements a box unless they opt out.
+    beforeEach(() => {
+      jest.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(function (this: HTMLElement) {
+        return (this.closest('[data-nolayout]') ? [] : [{}]) as unknown as DOMRectList;
+      });
+    });
     const page = (after: React.ReactNode, before: React.ReactNode = null) =>
       render(
         <>
@@ -192,6 +198,46 @@ describe('NoticeBannerBlock', () => {
       page(null, <><button>Far</button><button>Near</button></>);
       fireEvent.click(screen.getByRole('button', { name: 'Dismiss notice' }));
       expect(screen.getByRole('button', { name: 'Near' })).toHaveFocus();
+    });
+
+    test('never lands on a text-entry control, which would open a phone keyboard', () => {
+      page(<><input aria-label="Search" /><textarea aria-label="Note" /><select aria-label="Pick"><option>a</option></select><button>Safe</button></>);
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss notice' }));
+      expect(screen.getByRole('button', { name: 'Safe' })).toHaveFocus();
+    });
+
+    test('skips elements that are not rendered or are inert, and includes summary', () => {
+      page(
+        <>
+          <div data-nolayout><button>Hidden</button></div>
+          <div ref={(el) => el?.setAttribute('inert', '')}><button>Inert</button></div>
+          <details><summary>More</summary></details>
+        </>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss notice' }));
+      expect(screen.getByText('More')).toHaveFocus();
+    });
+
+    test('focuses without scrolling', () => {
+      const focus = jest.spyOn(HTMLElement.prototype, 'focus');
+      page(<button>Next</button>);
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss notice' }));
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    });
+
+    test('moves on to the next candidate when focus did not land, then to preceding ones', () => {
+      page(<><button data-stubborn>Stubborn</button><button>Ok</button></>, <button>Before</button>);
+      const stubborn = screen.getByRole('button', { name: 'Stubborn' });
+      stubborn.focus = () => undefined;
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss notice' }));
+      expect(screen.getByRole('button', { name: 'Ok' })).toHaveFocus();
+    });
+
+    test('falls back to preceding candidates when none after can take focus', () => {
+      page(<button>Stubborn</button>, <button>Before</button>);
+      screen.getByRole('button', { name: 'Stubborn' }).focus = () => undefined;
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss notice' }));
+      expect(screen.getByRole('button', { name: 'Before' })).toHaveFocus();
     });
 
     test('with nothing focusable anywhere, does not throw', () => {

@@ -2,7 +2,7 @@
 
 import React, { useId } from 'react';
 import { NavLink, StoreNavigation, StorePage } from '@/types/store';
-import { HOME_PAGE_ID, LISTING_SLUG, MAX_LABEL, MAX_LINKS } from '@/lib/storeContent';
+import { HOME_PAGE_ID, LISTING_SLUG, MAX_LABEL, MAX_LINKS, linkTargetName } from '@/lib/storeContent';
 import { LinkPicker } from '@/components/builder/LinkPicker';
 import { SortableList } from '@/components/builder/SortableList';
 import { Card } from '@/components/ui/card';
@@ -25,13 +25,6 @@ const STYLES: { value: 'none' | StoreNavigation['style']; label: string }[] = [
   { value: 'sidebar', label: 'Sidebar' },
   { value: 'header', label: 'Header with search' },
 ];
-
-const targetName = (target: NavLink['target'], pages: StorePage[]): string => {
-  if (target.kind === 'url') return target.href;
-  if (target.pageId === HOME_PAGE_ID) return 'Home';
-  const page = pages.find((p) => p.id === target.pageId);
-  return page ? page.title || page.slug : 'Home';
-};
 
 export const NavigationEditor = ({ navigation, pages, onChange }: Props) => {
   const uid = useId();
@@ -138,7 +131,7 @@ export const NavigationEditor = ({ navigation, pages, onChange }: Props) => {
                     value={l.target}
                     pages={pages}
                     allowNone={false}
-                    fallbackName={targetName(l.target, pages)}
+                    fallbackName={linkTargetName(l.target, pages)}
                     onChange={(target) => {
                       // A link must always point somewhere; clearing it keeps the previous target.
                       if (target) updateLink(l.id, { target });

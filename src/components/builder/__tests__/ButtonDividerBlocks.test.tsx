@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { BlockSettings } from '@/components/builder/BlockSettings';
 import { ComponentRenderer } from '@/components/builder/ComponentRenderer';
 import { THEME_PRESETS } from '@/lib/themePresets';
+import { contrastRatio } from '@/lib/blockLayout';
 import { createComponent } from '@/lib/storeContent';
 import { StoreComponent, StorePage } from '@/types/store';
 import { chooseOption } from './selectHelpers';
@@ -34,6 +35,17 @@ const divider = (props: Partial<Extract<StoreComponent, { type: 'DIVIDER' }>['pr
   if (base.type !== 'DIVIDER') throw new Error('unreachable');
   return { ...base, props: { ...base.props, ...props } };
 };
+
+describe('ButtonBlock outline contrast', () => {
+  test.each(THEME_PRESETS.map((p) => [p.name, p] as const))('the outline label is at least 4.5:1 on the page background in %s', (_name, preset) => {
+    render(
+      <ComponentRenderer component={button({ style: 'outline', label: 'Outline' })} theme={preset.theme} publicKey="GABC" products={[]} productsLoading={false} pages={pages} basePath="/store/GABC" />,
+    );
+    const el = screen.getByRole('link', { name: 'Outline' });
+    expect(el).toHaveStyle({ color: preset.theme.textColor, borderColor: preset.theme.primaryColor });
+    expect(contrastRatio(preset.theme.textColor, preset.theme.backgroundColor)).toBeGreaterThanOrEqual(4.5);
+  });
+});
 
 describe('ButtonBlock', () => {
   test('renders a link with the label for a page target', () => {

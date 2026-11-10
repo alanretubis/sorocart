@@ -3,6 +3,7 @@ import {
   MAX_BLOCKS,
   MAX_LINKS,
   MAX_PAGES,
+  MAX_URL,
   createComponent,
   normalizeComponents,
   normalizeNavigation,
@@ -30,6 +31,12 @@ const page = (id: string, slug: string, components: StoreComponent[] = []): Stor
   title: id,
   slug,
   components,
+});
+test('validateContent rejects an over-long hero button address', () => {
+  expect(validateContent({ layout: [hero('h', { kind: 'url', href: 'https://example.com/' + 'a'.repeat(MAX_URL) })] })).toEqual({
+    ok: false,
+    error: 'layout: hero button link address is too long',
+  });
 });
 const heroProps = (c: StoreComponent) => (c.type === 'HERO' ? c.props : null);
 
@@ -511,6 +518,13 @@ describe('button and divider fields', () => {
     });
   });
 
+  test('validateContent rejects an over-long link address', () => {
+    expect(validateContent({ layout: [btn({ link: { kind: 'url', href: 'https://example.com/' + 'a'.repeat(MAX_URL) } })] })).toEqual({
+      ok: false,
+      error: 'layout: button link address is too long',
+    });
+  });
+
   test('validateContent rejects an unknown style, size, align, kind or height', () => {
     expect(validateContent({ layout: [btn({ style: 'ghost' })] })).toEqual({ ok: false, error: 'layout: block "b1" has an invalid style' });
     expect(validateContent({ layout: [btn({ size: 'xl' })] })).toEqual({ ok: false, error: 'layout: block "b1" has an invalid size' });
@@ -672,6 +686,13 @@ describe('notice banner fields', () => {
     expect(validateContent({ layout: [nb({ linkLabel: 'a'.repeat(41) })] })).toEqual({ ok: false, error: 'layout: notice banner link label is too long' });
   });
 
+  test('validateContent rejects an over-long link address', () => {
+    expect(validateContent({ layout: [nb({ link: { kind: 'url', href: 'https://example.com/' + 'a'.repeat(MAX_URL) } })] })).toEqual({
+      ok: false,
+      error: 'layout: notice banner link address is too long',
+    });
+  });
+
   test('validateContent rejects an unsafe link and an unknown tone', () => {
     expect(validateContent({ layout: [nb({ link: { kind: 'url', href: 'javascript:alert(1)' } })] })).toEqual({
       ok: false,
@@ -807,6 +828,11 @@ describe('footer fields', () => {
     expect(validateContent({ layout: [foot({ columns: [fc('c1', [fl('a', { label: 'l'.repeat(41) })])] })] })).toEqual({ ok: false, error: 'layout: footer link label is too long' });
     expect(validateContent({ layout: [foot({ columns: 'x' })] })).toEqual({ ok: false, error: 'layout: block "f1" columns must be a list' });
     expect(validateContent({ layout: [foot({ columns: [{ id: 'c1', heading: 'h', links: 'x' }] })] })).toEqual({ ok: false, error: 'layout: block "f1" links must be a list' });
+  });
+
+  test('validateContent rejects an over-long footer link address', () => {
+    const bad = fl('a', { target: { kind: 'url', href: 'https://example.com/' + 'a'.repeat(MAX_URL) } });
+    expect(validateContent({ layout: [foot({ columns: [fc('c1', [bad])] })] })).toEqual({ ok: false, error: 'layout: footer link address is too long' });
   });
 
   test('validateContent rejects an unsafe footer link', () => {

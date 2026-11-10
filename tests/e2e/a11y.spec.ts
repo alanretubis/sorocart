@@ -328,6 +328,30 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
     }
   });
 
+  test('axe: a solid button, an outline button and a divider have no violations in light and dark', async ({ owner }) => {
+    const { page, api, publicKey } = owner;
+    const link = { kind: 'url' as const, href: 'https://example.com' };
+    await api.saveDraft({
+      components: ordered([
+        hero('h', HERO_TITLE),
+        { id: 'b1', position: 0, type: 'BUTTON' as const, props: { label: 'Solid button', link, style: 'solid' as const, size: 'md' as const, align: 'center' as const } },
+        { id: 'b2', position: 0, type: 'BUTTON' as const, props: { label: 'Outline button', link, style: 'outline' as const, size: 'md' as const, align: 'center' as const } },
+        { id: 'd1', position: 0, type: 'DIVIDER' as const, props: { kind: 'line' as const, height: 'md' as const } },
+        { id: 'd2', position: 0, type: 'DIVIDER' as const, props: { kind: 'space' as const, height: 'md' as const } },
+      ]),
+    });
+    await api.publish();
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(`/store/${publicKey}`);
+      await page.evaluate((s) => document.documentElement.classList.toggle('dark', s === 'dark'), scheme);
+      await waitForStorefront(page, HERO_TITLE);
+      await expect(page.getByRole('link', { name: 'Solid button' })).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Outline button' })).toBeVisible();
+      await expectNoViolations(page, 'storefront');
+    }
+  });
+
   test('axe: each tone has no violations in light and dark', async ({ owner }) => {
     const { page, api, publicKey } = owner;
     await api.saveDraft({

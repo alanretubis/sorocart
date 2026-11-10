@@ -475,9 +475,19 @@ type Validated =
 
 const fail = (error: string): Validated => ({ ok: false, error });
 
-function checkLink(target: LinkTarget | null, where: string): string | null {
-  return target?.kind === 'url' && !safeHref(target.href) ? `${where} has an unsafe URL` : null;
+function checkLink(target: LinkTarget | null, where: string, longWhere = where): string | null {
+  if (target?.kind !== 'url') return null;
+  if (target.href.length > MAX_URL) return `${longWhere} address is too long`;
+  return safeHref(target.href) ? null : `${where} has an unsafe URL`;
 }
+
+// What a link points to, in words: its page's title, Home, or its address.
+export const linkTargetName = (target: LinkTarget, pages: StorePage[]): string => {
+  if (target.kind === 'url') return target.href;
+  if (target.pageId === HOME_PAGE_ID) return 'Home';
+  const page = pages.find((p) => p.id === target.pageId);
+  return page ? page.title || page.slug : 'Home';
+};
 
 type ItemBlock = Extract<StoreComponent, { type: 'FEATURE_STRIP' | 'FAQ' | 'TESTIMONIALS' }>;
 
@@ -594,7 +604,7 @@ function checkBlocks(raw: unknown, where: string): { error: string } | { blocks:
         if (tooLong(title, MAX_TITLE)) return { error: `${where}: hero title is too long` };
         if (tooLong(subtitle, MAX_SUBTITLE)) return { error: `${where}: hero subtitle is too long` };
         if (tooLong(buttonLabel, MAX_LABEL)) return { error: `${where}: hero button label is too long` };
-        const linkError = checkLink(buttonLink, `${where}: hero button`);
+        const linkError = checkLink(buttonLink, `${where}: hero button`, `${where}: hero button link`);
         if (linkError) return { error: linkError };
         if (b.props.imageUrl !== undefined) {
           if (tooLong(b.props.imageUrl, MAX_URL)) return { error: `${where}: hero image address is too long` };

@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { FooterColumn, FooterLink, StoreComponent, StorePage } from '@/types/store';
-import { HOME_PAGE_ID, MAX_FOOTER_COLUMNS, MAX_FOOTER_LINKS, MAX_LABEL, MAX_SUBTITLE } from '@/lib/storeContent';
+import { HOME_PAGE_ID, MAX_FOOTER_COLUMNS, MAX_FOOTER_LINKS, MAX_LABEL, MAX_SUBTITLE, linkTargetName } from '@/lib/storeContent';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { LinkPicker } from '../LinkPicker';
@@ -47,7 +47,13 @@ export const FooterSettings = ({ component, pages, onChange }: Props) => {
               renderItem={(link, updateLink) => (
                 <>
                   <TextField id={`${link.id}-label`} label="Link label" value={link.label} max={MAX_LABEL} onChange={(label) => updateLink({ label })} />
-                  <LinkPicker value={link.target} pages={pages} allowNone={false} onChange={(target) => target && updateLink({ target })} />
+                  <LinkPicker
+                    value={link.target}
+                    pages={pages}
+                    allowNone={false}
+                    fallbackName={linkTargetName(link.target, pages)}
+                    onChange={(target) => target && updateLink({ target })}
+                  />
                 </>
               )}
             />

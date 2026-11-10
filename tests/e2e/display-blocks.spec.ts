@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { openBuilder, ordered, textBlock } from './helpers/blocks';
+import { openBuilder, ordered, publicGrid, textBlock } from './helpers/blocks';
 import { storePage } from './helpers/builder';
 
 const ABOUT = storePage('about-id', 'About us', 'about-us');
@@ -282,6 +282,47 @@ test('dismissing a banner with the keyboard moves focus to the next focusable el
   const second = page.locator('[data-notice]').filter({ hasText: 'Second notice' }).getByRole('button', { name: 'Dismiss notice' });
   await expect(second).toBeFocused();
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
+});
+
+const grid = (kind: 'PRODUCT_GRID') => ({ id: 'pg', position: 0, type: kind, props: { heading: 'Shop', showSearch: true, columns: 3 as const } });
+
+test('dismissing a banner with a pointer does not focus the search box or scroll the page', async ({ owner }) => {
+  const { page, api, publicKey } = owner;
+  await api.addProduct({ name: 'Coffee mug', description: 'A mug.', priceAmount: 5, inventory: 3 });
+  await api.saveDraft({
+    components: ordered([
+      notice('n1', 'Pointer notice'),
+      grid('PRODUCT_GRID'),
+      ...Array.from({ length: 6 }, (_, i) => textBlock(`t${i}`, `Filler ${i}`, { minHeight: 'lg' })),
+    ]),
+  });
+  await api.publish();
+  await page.goto(`/store/${publicKey}`);
+  const banner = page.locator('[data-notice][data-dismissal-checked="true"]');
+  await expect(banner).toBeVisible();
+  await expect(page.getByLabel('Search products')).toBeVisible();
+  const before = await page.evaluate(() => window.scrollY);
+  await banner.getByRole('button', { name: 'Dismiss notice' }).click();
+  await expect(page.getByText('Pointer notice')).toHaveCount(0);
+  await expect(page.getByLabel('Search products')).not.toBeFocused();
+  expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('INPUT');
+  expect(await page.evaluate(() => window.scrollY)).toBe(before);
+});
+
+test('a block that renders nothing leaves no cell and no row gap', async ({ owner }) => {
+  const { page, api, publicKey } = owner;
+  const noLink = { id: 'bt', position: 0, type: 'BUTTON' as const, props: { label: 'Unusable', link: null, style: 'solid' as const, size: 'md' as const, align: 'center' as const } };
+  await api.saveDraft({ components: ordered([notice('n1', 'Vanishing notice'), noLink, textBlock('t', 'Visible block')]) });
+  await api.publish();
+  await page.goto(`/store/${publicKey}`);
+  const cells = publicGrid(page).locator('> div:visible');
+  await expect(page.locator('[data-notice][data-dismissal-checked="true"]')).toBeVisible();
+  await expect(cells).toHaveCount(2);
+  await page.getByRole('button', { name: 'Dismiss notice' }).click();
+  await expect(cells).toHaveCount(1);
+  const gridBox = await publicGrid(page).boundingBox();
+  const cellBox = await cells.first().boundingBox();
+  expect(gridBox && cellBox && Math.abs(cellBox.y - gridBox.y)).toBeLessThanOrEqual(1);
 });
 
 const PNG_1X1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');

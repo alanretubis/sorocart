@@ -39,7 +39,9 @@ export const ButtonBlock = ({ label, link, style, size, align, layout, theme, pa
   // The button follows the theme's primary colour, or the text colour of a coloured block.
   const accent = background ? readableTextOn(background) : theme.primaryColor;
   const onAccent = readableTextOn(accent);
-  const buttonStyle = style === 'solid' ? { backgroundColor: accent, color: onAccent } : { borderColor: accent, color: accent };
+  // The outline label uses the page's text colour (the primary colour is too faint on some themes); the border keeps the accent.
+  const outlineLabel = background ? accent : theme.textColor;
+  const buttonStyle = style === 'solid' ? { backgroundColor: accent, color: onAccent } : { borderColor: accent, color: outlineLabel };
   const buttonClass = `inline-block rounded-full font-semibold transition break-words max-w-full ${SIZE_CLASSES[size]} ${STYLE_CLASSES[style]}`;
 
   return (

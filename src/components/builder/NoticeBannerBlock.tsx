@@ -34,22 +34,28 @@ const rememberDismissed = (key: string): void => {
   }
 };
 
+// Text-entry controls are left out: moving focus into one would open a phone keyboard.
 const FOCUSABLE = [
   'a[href]',
   'button:not([disabled])',
-  'input:not([disabled]):not([type="hidden"])',
-  'select:not([disabled])',
-  'textarea:not([disabled])',
+  'summary',
   '[tabindex]:not([tabindex="-1"])',
 ].map((sel) => `${sel}:not([tabindex="-1"])`).join(', ');
+const TEXT_ENTRY = 'input, textarea, select';
+
+const canTakeFocus = (el: HTMLElement): boolean =>
+  !el.matches(TEXT_ENTRY) && !el.closest('[hidden], [inert]') && el.getClientRects().length > 0;
 
 // The element that should take focus when the banner (and the button that had it) goes away:
-// the next focusable one after the banner in document order, else the nearest one before it.
+// the first one after the banner in document order that accepts focus, else the nearest one before it.
 const focusAfter = (banner: HTMLElement): void => {
-  const all = Array.from(document.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => !banner.contains(el) && !el.closest('[hidden]'));
-  const next = all.find((el) => banner.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
-  const previous = [...all].reverse().find((el) => banner.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING);
-  (next ?? previous)?.focus();
+  const all = Array.from(document.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => !banner.contains(el) && canTakeFocus(el));
+  const after = all.filter((el) => banner.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const before = all.filter((el) => banner.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING).reverse();
+  for (const el of [...after, ...before]) {
+    el.focus({ preventScroll: true });
+    if (document.activeElement === el) return;
+  }
 };
 
 export const NoticeBannerBlock = ({ text, link, linkLabel, tone, dismissible, storeKey, blockId, layout, pages, basePath, interactive }: NoticeBannerBlockProps) => {

@@ -291,6 +291,17 @@ describe('footer settings', () => {
     expect(onChange).toHaveBeenLastCalledWith({ ...c, props: { ...c.props, columns: [c.props.columns[0], { ...c.props.columns[1], links: [] }] } });
   });
 
+  test('an Outside address that is empty or unsafe says the link still points to its previous target', async () => {
+    const c = footer([fc('c1', [fl('a', { target: { kind: 'page', pageId: 'home' } })], 'Shop')]);
+    const onChange = setup(c);
+    await userEvent.click(screen.getByRole('combobox', { name: 'Link' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Outside address' }));
+    expect(screen.getByText(/Enter an address; until then this link points to Home/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Address'), { target: { value: 'javascript:alert(1)' } });
+    expect(screen.getByText(/Enter an address; until then this link points to Home/)).toBeInTheDocument();
+    expect(JSON.stringify(onChange.mock.calls)).not.toMatch(/javascript/);
+  });
+
   test("a link's target is chosen with the link picker", async () => {
     const c = footer([fc('c1', [fl('a', { target: { kind: 'page', pageId: 'home' } })], 'Shop')]);
     const onChange = setup(c);

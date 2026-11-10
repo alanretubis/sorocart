@@ -33,7 +33,7 @@ interface Props {
 // Owner text is only ever rendered as React text children, never as HTML.
 export const ComponentRenderer = ({ wrap = true, ...props }: Props) => {
   const block = <Block {...props} />;
-  return wrap ? <div className={blockClasses(layoutOf(props.component))}>{block}</div> : block;
+  return wrap ? <div className={`${blockClasses(layoutOf(props.component))} empty:hidden`}>{block}</div> : block;
 };
 
 const Block = ({ component, theme, publicKey, products, productsLoading, pages, basePath, interactive = true }: Props) => {
