@@ -452,3 +452,81 @@ test('validateContent still accepts an existing page with slug "products"', () =
   const page = { id: 'p1', title: 'Products', slug: 'products', components: [] };
   expect(validateContent({ layout: [], pages: [page] }).ok).toBe(true);
 });
+
+describe('button and divider fields', () => {
+  const btn = (props: Record<string, unknown> = {}, id = 'b1') => ({
+    id,
+    position: 0,
+    type: 'BUTTON',
+    props: { label: 'Shop now', link: null, style: 'solid', size: 'md', align: 'center', ...props },
+  });
+  const div = (props: Record<string, unknown> = {}, id = 'd1') => ({
+    id,
+    position: 0,
+    type: 'DIVIDER',
+    props: { kind: 'line', height: 'md', ...props },
+  });
+
+  test('createComponent builds the default BUTTON and DIVIDER', () => {
+    expect(createComponent('BUTTON', 'x', 1)).toEqual({
+      id: 'x',
+      position: 1,
+      type: 'BUTTON',
+      props: { label: 'Shop now', link: null, style: 'solid', size: 'md', align: 'center' },
+    });
+    expect(createComponent('DIVIDER', 'y', 2)).toEqual({ id: 'y', position: 2, type: 'DIVIDER', props: { kind: 'line', height: 'md' } });
+  });
+
+  test('normalizeComponents fills missing props with the defaults', () => {
+    const [b, d] = normalizeComponents([{ id: 'b', type: 'BUTTON' }, { id: 'd', type: 'DIVIDER' }]);
+    expect(b.props).toEqual({ label: 'Shop now', link: null, style: 'solid', size: 'md', align: 'center' });
+    expect(d.props).toEqual({ kind: 'line', height: 'md' });
+  });
+
+  test('normalizeComponents repairs an unknown style, size, align, kind or height to the default', () => {
+    const [b, d] = normalizeComponents([btn({ style: 'x', size: 'xl', align: 'justify' }), div({ kind: 'dots', height: 'huge' })]);
+    expect(b.props).toEqual({ label: 'Shop now', link: null, style: 'solid', size: 'md', align: 'center' });
+    expect(d.props).toEqual({ kind: 'line', height: 'md' });
+  });
+
+  test('normalizeComponents keeps valid choices and an empty label', () => {
+    const [b, d] = normalizeComponents([btn({ label: '', style: 'outline', size: 'lg', align: 'right' }), div({ kind: 'space', height: 'lg' })]);
+    expect(b.props).toEqual({ label: '', link: null, style: 'outline', size: 'lg', align: 'right' });
+    expect(d.props).toEqual({ kind: 'space', height: 'lg' });
+  });
+
+  test('validateContent accepts valid buttons and dividers', () => {
+    expect(validateContent({ layout: [btn({ link: { kind: 'url', href: 'https://shop.example.com' } }), div()] }).ok).toBe(true);
+    expect(validateContent({ layout: [btn({ label: 'a'.repeat(40) })] }).ok).toBe(true);
+  });
+
+  test('validateContent rejects a label over MAX_LABEL', () => {
+    expect(validateContent({ layout: [btn({ label: 'a'.repeat(41) })] })).toEqual({ ok: false, error: 'layout: button label is too long' });
+  });
+
+  test('validateContent rejects an unsafe address link', () => {
+    expect(validateContent({ layout: [btn({ link: { kind: 'url', href: 'javascript:alert(1)' } })] })).toEqual({
+      ok: false,
+      error: 'layout: button link has an unsafe URL',
+    });
+  });
+
+  test('validateContent rejects an unknown style, size, align, kind or height', () => {
+    expect(validateContent({ layout: [btn({ style: 'ghost' })] })).toEqual({ ok: false, error: 'layout: block "b1" has an invalid style' });
+    expect(validateContent({ layout: [btn({ size: 'xl' })] })).toEqual({ ok: false, error: 'layout: block "b1" has an invalid size' });
+    expect(validateContent({ layout: [btn({ align: 'justify' })] })).toEqual({ ok: false, error: 'layout: block "b1" has an invalid alignment' });
+    expect(validateContent({ layout: [div({ kind: 'dots' })] })).toEqual({ ok: false, error: 'layout: block "d1" has an invalid kind' });
+    expect(validateContent({ layout: [div({ height: 'huge' })] })).toEqual({ ok: false, error: 'layout: block "d1" has an invalid height' });
+  });
+
+  test('removePage clears a button link to the removed page', () => {
+    const draft = {
+      components: [btn({ link: { kind: 'page', pageId: 'p1' } })],
+      pages: [{ id: 'p1', title: 'A', slug: 'a', components: [] }],
+      navigation: null,
+    } as unknown as Parameters<typeof removePage>[0];
+    const out = removePage(draft, 'p1');
+    const [b] = normalizeComponents(out.components);
+    expect(b.type === 'BUTTON' && b.props.link).toBeNull();
+  });
+});

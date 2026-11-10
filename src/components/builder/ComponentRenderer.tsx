@@ -5,6 +5,8 @@ import { backgroundOf, blockClasses, cornersClass, layoutOf, paddingClass, reada
 import { ProductGridBlock } from '@/components/builder/ProductGridBlock';
 import { HeroBlock } from '@/components/builder/HeroBlock';
 import { ImageBlock } from '@/components/builder/ImageBlock';
+import { ButtonBlock } from '@/components/builder/ButtonBlock';
+import { DividerBlock } from '@/components/builder/DividerBlock';
 import { ContactFormBlock } from '@/components/builder/ContactFormBlock';
 
 interface Props {
@@ -68,6 +70,10 @@ const Block = ({ component, theme, publicKey, products, productsLoading, pages, 
           <ImageBlock src={component.props.imageUrl} alt={component.props.alt} caption={component.props.caption} aspect={component.props.aspect} placeholder={!interactive} />
         </div>
       );
+    case 'BUTTON':
+      return <ButtonBlock {...component.props} layout={layout} theme={theme} pages={pages} basePath={basePath} interactive={interactive} />;
+    case 'DIVIDER':
+      return <DividerBlock {...component.props} layout={layout} theme={theme} />;
     case 'CONTACT_FORM':
       return <ContactFormBlock publicKey={publicKey} heading={component.props.heading} intro={component.props.intro} layout={layout} />;
     default:

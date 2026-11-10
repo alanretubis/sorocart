@@ -192,6 +192,16 @@ test('a block dropped on itself changes nothing', () => {
   expect(onChange).not.toHaveBeenCalled();
 });
 
+test.each([
+  ['Add Button', 'BUTTON'],
+  ['Add Divider', 'DIVIDER'],
+])('the palette offers %s and adds a %s block', async (label, type) => {
+  const onAdd = jest.fn();
+  render(<ComponentPalette onAdd={onAdd} />);
+  await userEvent.click(screen.getByRole('button', { name: label }));
+  expect(onAdd).toHaveBeenCalledWith(type);
+});
+
 test('the palette offers Add Image and adds an IMAGE block', async () => {
   const onAdd = jest.fn();
   render(<ComponentPalette onAdd={onAdd} />);
@@ -200,12 +210,12 @@ test('the palette offers Add Image and adds an IMAGE block', async () => {
 });
 
 describe('the searchable library', () => {
-  const NAMES = ['Hero', 'Product Grid', 'Text Block', 'Image', 'Contact Form'];
+  const NAMES = ['Hero', 'Button', 'Product Grid', 'Text Block', 'Image', 'Contact Form', 'Divider'];
 
   test('shows every component under its group heading, in group order, hiding empty groups', () => {
     render(<ComponentPalette onAdd={jest.fn()} />);
     const headings = screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent);
-    expect(headings).toEqual(['Banners and promos', 'Products', 'Content', 'Media', 'Forms']);
+    expect(headings).toEqual(['Banners and promos', 'Products', 'Content', 'Media', 'Forms', 'Page']);
     const adds = screen.getAllByRole('button', { name: /^Add / }).map((b) => b.textContent);
     expect(adds).toEqual(NAMES.map((n) => `Add ${n}`));
   });
@@ -231,7 +241,7 @@ describe('the searchable library', () => {
   test('typing in the search field narrows the list and announces the count', async () => {
     const user = userEvent.setup();
     render(<ComponentPalette onAdd={jest.fn()} />);
-    expect(screen.getByRole('status')).toHaveTextContent('5 components');
+    expect(screen.getByRole('status')).toHaveTextContent('7 components');
     await user.type(screen.getByRole('searchbox', { name: 'Search components' }), 'photo');
     expect(screen.getByRole('status')).toHaveTextContent(/^1 component$/);
     expect(screen.getByRole('button', { name: 'Add Image' })).toBeInTheDocument();
@@ -249,8 +259,8 @@ describe('the searchable library', () => {
     const box = screen.getByRole('searchbox', { name: 'Search components' });
     await user.type(box, 'photo');
     await user.clear(box);
-    expect(screen.getAllByRole('button', { name: /^Add / })).toHaveLength(5);
-    expect(screen.getByRole('status')).toHaveTextContent('5 components');
+    expect(screen.getAllByRole('button', { name: /^Add / })).toHaveLength(7);
+    expect(screen.getByRole('status')).toHaveTextContent('7 components');
   });
 
   test('search is case-insensitive and ignores surrounding spaces', async () => {

@@ -1,6 +1,11 @@
 import {
   BlockLayout,
   ComponentType,
+  ButtonAlign,
+  ButtonSize,
+  ButtonStyle,
+  DividerHeight,
+  DividerKind,
   GridColumns,
   ImageAspect,
   LinkTarget,
@@ -37,7 +42,7 @@ export const MAX_CAPTION = 200;
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
-const BLOCK_TYPES: ComponentType[] = ['HERO', 'PRODUCT_GRID', 'TEXT_BLOCK', 'CONTACT_FORM', 'IMAGE'];
+const BLOCK_TYPES: ComponentType[] = ['HERO', 'PRODUCT_GRID', 'TEXT_BLOCK', 'CONTACT_FORM', 'IMAGE', 'BUTTON', 'DIVIDER'];
 const isBlockType = (v: unknown): v is ComponentType => BLOCK_TYPES.includes(v as ComponentType);
 
 export const GRID_COLUMNS: readonly GridColumns[] = [2, 3, 4, 5];
@@ -45,6 +50,18 @@ export const isGridColumns = (v: unknown): v is GridColumns => GRID_COLUMNS.some
 
 export const IMAGE_ASPECTS: readonly ImageAspect[] = ['auto', '1:1', '4:3', '16:9'];
 export const isImageAspect = (v: unknown): v is ImageAspect => IMAGE_ASPECTS.some((a) => a === v);
+
+export const BUTTON_STYLES: readonly ButtonStyle[] = ['solid', 'outline'];
+export const isButtonStyle = (v: unknown): v is ButtonStyle => BUTTON_STYLES.some((s) => s === v);
+export const BUTTON_SIZES: readonly ButtonSize[] = ['sm', 'md', 'lg'];
+export const isButtonSize = (v: unknown): v is ButtonSize => BUTTON_SIZES.some((s) => s === v);
+export const BUTTON_ALIGNS: readonly ButtonAlign[] = ['left', 'center', 'right'];
+export const isButtonAlign = (v: unknown): v is ButtonAlign => BUTTON_ALIGNS.some((a) => a === v);
+
+export const DIVIDER_KINDS: readonly DividerKind[] = ['line', 'space'];
+export const isDividerKind = (v: unknown): v is DividerKind => DIVIDER_KINDS.some((k) => k === v);
+export const DIVIDER_HEIGHTS: readonly DividerHeight[] = ['sm', 'md', 'lg'];
+export const isDividerHeight = (v: unknown): v is DividerHeight => DIVIDER_HEIGHTS.some((h) => h === v);
 
 export function createComponent(type: ComponentType, id: string, position: number): StoreComponent {
   switch (type) {
@@ -58,6 +75,10 @@ export function createComponent(type: ComponentType, id: string, position: numbe
       return { id, position, type, props: { heading: 'Contact Us', intro: '' } };
     case 'IMAGE':
       return { id, position, type, props: { imageUrl: '', alt: '', caption: '', aspect: 'auto' } };
+    case 'BUTTON':
+      return { id, position, type, props: { label: 'Shop now', link: null, style: 'solid', size: 'md', align: 'center' } };
+    case 'DIVIDER':
+      return { id, position, type, props: { kind: 'line', height: 'md' } };
   }
 }
 
@@ -148,6 +169,26 @@ function normalizeBase(raw: unknown, index: number): StoreComponent | null {
         position,
         type: 'IMAGE',
         props: { imageUrl: str(p.imageUrl), alt: str(p.alt), caption: str(p.caption), aspect: isImageAspect(p.aspect) ? p.aspect : 'auto' },
+      };
+    case 'BUTTON':
+      return {
+        id,
+        position,
+        type: 'BUTTON',
+        props: {
+          label: typeof p.label === 'string' ? p.label : 'Shop now',
+          link: normalizeLink(p.link),
+          style: isButtonStyle(p.style) ? p.style : 'solid',
+          size: isButtonSize(p.size) ? p.size : 'md',
+          align: isButtonAlign(p.align) ? p.align : 'center',
+        },
+      };
+    case 'DIVIDER':
+      return {
+        id,
+        position,
+        type: 'DIVIDER',
+        props: { kind: isDividerKind(p.kind) ? p.kind : 'line', height: isDividerHeight(p.height) ? p.height : 'md' },
       };
   }
 }
@@ -244,11 +285,13 @@ export function resolveLink(
 }
 
 const clearHeroLinks = (components: StoreComponent[], pageId: string): StoreComponent[] =>
-  components.map((c) =>
-    c.type === 'HERO' && c.props.buttonLink?.kind === 'page' && c.props.buttonLink.pageId === pageId
-      ? { ...c, props: { ...c.props, buttonLink: null } }
-      : c,
-  );
+  components.map((c) => {
+    if (c.type === 'HERO' && c.props.buttonLink?.kind === 'page' && c.props.buttonLink.pageId === pageId)
+      return { ...c, props: { ...c.props, buttonLink: null } };
+    if (c.type === 'BUTTON' && c.props.link?.kind === 'page' && c.props.link.pageId === pageId)
+      return { ...c, props: { ...c.props, link: null } };
+    return c;
+  });
 
 export function removePage(draft: StoreDraft, pageId: string): StoreDraft {
   if (pageId === HOME_PAGE_ID) return draft;
@@ -323,6 +366,27 @@ function checkBlocks(raw: unknown, where: string): { error: string } | { blocks:
         const rawProps = (raw[i] as Obj).props;
         if (isObj(rawProps) && rawProps.aspect !== undefined && !isImageAspect(rawProps.aspect))
           return { error: `${where}: block "${b.id}" has an invalid aspect ratio` };
+        break;
+      }
+      case 'BUTTON': {
+        if (tooLong(b.props.label, MAX_LABEL)) return { error: `${where}: button label is too long` };
+        const linkError = checkLink(b.props.link, `${where}: button link`);
+        if (linkError) return { error: linkError };
+        // Normalizing repairs an unknown choice, so check what was sent.
+        const rawProps = (raw[i] as Obj).props;
+        if (isObj(rawProps)) {
+          if (rawProps.style !== undefined && !isButtonStyle(rawProps.style)) return { error: `${where}: block "${b.id}" has an invalid style` };
+          if (rawProps.size !== undefined && !isButtonSize(rawProps.size)) return { error: `${where}: block "${b.id}" has an invalid size` };
+          if (rawProps.align !== undefined && !isButtonAlign(rawProps.align)) return { error: `${where}: block "${b.id}" has an invalid alignment` };
+        }
+        break;
+      }
+      case 'DIVIDER': {
+        const rawProps = (raw[i] as Obj).props;
+        if (isObj(rawProps)) {
+          if (rawProps.kind !== undefined && !isDividerKind(rawProps.kind)) return { error: `${where}: block "${b.id}" has an invalid kind` };
+          if (rawProps.height !== undefined && !isDividerHeight(rawProps.height)) return { error: `${where}: block "${b.id}" has an invalid height` };
+        }
         break;
       }
       case 'CONTACT_FORM':

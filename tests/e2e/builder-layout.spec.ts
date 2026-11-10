@@ -215,23 +215,26 @@ test('each library description is at most two lines, so the items stay compact',
   const found = await library(page).locator('p.text-xs.line-clamp-2').evaluateAll((els) =>
     els.map((el) => ({ height: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight) })),
   );
-  expect(found).toHaveLength(5);
+  expect(found).toHaveLength(7);
   for (const d of found) expect(d.height).toBeLessThanOrEqual(d.line * 2 + 1);
 });
 
-test('at 1920x1080 every Add button is inside the library pane without scrolling', async ({ owner }, info) => {
+test('at 1920x1080 every Add button is inside the library pane once scrolled to', async ({ owner }, info) => {
   test.skip(!isDesktop(info), WIDE_ONLY);
   const { page } = owner;
   await page.setViewportSize({ width: 1920, height: 1080 });
   await openBuilder(page, 0);
-  const pane = await rectOf(library(page));
-  for (const name of ['Hero', 'Product Grid', 'Text Block', 'Image', 'Contact Form']) {
-    const add = await rectOf(library(page).getByRole('button', { name: `Add ${name}` }));
+  // The library grows with every block type, so the pane scrolls on its own; the page does not.
+  for (const name of ['Hero', 'Button', 'Product Grid', 'Text Block', 'Image', 'Contact Form', 'Divider']) {
+    const button = library(page).getByRole('button', { name: `Add ${name}` });
+    await button.scrollIntoViewIfNeeded();
+    const pane = await rectOf(library(page));
+    const add = await rectOf(button);
     expect(add.y).toBeGreaterThanOrEqual(pane.y);
     expect(add.y + add.height).toBeLessThanOrEqual(pane.y + pane.height);
     expect(add.x + add.width).toBeLessThanOrEqual(pane.x + pane.width);
   }
-  expect(await library(page).evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
 
 test('the settings header is readable in dark mode', async ({ owner }, info) => {

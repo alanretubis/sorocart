@@ -9,6 +9,8 @@ import { TextBlockSettings } from './settings/TextBlockSettings';
 import { ProductGridSettings } from './settings/ProductGridSettings';
 import { ContactFormSettings } from './settings/ContactFormSettings';
 import { ImageSettings } from './settings/ImageSettings';
+import { ButtonSettings } from './settings/ButtonSettings';
+import { DividerSettings } from './settings/DividerSettings';
 
 interface Props {
   component: StoreComponent;
@@ -32,6 +34,12 @@ export const BlockSettings = ({ component, pages, onChange }: Props) => {
       break;
     case 'IMAGE':
       fields = <ImageSettings component={component} pages={pages} onChange={onChange} />;
+      break;
+    case 'BUTTON':
+      fields = <ButtonSettings component={component} pages={pages} onChange={onChange} />;
+      break;
+    case 'DIVIDER':
+      fields = <DividerSettings component={component} pages={pages} onChange={onChange} />;
       break;
     case 'CONTACT_FORM':
       fields = <ContactFormSettings component={component} pages={pages} onChange={onChange} />;

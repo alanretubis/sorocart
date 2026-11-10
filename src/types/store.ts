@@ -1,4 +1,4 @@
-export type ComponentType = 'HERO' | 'PRODUCT_GRID' | 'TEXT_BLOCK' | 'CONTACT_FORM' | 'IMAGE';
+export type ComponentType = 'HERO' | 'PRODUCT_GRID' | 'TEXT_BLOCK' | 'CONTACT_FORM' | 'IMAGE' | 'BUTTON' | 'DIVIDER';
 
 export type LinkTarget = { kind: 'page'; pageId: string } | { kind: 'url'; href: string };
 
@@ -29,6 +29,22 @@ export interface ImageProps {
   caption: string;
   aspect: ImageAspect;
 }
+export type ButtonStyle = 'solid' | 'outline';
+export type ButtonSize = 'sm' | 'md' | 'lg';
+export type ButtonAlign = 'left' | 'center' | 'right';
+export interface ButtonProps {
+  label: string;
+  link: LinkTarget | null;
+  style: ButtonStyle;
+  size: ButtonSize;
+  align: ButtonAlign;
+}
+export type DividerKind = 'line' | 'space';
+export type DividerHeight = 'sm' | 'md' | 'lg';
+export interface DividerProps {
+  kind: DividerKind;
+  height: DividerHeight;
+}
 export interface ContactFormProps {
   heading: string;
   intro: string;
@@ -48,7 +64,9 @@ export type StoreComponent =
   | { id: string; position: number; type: 'TEXT_BLOCK'; props: TextBlockProps; layout?: BlockLayout }
   | { id: string; position: number; type: 'PRODUCT_GRID'; props: ProductGridProps; layout?: BlockLayout }
   | { id: string; position: number; type: 'CONTACT_FORM'; props: ContactFormProps; layout?: BlockLayout }
-  | { id: string; position: number; type: 'IMAGE'; props: ImageProps; layout?: BlockLayout };
+  | { id: string; position: number; type: 'IMAGE'; props: ImageProps; layout?: BlockLayout }
+  | { id: string; position: number; type: 'BUTTON'; props: ButtonProps; layout?: BlockLayout }
+  | { id: string; position: number; type: 'DIVIDER'; props: DividerProps; layout?: BlockLayout };
 
 export interface StoreTheme {
   primaryColor: string;

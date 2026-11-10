@@ -1,4 +1,4 @@
-import { Image as ImageIcon, Mail, Megaphone, ShoppingBag, Type, type LucideIcon } from 'lucide-react';
+import { Image as ImageIcon, Mail, Megaphone, Minus, MousePointerClick, ShoppingBag, Type, type LucideIcon } from 'lucide-react';
 import type { ComponentType } from '@/types/store';
 
 export type LibraryGroup = 'banners' | 'products' | 'content' | 'media' | 'forms' | 'page';
@@ -33,6 +33,15 @@ export const LIBRARY: readonly LibraryEntry[] = [
     icon: Megaphone,
   },
   {
+    type: 'BUTTON',
+    name: 'Button',
+    label: 'Add Button',
+    description: 'A standalone button that links to a page or an outside address.',
+    group: 'banners',
+    keywords: ['cta', 'link', 'call to action'],
+    icon: MousePointerClick,
+  },
+  {
     type: 'PRODUCT_GRID',
     name: 'Product Grid',
     label: 'Add Product Grid',
@@ -58,6 +67,15 @@ export const LIBRARY: readonly LibraryEntry[] = [
     group: 'media',
     keywords: ['photo', 'picture', 'banner image'],
     icon: ImageIcon,
+  },
+  {
+    type: 'DIVIDER',
+    name: 'Divider',
+    label: 'Add Divider',
+    description: 'A thin line or an empty gap to separate parts of the page.',
+    group: 'page',
+    keywords: ['spacer', 'line', 'gap', 'separator'],
+    icon: Minus,
   },
   {
     type: 'CONTACT_FORM',

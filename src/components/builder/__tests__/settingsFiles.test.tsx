@@ -9,6 +9,8 @@ const LABELS: Array<[ComponentType, string[]]> = [
   ['PRODUCT_GRID', ['Heading', 'Show search box', 'Columns']],
   ['CONTACT_FORM', ['Heading', 'Intro']],
   ['IMAGE', ['Image address', 'Alt text', 'Caption', 'Aspect ratio']],
+  ['BUTTON', ['Button label', 'Link', 'Style', 'Size', 'Alignment']],
+  ['DIVIDER', ['Kind', 'Height']],
 ];
 
 test.each(LABELS)('%s settings expose the same field labels', (type, labels) => {
@@ -22,6 +24,8 @@ import { TextBlockSettings } from '@/components/builder/settings/TextBlockSettin
 import { ProductGridSettings } from '@/components/builder/settings/ProductGridSettings';
 import { ContactFormSettings } from '@/components/builder/settings/ContactFormSettings';
 import { ImageSettings } from '@/components/builder/settings/ImageSettings';
+import { ButtonSettings } from '@/components/builder/settings/ButtonSettings';
+import { DividerSettings } from '@/components/builder/settings/DividerSettings';
 import { LayoutSettings } from '@/components/builder/settings/LayoutSettings';
 
 test.each([
@@ -30,6 +34,8 @@ test.each([
   ['ProductGridSettings', ProductGridSettings],
   ['ContactFormSettings', ContactFormSettings],
   ['ImageSettings', ImageSettings],
+  ['ButtonSettings', ButtonSettings],
+  ['DividerSettings', DividerSettings],
   ['LayoutSettings', LayoutSettings],
 ])('%s is exported as a function component', (_name, component) => {
   expect(typeof component).toBe('function');
