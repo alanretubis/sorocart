@@ -97,3 +97,23 @@ test('the palette in the sidebar adds a block from the keyboard-friendly Add but
   await expect(page.locator('[data-block-cell]')).toHaveCount(2);
   await expect.poll(async () => (await api.readDraft()).components.length).toBe(2);
 });
+
+test('the library shows group headings, search narrows it, and Add inserts the found block', async ({ owner }) => {
+  const { page, api } = owner;
+  await api.saveDraft({ components: ordered([hero('a', 'Alpha')]) });
+  await openBuilder(page, 1);
+  const bar = sidebar(page);
+  const count = bar.getByRole('status').filter({ hasText: /components?/ });
+  await expect(bar.getByRole('heading', { level: 4, name: 'Banners and promos' })).toBeVisible();
+  await expect(bar.getByRole('heading', { level: 4, name: 'Media' })).toBeVisible();
+  await expect(count).toHaveText('5 components');
+  await bar.getByRole('searchbox', { name: 'Search components' }).fill('photo');
+  await expect(count).toHaveText('1 component');
+  await expect(bar.getByRole('button', { name: 'Add Hero' })).toBeHidden();
+  await expect(bar.getByRole('heading', { level: 4, name: 'Banners and promos' })).toBeHidden();
+  await bar.getByRole('button', { name: 'Add Image' }).click();
+  await expect(page.locator('[data-block-cell]')).toHaveCount(2);
+  await expect.poll(async () => (await api.readDraft()).components.map((c) => c.type)).toEqual(['HERO', 'IMAGE']);
+  await bar.getByRole('searchbox', { name: 'Search components' }).fill('zzz');
+  await expect(count).toHaveText('No components match “zzz”.');
+});

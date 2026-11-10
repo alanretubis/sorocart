@@ -27,6 +27,30 @@ describe('componentLibrary', () => {
     expect(filterLibrary('photo').map((e) => e.type)).toContain('IMAGE');
   });
 
+  it('filterLibrary matches a description-only query and excludes entries that do not match', () => {
+    // "visitors" appears only in the Contact Form description.
+    const types = filterLibrary('visitors').map((e) => e.type);
+    expect(types).toEqual(['CONTACT_FORM']);
+    expect(filterLibrary('photo').map((e) => e.type)).not.toContain('HERO');
+  });
+
+  it('every ComponentType has a LIBRARY entry', () => {
+    // Adding a ComponentType makes this Record fail to compile until it is listed here.
+    const REQUIRED: Record<ComponentType, true> = {
+      HERO: true,
+      PRODUCT_GRID: true,
+      TEXT_BLOCK: true,
+      CONTACT_FORM: true,
+      IMAGE: true,
+    };
+    expect([...LIBRARY.map((e) => e.type)].sort()).toEqual(Object.keys(REQUIRED).sort());
+  });
+
+  it('no two entries share a type', () => {
+    const types = LIBRARY.map((e) => e.type);
+    expect(new Set(types).size).toBe(types.length);
+  });
+
   it('filterLibrary returns [] for no match', () => {
     expect(filterLibrary('zzzz-no-such-block')).toEqual([]);
   });
