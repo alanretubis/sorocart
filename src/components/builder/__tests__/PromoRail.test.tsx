@@ -66,7 +66,7 @@ describe('PromoRailBlock', () => {
     expect(card).toHaveClass('w-64', 'shrink-0', 'snap-start', 'aspect-[2/3]');
   });
 
-  test('a card with a link is one link with an accessible name from its heading', () => {
+  test('a card with a link is one link named by the card\'s whole text, heading first', () => {
     renderBlock(rail([pc('a', { heading: 'Summer sale', subline: 'Up to half off', finePrint: 'Ends soon', link: { kind: 'page', pageId: 'about-id' } }), pc('b', { link: { kind: 'url', href: 'https://elsewhere.example.com/x' } })]));
     const links = screen.getAllByRole('link');
     expect(links).toHaveLength(2);
@@ -78,6 +78,14 @@ describe('PromoRailBlock', () => {
     // The subline and fine print are inside the one link.
     expect(links[0]).toHaveTextContent('Up to half off');
     expect(links[0]).toHaveTextContent('Ends soon');
+  });
+
+  test('the focus ring is drawn inside the card, so it is never clipped or lost on the page background', () => {
+    renderBlock(rail([pc('a', { link: { kind: 'page', pageId: 'about-id' } }), pc('b', { link: { kind: 'url', href: 'https://elsewhere.example.com' } })]));
+    for (const link of screen.getAllByRole('link')) {
+      expect(link).toHaveClass('focus-visible:outline', 'focus-visible:outline-2', 'focus-visible:outline-current', 'focus-visible:outline-offset-[-4px]');
+      expect(link.className).not.toMatch(/outline-offset-2/);
+    }
   });
 
   test('without a link it is not a link', () => {

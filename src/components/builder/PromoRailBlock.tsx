@@ -20,7 +20,8 @@ interface PromoRailBlockProps extends PromoRailProps {
 const DEFAULT_CARD_BACKGROUND = '#f1f5f9';
 
 const CARD_CLASS = 'flex aspect-[2/3] w-64 shrink-0 snap-start flex-col gap-2 overflow-hidden rounded-lg p-4 text-left';
-const LINK_CLASS = 'no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2';
+// The ring is inset and explicitly currentColor (the base styles would otherwise tint it): that is the card's text colour, readable on the card's own background, and an outward ring would sit on the page (and be clipped by the scrolling track).
+const LINK_CLASS = 'no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-current focus-visible:outline-offset-[-4px]';
 
 interface UsableCard {
   card: PromoCard;

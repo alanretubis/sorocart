@@ -349,8 +349,9 @@ test('the rail scrolls with its buttons and the page does not scroll sideways at
     await expect(left).not.toHaveAttribute('aria-disabled', 'true');
     expect(await noHorizontalOverflow(page)).toBe(true);
     for (let i = 0; i < 12 && (await right.getAttribute('aria-disabled')) !== 'true'; i++) {
+      const before = await scrollLeft(track(page));
       await right.click();
-      await page.waitForTimeout(100);
+      await expect.poll(() => scrollLeft(track(page))).toBeGreaterThan(before);
     }
     await expect(right).toHaveAttribute('aria-disabled', 'true');
     expect(await noHorizontalOverflow(page)).toBe(true);
@@ -388,12 +389,61 @@ test('the arrows do not intercept a click on the first or last promo card', asyn
 
   expect(await reaches(cards(page).first(), 'left')).toBe(true);
   for (let i = 0; i < 12 && (await right.getAttribute('aria-disabled')) !== 'true'; i++) {
+    const before = await scrollLeft(track(page));
     await right.click();
-    await page.waitForTimeout(100);
+    await expect.poll(() => scrollLeft(track(page))).toBeGreaterThan(before);
   }
   await expect(right).toHaveAttribute('aria-disabled', 'true');
   expect(await reaches(cards(page).last(), 'right')).toBe(true);
   // A real click on the last card goes to its link, not to an arrow.
   await cards(page).last().click();
   await expect(page).toHaveURL(`/store/${publicKey}/about-us`);
+});
+
+test('Tab visits the linked promo cards in order and each shows a visible focus ring inside the card', async ({ owner }) => {
+  const { page, api, publicKey } = owner;
+  await api.saveDraft({
+    pages: [ABOUT],
+    components: ordered([
+      rail([
+        card('a', { heading: 'Dark card', subline: 'Blue', background: '#1d4ed8', link: { kind: 'page', pageId: 'about-id' } }),
+        card('b', { heading: 'Light card', subline: 'Cream', background: '#fef3c7', link: { kind: 'page', pageId: 'about-id' } }),
+        card('c', { heading: 'Black card', subline: 'Night', background: '#000000', link: { kind: 'url', href: 'https://example.com' } }),
+        card('d', { heading: 'Static card' }),
+      ]),
+    ]),
+  });
+  await api.publish();
+  await page.goto(`/store/${publicKey}`);
+  await expect(cards(page)).toHaveCount(4);
+
+  const expected: Array<[RegExp, string]> = [
+    [/^Dark card/, '#1d4ed8'],
+    [/^Light card/, '#fef3c7'],
+    [/^Black card/, '#000000'],
+  ];
+  const bgOf: Record<string, string> = { '#1d4ed8': 'rgb(29, 78, 216)', '#fef3c7': 'rgb(254, 243, 199)', '#000000': 'rgb(0, 0, 0)' };
+  const link = page.getByRole('region', { name: 'Deals' }).getByRole('link').first();
+  await link.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  for (const [name, bg] of expected) {
+    // Tab until a card link is focused (the scroll track and arrows may come first).
+    for (let i = 0; i < 6 && !(await page.evaluate(() => document.activeElement?.matches('a[data-row-card]') ?? false)); i++) await page.keyboard.press('Tab');
+    const focused = page.locator('a[data-row-card]:focus');
+    await expect(focused).toHaveAccessibleName(name);
+    const ring = await focused.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      const outer = el.getBoundingClientRect();
+      return { style: cs.outlineStyle, width: parseFloat(cs.outlineWidth), offset: parseFloat(cs.outlineOffset), color: cs.outlineColor, text: cs.color, background: cs.backgroundColor, w: outer.width };
+    });
+    expect(ring.style).not.toBe('none');
+    expect(ring.width).toBeGreaterThanOrEqual(2);
+    expect(ring.offset).toBeLessThan(0);
+    expect(ring.offset).toBeGreaterThanOrEqual(-ring.w / 2);
+    expect(ring.background).toBe(bgOf[bg]);
+    expect(ring.color).toBe(ring.text);
+    expect(contrastRatio(ring.color, ring.background)).toBeGreaterThanOrEqual(3);
+    await page.keyboard.press('Tab');
+  }
 });
