@@ -101,7 +101,8 @@ export function StoreNavigation({ navigation, pages, basePath, activeSlug, theme
                 type="search"
                 name="q"
                 maxLength={MAX_QUERY}
-                className="min-w-0 flex-1 bg-white text-slate-900"
+                placeholder="Search products"
+                className="min-w-0 flex-1 bg-white text-slate-900 placeholder:text-slate-600"
               />
               <Button type="submit" className="bg-[#ffd814] text-slate-900 hover:bg-[#f7ca00]">
                 Search

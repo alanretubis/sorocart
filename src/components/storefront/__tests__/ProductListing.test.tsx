@@ -53,3 +53,11 @@ test('loading shows a status', () => {
   renderListing({ isLoading: true });
   expect(screen.getByText('Loading products...')).toBeInTheDocument();
 });
+
+test('a query with quotes and percent sequences is shown as typed, and keeps the sort form value intact', () => {
+  const q = `"'%41%`;
+  const { container } = renderListing({ query: q, sort: 'name' });
+  expect(screen.getByRole('status')).toHaveTextContent(`0 results for “${q}”`);
+  expect(screen.getByText(`No products match “${q}”.`)).toBeInTheDocument();
+  expect(container.querySelector('input[name="q"]')).toHaveValue(q);
+});

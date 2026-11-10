@@ -236,3 +236,25 @@ test('the navigation editor offers Header with search', () => {
   fireEvent.click(screen.getByRole('radio', { name: 'Header with search' }));
   expect(onChange).toHaveBeenCalledWith({ ...makeNav([link('a', 'First')]), style: 'header' });
 });
+
+describe('the "products" page and the header search', () => {
+  const productsPage: StorePage = { id: 'pp', title: 'Our products', slug: 'products', components: [] };
+  const renderEditor = (navigation: StoreNavigation | null, withPages: StorePage[]) =>
+    render(<NavigationEditor navigation={navigation} pages={withPages} onChange={jest.fn()} />);
+
+  test('warns that a page at /products takes over the header search, and names it', () => {
+    renderEditor({ ...makeNav(), style: 'header' }, [...pages, productsPage]);
+    const warning = screen.getByRole('note');
+    expect(warning).toHaveTextContent('Our products');
+    expect(warning).toHaveTextContent('opens that page instead of the search results');
+    expect(warning).toHaveTextContent('delete it and add a page with another title');
+  });
+
+  test('no warning for the navbar, or without such a page', () => {
+    const { unmount } = renderEditor(makeNav(), [...pages, productsPage]);
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+    unmount();
+    renderEditor({ ...makeNav(), style: 'header' }, pages);
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+  });
+});
