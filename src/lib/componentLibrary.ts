@@ -1,0 +1,83 @@
+import { Image as ImageIcon, Mail, Megaphone, ShoppingBag, Type, type LucideIcon } from 'lucide-react';
+import type { ComponentType } from '@/types/store';
+
+export type LibraryGroup = 'banners' | 'products' | 'content' | 'media' | 'forms' | 'page';
+
+export const LIBRARY_GROUPS: readonly { id: LibraryGroup; name: string }[] = [
+  { id: 'banners', name: 'Banners and promos' },
+  { id: 'products', name: 'Products' },
+  { id: 'content', name: 'Content' },
+  { id: 'media', name: 'Media' },
+  { id: 'forms', name: 'Forms' },
+  { id: 'page', name: 'Page' },
+];
+
+export interface LibraryEntry {
+  type: ComponentType;
+  name: string;
+  label: string;
+  description: string;
+  group: LibraryGroup;
+  keywords: readonly string[];
+  icon: LucideIcon;
+}
+
+export const LIBRARY: readonly LibraryEntry[] = [
+  {
+    type: 'HERO',
+    name: 'Hero',
+    label: 'Add Hero',
+    description: 'A large banner with a title, subtitle and button.',
+    group: 'banners',
+    keywords: ['banner', 'header', 'headline', 'cover'],
+    icon: Megaphone,
+  },
+  {
+    type: 'PRODUCT_GRID',
+    name: 'Product Grid',
+    label: 'Add Product Grid',
+    description: 'Your products in a grid, with optional search.',
+    group: 'products',
+    keywords: ['shop', 'catalog', 'items', 'store'],
+    icon: ShoppingBag,
+  },
+  {
+    type: 'TEXT_BLOCK',
+    name: 'Text Block',
+    label: 'Add Text Block',
+    description: 'A heading with a paragraph of text.',
+    group: 'content',
+    keywords: ['paragraph', 'copy', 'about', 'heading'],
+    icon: Type,
+  },
+  {
+    type: 'IMAGE',
+    name: 'Image',
+    label: 'Add Image',
+    description: 'A single picture with an optional caption.',
+    group: 'media',
+    keywords: ['photo', 'picture', 'banner image'],
+    icon: ImageIcon,
+  },
+  {
+    type: 'CONTACT_FORM',
+    name: 'Contact Form',
+    label: 'Add Contact Form',
+    description: 'A form for visitors to send you a message.',
+    group: 'forms',
+    keywords: ['email', 'message', 'enquiry', 'inquiry'],
+    icon: Mail,
+  },
+];
+
+export function filterLibrary(query: string): LibraryEntry[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [...LIBRARY];
+  return LIBRARY.filter((e) => [e.name, e.description, ...e.keywords].join(' ').toLowerCase().includes(q));
+}
+
+export function libraryEntry(type: ComponentType): LibraryEntry {
+  const entry = LIBRARY.find((e) => e.type === type);
+  if (!entry) throw new Error(`No library entry for component type ${type}`);
+  return entry;
+}
