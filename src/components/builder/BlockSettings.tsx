@@ -10,6 +10,7 @@ import { ProductGridSettings } from './settings/ProductGridSettings';
 import { ContactFormSettings } from './settings/ContactFormSettings';
 import { ImageSettings } from './settings/ImageSettings';
 import { ButtonSettings } from './settings/ButtonSettings';
+import { NoticeBannerSettings } from './settings/NoticeBannerSettings';
 import { DividerSettings } from './settings/DividerSettings';
 import { FeatureStripSettings } from './settings/FeatureStripSettings';
 import { FaqSettings } from './settings/FaqSettings';
@@ -40,6 +41,9 @@ export const BlockSettings = ({ component, pages, onChange }: Props) => {
       break;
     case 'BUTTON':
       fields = <ButtonSettings component={component} pages={pages} onChange={onChange} />;
+      break;
+    case 'NOTICE_BANNER':
+      fields = <NoticeBannerSettings component={component} pages={pages} onChange={onChange} />;
       break;
     case 'DIVIDER':
       fields = <DividerSettings component={component} pages={pages} onChange={onChange} />;

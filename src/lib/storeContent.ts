@@ -13,6 +13,7 @@ import {
   GridColumns,
   ImageAspect,
   LinkTarget,
+  NoticeTone,
   NavLink,
   StoreComponent,
   StoreDraft,
@@ -52,7 +53,7 @@ export const MAX_QUOTE = 400;
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
-const BLOCK_TYPES: ComponentType[] = ['HERO', 'PRODUCT_GRID', 'TEXT_BLOCK', 'CONTACT_FORM', 'IMAGE', 'BUTTON', 'DIVIDER', 'FEATURE_STRIP', 'FAQ', 'TESTIMONIALS'];
+const BLOCK_TYPES: ComponentType[] = ['HERO', 'PRODUCT_GRID', 'TEXT_BLOCK', 'CONTACT_FORM', 'IMAGE', 'BUTTON', 'DIVIDER', 'FEATURE_STRIP', 'FAQ', 'TESTIMONIALS', 'NOTICE_BANNER'];
 const isBlockType = (v: unknown): v is ComponentType => BLOCK_TYPES.includes(v as ComponentType);
 
 export const GRID_COLUMNS: readonly GridColumns[] = [2, 3, 4, 5];
@@ -67,6 +68,16 @@ export const BUTTON_SIZES: readonly ButtonSize[] = ['sm', 'md', 'lg'];
 export const isButtonSize = (v: unknown): v is ButtonSize => BUTTON_SIZES.some((s) => s === v);
 export const BUTTON_ALIGNS: readonly ButtonAlign[] = ['left', 'center', 'right'];
 export const isButtonAlign = (v: unknown): v is ButtonAlign => BUTTON_ALIGNS.some((a) => a === v);
+
+export const NOTICE_TONES: readonly NoticeTone[] = ['info', 'promo', 'alert'];
+export const isNoticeTone = (v: unknown): v is NoticeTone => NOTICE_TONES.some((t) => t === v);
+// Fixed pairs, each at least 4.5:1 (a unit test checks it); they ignore the store theme on purpose.
+export const NOTICE_TONE_COLORS: Record<NoticeTone, { background: string; text: string }> = {
+  info: { background: '#e0f2fe', text: '#0c4a6e' },
+  promo: { background: '#fef3c7', text: '#78350f' },
+  alert: { background: '#fee2e2', text: '#7f1d1d' },
+};
+const NOTICE_DEFAULT_TEXT = 'Free delivery on orders over 50 XLM';
 
 export const DIVIDER_KINDS: readonly DividerKind[] = ['line', 'space'];
 export const isDividerKind = (v: unknown): v is DividerKind => DIVIDER_KINDS.some((k) => k === v);
@@ -105,6 +116,8 @@ export function createComponent(type: ComponentType, id: string, position: numbe
       return { id, position, type, props: { label: 'Shop now', link: null, style: 'solid', size: 'md', align: 'center' } };
     case 'DIVIDER':
       return { id, position, type, props: { kind: 'line', height: 'md' } };
+    case 'NOTICE_BANNER':
+      return { id, position, type, props: { text: NOTICE_DEFAULT_TEXT, link: null, linkLabel: '', tone: 'promo', dismissible: true } };
     case 'FEATURE_STRIP':
       return {
         id,
@@ -255,6 +268,19 @@ function normalizeBase(raw: unknown, index: number): StoreComponent | null {
         type: 'DIVIDER',
         props: { kind: isDividerKind(p.kind) ? p.kind : 'line', height: isDividerHeight(p.height) ? p.height : 'md' },
       };
+    case 'NOTICE_BANNER':
+      return {
+        id,
+        position,
+        type: 'NOTICE_BANNER',
+        props: {
+          text: typeof p.text === 'string' ? p.text : NOTICE_DEFAULT_TEXT,
+          link: normalizeLink(p.link),
+          linkLabel: str(p.linkLabel),
+          tone: isNoticeTone(p.tone) ? p.tone : 'promo',
+          dismissible: typeof p.dismissible === 'boolean' ? p.dismissible : true,
+        },
+      };
     case 'FEATURE_STRIP':
       return { id, position, type: 'FEATURE_STRIP', props: { items: normalizeItems(p.items, featureItem) } };
     case 'FAQ':
@@ -370,6 +396,8 @@ const clearHeroLinks = (components: StoreComponent[], pageId: string): StoreComp
     if (c.type === 'HERO' && c.props.buttonLink?.kind === 'page' && c.props.buttonLink.pageId === pageId)
       return { ...c, props: { ...c.props, buttonLink: null } };
     if (c.type === 'BUTTON' && c.props.link?.kind === 'page' && c.props.link.pageId === pageId)
+      return { ...c, props: { ...c.props, link: null } };
+    if (c.type === 'NOTICE_BANNER' && c.props.link?.kind === 'page' && c.props.link.pageId === pageId)
       return { ...c, props: { ...c.props, link: null } };
     return c;
   });
@@ -503,6 +531,15 @@ function checkBlocks(raw: unknown, where: string): { error: string } | { blocks:
           if (rawProps.size !== undefined && !isButtonSize(rawProps.size)) return { error: `${where}: block "${b.id}" has an invalid size` };
           if (rawProps.align !== undefined && !isButtonAlign(rawProps.align)) return { error: `${where}: block "${b.id}" has an invalid alignment` };
         }
+        break;
+      }
+      case 'NOTICE_BANNER': {
+        if (tooLong(b.props.text, MAX_SUBTITLE)) return { error: `${where}: notice banner text is too long` };
+        if (tooLong(b.props.linkLabel, MAX_LABEL)) return { error: `${where}: notice banner link label is too long` };
+        const linkError = checkLink(b.props.link, `${where}: notice banner link`);
+        if (linkError) return { error: linkError };
+        const rawProps = (raw[i] as Obj).props;
+        if (isObj(rawProps) && rawProps.tone !== undefined && !isNoticeTone(rawProps.tone)) return { error: `${where}: block "${b.id}" has an invalid tone` };
         break;
       }
       case 'DIVIDER': {

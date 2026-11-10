@@ -6,6 +6,7 @@ describe('componentLibrary', () => {
     expect(LIBRARY.map(({ type, name, label }) => ({ type, name, label }))).toEqual([
       { type: 'HERO', name: 'Hero', label: 'Add Hero' },
       { type: 'BUTTON', name: 'Button', label: 'Add Button' },
+      { type: 'NOTICE_BANNER', name: 'Notice Banner', label: 'Add Notice Banner' },
       { type: 'PRODUCT_GRID', name: 'Product Grid', label: 'Add Product Grid' },
       { type: 'TEXT_BLOCK', name: 'Text Block', label: 'Add Text Block' },
       { type: 'FEATURE_STRIP', name: 'Feature Strip', label: 'Add Feature Strip' },
@@ -49,6 +50,7 @@ describe('componentLibrary', () => {
       IMAGE: true,
       BUTTON: true,
       DIVIDER: true,
+      NOTICE_BANNER: true,
       FEATURE_STRIP: true,
       FAQ: true,
       TESTIMONIALS: true,
@@ -74,6 +76,12 @@ describe('componentLibrary', () => {
     expect(filterLibrary('help').map((e) => e.type)).toContain('FAQ');
     expect(filterLibrary('reviews').map((e) => e.type)).toContain('TESTIMONIALS');
     expect(filterLibrary('quotes').map((e) => e.type)).toContain('TESTIMONIALS');
+  });
+
+  it('Notice Banner is in banners, found by its keywords', () => {
+    expect(libraryEntry('NOTICE_BANNER').group).toBe('banners');
+    for (const k of ['announcement', 'sale', 'promo', 'alert', 'notice'])
+      expect(filterLibrary(k).map((e) => e.type)).toContain('NOTICE_BANNER');
   });
 
   it('no two entries share a type', () => {

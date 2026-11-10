@@ -1,4 +1,4 @@
-import { CircleHelp, Image as ImageIcon, LayoutGrid, Mail, Megaphone, Minus, MousePointerClick, Quote, ShoppingBag, Type, type LucideIcon } from 'lucide-react';
+import { BellRing, CircleHelp, Image as ImageIcon, LayoutGrid, Mail, Megaphone, Minus, MousePointerClick, Quote, ShoppingBag, Type, type LucideIcon } from 'lucide-react';
 import type { ComponentType } from '@/types/store';
 
 export type LibraryGroup = 'banners' | 'products' | 'content' | 'media' | 'forms' | 'page';
@@ -40,6 +40,15 @@ export const LIBRARY: readonly LibraryEntry[] = [
     group: 'banners',
     keywords: ['cta', 'link', 'call to action'],
     icon: MousePointerClick,
+  },
+  {
+    type: 'NOTICE_BANNER',
+    name: 'Notice Banner',
+    label: 'Add Notice Banner',
+    description: 'A slim announcement bar that shoppers can dismiss.',
+    group: 'banners',
+    keywords: ['announcement', 'sale', 'promo', 'alert', 'notice'],
+    icon: BellRing,
   },
   {
     type: 'PRODUCT_GRID',

@@ -40,6 +40,7 @@ const BLOCK_NAMES: Record<ComponentType, string> = {
   IMAGE: 'image',
   BUTTON: 'button',
   DIVIDER: 'divider',
+  NOTICE_BANNER: 'notice banner',
   FEATURE_STRIP: 'feature strip',
   FAQ: 'faq',
   TESTIMONIALS: 'testimonials',

@@ -265,6 +265,30 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
     });
   }
 
+  test('axe: each tone has no violations in light and dark', async ({ owner }) => {
+    const { page, api, publicKey } = owner;
+    await api.saveDraft({
+      components: ordered([
+        hero('h', HERO_TITLE),
+        ...(['info', 'promo', 'alert'] as const).map((tone) => ({
+          id: `n-${tone}`,
+          position: 0,
+          type: 'NOTICE_BANNER' as const,
+          props: { text: `A ${tone} notice`, link: { kind: 'url' as const, href: 'https://example.com' }, linkLabel: `More ${tone}`, tone, dismissible: true },
+        })),
+      ]),
+    });
+    await api.publish();
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(`/store/${publicKey}`);
+      await page.evaluate((s) => document.documentElement.classList.toggle('dark', s === 'dark'), scheme);
+      await waitForStorefront(page, HERO_TITLE);
+      await expect(page.getByRole('region', { name: 'Notice' })).toHaveCount(3);
+      await expectNoViolations(page, 'storefront');
+    }
+  });
+
   test('the draft preview', async ({ owner }) => {
     const { page, api, publicKey } = owner;
     await seedMixedStore(api);

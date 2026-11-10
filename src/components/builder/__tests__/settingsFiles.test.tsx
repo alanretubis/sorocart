@@ -11,6 +11,7 @@ const LABELS: Array<[ComponentType, string[]]> = [
   ['IMAGE', ['Image address', 'Alt text', 'Caption', 'Aspect ratio']],
   ['BUTTON', ['Button label', 'Link', 'Style', 'Size', 'Alignment']],
   ['DIVIDER', ['Kind', 'Height']],
+  ['NOTICE_BANNER', ['Text', 'Link', 'Link label', 'Tone', 'Let shoppers dismiss it']],
   ['FEATURE_STRIP', ['Icon', 'Title', 'Text']],
   ['FAQ', ['Heading', 'Question', 'Answer']],
   ['TESTIMONIALS', ['Heading', 'Quote', 'Name', 'Place']],
@@ -32,6 +33,7 @@ import { DividerSettings } from '@/components/builder/settings/DividerSettings';
 import { FeatureStripSettings } from '@/components/builder/settings/FeatureStripSettings';
 import { FaqSettings } from '@/components/builder/settings/FaqSettings';
 import { TestimonialsSettings } from '@/components/builder/settings/TestimonialsSettings';
+import { NoticeBannerSettings } from '@/components/builder/settings/NoticeBannerSettings';
 import { LayoutSettings } from '@/components/builder/settings/LayoutSettings';
 
 test.each([
@@ -45,6 +47,7 @@ test.each([
   ['FeatureStripSettings', FeatureStripSettings],
   ['FaqSettings', FaqSettings],
   ['TestimonialsSettings', TestimonialsSettings],
+  ['NoticeBannerSettings', NoticeBannerSettings],
   ['LayoutSettings', LayoutSettings],
 ])('%s is exported as a function component', (_name, component) => {
   expect(typeof component).toBe('function');

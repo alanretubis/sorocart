@@ -1,4 +1,4 @@
-export type ComponentType = 'HERO' | 'PRODUCT_GRID' | 'TEXT_BLOCK' | 'CONTACT_FORM' | 'IMAGE' | 'BUTTON' | 'DIVIDER' | 'FEATURE_STRIP' | 'FAQ' | 'TESTIMONIALS';
+export type ComponentType = 'HERO' | 'PRODUCT_GRID' | 'TEXT_BLOCK' | 'CONTACT_FORM' | 'IMAGE' | 'BUTTON' | 'DIVIDER' | 'FEATURE_STRIP' | 'FAQ' | 'TESTIMONIALS' | 'NOTICE_BANNER';
 
 export type LinkTarget = { kind: 'page'; pageId: string } | { kind: 'url'; href: string };
 
@@ -74,6 +74,14 @@ export interface TestimonialsProps {
   heading: string;
   items: TestimonialItem[];
 }
+export type NoticeTone = 'info' | 'promo' | 'alert';
+export interface NoticeBannerProps {
+  text: string;
+  link: LinkTarget | null;
+  linkLabel: string;
+  tone: NoticeTone;
+  dismissible: boolean;
+}
 export interface ContactFormProps {
   heading: string;
   intro: string;
@@ -98,7 +106,8 @@ export type StoreComponent =
   | { id: string; position: number; type: 'DIVIDER'; props: DividerProps; layout?: BlockLayout }
   | { id: string; position: number; type: 'FEATURE_STRIP'; props: FeatureStripProps; layout?: BlockLayout }
   | { id: string; position: number; type: 'FAQ'; props: FaqProps; layout?: BlockLayout }
-  | { id: string; position: number; type: 'TESTIMONIALS'; props: TestimonialsProps; layout?: BlockLayout };
+  | { id: string; position: number; type: 'TESTIMONIALS'; props: TestimonialsProps; layout?: BlockLayout }
+  | { id: string; position: number; type: 'NOTICE_BANNER'; props: NoticeBannerProps; layout?: BlockLayout };
 
 export interface StoreTheme {
   primaryColor: string;

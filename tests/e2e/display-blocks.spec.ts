@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { openBuilder } from './helpers/blocks';
+import { openBuilder, ordered, textBlock } from './helpers/blocks';
 import { storePage } from './helpers/builder';
 
 const ABOUT = storePage('about-id', 'About us', 'about-us');
@@ -177,4 +177,91 @@ test('reordering FAQ items changes the order on the public page', async ({ owner
   await expect(page.getByText('Store published')).toBeVisible();
   await page.goto(`/store/${publicKey}`);
   await expect(page.locator('details summary')).toHaveText(['Question 2?', 'Question 1?', 'Question 3?']);
+});
+
+const notice = (id: string, text: string, tone: 'info' | 'promo' | 'alert' = 'promo') =>
+  ({ id, position: 0, type: 'NOTICE_BANNER' as const, props: { text, link: null, linkLabel: '', tone, dismissible: true } });
+
+test('a notice banner can be added, edited, published and dismissed; it returns in a new browser context', async ({ owner, browser, baseURL }) => {
+  const { page, api, publicKey } = owner;
+  await api.saveDraft({ pages: [ABOUT] });
+  await openBuilder(page, 0);
+
+  await page.getByRole('button', { name: 'Add Notice Banner' }).click();
+  await openSettings(page, 'notice banner');
+  await page.getByLabel('Text', { exact: true }).fill('Sale ends <b>Friday</b>');
+  await page.getByLabel('Link label', { exact: true }).fill('See the sale');
+  await page.getByRole('combobox', { name: 'Link' }).click();
+  await page.getByRole('option', { name: 'About us' }).click();
+  await page.getByRole('combobox', { name: 'Tone' }).click();
+  await page.getByRole('option', { name: 'Alert' }).click();
+  await expect
+    .poll(async () => {
+      const [n] = (await api.readDraft()).components;
+      return n?.type === 'NOTICE_BANNER' ? [n.props.text, n.props.linkLabel, n.props.link, n.props.tone] : null;
+    })
+    .toEqual(['Sale ends <b>Friday</b>', 'See the sale', { kind: 'page', pageId: 'about-id' }, 'alert']);
+  const blockId = (await api.readDraft()).components[0].id;
+
+  // The canvas never offers dismissal.
+  await expect(page.getByRole('button', { name: 'Dismiss notice' })).toHaveCount(0);
+
+  // A text block gives the public page something to wait for after a reload.
+  await api.saveDraft({ components: ordered([...(await api.readDraft()).components, textBlock('t', 'Welcome')]) });
+  await api.publish();
+
+  await page.goto(`/store/${publicKey}`);
+  const region = page.getByRole('region', { name: 'Notice' });
+  await expect(region).toContainText('Sale ends <b>Friday</b>');
+  await expect(region.locator('b')).toHaveCount(0);
+  await expect(region.getByRole('link', { name: 'See the sale' })).toHaveAttribute('href', `/store/${publicKey}/about-us`);
+
+  await page.getByRole('button', { name: 'Dismiss notice' }).click();
+  await expect(region).toHaveCount(0);
+  expect(await page.evaluate((k) => window.sessionStorage.getItem(k), `sorocart-notice-dismissed:${publicKey}:${blockId}`)).not.toBeNull();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Welcome' })).toBeVisible();
+  await expect(region).toHaveCount(0);
+
+  // A new browser context is a new session: the notice is back.
+  const fresh = await browser.newContext({ baseURL });
+  try {
+    const other = await fresh.newPage();
+    await other.goto(`/store/${publicKey}`);
+    await expect(other.getByRole('region', { name: 'Notice' })).toBeVisible();
+  } finally {
+    await fresh.close();
+  }
+});
+
+test('the dismissal is scoped by store and by block', async ({ owner }) => {
+  const { page, api, publicKey } = owner;
+  await api.saveDraft({ components: [{ ...notice('n1', 'Scoped notice'), position: 0 }] });
+  await api.publish();
+  await page.goto(`/store/${publicKey}`);
+  await expect(page.getByText('Scoped notice')).toBeVisible();
+  await page.evaluate((k) => {
+    window.sessionStorage.setItem('sorocart-notice-dismissed:GOTHERSTORE:n1', '1');
+    window.sessionStorage.setItem(`sorocart-notice-dismissed:${k}:other-block`, '1');
+  }, publicKey);
+  await page.reload();
+  await expect(page.getByText('Scoped notice')).toBeVisible();
+  await page.evaluate((k) => window.sessionStorage.setItem(`sorocart-notice-dismissed:${k}:n1`, '1'), publicKey);
+  await page.reload();
+  await expect(page.getByText('Scoped notice')).toBeHidden();
+});
+
+test('two banners on one page dismiss independently', async ({ owner }) => {
+  const { page, api, publicKey } = owner;
+  await api.saveDraft({ components: [{ ...notice('n1', 'First notice', 'info'), position: 0 }, { ...notice('n2', 'Second notice', 'alert'), position: 1 }] });
+  await api.publish();
+  await page.goto(`/store/${publicKey}`);
+  await expect(page.getByText('First notice')).toBeVisible();
+  await expect(page.getByText('Second notice')).toBeVisible();
+  await page.getByRole('region', { name: 'Notice' }).filter({ hasText: 'First notice' }).getByRole('button', { name: 'Dismiss notice' }).click();
+  await expect(page.getByText('First notice')).toHaveCount(0);
+  await expect(page.getByText('Second notice')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Second notice')).toBeVisible();
+  await expect(page.getByText('First notice')).toHaveCount(0);
 });

@@ -634,3 +634,59 @@ describe('feature strip, FAQ and testimonials fields', () => {
     expect(validateContent({ layout: [], pages: [page] })).toEqual({ ok: false, error: 'page "About": faq has more than 12 items' });
   });
 });
+
+describe('notice banner fields', () => {
+  const nb = (props: Record<string, unknown> = {}, id = 'n1') => ({
+    id,
+    position: 0,
+    type: 'NOTICE_BANNER',
+    props: { text: 'Free delivery on orders over 50 XLM', link: null, linkLabel: '', tone: 'promo', dismissible: true, ...props },
+  });
+  const DEFAULTS = { text: 'Free delivery on orders over 50 XLM', link: null, linkLabel: '', tone: 'promo', dismissible: true };
+
+  test('createComponent builds the default NOTICE_BANNER', () => {
+    expect(createComponent('NOTICE_BANNER', 'x', 1)).toEqual({ id: 'x', position: 1, type: 'NOTICE_BANNER', props: DEFAULTS });
+  });
+
+  test('normalizeComponents fills missing props with the defaults', () => {
+    const [n] = normalizeComponents([{ id: 'n', type: 'NOTICE_BANNER' }]);
+    expect(n.props).toEqual(DEFAULTS);
+  });
+
+  test('normalizeComponents repairs an unknown tone to promo and a non-boolean dismissible to true', () => {
+    const [n] = normalizeComponents([nb({ tone: 'loud', dismissible: 'no' })]);
+    expect(n.props).toEqual(DEFAULTS);
+  });
+
+  test('normalizeComponents keeps valid choices and empty text', () => {
+    const [n] = normalizeComponents([nb({ text: '', tone: 'alert', dismissible: false, linkLabel: 'More' })]);
+    expect(n.props).toEqual({ ...DEFAULTS, text: '', tone: 'alert', dismissible: false, linkLabel: 'More' });
+  });
+
+  test('validateContent accepts a valid banner at the limits', () => {
+    expect(validateContent({ layout: [nb({ text: 'a'.repeat(240), linkLabel: 'b'.repeat(40), link: { kind: 'url', href: 'https://shop.example.com' } })] }).ok).toBe(true);
+  });
+
+  test('validateContent rejects over-long text and link label', () => {
+    expect(validateContent({ layout: [nb({ text: 'a'.repeat(241) })] })).toEqual({ ok: false, error: 'layout: notice banner text is too long' });
+    expect(validateContent({ layout: [nb({ linkLabel: 'a'.repeat(41) })] })).toEqual({ ok: false, error: 'layout: notice banner link label is too long' });
+  });
+
+  test('validateContent rejects an unsafe link and an unknown tone', () => {
+    expect(validateContent({ layout: [nb({ link: { kind: 'url', href: 'javascript:alert(1)' } })] })).toEqual({
+      ok: false,
+      error: 'layout: notice banner link has an unsafe URL',
+    });
+    expect(validateContent({ layout: [nb({ tone: 'loud' })] })).toEqual({ ok: false, error: 'layout: block "n1" has an invalid tone' });
+  });
+
+  test('removePage clears a notice banner link to the removed page', () => {
+    const draft = {
+      components: [nb({ link: { kind: 'page', pageId: 'p1' } })],
+      pages: [{ id: 'p1', title: 'A', slug: 'a', components: [] }],
+      navigation: null,
+    } as unknown as Parameters<typeof removePage>[0];
+    const [n] = normalizeComponents(removePage(draft, 'p1').components);
+    expect(n.type === 'NOTICE_BANNER' && n.props.link).toBeNull();
+  });
+});

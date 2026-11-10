@@ -6,6 +6,7 @@ import { ProductGridBlock } from '@/components/builder/ProductGridBlock';
 import { HeroBlock } from '@/components/builder/HeroBlock';
 import { ImageBlock } from '@/components/builder/ImageBlock';
 import { ButtonBlock } from '@/components/builder/ButtonBlock';
+import { NoticeBannerBlock } from '@/components/builder/NoticeBannerBlock';
 import { DividerBlock } from '@/components/builder/DividerBlock';
 import { FeatureStripBlock } from '@/components/builder/FeatureStripBlock';
 import { FaqBlock } from '@/components/builder/FaqBlock';
@@ -75,6 +76,8 @@ const Block = ({ component, theme, publicKey, products, productsLoading, pages, 
       );
     case 'BUTTON':
       return <ButtonBlock {...component.props} layout={layout} theme={theme} pages={pages} basePath={basePath} interactive={interactive} />;
+    case 'NOTICE_BANNER':
+      return <NoticeBannerBlock {...component.props} storeKey={publicKey} blockId={component.id} layout={layout} pages={pages} basePath={basePath} interactive={interactive} />;
     case 'DIVIDER':
       return <DividerBlock {...component.props} layout={layout} theme={theme} />;
     case 'FEATURE_STRIP':
