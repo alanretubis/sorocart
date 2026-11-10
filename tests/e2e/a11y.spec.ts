@@ -294,7 +294,8 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
       await page.evaluate((s) => document.documentElement.classList.toggle('dark', s === 'dark'), scheme);
       await waitForStorefront(page, HERO_TITLE);
       await expect(page.getByRole('region', { name: 'Featured products' })).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Scroll right' })).toBeVisible();
+      // The arrows show from the sm width; below it touch scrolls the row.
+      if ((page.viewportSize()?.width ?? 0) >= 640) await expect(page.getByRole('button', { name: 'Scroll right' })).toBeVisible();
       await expectNoViolations(page, 'storefront');
     });
   }

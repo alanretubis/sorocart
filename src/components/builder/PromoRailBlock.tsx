@@ -19,6 +19,7 @@ interface PromoRailBlockProps extends PromoRailProps {
 // What a card with no colour of its own gets: light enough for dark text.
 const DEFAULT_CARD_BACKGROUND = '#f1f5f9';
 
+// Card headings sit under the rail heading (h3), or are the block's top headings (h2) when it has none.
 const CARD_CLASS = 'flex aspect-[2/3] w-64 shrink-0 snap-start flex-col gap-2 overflow-hidden rounded-lg p-4 text-left';
 // The ring is inset and explicitly currentColor (the base styles would otherwise tint it): that is the card's text colour, readable on the card's own background, and an outward ring would sit on the page (and be clipped by the scrolling track).
 const LINK_CLASS = 'no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-current focus-visible:outline-offset-[-4px]';
@@ -40,13 +41,14 @@ const CardImage = ({ src }: { src: string }) => {
   return <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} className="min-h-0 w-full flex-1 rounded-md object-cover" />;
 };
 
-const CardBody = ({ card, src }: { card: PromoCard; src: string | null }) => {
+const CardBody = ({ card, src, level }: { card: PromoCard; src: string | null; level: 2 | 3 }) => {
+  const Heading = level === 2 ? 'h2' : 'h3';
   const heading = card.heading.trim();
   const subline = card.subline.trim();
   const finePrint = card.finePrint.trim();
   return (
     <>
-      {heading && <h3 className="text-xl font-bold leading-tight break-words">{heading}</h3>}
+      {heading && <Heading className="text-xl font-bold leading-tight break-words">{heading}</Heading>}
       {subline && <p className="text-sm break-words">{subline}</p>}
       {src ? <CardImage src={src} /> : <div className="min-h-0 flex-1" />}
       {finePrint && <p className="text-xs break-words">{finePrint}</p>}
@@ -54,11 +56,11 @@ const CardBody = ({ card, src }: { card: PromoCard; src: string | null }) => {
   );
 };
 
-const PromoCardView = ({ item, interactive }: { item: UsableCard; interactive: boolean }) => {
+const PromoCardView = ({ item, interactive, level }: { item: UsableCard; interactive: boolean; level: 2 | 3 }) => {
   const { card, src, link } = item;
   const background = card.background ?? DEFAULT_CARD_BACKGROUND;
   const style = { backgroundColor: background, color: readableTextOn(background) };
-  const body = <CardBody card={card} src={src} />;
+  const body = <CardBody card={card} src={src} level={level} />;
   if (interactive && link) {
     return link.external ? (
       <a data-row-card="" href={link.href} target="_blank" rel="noopener noreferrer" className={`${CARD_CLASS} ${LINK_CLASS}`} style={style}>
@@ -90,7 +92,7 @@ export const PromoRailBlock = ({ heading, cards, layout, theme, pages, basePath,
     <BlockShell layout={layout} theme={theme} heading={title || undefined}>
       <ScrollRow label={title || 'Promotions'}>
         {usable.map((item) => (
-          <PromoCardView key={item.card.id} item={item} interactive={interactive} />
+          <PromoCardView key={item.card.id} item={item} interactive={interactive} level={title ? 3 : 2} />
         ))}
       </ScrollRow>
     </BlockShell>

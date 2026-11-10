@@ -33,6 +33,22 @@ const row = (props: Partial<ProductRowProps> = {}): StoreComponent => ({
 const cards = (page: Page): Locator => page.locator('[data-row-card]');
 const track = (page: Page): Locator => page.locator('[data-scroll-track]');
 const scrollLeft = (loc: Locator): Promise<number> => loc.evaluate((el) => el.scrollLeft);
+/** Below this width the arrows are hidden: touch scrolling is native and a card is never covered. */
+const ARROWS_FROM = 640;
+
+/** True when the element at a point 6px inside the card's edge, at mid height, is the card or inside it. */
+const reachesEdge = (c: Locator, edge: 'left' | 'right'): Promise<boolean> =>
+  c.evaluate((el, side) => {
+    const r = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(side === 'left' ? r.left + 6 : r.right - 6, r.top + r.height / 2);
+    return hit !== null && el.contains(hit);
+  }, edge);
+
+/** Scrolls a row to its end without the arrows (as touch does) and waits until it stops moving. */
+async function scrollToEndByTouch(t: Locator): Promise<void> {
+  await t.evaluate((el) => el.scrollTo({ left: el.scrollWidth, behavior: 'auto' }));
+  await expect.poll(() => t.evaluate((el) => Math.abs(el.scrollWidth - el.clientWidth - el.scrollLeft))).toBeLessThan(2);
+}
 
 test('a product row shows all products, then a picked selection in pick order, after publishing', async ({ owner }) => {
   const { page, api, publicKey } = owner;
@@ -100,7 +116,7 @@ test('deleting a picked product leaves the others and no error', async ({ owner 
   await expect(page.getByRole('heading', { name: 'Featured products' })).toHaveCount(0);
 });
 
-test('the row scrolls with the buttons and the page does not scroll sideways at 375 and 1280 px', async ({ owner }) => {
+test('the row scrolls (by touch at 375 px, with the arrow buttons at 1280 px) and the page never scrolls sideways', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   await addProducts(api, 'Rug', 12);
   await api.saveDraft({ components: [row()] });
@@ -112,9 +128,16 @@ test('the row scrolls with the buttons and the page does not scroll sideways at 
     await expect(cards(page)).toHaveCount(12);
     const left = page.getByRole('button', { name: 'Scroll left' });
     const right = page.getByRole('button', { name: 'Scroll right' });
+    expect(await noHorizontalOverflow(page)).toBe(true);
+    if (width < ARROWS_FROM) {
+      await expect(right).toBeHidden();
+      await expect(left).toBeHidden();
+      await scrollToEndByTouch(track(page));
+      expect(await noHorizontalOverflow(page)).toBe(true);
+      continue;
+    }
     await expect(right).toBeVisible();
     await expect(left).toHaveAttribute('aria-disabled', 'true');
-    expect(await noHorizontalOverflow(page)).toBe(true);
 
     await right.click();
     await expect.poll(() => scrollLeft(track(page))).toBeGreaterThan(100);
@@ -122,8 +145,9 @@ test('the row scrolls with the buttons and the page does not scroll sideways at 
     expect(await noHorizontalOverflow(page)).toBe(true);
 
     for (let i = 0; i < 12 && (await right.getAttribute('aria-disabled')) !== 'true'; i++) {
+      const before = await scrollLeft(track(page));
       await right.click();
-      await page.waitForTimeout(100);
+      await expect.poll(() => scrollLeft(track(page))).toBeGreaterThan(before);
     }
     await expect(right).toHaveAttribute('aria-disabled', 'true');
     expect(await noHorizontalOverflow(page)).toBe(true);
@@ -171,6 +195,7 @@ test('the row is a labelled region that Tab reaches and the arrow keys scroll, w
 
 test('the arrows do not cover the first or last card', async ({ owner }) => {
   const { page, api, publicKey } = owner;
+  test.skip((page.viewportSize()?.width ?? 0) < ARROWS_FROM, 'the arrows are hidden on narrow screens; the 375 px test covers the cards there');
   await addProducts(api, 'Mug', 12);
   await api.saveDraft({ components: [row()] });
   await api.publish();
@@ -191,8 +216,9 @@ test('the arrows do not cover the first or last card', async ({ owner }) => {
 
   expect(await reaches(cards(page).first(), 'left')).toBe(true);
   for (let i = 0; i < 12 && (await right.getAttribute('aria-disabled')) !== 'true'; i++) {
+    const before = await scrollLeft(track(page));
     await right.click();
-    await page.waitForTimeout(100);
+    await expect.poll(() => scrollLeft(track(page))).toBeGreaterThan(before);
   }
   await expect(right).toHaveAttribute('aria-disabled', 'true');
   expect(await reaches(cards(page).last(), 'right')).toBe(true);
@@ -330,7 +356,7 @@ test('an unsafe card link is refused by the server and the draft is unchanged', 
   expect(stored?.type === 'PROMO_RAIL' && stored.props.cards.map((c) => c.link)).toEqual([{ kind: 'url', href: 'https://example.com/ok' }]);
 });
 
-test('the rail scrolls with its buttons and the page does not scroll sideways at 375 px', async ({ owner }) => {
+test('the rail scrolls (by touch at 375 px, with the buttons at 1280 px), never moves the page sideways, and shows about five cards at 1280 px', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   await api.saveDraft({ components: [rail(Array.from({ length: 8 }, (_, i) => card(`c${i}`, { subline: 'A line of text', background: '#e0f2fe' })))] });
   await api.publish();
@@ -341,9 +367,16 @@ test('the rail scrolls with its buttons and the page does not scroll sideways at
     await expect(cards(page)).toHaveCount(8);
     const left = page.getByRole('button', { name: 'Scroll left' });
     const right = page.getByRole('button', { name: 'Scroll right' });
+    expect(await noHorizontalOverflow(page)).toBe(true);
+    if (width < ARROWS_FROM) {
+      await expect(right).toBeHidden();
+      await expect(left).toBeHidden();
+      await scrollToEndByTouch(track(page));
+      expect(await noHorizontalOverflow(page)).toBe(true);
+      continue;
+    }
     await expect(right).toBeVisible();
     await expect(left).toHaveAttribute('aria-disabled', 'true');
-    expect(await noHorizontalOverflow(page)).toBe(true);
     await right.click();
     await expect.poll(() => scrollLeft(track(page))).toBeGreaterThan(100);
     await expect(left).not.toHaveAttribute('aria-disabled', 'true');
@@ -370,6 +403,7 @@ test('the rail scrolls with its buttons and the page does not scroll sideways at
 
 test('the arrows do not intercept a click on the first or last promo card', async ({ owner }) => {
   const { page, api, publicKey } = owner;
+  test.skip((page.viewportSize()?.width ?? 0) < ARROWS_FROM, 'the arrows are hidden on narrow screens; the 375 px test covers the cards there');
   await api.saveDraft({
     pages: [ABOUT],
     components: [rail(Array.from({ length: 8 }, (_, i) => card(`c${i}`, { link: { kind: 'page', pageId: 'about-id' } })))],
@@ -447,3 +481,26 @@ test('Tab visits the linked promo cards in order and each shows a visible focus 
     await page.keyboard.press('Tab');
   }
 });
+
+for (const kind of ['product row', 'promo rail'] as const) {
+  test(`at 375 px the first ${kind} card is reachable at both edges, with no arrow over it, and the track is a named group`, async ({ owner }) => {
+    const { page, api, publicKey } = owner;
+    if (kind === 'product row') {
+      await addProducts(api, 'Basket', 6);
+      await api.saveDraft({ components: [row()] });
+    } else {
+      await api.saveDraft({ pages: [ABOUT], components: [rail(Array.from({ length: 6 }, (_, i) => card(`c${i}`, { link: { kind: 'page', pageId: 'about-id' } })))] });
+    }
+    await api.publish();
+    await page.setViewportSize({ width: 375, height: 800 });
+    await page.goto(`/store/${publicKey}`);
+    await expect(cards(page)).toHaveCount(6);
+    await expect(track(page)).toHaveAttribute('tabindex', '0');
+    await expect(page.getByRole('group', { name: kind === 'product row' ? 'Featured products' : 'Deals' })).toHaveAttribute('data-scroll-track', '');
+    expect(await reachesEdge(cards(page).first(), 'left')).toBe(true);
+    expect(await reachesEdge(cards(page).first(), 'right')).toBe(true);
+    await scrollToEndByTouch(track(page));
+    expect(await reachesEdge(cards(page).last(), 'left')).toBe(true);
+    expect(await reachesEdge(cards(page).last(), 'right')).toBe(true);
+  });
+}

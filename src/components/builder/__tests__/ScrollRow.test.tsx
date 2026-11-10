@@ -112,6 +112,15 @@ describe('ScrollRow', () => {
     expect((scrollBy.mock.calls[0][0] as ScrollToOptions).behavior).toBe('auto');
   });
 
+  it('the focusable track is a group with the same name as the region, so the tab stop is named', () => {
+    overflow();
+    render(row());
+    const track = screen.getByRole('group', { name: 'Featured products' });
+    expect(track).toHaveAttribute('data-scroll-track');
+    expect(track).toHaveAttribute('tabindex', '0');
+    expect(screen.getByRole('region', { name: 'Featured products' })).toContainElement(track);
+  });
+
   it('after scrolling, button disabled states update', () => {
     overflow();
     render(row());

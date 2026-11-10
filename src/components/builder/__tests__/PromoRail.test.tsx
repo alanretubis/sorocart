@@ -60,6 +60,15 @@ describe('PromoRailBlock', () => {
     expect(screen.getByRole('region', { name: 'This week' })).toBeInTheDocument();
   });
 
+  test('card headings are h2 when the rail has no heading, and h3 under a rail heading', () => {
+    const { unmount } = renderBlock(rail([pc('a')], ''));
+    expect(screen.getByRole('heading', { level: 2, name: 'Card a' })).toBeInTheDocument();
+    unmount();
+    renderBlock(rail([pc('a')], 'Deals'));
+    expect(screen.getByRole('heading', { level: 2, name: 'Deals' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Card a' })).toBeInTheDocument();
+  });
+
   test('cards are tall (2:3), fixed in width, and snap in the row', () => {
     renderBlock(rail([pc('a')]));
     const card = screen.getByText('Card a').closest('[data-row-card]');
