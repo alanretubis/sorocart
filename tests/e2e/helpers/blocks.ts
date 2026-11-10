@@ -1,4 +1,4 @@
-import type { Locator, Page, TestInfo } from '@playwright/test';
+import { expect, type Locator, type Page, type TestInfo } from '@playwright/test';
 import type { BlockLayout, StoreComponent } from '../../../src/types/store';
 import { computedStyle, rectOf } from './layout';
 
@@ -56,6 +56,17 @@ export async function openBuilder(page: Page, blockCount: number): Promise<void>
   await page.goto('/');
   await page.getByRole('heading', { name: /^Editing:/ }).waitFor();
   if (blockCount > 0) await canvasCells(page).nth(blockCount - 1).waitFor();
+}
+
+/**
+ * From xl (1280 px) the store sections (Publish, Pages, ... Manage Products) share the right
+ * pane with a selected block's settings and show only when no block is selected, so this
+ * closes those settings first. Below xl the sections are always in the sidebar: no-op.
+ */
+export async function showStoreSections(page: Page): Promise<void> {
+  const panel = page.locator('#builder-settings [data-settings-panel]');
+  if ((await panel.count()) > 0) await panel.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('button', { name: 'Publish', exact: true })).toBeVisible();
 }
 
 // ---- Public storefront ----

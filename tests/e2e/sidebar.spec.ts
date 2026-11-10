@@ -5,14 +5,21 @@ import { reviewShot } from './helpers/review-shots';
 
 const sidebar = (page: import('@playwright/test').Page) => page.locator('#builder-sidebar');
 
-test('the sidebar starts open and holds the management sections with the palette last', async ({ owner }) => {
+test('the sidebar starts open and holds the palette last, with the management sections in it below xl and in the settings pane from xl', async ({ owner }, info) => {
   const { page, api } = owner;
   await api.saveDraft({ components: ordered([hero('a', 'Alpha')]) });
   await openBuilder(page, 1);
   await expect(sidebar(page)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Hide sidebar' })).toHaveAttribute('aria-expanded', 'true');
   const headings = await sidebar(page).locator('h3').allTextContents();
-  expect(headings.slice(-2)).toEqual(['Manage Products', 'Add Component']);
+  if (isDesktop(info)) {
+    // The desktop project runs at 1280 px (xl): the sidebar is the library only.
+    expect(headings).toEqual(['Add Component']);
+    const pane = await page.locator('#builder-settings').locator('h3').allTextContents();
+    expect(pane).toEqual(['Publish', 'Pages', 'Navigation', 'Dashboard', 'Store Theme', 'Manage Products']);
+  } else {
+    expect(headings.slice(-2)).toEqual(['Manage Products', 'Add Component']);
+  }
   await expect(sidebar(page).getByRole('button', { name: 'Add Hero' })).toBeVisible();
 });
 

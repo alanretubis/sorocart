@@ -332,9 +332,12 @@ test.describe('stale exceptions', () => {
     await seedMixedStore(api);
     await openBuilder(page, 5);
     await expect(canvasCell(page, PRODUCT_NAME)).toBeVisible();
+    // At xl Manage Products shows in the right pane only while no block is selected, so its
+    // exceptions are probed before the settings open, and the settings' one after.
+    expect(await staleExceptions(page, byId('A11Y-007', 'A11Y-008'))).toEqual([]);
     await page.getByRole('button', { name: 'Edit hero block' }).click();
     await expect(page.getByRole('tab', { name: 'Layout' })).toBeVisible();
-    expect(await staleExceptions(page, byId('A11Y-007', 'A11Y-008', 'A11Y-009'))).toEqual([]);
+    expect(await staleExceptions(page, byId('A11Y-009'))).toEqual([]);
   });
 });
 

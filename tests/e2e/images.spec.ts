@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { hero, openBuilder, ordered } from './helpers/blocks';
+import { hero, openBuilder, ordered, showStoreSections } from './helpers/blocks';
 import { computedStyle, contrastRatio, parseColor } from './helpers/layout';
 import type { StoreComponent } from '../../src/types/store';
 
@@ -51,6 +51,7 @@ test('an owner adds an image block, publishes, and the public page shows it', as
   await expect.poll(async () => firstImageUrl((await api.readDraft()).components)).toBe(IMAGE_URL);
   await expect(page.getByRole('img', { name: alt })).toBeVisible();
 
+  await showStoreSections(page);
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
   await expect(page.getByText('Store published')).toBeVisible();
 
