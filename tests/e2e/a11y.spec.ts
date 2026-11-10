@@ -230,6 +230,41 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
     });
   }
 
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`a store with a feature strip, an FAQ and testimonials, in ${scheme} mode`, async ({ owner }) => {
+      const { page, api, publicKey } = owner;
+      const items = (n: number) => Array.from({ length: n }, (_, i) => i);
+      await api.saveDraft({
+        components: ordered([
+          hero('h', HERO_TITLE),
+          {
+            id: 'fs',
+            position: 0,
+            type: 'FEATURE_STRIP',
+            props: { items: items(3).map((i) => ({ id: `f${i}`, icon: (['truck', 'gift', 'headset'] as const)[i], title: `Feature ${i + 1}`, text: 'A short line about it.' })) },
+          },
+          { id: 'fq', position: 0, type: 'FAQ', props: { heading: 'Questions', items: items(2).map((i) => ({ id: `q${i}`, question: `Question ${i + 1}?`, answer: 'An answer.\nOn two lines.' })) } },
+          {
+            id: 'ts',
+            position: 0,
+            type: 'TESTIMONIALS',
+            props: { heading: 'Kind words', items: items(2).map((i) => ({ id: `t${i}`, quote: 'Lovely.', name: `Customer ${i + 1}`, place: 'Oslo' })) },
+          },
+        ]),
+      });
+      await api.publish();
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(`/store/${publicKey}`);
+      await page.evaluate((s) => document.documentElement.classList.toggle('dark', s === 'dark'), scheme);
+      await waitForStorefront(page, HERO_TITLE);
+      await expect(page.getByRole('heading', { name: 'Kind words' })).toBeVisible();
+      // Open one answer so the open state is scanned too.
+      await page.locator('details summary').first().click();
+      await expect(page.getByText('On two lines.').first()).toBeVisible();
+      await expectNoViolations(page, 'storefront');
+    });
+  }
+
   test('the draft preview', async ({ owner }) => {
     const { page, api, publicKey } = owner;
     await seedMixedStore(api);

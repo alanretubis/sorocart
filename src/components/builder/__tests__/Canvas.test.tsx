@@ -679,6 +679,20 @@ describe('selection and the settings slot', () => {
       expect(onSelect).not.toHaveBeenCalled();
     });
 
+    test('clicking an FAQ question toggles it and does not select the block', async () => {
+      const slot = makeSlot();
+      const onSelect = jest.fn();
+      const faq = createComponent('FAQ', 'f', 0);
+      render(<Canvas {...props([faq])} settingsSlot={slot} onSelect={onSelect} />);
+      const cell = screen.getByRole('button', { name: 'Edit faq block' }).closest('[data-block-cell]') as HTMLElement;
+      const summary = cell.querySelector('summary') as HTMLElement;
+      const details = summary.closest('details') as HTMLDetailsElement;
+      expect(details.open).toBe(false);
+      await userEvent.click(summary);
+      expect(details.open).toBe(true);
+      expect(onSelect).not.toHaveBeenCalled();
+    });
+
     test('without a slot a click does not select', async () => {
       const onSelect = jest.fn();
       render(<Canvas {...props(mk())} onSelect={onSelect} />);

@@ -6,6 +6,10 @@ import {
   ButtonStyle,
   DividerHeight,
   DividerKind,
+  FaqItem,
+  FeatureIcon,
+  FeatureItem,
+  TestimonialItem,
   GridColumns,
   ImageAspect,
   LinkTarget,
@@ -38,11 +42,17 @@ export const MAX_CONTENT = 5000;
 export const MAX_URL = 2048;
 export const MAX_ALT = 200;
 export const MAX_CAPTION = 200;
+export const MAX_FEATURES = 6;
+export const MAX_FEATURE_TEXT = 160;
+export const MAX_FAQ = 12;
+export const MAX_ANSWER = 1000;
+export const MAX_TESTIMONIALS = 6;
+export const MAX_QUOTE = 400;
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
-const BLOCK_TYPES: ComponentType[] = ['HERO', 'PRODUCT_GRID', 'TEXT_BLOCK', 'CONTACT_FORM', 'IMAGE', 'BUTTON', 'DIVIDER'];
+const BLOCK_TYPES: ComponentType[] = ['HERO', 'PRODUCT_GRID', 'TEXT_BLOCK', 'CONTACT_FORM', 'IMAGE', 'BUTTON', 'DIVIDER', 'FEATURE_STRIP', 'FAQ', 'TESTIMONIALS'];
 const isBlockType = (v: unknown): v is ComponentType => BLOCK_TYPES.includes(v as ComponentType);
 
 export const GRID_COLUMNS: readonly GridColumns[] = [2, 3, 4, 5];
@@ -63,6 +73,22 @@ export const isDividerKind = (v: unknown): v is DividerKind => DIVIDER_KINDS.som
 export const DIVIDER_HEIGHTS: readonly DividerHeight[] = ['sm', 'md', 'lg'];
 export const isDividerHeight = (v: unknown): v is DividerHeight => DIVIDER_HEIGHTS.some((h) => h === v);
 
+export const FEATURE_ICONS: readonly FeatureIcon[] = ['truck', 'rotate-ccw', 'shield-check', 'headset', 'gift', 'leaf', 'star', 'tag'];
+export const isFeatureIcon = (v: unknown): v is FeatureIcon => FEATURE_ICONS.some((i) => i === v);
+
+// Items are kept only when they carry a string id; fields the type does not name are dropped.
+function normalizeItems<T extends { id: string }>(raw: unknown, make: (id: string, p: Obj) => T): T[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((r) => (isObj(r) && typeof r.id === 'string' && r.id !== '' ? [make(r.id, r)] : []));
+}
+const featureItem = (id: string, p: Obj): FeatureItem => ({ id, icon: isFeatureIcon(p.icon) ? p.icon : 'star', title: str(p.title), text: str(p.text) });
+const faqItem = (id: string, p: Obj): FaqItem => ({ id, question: str(p.question), answer: str(p.answer) });
+const testimonialItem = (id: string, p: Obj): TestimonialItem => ({ id, quote: str(p.quote), name: str(p.name), place: str(p.place) });
+
+// Item ids only need to be unique within a block; the fallback covers environments without randomUUID.
+const newItemId = (): string =>
+  typeof globalThis.crypto?.randomUUID === 'function' ? globalThis.crypto.randomUUID() : `i${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+
 export function createComponent(type: ComponentType, id: string, position: number): StoreComponent {
   switch (type) {
     case 'HERO':
@@ -79,6 +105,45 @@ export function createComponent(type: ComponentType, id: string, position: numbe
       return { id, position, type, props: { label: 'Shop now', link: null, style: 'solid', size: 'md', align: 'center' } };
     case 'DIVIDER':
       return { id, position, type, props: { kind: 'line', height: 'md' } };
+    case 'FEATURE_STRIP':
+      return {
+        id,
+        position,
+        type,
+        props: {
+          items: [
+            { id: newItemId(), icon: 'truck', title: 'Fast delivery', text: 'Orders ship quickly and arrive on time.' },
+            { id: newItemId(), icon: 'rotate-ccw', title: 'Easy returns', text: 'Changed your mind? Send it back.' },
+            { id: newItemId(), icon: 'shield-check', title: 'Secure payments', text: 'Every payment is protected.' },
+          ],
+        },
+      };
+    case 'FAQ':
+      return {
+        id,
+        position,
+        type,
+        props: {
+          heading: 'Frequently asked questions',
+          items: [
+            { id: newItemId(), question: 'How long does delivery take?', answer: 'Most orders arrive within a few days.' },
+            { id: newItemId(), question: 'Can I return an item?', answer: 'Yes, within 30 days of delivery.' },
+          ],
+        },
+      };
+    case 'TESTIMONIALS':
+      return {
+        id,
+        position,
+        type,
+        props: {
+          heading: 'What customers say',
+          items: [
+            { id: newItemId(), quote: 'Quick delivery and lovely quality.', name: 'Alex', place: 'Lisbon' },
+            { id: newItemId(), quote: 'Everything I ordered was just as described.', name: 'Sam', place: 'Toronto' },
+          ],
+        },
+      };
   }
 }
 
@@ -189,6 +254,22 @@ function normalizeBase(raw: unknown, index: number): StoreComponent | null {
         position,
         type: 'DIVIDER',
         props: { kind: isDividerKind(p.kind) ? p.kind : 'line', height: isDividerHeight(p.height) ? p.height : 'md' },
+      };
+    case 'FEATURE_STRIP':
+      return { id, position, type: 'FEATURE_STRIP', props: { items: normalizeItems(p.items, featureItem) } };
+    case 'FAQ':
+      return {
+        id,
+        position,
+        type: 'FAQ',
+        props: { heading: typeof p.heading === 'string' ? p.heading : 'Frequently asked questions', items: normalizeItems(p.items, faqItem) },
+      };
+    case 'TESTIMONIALS':
+      return {
+        id,
+        position,
+        type: 'TESTIMONIALS',
+        props: { heading: typeof p.heading === 'string' ? p.heading : 'What customers say', items: normalizeItems(p.items, testimonialItem) },
       };
   }
 }
@@ -318,6 +399,49 @@ function checkLink(target: LinkTarget | null, where: string): string | null {
   return target?.kind === 'url' && !safeHref(target.href) ? `${where} has an unsafe URL` : null;
 }
 
+type ItemBlock = Extract<StoreComponent, { type: 'FEATURE_STRIP' | 'FAQ' | 'TESTIMONIALS' }>;
+
+// Limits, lengths, unique item ids and the raw input's list and icons; normalizing repairs these, so the sent values are checked.
+function checkItemBlock(b: ItemBlock, rawProps: unknown, where: string): string | null {
+  const rawItems = isObj(rawProps) ? rawProps.items : undefined;
+  if (rawItems !== undefined && !Array.isArray(rawItems)) return `${where}: block "${b.id}" items must be a list`;
+  const tooLong = (v: string, max: number) => v.length > max;
+  const ids = new Set<string>();
+  for (const item of b.props.items) {
+    if (ids.has(item.id)) return `${where}: duplicate item id "${item.id}"`;
+    ids.add(item.id);
+  }
+  switch (b.type) {
+    case 'FEATURE_STRIP':
+      if (b.props.items.length > MAX_FEATURES) return `${where}: feature strip has more than ${MAX_FEATURES} items`;
+      if (Array.isArray(rawItems) && rawItems.some((r) => isObj(r) && r.icon !== undefined && !isFeatureIcon(r.icon))) {
+        return `${where}: block "${b.id}" has an invalid icon`;
+      }
+      for (const item of b.props.items) {
+        if (tooLong(item.title, MAX_LABEL)) return `${where}: feature strip title is too long`;
+        if (tooLong(item.text, MAX_FEATURE_TEXT)) return `${where}: feature strip text is too long`;
+      }
+      return null;
+    case 'FAQ':
+      if (tooLong(b.props.heading, MAX_TITLE)) return `${where}: faq heading is too long`;
+      if (b.props.items.length > MAX_FAQ) return `${where}: faq has more than ${MAX_FAQ} items`;
+      for (const item of b.props.items) {
+        if (tooLong(item.question, MAX_TITLE)) return `${where}: faq question is too long`;
+        if (tooLong(item.answer, MAX_ANSWER)) return `${where}: faq answer is too long`;
+      }
+      return null;
+    case 'TESTIMONIALS':
+      if (tooLong(b.props.heading, MAX_TITLE)) return `${where}: testimonials heading is too long`;
+      if (b.props.items.length > MAX_TESTIMONIALS) return `${where}: testimonials has more than ${MAX_TESTIMONIALS} items`;
+      for (const item of b.props.items) {
+        if (tooLong(item.quote, MAX_QUOTE)) return `${where}: testimonials quote is too long`;
+        if (tooLong(item.name, MAX_LABEL)) return `${where}: testimonials name is too long`;
+        if (tooLong(item.place, MAX_LABEL)) return `${where}: testimonials place is too long`;
+      }
+      return null;
+  }
+}
+
 function checkBlocks(raw: unknown, where: string): { error: string } | { blocks: StoreComponent[] } {
   if (!Array.isArray(raw)) return { error: `${where} must be a list` };
   if (raw.some((b) => !isObj(b) || !isBlockType(b.type))) return { error: `${where} has an unknown block type` };
@@ -387,6 +511,13 @@ function checkBlocks(raw: unknown, where: string): { error: string } | { blocks:
           if (rawProps.kind !== undefined && !isDividerKind(rawProps.kind)) return { error: `${where}: block "${b.id}" has an invalid kind` };
           if (rawProps.height !== undefined && !isDividerHeight(rawProps.height)) return { error: `${where}: block "${b.id}" has an invalid height` };
         }
+        break;
+      }
+      case 'FEATURE_STRIP':
+      case 'FAQ':
+      case 'TESTIMONIALS': {
+        const error = checkItemBlock(b, (raw[i] as Obj).props, where);
+        if (error) return { error };
         break;
       }
       case 'CONTACT_FORM':

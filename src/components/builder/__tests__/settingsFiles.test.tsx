@@ -11,12 +11,15 @@ const LABELS: Array<[ComponentType, string[]]> = [
   ['IMAGE', ['Image address', 'Alt text', 'Caption', 'Aspect ratio']],
   ['BUTTON', ['Button label', 'Link', 'Style', 'Size', 'Alignment']],
   ['DIVIDER', ['Kind', 'Height']],
+  ['FEATURE_STRIP', ['Icon', 'Title', 'Text']],
+  ['FAQ', ['Heading', 'Question', 'Answer']],
+  ['TESTIMONIALS', ['Heading', 'Quote', 'Name', 'Place']],
 ];
 
 test.each(LABELS)('%s settings expose the same field labels', (type, labels) => {
   const block = createComponent(type, 'b', 0);
   render(<BlockSettings component={block} pages={[]} onChange={jest.fn()} />);
-  for (const label of labels) expect(screen.getByLabelText(label)).toBeInTheDocument();
+  for (const label of labels) expect(screen.getAllByLabelText(label)[0]).toBeInTheDocument();
 });
 
 import { HeroSettings } from '@/components/builder/settings/HeroSettings';
@@ -26,6 +29,9 @@ import { ContactFormSettings } from '@/components/builder/settings/ContactFormSe
 import { ImageSettings } from '@/components/builder/settings/ImageSettings';
 import { ButtonSettings } from '@/components/builder/settings/ButtonSettings';
 import { DividerSettings } from '@/components/builder/settings/DividerSettings';
+import { FeatureStripSettings } from '@/components/builder/settings/FeatureStripSettings';
+import { FaqSettings } from '@/components/builder/settings/FaqSettings';
+import { TestimonialsSettings } from '@/components/builder/settings/TestimonialsSettings';
 import { LayoutSettings } from '@/components/builder/settings/LayoutSettings';
 
 test.each([
@@ -36,6 +42,9 @@ test.each([
   ['ImageSettings', ImageSettings],
   ['ButtonSettings', ButtonSettings],
   ['DividerSettings', DividerSettings],
+  ['FeatureStripSettings', FeatureStripSettings],
+  ['FaqSettings', FaqSettings],
+  ['TestimonialsSettings', TestimonialsSettings],
   ['LayoutSettings', LayoutSettings],
 ])('%s is exported as a function component', (_name, component) => {
   expect(typeof component).toBe('function');

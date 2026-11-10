@@ -1,4 +1,4 @@
-import { Image as ImageIcon, Mail, Megaphone, Minus, MousePointerClick, ShoppingBag, Type, type LucideIcon } from 'lucide-react';
+import { CircleHelp, Image as ImageIcon, LayoutGrid, Mail, Megaphone, Minus, MousePointerClick, Quote, ShoppingBag, Type, type LucideIcon } from 'lucide-react';
 import type { ComponentType } from '@/types/store';
 
 export type LibraryGroup = 'banners' | 'products' | 'content' | 'media' | 'forms' | 'page';
@@ -58,6 +58,33 @@ export const LIBRARY: readonly LibraryEntry[] = [
     group: 'content',
     keywords: ['paragraph', 'copy', 'about', 'heading'],
     icon: Type,
+  },
+  {
+    type: 'FEATURE_STRIP',
+    name: 'Feature Strip',
+    label: 'Add Feature Strip',
+    description: 'A row of short benefits, each with an icon, such as delivery or returns.',
+    group: 'content',
+    keywords: ['delivery', 'returns', 'benefits'],
+    icon: LayoutGrid,
+  },
+  {
+    type: 'FAQ',
+    name: 'FAQ',
+    label: 'Add FAQ',
+    description: 'Questions with answers that open and close.',
+    group: 'content',
+    keywords: ['questions', 'help'],
+    icon: CircleHelp,
+  },
+  {
+    type: 'TESTIMONIALS',
+    name: 'Testimonials',
+    label: 'Add Testimonials',
+    description: 'Quotes from happy customers, with their names.',
+    group: 'content',
+    keywords: ['reviews', 'quotes'],
+    icon: Quote,
   },
   {
     type: 'IMAGE',

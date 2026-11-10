@@ -43,6 +43,7 @@ test('add appends createItem() and calls onChange', () => {
   const { onChange } = setup(items);
   fireEvent.click(screen.getByRole('button', { name: 'Add row' }));
   expect(onChange).toHaveBeenCalledWith([items[0], row('new', '')]);
+  expect((onChange.mock.calls[0][0] as Row[])[0]).toBe(items[0]);
 });
 
 test('add is disabled at max and shows the limit text', () => {
@@ -60,6 +61,67 @@ test('remove drops only that item and keeps the others\' ids', () => {
   const { onChange } = setup(items);
   fireEvent.click(screen.getByRole('button', { name: 'Remove B' }));
   expect(onChange).toHaveBeenCalledWith([items[0], items[2]]);
+  const next = onChange.mock.calls[0][0] as Row[];
+  expect(next[0]).toBe(items[0]);
+  expect(next[1]).toBe(items[2]);
+});
+
+test('more items than max render without crashing; add stays disabled and the limit shows', () => {
+  const { onChange } = setup([row('a', 'A'), row('b', 'B'), row('c', 'C')], 2);
+  expect(screen.getAllByRole('textbox')).toHaveLength(3);
+  expect(screen.getByRole('button', { name: 'Add row' })).toBeDisabled();
+  expect(screen.getByText('Limit of 2 reached')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Add row' }));
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+describe('focus after a removal', () => {
+  const Harness = () => {
+    const [items, setItems] = useState<Row[]>([row('a', 'A'), row('b', 'B'), row('c', 'C')]);
+    return (
+      <ItemListEditor<Row>
+        label="Rows"
+        items={items}
+        max={5}
+        addLabel="Add row"
+        createItem={() => row('new', '')}
+        itemName={nameOf}
+        onChange={setItems}
+        renderItem={(r, update, i) => <input aria-label={`Text for row ${i + 1}`} value={r.text} onChange={(e) => update({ text: e.target.value })} />}
+      />
+    );
+  };
+
+  test('removing a row moves focus to the next row\'s drag handle', async () => {
+    render(<Harness />);
+    await userEvent.click(screen.getByRole('button', { name: 'Remove B' }));
+    expect(screen.queryByText('B')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Drag to reorder C' })).toHaveFocus();
+  });
+
+  test('removing the first of several focuses the new first handle', async () => {
+    render(<Harness />);
+    await userEvent.click(screen.getByRole('button', { name: 'Remove A' }));
+    expect(screen.getByRole('button', { name: 'Drag to reorder B' })).toHaveFocus();
+  });
+
+  test('removing the last row focuses the add button', async () => {
+    render(<Harness />);
+    await userEvent.click(screen.getByRole('button', { name: 'Remove C' }));
+    expect(screen.getByRole('button', { name: 'Add row' })).toHaveFocus();
+  });
+
+  test('removing the only row focuses the add button', async () => {
+    const Single = () => {
+      const [items, setItems] = useState<Row[]>([row('a', 'A')]);
+      return (
+        <ItemListEditor<Row> label="Rows" items={items} max={5} addLabel="Add row" createItem={() => row('new', '')} itemName={nameOf} onChange={setItems} renderItem={() => null} />
+      );
+    };
+    render(<Single />);
+    await userEvent.click(screen.getByRole('button', { name: 'Remove A' }));
+    expect(screen.getByRole('button', { name: 'Add row' })).toHaveFocus();
+  });
 });
 
 test('editing through update patches only that item', () => {

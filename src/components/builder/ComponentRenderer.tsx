@@ -7,6 +7,9 @@ import { HeroBlock } from '@/components/builder/HeroBlock';
 import { ImageBlock } from '@/components/builder/ImageBlock';
 import { ButtonBlock } from '@/components/builder/ButtonBlock';
 import { DividerBlock } from '@/components/builder/DividerBlock';
+import { FeatureStripBlock } from '@/components/builder/FeatureStripBlock';
+import { FaqBlock } from '@/components/builder/FaqBlock';
+import { TestimonialsBlock } from '@/components/builder/TestimonialsBlock';
 import { ContactFormBlock } from '@/components/builder/ContactFormBlock';
 
 interface Props {
@@ -74,6 +77,12 @@ const Block = ({ component, theme, publicKey, products, productsLoading, pages, 
       return <ButtonBlock {...component.props} layout={layout} theme={theme} pages={pages} basePath={basePath} interactive={interactive} />;
     case 'DIVIDER':
       return <DividerBlock {...component.props} layout={layout} theme={theme} />;
+    case 'FEATURE_STRIP':
+      return <FeatureStripBlock {...component.props} layout={layout} theme={theme} interactive={interactive} />;
+    case 'FAQ':
+      return <FaqBlock {...component.props} layout={layout} theme={theme} interactive={interactive} />;
+    case 'TESTIMONIALS':
+      return <TestimonialsBlock {...component.props} layout={layout} theme={theme} interactive={interactive} />;
     case 'CONTACT_FORM':
       return <ContactFormBlock publicKey={publicKey} heading={component.props.heading} intro={component.props.intro} layout={layout} />;
     default:

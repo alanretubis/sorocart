@@ -530,3 +530,107 @@ describe('button and divider fields', () => {
     expect(b.type === 'BUTTON' && b.props.link).toBeNull();
   });
 });
+
+describe('feature strip, FAQ and testimonials fields', () => {
+  const block = (type: string, props: Record<string, unknown>, id = 'x1') => ({ id, position: 0, type, props });
+  const strip = (items: unknown, id = 'f1') => block('FEATURE_STRIP', { items }, id);
+  const faq = (props: Record<string, unknown> = {}, id = 'q1') => block('FAQ', { heading: 'FAQ', items: [], ...props }, id);
+  const tm = (props: Record<string, unknown> = {}, id = 't1') => block('TESTIMONIALS', { heading: 'Say', items: [], ...props }, id);
+  const fItem = (id: string, extra: Record<string, unknown> = {}) => ({ id, icon: 'truck', title: 'T', text: 'x', ...extra });
+  const qItem = (id: string, extra: Record<string, unknown> = {}) => ({ id, question: 'Q?', answer: 'A.', ...extra });
+  const tItem = (id: string, extra: Record<string, unknown> = {}) => ({ id, quote: 'Great', name: 'Ann', place: 'Oslo', ...extra });
+  const many = (n: number, make: (id: string) => unknown) => Array.from({ length: n }, (_, i) => make(`i${i}`));
+
+  test('createComponent builds the defaults', () => {
+    const s = createComponent('FEATURE_STRIP', 'x', 0);
+    expect(s.type === 'FEATURE_STRIP' && s.props.items.map((i) => [i.icon, i.title])).toEqual([
+      ['truck', 'Fast delivery'],
+      ['rotate-ccw', 'Easy returns'],
+      ['shield-check', 'Secure payments'],
+    ]);
+    expect(s.type === 'FEATURE_STRIP' && s.props.items.every((i) => i.id && i.text.length > 0)).toBe(true);
+    expect(s.type === 'FEATURE_STRIP' && new Set(s.props.items.map((i) => i.id)).size).toBe(3);
+    const f = createComponent('FAQ', 'x', 0);
+    expect(f.type === 'FAQ' && f.props.heading).toBe('Frequently asked questions');
+    expect(f.type === 'FAQ' && f.props.items).toHaveLength(2);
+    expect(f.type === 'FAQ' && f.props.items.every((i) => i.id && i.question && i.answer)).toBe(true);
+    const t = createComponent('TESTIMONIALS', 'x', 0);
+    expect(t.type === 'TESTIMONIALS' && t.props.heading).toBe('What customers say');
+    expect(t.type === 'TESTIMONIALS' && t.props.items).toHaveLength(2);
+    expect(t.type === 'TESTIMONIALS' && t.props.items.every((i) => i.id && i.quote && i.name)).toBe(true);
+  });
+
+  test('normalizeComponents repairs a missing items list to [], an unknown icon to star, drops items without an id and unknown fields', () => {
+    const [s, f, t] = normalizeComponents([
+      block('FEATURE_STRIP', {}, 'f1'),
+      block('FAQ', { items: 'no' }, 'q1'),
+      block('TESTIMONIALS', { heading: 3 }, 't1'),
+    ]);
+    expect(s.props).toEqual({ items: [] });
+    expect(f.props).toEqual({ heading: 'Frequently asked questions', items: [] });
+    expect(t.props).toEqual({ heading: 'What customers say', items: [] });
+    const [s2, f2, t2] = normalizeComponents([
+      strip([fItem('a', { icon: 'rocket', extra: 1 }), { icon: 'tag', title: 'no id' }, 7, fItem('b', { text: 4 })]),
+      faq({ items: [qItem('a', { junk: true }), { question: 'no id' }] }),
+      tm({ items: [tItem('a', { junk: true }), null] }),
+    ]);
+    expect(s2.props).toEqual({
+      items: [
+        { id: 'a', icon: 'star', title: 'T', text: 'x' },
+        { id: 'b', icon: 'truck', title: 'T', text: '' },
+      ],
+    });
+    expect(f2.props).toEqual({ heading: 'FAQ', items: [{ id: 'a', question: 'Q?', answer: 'A.' }] });
+    expect(t2.props).toEqual({ heading: 'Say', items: [{ id: 'a', quote: 'Great', name: 'Ann', place: 'Oslo' }] });
+  });
+
+  test('validateContent accepts valid blocks at the limits', () => {
+    const ok = validateContent({
+      layout: [
+        strip(many(6, (id) => fItem(id, { title: 'a'.repeat(40), text: 'a'.repeat(160) })), 'f1'),
+        faq({ heading: 'a'.repeat(120), items: many(12, (id) => qItem(id, { question: 'a'.repeat(120), answer: 'a'.repeat(1000) })) }),
+        tm({ items: many(6, (id) => tItem(id, { quote: 'a'.repeat(400), name: 'a'.repeat(40), place: 'a'.repeat(40) })) }),
+      ],
+    });
+    expect(ok.ok).toBe(true);
+  });
+
+  test('validateContent rejects more items than the limit', () => {
+    expect(validateContent({ layout: [strip(many(7, fItem))] })).toEqual({ ok: false, error: 'layout: feature strip has more than 6 items' });
+    expect(validateContent({ layout: [faq({ items: many(13, qItem) })] })).toEqual({ ok: false, error: 'layout: faq has more than 12 items' });
+    expect(validateContent({ layout: [tm({ items: many(7, tItem) })] })).toEqual({ ok: false, error: 'layout: testimonials has more than 6 items' });
+  });
+
+  test('validateContent rejects duplicate item ids within a block but allows the same id in two blocks', () => {
+    expect(validateContent({ layout: [faq({ items: [qItem('d'), qItem('d')] })] })).toEqual({ ok: false, error: 'layout: duplicate item id "d"' });
+    expect(validateContent({ layout: [strip([fItem('d'), fItem('d')])] })).toEqual({ ok: false, error: 'layout: duplicate item id "d"' });
+    expect(validateContent({ layout: [tm({ items: [tItem('d'), tItem('d')] })] })).toEqual({ ok: false, error: 'layout: duplicate item id "d"' });
+    expect(validateContent({ layout: [faq({ items: [qItem('d')] }, 'q1'), tm({ items: [tItem('d')] }, 't1')] }).ok).toBe(true);
+  });
+
+  test('validateContent rejects over-long text with the exact message', () => {
+    const long = (n: number) => 'a'.repeat(n + 1);
+    const err = (b: unknown) => validateContent({ layout: [b] });
+    expect(err(strip([fItem('a', { title: long(40) })]))).toEqual({ ok: false, error: 'layout: feature strip title is too long' });
+    expect(err(strip([fItem('a', { text: long(160) })]))).toEqual({ ok: false, error: 'layout: feature strip text is too long' });
+    expect(err(faq({ heading: long(120) }))).toEqual({ ok: false, error: 'layout: faq heading is too long' });
+    expect(err(faq({ items: [qItem('a', { question: long(120) })] }))).toEqual({ ok: false, error: 'layout: faq question is too long' });
+    expect(err(faq({ items: [qItem('a', { answer: long(1000) })] }))).toEqual({ ok: false, error: 'layout: faq answer is too long' });
+    expect(err(tm({ heading: long(120) }))).toEqual({ ok: false, error: 'layout: testimonials heading is too long' });
+    expect(err(tm({ items: [tItem('a', { quote: long(400) })] }))).toEqual({ ok: false, error: 'layout: testimonials quote is too long' });
+    expect(err(tm({ items: [tItem('a', { name: long(40) })] }))).toEqual({ ok: false, error: 'layout: testimonials name is too long' });
+    expect(err(tm({ items: [tItem('a', { place: long(40) })] }))).toEqual({ ok: false, error: 'layout: testimonials place is too long' });
+  });
+
+  test('validateContent rejects a non-array items and an unknown icon sent in the raw input', () => {
+    expect(validateContent({ layout: [strip('nope')] })).toEqual({ ok: false, error: 'layout: block "f1" items must be a list' });
+    expect(validateContent({ layout: [faq({ items: {} })] })).toEqual({ ok: false, error: 'layout: block "q1" items must be a list' });
+    expect(validateContent({ layout: [tm({ items: 3 })] })).toEqual({ ok: false, error: 'layout: block "t1" items must be a list' });
+    expect(validateContent({ layout: [strip([fItem('a', { icon: 'rocket' })])] })).toEqual({ ok: false, error: 'layout: block "f1" has an invalid icon' });
+  });
+
+  test('a stored page is checked the same way', () => {
+    const page = { id: 'p1', title: 'About', slug: 'about', components: [faq({ items: many(13, qItem) })] };
+    expect(validateContent({ layout: [], pages: [page] })).toEqual({ ok: false, error: 'page "About": faq has more than 12 items' });
+  });
+});

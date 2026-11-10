@@ -8,6 +8,9 @@ describe('componentLibrary', () => {
       { type: 'BUTTON', name: 'Button', label: 'Add Button' },
       { type: 'PRODUCT_GRID', name: 'Product Grid', label: 'Add Product Grid' },
       { type: 'TEXT_BLOCK', name: 'Text Block', label: 'Add Text Block' },
+      { type: 'FEATURE_STRIP', name: 'Feature Strip', label: 'Add Feature Strip' },
+      { type: 'FAQ', name: 'FAQ', label: 'Add FAQ' },
+      { type: 'TESTIMONIALS', name: 'Testimonials', label: 'Add Testimonials' },
       { type: 'IMAGE', name: 'Image', label: 'Add Image' },
       { type: 'DIVIDER', name: 'Divider', label: 'Add Divider' },
       { type: 'CONTACT_FORM', name: 'Contact Form', label: 'Add Contact Form' },
@@ -46,6 +49,9 @@ describe('componentLibrary', () => {
       IMAGE: true,
       BUTTON: true,
       DIVIDER: true,
+      FEATURE_STRIP: true,
+      FAQ: true,
+      TESTIMONIALS: true,
     };
     expect([...LIBRARY.map((e) => e.type)].sort()).toEqual(Object.keys(REQUIRED).sort());
   });
@@ -57,6 +63,17 @@ describe('componentLibrary', () => {
     expect(filterLibrary('cta').map((e) => e.type)).toContain('BUTTON');
     expect(filterLibrary('spacer').map((e) => e.type)).toEqual(['DIVIDER']);
     expect(filterLibrary('separator').map((e) => e.type)).toEqual(['DIVIDER']);
+  });
+
+  it('Feature Strip, FAQ and Testimonials are in content, found by their keywords', () => {
+    for (const t of ['FEATURE_STRIP', 'FAQ', 'TESTIMONIALS'] as const) expect(libraryEntry(t).group).toBe('content');
+    expect(filterLibrary('delivery').map((e) => e.type)).toContain('FEATURE_STRIP');
+    expect(filterLibrary('returns').map((e) => e.type)).toContain('FEATURE_STRIP');
+    expect(filterLibrary('benefits').map((e) => e.type)).toEqual(['FEATURE_STRIP']);
+    expect(filterLibrary('questions').map((e) => e.type)).toContain('FAQ');
+    expect(filterLibrary('help').map((e) => e.type)).toContain('FAQ');
+    expect(filterLibrary('reviews').map((e) => e.type)).toContain('TESTIMONIALS');
+    expect(filterLibrary('quotes').map((e) => e.type)).toContain('TESTIMONIALS');
   });
 
   it('no two entries share a type', () => {

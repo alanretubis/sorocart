@@ -1,4 +1,4 @@
-export type ComponentType = 'HERO' | 'PRODUCT_GRID' | 'TEXT_BLOCK' | 'CONTACT_FORM' | 'IMAGE' | 'BUTTON' | 'DIVIDER';
+export type ComponentType = 'HERO' | 'PRODUCT_GRID' | 'TEXT_BLOCK' | 'CONTACT_FORM' | 'IMAGE' | 'BUTTON' | 'DIVIDER' | 'FEATURE_STRIP' | 'FAQ' | 'TESTIMONIALS';
 
 export type LinkTarget = { kind: 'page'; pageId: string } | { kind: 'url'; href: string };
 
@@ -45,6 +45,35 @@ export interface DividerProps {
   kind: DividerKind;
   height: DividerHeight;
 }
+export type FeatureIcon = 'truck' | 'rotate-ccw' | 'shield-check' | 'headset' | 'gift' | 'leaf' | 'star' | 'tag';
+export interface FeatureItem {
+  id: string;
+  icon: FeatureIcon;
+  title: string;
+  text: string;
+}
+export interface FeatureStripProps {
+  items: FeatureItem[];
+}
+export interface FaqItem {
+  id: string;
+  question: string;
+  answer: string;
+}
+export interface FaqProps {
+  heading: string;
+  items: FaqItem[];
+}
+export interface TestimonialItem {
+  id: string;
+  quote: string;
+  name: string;
+  place: string;
+}
+export interface TestimonialsProps {
+  heading: string;
+  items: TestimonialItem[];
+}
 export interface ContactFormProps {
   heading: string;
   intro: string;
@@ -66,7 +95,10 @@ export type StoreComponent =
   | { id: string; position: number; type: 'CONTACT_FORM'; props: ContactFormProps; layout?: BlockLayout }
   | { id: string; position: number; type: 'IMAGE'; props: ImageProps; layout?: BlockLayout }
   | { id: string; position: number; type: 'BUTTON'; props: ButtonProps; layout?: BlockLayout }
-  | { id: string; position: number; type: 'DIVIDER'; props: DividerProps; layout?: BlockLayout };
+  | { id: string; position: number; type: 'DIVIDER'; props: DividerProps; layout?: BlockLayout }
+  | { id: string; position: number; type: 'FEATURE_STRIP'; props: FeatureStripProps; layout?: BlockLayout }
+  | { id: string; position: number; type: 'FAQ'; props: FaqProps; layout?: BlockLayout }
+  | { id: string; position: number; type: 'TESTIMONIALS'; props: TestimonialsProps; layout?: BlockLayout };
 
 export interface StoreTheme {
   primaryColor: string;

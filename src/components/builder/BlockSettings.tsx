@@ -11,6 +11,9 @@ import { ContactFormSettings } from './settings/ContactFormSettings';
 import { ImageSettings } from './settings/ImageSettings';
 import { ButtonSettings } from './settings/ButtonSettings';
 import { DividerSettings } from './settings/DividerSettings';
+import { FeatureStripSettings } from './settings/FeatureStripSettings';
+import { FaqSettings } from './settings/FaqSettings';
+import { TestimonialsSettings } from './settings/TestimonialsSettings';
 
 interface Props {
   component: StoreComponent;
@@ -40,6 +43,15 @@ export const BlockSettings = ({ component, pages, onChange }: Props) => {
       break;
     case 'DIVIDER':
       fields = <DividerSettings component={component} pages={pages} onChange={onChange} />;
+      break;
+    case 'FEATURE_STRIP':
+      fields = <FeatureStripSettings component={component} pages={pages} onChange={onChange} />;
+      break;
+    case 'FAQ':
+      fields = <FaqSettings component={component} pages={pages} onChange={onChange} />;
+      break;
+    case 'TESTIMONIALS':
+      fields = <TestimonialsSettings component={component} pages={pages} onChange={onChange} />;
       break;
     case 'CONTACT_FORM':
       fields = <ContactFormSettings component={component} pages={pages} onChange={onChange} />;

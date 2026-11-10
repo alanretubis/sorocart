@@ -40,6 +40,9 @@ const BLOCK_NAMES: Record<ComponentType, string> = {
   IMAGE: 'image',
   BUTTON: 'button',
   DIVIDER: 'divider',
+  FEATURE_STRIP: 'feature strip',
+  FAQ: 'faq',
+  TESTIMONIALS: 'testimonials',
 };
 
 // The droppable around the grid: a palette item dropped on it, below the
@@ -118,7 +121,7 @@ const CanvasDropArea = ({
   );
 };
 
-const INTERACTIVE = 'a, button, input, select, textarea, label, [role="button"], [contenteditable]';
+const INTERACTIVE = 'a, button, input, select, textarea, label, summary, details, [role="button"], [contenteditable]';
 
 interface PreviewProps {
   component: StoreComponent;

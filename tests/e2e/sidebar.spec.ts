@@ -113,7 +113,7 @@ test('the library shows group headings, search narrows it, and Add inserts the f
   const count = bar.getByRole('status').filter({ hasText: /components?/ });
   await expect(bar.getByRole('heading', { level: 4, name: 'Banners and promos' })).toBeVisible();
   await expect(bar.getByRole('heading', { level: 4, name: 'Media' })).toBeVisible();
-  await expect(count).toHaveText('7 components');
+  await expect(count).toHaveText('10 components');
   await bar.getByRole('searchbox', { name: 'Search components' }).fill('photo');
   await expect(count).toHaveText('1 component');
   await expect(bar.getByRole('button', { name: 'Add Hero' })).toBeHidden();

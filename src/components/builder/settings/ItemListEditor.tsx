@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useId } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { SortableList } from '@/components/builder/SortableList';
 import { Button } from '@/components/ui/button';
 
@@ -19,12 +19,23 @@ interface Props<T extends { id: string }> {
 
 export function ItemListEditor<T extends { id: string }>({ label, items, max, addLabel, createItem, itemName, onChange, renderItem }: Props<T>) {
   const uid = useId();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  // Where focus goes once a removal has re-rendered: the next item's handle, else the add button.
+  const focusIndex = useRef<number | null>(null);
+  useEffect(() => {
+    const index = focusIndex.current;
+    if (index === null) return;
+    focusIndex.current = null;
+    const handles = rootRef.current?.querySelectorAll<HTMLElement>('[data-sortable-item] button[aria-label^="Drag to reorder"]');
+    (handles?.[index] ?? addRef.current)?.focus();
+  }, [items]);
   const atLimit = items.length >= max;
   const nameFor = (item: T) => itemName(item, items.indexOf(item));
   const update = (id: string, patch: Partial<T>) => onChange(items.map((x) => (x.id === id ? { ...x, ...patch } : x)));
 
   return (
-    <div className="flex flex-col gap-3">
+    <div ref={rootRef} className="flex flex-col gap-3">
       <h4 className="text-xs font-medium text-slate-500">{label}</h4>
       <SortableList
         items={items}
@@ -44,7 +55,10 @@ export function ItemListEditor<T extends { id: string }>({ label, items, max, ad
                   size="sm"
                   className="text-red-600"
                   aria-label={`Remove ${nameFor(item)}`}
-                  onClick={() => onChange(items.filter((x) => x.id !== item.id))}
+                  onClick={() => {
+                    focusIndex.current = index;
+                    onChange(items.filter((x) => x.id !== item.id));
+                  }}
                 >
                   Remove
                 </Button>
@@ -54,7 +68,7 @@ export function ItemListEditor<T extends { id: string }>({ label, items, max, ad
           );
         }}
       />
-      <Button type="button" onClick={() => !atLimit && onChange([...items, createItem()])} disabled={atLimit} aria-describedby={atLimit ? `${uid}-limit` : undefined}>
+      <Button ref={addRef} type="button" onClick={() => !atLimit && onChange([...items, createItem()])} disabled={atLimit} aria-describedby={atLimit ? `${uid}-limit` : undefined}>
         {addLabel}
       </Button>
       {atLimit && (
