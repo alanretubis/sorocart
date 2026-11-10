@@ -15,12 +15,13 @@ interface SettingsPanelProps {
 // can take focus (tabIndex -1) so the owner can move it here on selection.
 export const SettingsPanel = ({ name, onClose, children }: SettingsPanelProps) => (
   // Capture phase: the settings editor stops key events from bubbling, which
-  // must not swallow Escape.
+  // must not swallow Escape. An Escape already handled (it closed an open
+  // dropdown, which marks the event default-prevented) leaves the panel open.
   <div
     data-settings-panel=""
     className="flex flex-col gap-3"
     onKeyDownCapture={(e) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
         e.stopPropagation();
         onClose();
       }

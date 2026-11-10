@@ -659,6 +659,26 @@ describe('selection and the settings slot', () => {
     expect(slot).toBeEmptyDOMElement();
   });
 
+  test('Escape closes an open dropdown first, then the panel', async () => {
+    const slot = makeSlot();
+    const onSelect = jest.fn();
+    render(<Canvas {...props(mk())} settingsSlot={slot} onSelect={onSelect} />);
+    const edit = screen.getByRole('button', { name: 'Edit hero block' });
+    await userEvent.click(edit);
+    onSelect.mockClear();
+    const align = inSlot(slot).getAllByRole('combobox')[0];
+    await userEvent.click(align);
+    expect(await screen.findByRole('listbox')).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(inSlot(slot).getByRole('heading', { name: 'Hero block settings' })).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    expect(onSelect).toHaveBeenLastCalledWith(null);
+    expect(slot).toBeEmptyDOMElement();
+    expect(edit).toHaveFocus();
+  });
+
   test('a block added from the library is selected without moving focus', async () => {
     const slot = makeSlot();
     function Harness() {
