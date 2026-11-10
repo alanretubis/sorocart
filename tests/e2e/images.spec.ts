@@ -44,7 +44,7 @@ test('an owner adds an image block, publishes, and the public page shows it', as
   await serveImages(page);
   await openBuilder(page, 0);
 
-  await page.getByRole('button', { name: 'Add Image' }).click();
+  await page.getByRole('button', { name: 'Add Image', exact: true }).click();
   await openImageSettings(page);
   await page.getByLabel('Image address', { exact: true }).fill(IMAGE_URL);
   await page.getByLabel('Alt text', { exact: true }).fill(alt);

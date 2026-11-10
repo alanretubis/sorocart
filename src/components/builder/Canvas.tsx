@@ -44,6 +44,8 @@ const BLOCK_NAMES: Record<ComponentType, string> = {
   FEATURE_STRIP: 'feature strip',
   FAQ: 'faq',
   TESTIMONIALS: 'testimonials',
+  GALLERY: 'gallery',
+  FOOTER: 'footer',
 };
 
 // The droppable around the grid: a palette item dropped on it, below the

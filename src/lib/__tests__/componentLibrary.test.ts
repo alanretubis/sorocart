@@ -13,7 +13,9 @@ describe('componentLibrary', () => {
       { type: 'FAQ', name: 'FAQ', label: 'Add FAQ' },
       { type: 'TESTIMONIALS', name: 'Testimonials', label: 'Add Testimonials' },
       { type: 'IMAGE', name: 'Image', label: 'Add Image' },
+      { type: 'GALLERY', name: 'Image Gallery', label: 'Add Image Gallery' },
       { type: 'DIVIDER', name: 'Divider', label: 'Add Divider' },
+      { type: 'FOOTER', name: 'Footer', label: 'Add Footer' },
       { type: 'CONTACT_FORM', name: 'Contact Form', label: 'Add Contact Form' },
     ]);
   });
@@ -54,6 +56,8 @@ describe('componentLibrary', () => {
       FEATURE_STRIP: true,
       FAQ: true,
       TESTIMONIALS: true,
+      GALLERY: true,
+      FOOTER: true,
     };
     expect([...LIBRARY.map((e) => e.type)].sort()).toEqual(Object.keys(REQUIRED).sort());
   });
@@ -82,6 +86,13 @@ describe('componentLibrary', () => {
     expect(libraryEntry('NOTICE_BANNER').group).toBe('banners');
     for (const k of ['announcement', 'sale', 'promo', 'alert', 'notice'])
       expect(filterLibrary(k).map((e) => e.type)).toContain('NOTICE_BANNER');
+  });
+
+  it('Image Gallery is in media and Footer in page, found by their keywords', () => {
+    expect(libraryEntry('GALLERY').group).toBe('media');
+    expect(libraryEntry('FOOTER').group).toBe('page');
+    for (const k of ['photos', 'pictures', 'grid']) expect(filterLibrary(k).map((e) => e.type)).toContain('GALLERY');
+    for (const k of ['links', 'bottom', 'copyright']) expect(filterLibrary(k).map((e) => e.type)).toContain('FOOTER');
   });
 
   it('no two entries share a type', () => {

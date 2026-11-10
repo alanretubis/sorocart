@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useId, useRef } from 'react';
+import React, { useId, useLayoutEffect, useRef } from 'react';
 import { SortableList } from '@/components/builder/SortableList';
 import { Button } from '@/components/ui/button';
 
@@ -21,14 +21,22 @@ export function ItemListEditor<T extends { id: string }>({ label, items, max, ad
   const uid = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
-  // Where focus goes once a removal has re-rendered: the next item's handle, else the add button.
+  // Where focus goes once a removal has re-rendered: the next item's handle, else the add button
+  // (or the last handle when the add button is disabled, as in an over-limit list).
   const focusIndex = useRef<number | null>(null);
-  useEffect(() => {
+  const previousLength = useRef(items.length);
+  useLayoutEffect(() => {
+    const dropped = items.length < previousLength.current;
+    previousLength.current = items.length;
     const index = focusIndex.current;
     if (index === null) return;
+    // A pending request only applies to the change it asked for; any other change clears it.
     focusIndex.current = null;
-    const handles = rootRef.current?.querySelectorAll<HTMLElement>('[data-sortable-item] button[aria-label^="Drag to reorder"]');
-    (handles?.[index] ?? addRef.current)?.focus();
+    if (!dropped) return;
+    const handles = rootRef.current?.querySelectorAll<HTMLElement>(':scope > ul > [data-sortable-item] > [role="group"] > div > button[aria-label^="Drag to reorder"]');
+    const add = addRef.current;
+    const fallback = add && !add.disabled ? add : handles?.[handles.length - 1];
+    (handles?.[index] ?? fallback)?.focus();
   }, [items]);
   const atLimit = items.length >= max;
   const nameFor = (item: T) => itemName(item, items.indexOf(item));
@@ -46,7 +54,7 @@ export function ItemListEditor<T extends { id: string }>({ label, items, max, ad
         renderItem={(item, handle) => {
           const index = items.indexOf(item);
           return (
-            <>
+            <div role="group" aria-label={nameFor(item)} className="flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
                 {handle}
                 <Button
@@ -64,7 +72,7 @@ export function ItemListEditor<T extends { id: string }>({ label, items, max, ad
                 </Button>
               </div>
               <div className="flex flex-col gap-3 min-w-0">{renderItem(item, (patch) => update(item.id, patch), index)}</div>
-            </>
+            </div>
           );
         }}
       />

@@ -197,6 +197,19 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
     await expectNoViolations(page, 'builder');
   });
 
+  test('the builder with the footer settings (nested lists) open', async ({ owner }) => {
+    const { page, api } = owner;
+    await api.saveDraft({ pages: [storePage('about-id', 'About us', 'about-us')] });
+    await openBuilder(page, 0);
+    await page.getByRole('button', { name: 'Add Footer' }).click();
+    // The pointer rests on the button just clicked; its hover colour is not what is being scanned.
+    await page.mouse.move(0, 0);
+    const edit = page.getByRole('button', { name: 'Edit footer block' });
+    if ((await edit.getAttribute('aria-expanded')) !== 'true') await edit.click();
+    await expect(page.getByRole('group', { name: 'column 1', exact: true })).toBeVisible();
+    await expectNoViolations(page, 'builder');
+  });
+
   test('the builder with the template picker dialog open', async ({ owner }) => {
     const { page, api } = owner;
     await seedMixedStore(api);
@@ -264,6 +277,56 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
       await expectNoViolations(page, 'storefront');
     });
   }
+
+  test('axe: gallery and footer have no violations in light and dark', async ({ owner }) => {
+    const { page, api, publicKey } = owner;
+    await page.route('https://images.test/**', (route) =>
+      route.request().url().endsWith('/broken.png') ? route.fulfill({ status: 404 }) : route.fulfill({ status: 200, contentType: 'image/png', body: PNG_1X1 }),
+    );
+    await api.saveDraft({
+      pages: [storePage('about-id', 'About us', 'about-us')],
+      components: ordered([
+        hero('h', HERO_TITLE),
+        {
+          id: 'g',
+          position: 0,
+          type: 'GALLERY',
+          props: {
+            heading: 'Lookbook',
+            columns: 3,
+            images: [
+              { id: 'g1', imageUrl: IMAGE_URL, alt: 'A photo of the shop' },
+              { id: 'g2', imageUrl: 'https://images.test/broken.png', alt: 'A photo that is missing' },
+            ],
+          },
+        },
+        {
+          id: 'f',
+          position: 0,
+          type: 'FOOTER',
+          props: {
+            copyright: 'All rights reserved',
+            backToTop: true,
+            columns: [
+              { id: 'c1', heading: 'Shop', links: [{ id: 'l1', label: 'About us', target: { kind: 'page', pageId: 'about-id' } }] },
+              { id: 'c2', heading: 'Help', links: [{ id: 'l2', label: 'Elsewhere', target: { kind: 'url', href: 'https://example.com' } }] },
+            ],
+          },
+        },
+      ]),
+    });
+    await api.publish();
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(`/store/${publicKey}`);
+      await page.evaluate((s) => document.documentElement.classList.toggle('dark', s === 'dark'), scheme);
+      await waitForStorefront(page, HERO_TITLE);
+      await expect(page.getByRole('heading', { name: 'Lookbook' })).toBeVisible();
+      await expect(page.getByText('A photo that is missing')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Back to top' })).toBeVisible();
+      await expectNoViolations(page, 'storefront');
+    }
+  });
 
   test('axe: each tone has no violations in light and dark', async ({ owner }) => {
     const { page, api, publicKey } = owner;

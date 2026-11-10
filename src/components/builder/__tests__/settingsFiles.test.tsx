@@ -15,6 +15,8 @@ const LABELS: Array<[ComponentType, string[]]> = [
   ['FEATURE_STRIP', ['Icon', 'Title', 'Text']],
   ['FAQ', ['Heading', 'Question', 'Answer']],
   ['TESTIMONIALS', ['Heading', 'Quote', 'Name', 'Place']],
+  ['GALLERY', ['Heading', 'Columns']],
+  ['FOOTER', ['Copyright', 'Show a Back to top button', 'Column heading']],
 ];
 
 test.each(LABELS)('%s settings expose the same field labels', (type, labels) => {
@@ -33,6 +35,8 @@ import { DividerSettings } from '@/components/builder/settings/DividerSettings';
 import { FeatureStripSettings } from '@/components/builder/settings/FeatureStripSettings';
 import { FaqSettings } from '@/components/builder/settings/FaqSettings';
 import { TestimonialsSettings } from '@/components/builder/settings/TestimonialsSettings';
+import { GallerySettings } from '@/components/builder/settings/GallerySettings';
+import { FooterSettings } from '@/components/builder/settings/FooterSettings';
 import { NoticeBannerSettings } from '@/components/builder/settings/NoticeBannerSettings';
 import { LayoutSettings } from '@/components/builder/settings/LayoutSettings';
 
@@ -48,6 +52,8 @@ test.each([
   ['FaqSettings', FaqSettings],
   ['TestimonialsSettings', TestimonialsSettings],
   ['NoticeBannerSettings', NoticeBannerSettings],
+  ['GallerySettings', GallerySettings],
+  ['FooterSettings', FooterSettings],
   ['LayoutSettings', LayoutSettings],
 ])('%s is exported as a function component', (_name, component) => {
   expect(typeof component).toBe('function');

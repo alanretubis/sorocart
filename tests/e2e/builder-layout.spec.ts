@@ -215,7 +215,7 @@ test('each library description is at most two lines, so the items stay compact',
   const found = await library(page).locator('p.text-xs.line-clamp-2').evaluateAll((els) =>
     els.map((el) => ({ height: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight) })),
   );
-  expect(found).toHaveLength(11);
+  expect(found).toHaveLength(13);
   for (const d of found) expect(d.height).toBeLessThanOrEqual(d.line * 2 + 1);
 });
 
@@ -225,8 +225,8 @@ test('at 1920x1080 every Add button is inside the library pane once scrolled to'
   await page.setViewportSize({ width: 1920, height: 1080 });
   await openBuilder(page, 0);
   // The library grows with every block type, so the pane scrolls on its own; the page does not.
-  for (const name of ['Hero', 'Button', 'Notice Banner', 'Product Grid', 'Text Block', 'Feature Strip', 'FAQ', 'Testimonials', 'Image', 'Contact Form', 'Divider']) {
-    const button = library(page).getByRole('button', { name: `Add ${name}` });
+  for (const name of ['Hero', 'Button', 'Notice Banner', 'Product Grid', 'Text Block', 'Feature Strip', 'FAQ', 'Testimonials', 'Image', 'Image Gallery', 'Contact Form', 'Divider', 'Footer']) {
+    const button = library(page).getByRole('button', { name: `Add ${name}`, exact: true });
     await button.scrollIntoViewIfNeeded();
     const pane = await rectOf(library(page));
     const add = await rectOf(button);

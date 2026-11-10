@@ -1,4 +1,4 @@
-import { BellRing, CircleHelp, Image as ImageIcon, LayoutGrid, Mail, Megaphone, Minus, MousePointerClick, Quote, ShoppingBag, Type, type LucideIcon } from 'lucide-react';
+import { BellRing, CircleHelp, Image as ImageIcon, Images, LayoutGrid, Mail, Megaphone, Minus, MousePointerClick, PanelBottom, Quote, ShoppingBag, Type, type LucideIcon } from 'lucide-react';
 import type { ComponentType } from '@/types/store';
 
 export type LibraryGroup = 'banners' | 'products' | 'content' | 'media' | 'forms' | 'page';
@@ -105,6 +105,15 @@ export const LIBRARY: readonly LibraryEntry[] = [
     icon: ImageIcon,
   },
   {
+    type: 'GALLERY',
+    name: 'Image Gallery',
+    label: 'Add Image Gallery',
+    description: 'A grid of pictures, two to four across.',
+    group: 'media',
+    keywords: ['photos', 'pictures', 'grid'],
+    icon: Images,
+  },
+  {
     type: 'DIVIDER',
     name: 'Divider',
     label: 'Add Divider',
@@ -112,6 +121,15 @@ export const LIBRARY: readonly LibraryEntry[] = [
     group: 'page',
     keywords: ['spacer', 'line', 'gap', 'separator'],
     icon: Minus,
+  },
+  {
+    type: 'FOOTER',
+    name: 'Footer',
+    label: 'Add Footer',
+    description: 'Columns of links with a copyright line and a way back to the top.',
+    group: 'page',
+    keywords: ['links', 'bottom', 'copyright'],
+    icon: PanelBottom,
   },
   {
     type: 'CONTACT_FORM',

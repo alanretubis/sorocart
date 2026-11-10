@@ -265,3 +265,156 @@ test('two banners on one page dismiss independently', async ({ owner }) => {
   await expect(page.getByText('Second notice')).toBeVisible();
   await expect(page.getByText('First notice')).toHaveCount(0);
 });
+
+const PNG_1X1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+const GOOD_IMAGE = 'https://images.test/good.png';
+const BROKEN_IMAGE = 'https://images.test/broken.png';
+
+/** Serves the good image and a 404 for the broken one; register before navigating. */
+async function serveGalleryImages(page: Page): Promise<void> {
+  await page.route('https://images.test/**', (route) =>
+    route.request().url().endsWith('/broken.png') ? route.fulfill({ status: 404 }) : route.fulfill({ status: 200, contentType: 'image/png', body: PNG_1X1 }),
+  );
+}
+
+const galleryBlock = (images: { id: string; imageUrl: string; alt: string }[], heading = 'Lookbook') =>
+  ({ id: 'g', position: 0, type: 'GALLERY' as const, props: { heading, images, columns: 3 as const } });
+
+test('a gallery shows its images, skips a broken one\'s image and shows its alt text', async ({ owner }) => {
+  const { page, api, publicKey } = owner;
+  await serveGalleryImages(page);
+  await api.saveDraft({
+    components: ordered([
+      galleryBlock([
+        { id: 'a', imageUrl: GOOD_IMAGE, alt: 'A good photo' },
+        { id: 'b', imageUrl: BROKEN_IMAGE, alt: 'A missing photo' },
+      ]),
+    ]),
+  });
+  await api.publish();
+  await page.goto(`/store/${publicKey}`);
+  await expect(page.getByRole('heading', { name: 'Lookbook' })).toBeVisible();
+  const good = page.getByRole('img', { name: 'A good photo' });
+  await expect(good).toBeVisible();
+  await expect(good).toHaveAttribute('loading', 'lazy');
+  await expect.poll(() => good.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  // The broken image is replaced by a box showing its alt text.
+  await expect(page.getByRole('img', { name: 'A missing photo' })).toHaveCount(0);
+  await expect(page.getByText('A missing photo')).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test('a gallery can be added and edited in the builder, then published and seen', async ({ owner }) => {
+  const { page, api, publicKey } = owner;
+  await serveGalleryImages(page);
+  await openBuilder(page, 0);
+  await page.getByRole('button', { name: 'Add Image Gallery' }).click();
+  await openSettings(page, 'gallery');
+  await page.getByLabel('Heading', { exact: true }).fill('Our work');
+  await page.getByRole('button', { name: 'Add image', exact: true }).click();
+  await page.getByLabel('Image address', { exact: true }).fill(GOOD_IMAGE);
+  await page.getByLabel('Alt text', { exact: true }).fill('<b>Studio</b>');
+  await expect
+    .poll(async () => {
+      const [g] = (await api.readDraft()).components;
+      return g?.type === 'GALLERY' ? [g.props.heading, g.props.images.map((i) => [i.imageUrl, i.alt])] : null;
+    })
+    .toEqual(['Our work', [[GOOD_IMAGE, '<b>Studio</b>']]]);
+  await page.getByRole('button', { name: 'Publish', exact: true }).click();
+  await expect(page.getByText('Store published')).toBeVisible();
+  await page.goto(`/store/${publicKey}`);
+  await expect(page.getByRole('heading', { name: 'Our work' })).toBeVisible();
+  await expect(page.getByRole('img', { name: '<b>Studio</b>' })).toBeVisible();
+});
+
+test('an unsafe gallery address is refused by the server and the draft is unchanged', async ({ owner }) => {
+  const { page, api } = owner;
+  await serveGalleryImages(page);
+  await api.saveDraft({ components: ordered([galleryBlock([{ id: 'a', imageUrl: GOOD_IMAGE, alt: 'Kept' }])]) });
+  await openBuilder(page, 1);
+  await openSettings(page, 'gallery');
+  const field = page.getByLabel('Image address', { exact: true });
+  await field.fill('javascript:alert(1)');
+  await field.blur();
+  await expect(page.getByRole('alert').filter({ hasText: 'Use an address that starts with https://' })).toBeVisible();
+  await expect(page.getByText('gallery image address is unsafe')).toBeVisible();
+  const refused = await api.saveLayoutRaw([galleryBlock([{ id: 'a', imageUrl: 'data:image/png;base64,AAAA', alt: 'x' }])]);
+  expect(refused.status).toBe(400);
+  expect(refused.error).toBe('layout: gallery image address is unsafe');
+  const [stored] = (await api.readDraft()).components;
+  expect(stored?.type === 'GALLERY' && stored.props.images.map((i) => i.imageUrl)).toEqual([GOOD_IMAGE]);
+});
+
+test("a footer's links navigate and Back to top scrolls to the top", async ({ owner }) => {
+  const { page, api, publicKey } = owner;
+  await api.saveDraft({
+    pages: [ABOUT],
+    components: ordered([
+      ...Array.from({ length: 14 }, (_, i) => textBlock(`t${i}`, `Section ${i + 1}`)),
+      {
+        id: 'f',
+        position: 0,
+        type: 'FOOTER',
+        props: {
+          copyright: '(c) <i>Shop</i>',
+          backToTop: true,
+          columns: [
+            {
+              id: 'c1',
+              heading: 'Company',
+              links: [
+                { id: 'l1', label: 'About us', target: { kind: 'page', pageId: 'about-id' } },
+                { id: 'l2', label: 'Elsewhere', target: { kind: 'url', href: 'https://elsewhere.example.com' } },
+              ],
+            },
+          ],
+        },
+      },
+    ]),
+  });
+  await api.publish();
+  await page.goto(`/store/${publicKey}`);
+  await expect(page.getByRole('heading', { name: 'Section 1', exact: true })).toBeVisible();
+  await expect(page.getByText('(c) <i>Shop</i>')).toBeAttached();
+  const outside = page.getByRole('link', { name: 'Elsewhere' });
+  await expect(outside).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(outside).toHaveAttribute('target', '_blank');
+
+  // Back to top: a button, operable by keyboard, that returns to the top of the page.
+  const top = page.getByRole('button', { name: 'Back to top' });
+  await top.scrollIntoViewIfNeeded();
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
+  await top.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  await top.scrollIntoViewIfNeeded();
+  await top.click();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+
+  // The small storefront line stays beneath the footer block.
+  await expect(page.getByText('Powered by SoroCart')).toBeAttached();
+
+  await page.getByRole('link', { name: 'About us' }).click();
+  await expect(page).toHaveURL(`/store/${publicKey}/about-us`);
+});
+
+test('a footer can be added and edited with a nested links list,', async ({ owner }) => {
+  const { page, api } = owner;
+  await api.saveDraft({ pages: [ABOUT] });
+  await openBuilder(page, 0);
+  await page.getByRole('button', { name: 'Add Footer' }).click();
+  await openSettings(page, 'footer');
+  await page.getByLabel('Copyright', { exact: true }).fill('(c) My shop');
+  await page.getByRole('button', { name: 'Add link to column 1' }).click();
+  const col1 = page.getByRole('group', { name: 'column 1', exact: true });
+  await col1.getByLabel('Link label', { exact: true }).last().fill('About');
+  await col1.getByRole('combobox', { name: 'Link' }).last().click();
+  await page.getByRole('option', { name: 'About us' }).click();
+  await expect
+    .poll(async () => {
+      const [f] = (await api.readDraft()).components;
+      return f?.type === 'FOOTER' ? [f.props.copyright, f.props.columns[0]?.links.map((l) => [l.label, l.target])] : null;
+    })
+    .toEqual(['(c) My shop', [['Home', { kind: 'page', pageId: 'home' }], ['About', { kind: 'page', pageId: 'about-id' }]]]);
+});

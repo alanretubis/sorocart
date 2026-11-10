@@ -690,3 +690,154 @@ describe('notice banner fields', () => {
     expect(n.type === 'NOTICE_BANNER' && n.props.link).toBeNull();
   });
 });
+
+describe('gallery fields', () => {
+  const gi = (id: string, extra: Record<string, unknown> = {}) => ({ id, imageUrl: `https://images.example.com/${id}.png`, alt: `Alt ${id}`, ...extra });
+  const gal = (props: Record<string, unknown> = {}, id = 'g1') => ({
+    id,
+    position: 0,
+    type: 'GALLERY',
+    props: { heading: '', images: [gi('a')], columns: 3, ...props },
+  });
+
+  test('createComponent builds the default GALLERY', () => {
+    expect(createComponent('GALLERY', 'x', 1)).toEqual({ id: 'x', position: 1, type: 'GALLERY', props: { heading: '', images: [], columns: 3 } });
+  });
+
+  test('normalizeComponents repairs columns to 3, drops images without an id and unknown image fields', () => {
+    const [g] = normalizeComponents([gal({ columns: 7, images: [gi('a', { extra: 1 }), { imageUrl: 'x' }, 'no', gi('')] })]);
+    expect(g.props).toEqual({ heading: '', images: [gi('a')], columns: 3 });
+    const [d] = normalizeComponents([{ id: 'g', type: 'GALLERY' }]);
+    expect(d.props).toEqual({ heading: '', images: [], columns: 3 });
+  });
+
+  test('normalizeComponents keeps a valid column count', () => {
+    for (const columns of [2, 3, 4]) expect(normalizeComponents([gal({ columns })])[0].props).toMatchObject({ columns });
+  });
+
+  test('validateContent accepts a gallery at the limits', () => {
+    const images = Array.from({ length: 12 }, (_, i) => gi(`i${i}`, { alt: 'a'.repeat(200) }));
+    expect(validateContent({ layout: [gal({ images })] }).ok).toBe(true);
+    expect(validateContent({ layout: [gal({ images: [gi('a', { imageUrl: '' })] })] }).ok).toBe(true);
+  });
+
+  test('validateContent rejects an unsafe image address with the exact message', () => {
+    for (const imageUrl of ['javascript:alert(1)', 'data:image/png;base64,AAAA', 'mailto:a@example.com']) {
+      expect(validateContent({ layout: [gal({ images: [gi('a', { imageUrl })] })] })).toEqual({ ok: false, error: 'layout: gallery image address is unsafe' });
+    }
+  });
+
+  test('validateContent rejects too many images, over-long text and an invalid column count', () => {
+    const many = Array.from({ length: 13 }, (_, i) => gi(`i${i}`));
+    expect(validateContent({ layout: [gal({ images: many })] })).toEqual({ ok: false, error: 'layout: gallery has more than 12 images' });
+    expect(validateContent({ layout: [gal({ heading: 'a'.repeat(121) })] })).toEqual({ ok: false, error: 'layout: gallery heading is too long' });
+    expect(validateContent({ layout: [gal({ images: [gi('a', { alt: 'a'.repeat(201) })] })] })).toEqual({ ok: false, error: 'layout: gallery alt text is too long' });
+    expect(validateContent({ layout: [gal({ images: [gi('a', { imageUrl: `https://a.example.com/${'a'.repeat(2048)}` })] })] })).toEqual({
+      ok: false,
+      error: 'layout: gallery image address is too long',
+    });
+    expect(validateContent({ layout: [gal({ columns: 5 })] })).toEqual({ ok: false, error: 'layout: block "g1" has an invalid column count' });
+    expect(validateContent({ layout: [gal({ images: 'nope' })] })).toEqual({ ok: false, error: 'layout: block "g1" images must be a list' });
+  });
+
+  test('validateContent rejects duplicate image ids', () => {
+    expect(validateContent({ layout: [gal({ images: [gi('d'), gi('d')] })] })).toEqual({ ok: false, error: 'layout: duplicate item id "d"' });
+  });
+});
+
+describe('footer fields', () => {
+  const fl = (id: string, extra: Record<string, unknown> = {}) => ({ id, label: `Link ${id}`, target: { kind: 'url', href: 'https://shop.example.com' }, ...extra });
+  const fc = (id: string, links: unknown[] = [fl(`${id}-l`)], extra: Record<string, unknown> = {}) => ({ id, heading: `Col ${id}`, links, ...extra });
+  const foot = (props: Record<string, unknown> = {}, id = 'f1') => ({
+    id,
+    position: 0,
+    type: 'FOOTER',
+    props: { columns: [fc('c1')], copyright: '', backToTop: true, ...props },
+  });
+
+  test('createComponent builds the default FOOTER with two example columns', () => {
+    const c = createComponent('FOOTER', 'x', 1);
+    expect(c.type).toBe('FOOTER');
+    if (c.type !== 'FOOTER') return;
+    expect(c.props.columns.map((col) => col.heading)).toEqual(['Shop', 'Help']);
+    expect(c.props.copyright).toBe('');
+    expect(c.props.backToTop).toBe(true);
+    const ids = c.props.columns.flatMap((col) => [col.id, ...col.links.map((l) => l.id)]);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const col of c.props.columns) {
+      expect(col.links.length).toBeGreaterThan(0);
+      for (const l of col.links) expect(l.target).toEqual({ kind: 'page', pageId: HOME_PAGE_ID });
+    }
+    expect(validateContent({ layout: [c] }).ok).toBe(true);
+  });
+
+  test('normalizeComponents repairs missing fields and drops columns or links without an id', () => {
+    const [d] = normalizeComponents([{ id: 'f', type: 'FOOTER' }]);
+    expect(d.props).toEqual({ columns: [], copyright: '', backToTop: true });
+    const [f] = normalizeComponents([
+      foot({
+        backToTop: 'yes',
+        copyright: 4,
+        columns: [fc('c1', [fl('a', { extra: 1 }), { label: 'x' }, fl('')]), { heading: 'no id', links: [] }, fc('')],
+      }),
+    ]);
+    expect(f.props).toEqual({
+      columns: [{ id: 'c1', heading: 'Col c1', links: [{ id: 'a', label: 'Link a', target: { kind: 'url', href: 'https://shop.example.com' } }] }],
+      copyright: '',
+      backToTop: true,
+    });
+  });
+
+  test('normalizeComponents keeps backToTop false', () => {
+    expect(normalizeComponents([foot({ backToTop: false, copyright: '(c) Shop' })])[0].props).toMatchObject({ backToTop: false, copyright: '(c) Shop' });
+  });
+
+  test('validateContent accepts a footer at the limits', () => {
+    const columns = Array.from({ length: 4 }, (_, c) => fc(`c${c}`, Array.from({ length: 6 }, (_, l) => fl(`c${c}l${l}`, { label: 'a'.repeat(40) })), { heading: 'h'.repeat(40) }));
+    expect(validateContent({ layout: [foot({ columns, copyright: 'c'.repeat(240) })] }).ok).toBe(true);
+  });
+
+  test('validateContent rejects too many columns or links, and over-long text', () => {
+    const cols = (n: number) => Array.from({ length: n }, (_, i) => fc(`c${i}`));
+    expect(validateContent({ layout: [foot({ columns: cols(5) })] })).toEqual({ ok: false, error: 'layout: footer has more than 4 columns' });
+    const links = Array.from({ length: 7 }, (_, i) => fl(`l${i}`));
+    expect(validateContent({ layout: [foot({ columns: [fc('c1', links)] })] })).toEqual({ ok: false, error: 'layout: footer has more than 6 links per column' });
+    expect(validateContent({ layout: [foot({ copyright: 'c'.repeat(241) })] })).toEqual({ ok: false, error: 'layout: footer copyright is too long' });
+    expect(validateContent({ layout: [foot({ columns: [fc('c1', [fl('a')], { heading: 'h'.repeat(41) })] })] })).toEqual({ ok: false, error: 'layout: footer heading is too long' });
+    expect(validateContent({ layout: [foot({ columns: [fc('c1', [fl('a', { label: 'l'.repeat(41) })])] })] })).toEqual({ ok: false, error: 'layout: footer link label is too long' });
+    expect(validateContent({ layout: [foot({ columns: 'x' })] })).toEqual({ ok: false, error: 'layout: block "f1" columns must be a list' });
+    expect(validateContent({ layout: [foot({ columns: [{ id: 'c1', heading: 'h', links: 'x' }] })] })).toEqual({ ok: false, error: 'layout: block "f1" links must be a list' });
+  });
+
+  test('validateContent rejects an unsafe footer link', () => {
+    const bad = fl('a', { target: { kind: 'url', href: 'javascript:alert(1)' } });
+    expect(validateContent({ layout: [foot({ columns: [fc('c1', [bad])] })] })).toEqual({ ok: false, error: 'layout: footer link has an unsafe URL' });
+  });
+
+  test('validateContent rejects duplicate ids across columns and links of one block', () => {
+    const dup = 'dup';
+    expect(validateContent({ layout: [foot({ columns: [fc('c1', [fl(dup)]), fc('c2', [fl(dup)])] })] })).toEqual({ ok: false, error: 'layout: duplicate item id "dup"' });
+    expect(validateContent({ layout: [foot({ columns: [fc(dup, [fl(dup)])] })] })).toEqual({ ok: false, error: 'layout: duplicate item id "dup"' });
+    expect(validateContent({ layout: [foot({ columns: [fc(dup, [])] }), foot({ columns: [fc(dup, [])] }, 'f2')] }).ok).toBe(true);
+  });
+
+  test('removePage drops footer links to the removed page, keeps others and the column', () => {
+    const draft = {
+      components: [
+        foot({
+          columns: [fc('c1', [fl('a', { target: { kind: 'page', pageId: 'p1' } }), fl('b', { target: { kind: 'page', pageId: 'p2' } }), fl('c')]), fc('c2', [fl('d', { target: { kind: 'page', pageId: 'p1' } })])],
+        }),
+      ],
+      pages: [
+        { id: 'p1', title: 'A', slug: 'a', components: [] },
+        { id: 'p2', title: 'B', slug: 'b', components: [foot({ columns: [fc('c9', [fl('z', { target: { kind: 'page', pageId: 'p1' } })])] }, 'f9')] },
+      ],
+      navigation: null,
+    } as unknown as Parameters<typeof removePage>[0];
+    const out = removePage(draft, 'p1');
+    const [f] = normalizeComponents(out.components);
+    expect(f.type === 'FOOTER' && f.props.columns.map((c) => c.links.map((l) => l.id))).toEqual([['b', 'c'], []]);
+    const [inner] = normalizeComponents(out.pages[0].components);
+    expect(inner.type === 'FOOTER' && inner.props.columns[0].links).toEqual([]);
+  });
+});

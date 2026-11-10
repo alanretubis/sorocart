@@ -113,12 +113,13 @@ test('the library shows group headings, search narrows it, and Add inserts the f
   const count = bar.getByRole('status').filter({ hasText: /components?/ });
   await expect(bar.getByRole('heading', { level: 4, name: 'Banners and promos' })).toBeVisible();
   await expect(bar.getByRole('heading', { level: 4, name: 'Media' })).toBeVisible();
-  await expect(count).toHaveText('11 components');
+  await expect(count).toHaveText('13 components');
   await bar.getByRole('searchbox', { name: 'Search components' }).fill('photo');
-  await expect(count).toHaveText('1 component');
+  await expect(count).toHaveText('2 components');
+  await expect(bar.getByRole('button', { name: 'Add Image Gallery' })).toBeVisible();
   await expect(bar.getByRole('button', { name: 'Add Hero' })).toBeHidden();
   await expect(bar.getByRole('heading', { level: 4, name: 'Banners and promos' })).toBeHidden();
-  await bar.getByRole('button', { name: 'Add Image' }).click();
+  await bar.getByRole('button', { name: 'Add Image', exact: true }).click();
   await expect(page.locator('[data-block-cell]')).toHaveCount(2);
   await expect.poll(async () => (await api.readDraft()).components.map((c) => c.type)).toEqual(['HERO', 'IMAGE']);
   await bar.getByRole('searchbox', { name: 'Search components' }).fill('zzz');

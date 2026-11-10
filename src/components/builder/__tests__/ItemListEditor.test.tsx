@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ItemListEditor } from '@/components/builder/settings/ItemListEditor';
 
@@ -121,6 +121,60 @@ describe('focus after a removal', () => {
     render(<Single />);
     await userEvent.click(screen.getByRole('button', { name: 'Remove A' }));
     expect(screen.getByRole('button', { name: 'Add row' })).toHaveFocus();
+  });
+});
+
+describe('item groups', () => {
+  test('each item card is a group named after the item, holding its fields', () => {
+    setup([row('a', 'Alpha'), row('b', ''), row('c', '')]);
+    const group = screen.getByRole('group', { name: 'Alpha' });
+    expect(within(group).getByLabelText('Text for row 1')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'row 2' })).getByLabelText('Text for row 2')).toBeInTheDocument();
+    expect(screen.getAllByRole('group')).toHaveLength(3);
+  });
+});
+
+describe('focus after a removal, robustness', () => {
+  const Harness = ({ initial, max, apply = true }: { initial: Row[]; max: number; apply?: boolean }) => {
+    const [items, setItems] = useState<Row[]>(initial);
+    return (
+      <ItemListEditor<Row>
+        label="Rows"
+        items={items}
+        max={max}
+        addLabel="Add row"
+        createItem={() => row('new', '')}
+        itemName={nameOf}
+        onChange={apply ? setItems : () => undefined}
+        renderItem={(r, update, i) => <input aria-label={`Text for row ${i + 1}`} value={r.text} onChange={(e) => update({ text: e.target.value })} />}
+      />
+    );
+  };
+
+  test('when the add button is disabled (an over-limit list), focus goes to the last item handle', async () => {
+    render(<Harness initial={[row('a', 'A'), row('b', 'B'), row('c', 'C'), row('d', 'D')]} max={2} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Remove D' }));
+    expect(screen.getByRole('button', { name: 'Add row' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Drag to reorder C' })).toHaveFocus();
+  });
+
+  test('focus does not move when the removal did not shorten the list', async () => {
+    const { rerender } = render(<Harness initial={[row('a', 'A'), row('b', 'B')]} max={5} apply={false} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Remove A' }));
+    const input = screen.getByLabelText('Text for row 1');
+    input.focus();
+    // A later change with the same length (for example an edit) must not pull focus to a handle.
+    fireEvent.change(input, { target: { value: 'x' } });
+    rerender(<Harness initial={[row('a', 'A'), row('b', 'B')]} max={5} apply />);
+    fireEvent.change(screen.getByLabelText('Text for row 1'), { target: { value: 'y' } });
+    expect(screen.getByLabelText('Text for row 1')).toHaveValue('y');
+    expect(document.activeElement?.getAttribute('aria-label') ?? '').not.toMatch(/^Drag to reorder/);
+  });
+
+  test('focus moves before the browser paints: the handle already has focus after the click handler returns', async () => {
+    render(<Harness initial={[row('a', 'A'), row('b', 'B')]} max={5} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove A' }));
+    expect(screen.getByRole('button', { name: 'Drag to reorder B' })).toHaveFocus();
   });
 });
 

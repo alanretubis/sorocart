@@ -1,4 +1,4 @@
-export type ComponentType = 'HERO' | 'PRODUCT_GRID' | 'TEXT_BLOCK' | 'CONTACT_FORM' | 'IMAGE' | 'BUTTON' | 'DIVIDER' | 'FEATURE_STRIP' | 'FAQ' | 'TESTIMONIALS' | 'NOTICE_BANNER';
+export type ComponentType = 'HERO' | 'PRODUCT_GRID' | 'TEXT_BLOCK' | 'CONTACT_FORM' | 'IMAGE' | 'BUTTON' | 'DIVIDER' | 'FEATURE_STRIP' | 'FAQ' | 'TESTIMONIALS' | 'NOTICE_BANNER' | 'GALLERY' | 'FOOTER';
 
 export type LinkTarget = { kind: 'page'; pageId: string } | { kind: 'url'; href: string };
 
@@ -70,6 +70,32 @@ export interface TestimonialItem {
   name: string;
   place: string;
 }
+export type GalleryColumns = 2 | 3 | 4;
+export interface GalleryImage {
+  id: string;
+  imageUrl: string;
+  alt: string;
+}
+export interface GalleryProps {
+  heading: string;
+  images: GalleryImage[];
+  columns: GalleryColumns;
+}
+export interface FooterLink {
+  id: string;
+  label: string;
+  target: LinkTarget;
+}
+export interface FooterColumn {
+  id: string;
+  heading: string;
+  links: FooterLink[];
+}
+export interface FooterProps {
+  columns: FooterColumn[];
+  copyright: string;
+  backToTop: boolean;
+}
 export interface TestimonialsProps {
   heading: string;
   items: TestimonialItem[];
@@ -107,7 +133,9 @@ export type StoreComponent =
   | { id: string; position: number; type: 'FEATURE_STRIP'; props: FeatureStripProps; layout?: BlockLayout }
   | { id: string; position: number; type: 'FAQ'; props: FaqProps; layout?: BlockLayout }
   | { id: string; position: number; type: 'TESTIMONIALS'; props: TestimonialsProps; layout?: BlockLayout }
-  | { id: string; position: number; type: 'NOTICE_BANNER'; props: NoticeBannerProps; layout?: BlockLayout };
+  | { id: string; position: number; type: 'NOTICE_BANNER'; props: NoticeBannerProps; layout?: BlockLayout }
+  | { id: string; position: number; type: 'GALLERY'; props: GalleryProps; layout?: BlockLayout }
+  | { id: string; position: number; type: 'FOOTER'; props: FooterProps; layout?: BlockLayout };
 
 export interface StoreTheme {
   primaryColor: string;

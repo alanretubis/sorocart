@@ -8,6 +8,10 @@ import {
   DividerKind,
   FaqItem,
   FeatureIcon,
+  FooterColumn,
+  FooterLink,
+  GalleryColumns,
+  GalleryImage,
   FeatureItem,
   TestimonialItem,
   GridColumns,
@@ -49,11 +53,14 @@ export const MAX_FAQ = 12;
 export const MAX_ANSWER = 1000;
 export const MAX_TESTIMONIALS = 6;
 export const MAX_QUOTE = 400;
+export const MAX_GALLERY = 12;
+export const MAX_FOOTER_COLUMNS = 4;
+export const MAX_FOOTER_LINKS = 6;
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
-const BLOCK_TYPES: ComponentType[] = ['HERO', 'PRODUCT_GRID', 'TEXT_BLOCK', 'CONTACT_FORM', 'IMAGE', 'BUTTON', 'DIVIDER', 'FEATURE_STRIP', 'FAQ', 'TESTIMONIALS', 'NOTICE_BANNER'];
+const BLOCK_TYPES: ComponentType[] = ['HERO', 'PRODUCT_GRID', 'TEXT_BLOCK', 'CONTACT_FORM', 'IMAGE', 'BUTTON', 'DIVIDER', 'FEATURE_STRIP', 'FAQ', 'TESTIMONIALS', 'NOTICE_BANNER', 'GALLERY', 'FOOTER'];
 const isBlockType = (v: unknown): v is ComponentType => BLOCK_TYPES.includes(v as ComponentType);
 
 export const GRID_COLUMNS: readonly GridColumns[] = [2, 3, 4, 5];
@@ -84,6 +91,9 @@ export const isDividerKind = (v: unknown): v is DividerKind => DIVIDER_KINDS.som
 export const DIVIDER_HEIGHTS: readonly DividerHeight[] = ['sm', 'md', 'lg'];
 export const isDividerHeight = (v: unknown): v is DividerHeight => DIVIDER_HEIGHTS.some((h) => h === v);
 
+export const GALLERY_COLUMNS: readonly GalleryColumns[] = [2, 3, 4];
+export const isGalleryColumns = (v: unknown): v is GalleryColumns => GALLERY_COLUMNS.some((c) => c === v);
+
 export const FEATURE_ICONS: readonly FeatureIcon[] = ['truck', 'rotate-ccw', 'shield-check', 'headset', 'gift', 'leaf', 'star', 'tag'];
 export const isFeatureIcon = (v: unknown): v is FeatureIcon => FEATURE_ICONS.some((i) => i === v);
 
@@ -94,6 +104,10 @@ function normalizeItems<T extends { id: string }>(raw: unknown, make: (id: strin
 }
 const featureItem = (id: string, p: Obj): FeatureItem => ({ id, icon: isFeatureIcon(p.icon) ? p.icon : 'star', title: str(p.title), text: str(p.text) });
 const faqItem = (id: string, p: Obj): FaqItem => ({ id, question: str(p.question), answer: str(p.answer) });
+const galleryImage = (id: string, p: Obj): GalleryImage => ({ id, imageUrl: str(p.imageUrl), alt: str(p.alt) });
+// A link whose target is missing or malformed points at the home page; the owner can change it.
+const footerLink = (id: string, p: Obj): FooterLink => ({ id, label: str(p.label), target: normalizeLink(p.target) ?? { kind: 'page', pageId: HOME_PAGE_ID } });
+const footerColumn = (id: string, p: Obj): FooterColumn => ({ id, heading: str(p.heading), links: normalizeItems(p.links, footerLink) });
 const testimonialItem = (id: string, p: Obj): TestimonialItem => ({ id, quote: str(p.quote), name: str(p.name), place: str(p.place) });
 
 // Item ids only need to be unique within a block; the fallback covers environments without randomUUID.
@@ -142,6 +156,22 @@ export function createComponent(type: ComponentType, id: string, position: numbe
             { id: newItemId(), question: 'How long does delivery take?', answer: 'Most orders arrive within a few days.' },
             { id: newItemId(), question: 'Can I return an item?', answer: 'Yes, within 30 days of delivery.' },
           ],
+        },
+      };
+    case 'GALLERY':
+      return { id, position, type, props: { heading: '', images: [], columns: 3 } };
+    case 'FOOTER':
+      return {
+        id,
+        position,
+        type,
+        props: {
+          columns: [
+            { id: newItemId(), heading: 'Shop', links: [{ id: newItemId(), label: 'Home', target: { kind: 'page', pageId: HOME_PAGE_ID } }] },
+            { id: newItemId(), heading: 'Help', links: [{ id: newItemId(), label: 'Back to the shop', target: { kind: 'page', pageId: HOME_PAGE_ID } }] },
+          ],
+          copyright: '',
+          backToTop: true,
         },
       };
     case 'TESTIMONIALS':
@@ -290,6 +320,20 @@ function normalizeBase(raw: unknown, index: number): StoreComponent | null {
         type: 'FAQ',
         props: { heading: typeof p.heading === 'string' ? p.heading : 'Frequently asked questions', items: normalizeItems(p.items, faqItem) },
       };
+    case 'GALLERY':
+      return {
+        id,
+        position,
+        type: 'GALLERY',
+        props: { heading: str(p.heading), images: normalizeItems(p.images, galleryImage), columns: isGalleryColumns(p.columns) ? p.columns : 3 },
+      };
+    case 'FOOTER':
+      return {
+        id,
+        position,
+        type: 'FOOTER',
+        props: { columns: normalizeItems(p.columns, footerColumn), copyright: str(p.copyright), backToTop: typeof p.backToTop === 'boolean' ? p.backToTop : true },
+      };
     case 'TESTIMONIALS':
       return {
         id,
@@ -391,6 +435,8 @@ export function resolveLink(
   return found ? { href: `${basePath}/${found.slug}`, external: false } : null;
 }
 
+const pointsAt = (target: LinkTarget, pageId: string): boolean => target.kind === 'page' && target.pageId === pageId;
+
 const clearHeroLinks = (components: StoreComponent[], pageId: string): StoreComponent[] =>
   components.map((c) => {
     if (c.type === 'HERO' && c.props.buttonLink?.kind === 'page' && c.props.buttonLink.pageId === pageId)
@@ -399,6 +445,11 @@ const clearHeroLinks = (components: StoreComponent[], pageId: string): StoreComp
       return { ...c, props: { ...c.props, link: null } };
     if (c.type === 'NOTICE_BANNER' && c.props.link?.kind === 'page' && c.props.link.pageId === pageId)
       return { ...c, props: { ...c.props, link: null } };
+    if (c.type === 'FOOTER' && c.props.columns.some((col) => col.links.some((l) => pointsAt(l.target, pageId))))
+      return {
+        ...c,
+        props: { ...c.props, columns: c.props.columns.map((col) => ({ ...col, links: col.links.filter((l) => !pointsAt(l.target, pageId)) })) },
+      };
     return c;
   });
 
@@ -468,6 +519,53 @@ function checkItemBlock(b: ItemBlock, rawProps: unknown, where: string): string 
       }
       return null;
   }
+}
+
+// Image and link lists: limits, lengths, safe addresses and links, unique ids across the whole block, and the raw input's lists.
+function checkGalleryBlock(b: Extract<StoreComponent, { type: 'GALLERY' }>, rawProps: unknown, where: string): string | null {
+  const rawImages = isObj(rawProps) ? rawProps.images : undefined;
+  if (rawImages !== undefined && !Array.isArray(rawImages)) return `${where}: block "${b.id}" images must be a list`;
+  if (b.props.heading.length > MAX_TITLE) return `${where}: gallery heading is too long`;
+  if (b.props.images.length > MAX_GALLERY) return `${where}: gallery has more than ${MAX_GALLERY} images`;
+  const ids = new Set<string>();
+  for (const image of b.props.images) {
+    if (ids.has(image.id)) return `${where}: duplicate item id "${image.id}"`;
+    ids.add(image.id);
+    if (image.alt.length > MAX_ALT) return `${where}: gallery alt text is too long`;
+    if (image.imageUrl.length > MAX_URL) return `${where}: gallery image address is too long`;
+    // An unfilled image is allowed (and skipped when shown); a filled one must be a safe address.
+    if (image.imageUrl !== '' && !safeImageSrc(image.imageUrl)) return `${where}: gallery image address is unsafe`;
+  }
+  if (isObj(rawProps) && rawProps.columns !== undefined && !isGalleryColumns(rawProps.columns)) return `${where}: block "${b.id}" has an invalid column count`;
+  return null;
+}
+
+function checkFooterBlock(b: Extract<StoreComponent, { type: 'FOOTER' }>, rawProps: unknown, where: string): string | null {
+  const rawColumns = isObj(rawProps) ? rawProps.columns : undefined;
+  if (rawColumns !== undefined && !Array.isArray(rawColumns)) return `${where}: block "${b.id}" columns must be a list`;
+  if (Array.isArray(rawColumns) && rawColumns.some((c) => isObj(c) && c.links !== undefined && !Array.isArray(c.links))) {
+    return `${where}: block "${b.id}" links must be a list`;
+  }
+  if (b.props.columns.length > MAX_FOOTER_COLUMNS) return `${where}: footer has more than ${MAX_FOOTER_COLUMNS} columns`;
+  if (b.props.copyright.length > MAX_SUBTITLE) return `${where}: footer copyright is too long`;
+  const ids = new Set<string>();
+  const seen = (id: string) => {
+    if (ids.has(id)) return true;
+    ids.add(id);
+    return false;
+  };
+  for (const column of b.props.columns) {
+    if (seen(column.id)) return `${where}: duplicate item id "${column.id}"`;
+    if (column.heading.length > MAX_LABEL) return `${where}: footer heading is too long`;
+    if (column.links.length > MAX_FOOTER_LINKS) return `${where}: footer has more than ${MAX_FOOTER_LINKS} links per column`;
+    for (const link of column.links) {
+      if (seen(link.id)) return `${where}: duplicate item id "${link.id}"`;
+      if (link.label.length > MAX_LABEL) return `${where}: footer link label is too long`;
+      const error = checkLink(link.target, `${where}: footer link`);
+      if (error) return error;
+    }
+  }
+  return null;
 }
 
 function checkBlocks(raw: unknown, where: string): { error: string } | { blocks: StoreComponent[] } {
@@ -554,6 +652,16 @@ function checkBlocks(raw: unknown, where: string): { error: string } | { blocks:
       case 'FAQ':
       case 'TESTIMONIALS': {
         const error = checkItemBlock(b, (raw[i] as Obj).props, where);
+        if (error) return { error };
+        break;
+      }
+      case 'GALLERY': {
+        const error = checkGalleryBlock(b, (raw[i] as Obj).props, where);
+        if (error) return { error };
+        break;
+      }
+      case 'FOOTER': {
+        const error = checkFooterBlock(b, (raw[i] as Obj).props, where);
         if (error) return { error };
         break;
       }
