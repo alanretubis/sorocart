@@ -1,4 +1,6 @@
-import { DEFAULT_TEMPLATE_ID, STORE_TEMPLATES, StoreTemplate } from '@/lib/templates';
+import { DEFAULT_TEMPLATE_ID, SAMPLE_PREFIX, STORE_TEMPLATES, StoreTemplate, isSampleProduct } from '@/lib/templates';
+import { isBundledMediaPath } from '@/lib/storeContent';
+import { STARTER_MEDIA } from '@/lib/starterMedia';
 import {
   HOME_PAGE_ID,
   normalizeComponents,
@@ -138,5 +140,37 @@ test('every template has a name and a description', () => {
   for (const t of STORE_TEMPLATES) {
     expect(t.name.trim()).not.toBe('');
     expect(t.description.trim()).not.toBe('');
+  }
+});
+
+test('STORE_TEMPLATES ids are unique and DEFAULT_TEMPLATE_ID exists', () => {
+  const ids = STORE_TEMPLATES.map((t) => t.id);
+  expect(new Set(ids).size).toBe(ids.length);
+  expect(ids).toContain(DEFAULT_TEMPLATE_ID);
+});
+
+test('every template has a category or none, a bundled thumbnail or none, and a sample list', () => {
+  for (const t of STORE_TEMPLATES) {
+    expect([null, 'general', 'fashion', 'beauty', 'sports']).toContain(t.category);
+    if (t.thumbnail !== null) expect(isBundledMediaPath(t.thumbnail)).toBe(true);
+    expect(Array.isArray(t.sampleProducts)).toBe(true);
+  }
+});
+
+test('Marketplace is General with its bundled thumbnail; Blank has no category, thumbnail or samples', () => {
+  const marketplace = template('marketplace');
+  expect(marketplace.category).toBe('general');
+  expect(marketplace.thumbnail).toBe(STARTER_MEDIA.marketplace.thumb);
+  const blank = template('blank');
+  expect(blank.category).toBeNull();
+  expect(blank.thumbnail).toBeNull();
+  expect(blank.sampleProducts).toEqual([]);
+});
+
+test('isSampleProduct is true for "Sample: Shirt" only', () => {
+  expect(SAMPLE_PREFIX).toBe('Sample: ');
+  expect(isSampleProduct({ name: 'Sample: Shirt' })).toBe(true);
+  for (const name of ['sample: x', 'Sampler', 'My Sample: x', '', 'Sample:x', ' Sample: x']) {
+    expect(isSampleProduct({ name })).toBe(false);
   }
 });

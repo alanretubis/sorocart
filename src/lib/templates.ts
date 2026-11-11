@@ -2,14 +2,33 @@ import { BlockLayout, LinkTarget, StoreComponent, StoreDraft, StoreTheme } from 
 import { DEFAULT_LAYOUT } from '@/lib/blockLayout';
 import { HOME_PAGE_ID } from '@/lib/storeContent';
 import { DEFAULT_THEME } from '@/lib/themePresets';
+import { STARTER_MEDIA, TemplateId } from '@/lib/starterMedia';
+import { ProductDTO } from '@/types/product';
+
+// The picker's filter chips. Blank belongs to none and shows only under All.
+export type TemplateCategory = 'general' | 'fashion' | 'beauty' | 'sports';
+
+// A product a template can add to an empty store; the API gives it its id.
+export type SampleProduct = Omit<ProductDTO, 'id'>;
+
+// The whole marking of a sample: its name starts with exactly this, so
+// "Remove sample products" can find them without a schema change.
+export const SAMPLE_PREFIX = 'Sample: ';
+
+export const isSampleProduct = (p: { name: string }): boolean => p.name.startsWith(SAMPLE_PREFIX);
 
 // A starting point for a new store. `build` makes a fresh draft each time, with
 // every block, page and link id taken from `newId`, so two stores built from
 // the same template never share an id.
 export interface StoreTemplate {
-  id: 'marketplace' | 'blank';
+  id: TemplateId;
   name: string;
   description: string;
+  category: TemplateCategory | null;
+  // A bundled /media/ picture shown on the picker card, or none.
+  thumbnail: string | null;
+  // Added only when the owner ticks the box and the store has no products.
+  sampleProducts: readonly SampleProduct[];
   build: (newId: () => string) => StoreDraft;
 }
 
@@ -108,14 +127,20 @@ export const STORE_TEMPLATES: readonly StoreTemplate[] = [
     name: 'Marketplace',
     description:
       "A ready-to-edit shop: a promotional banner, Featured products and three highlights on Home, a Deals page, a Contact page and a header with product search.",
+    category: 'general',
+    thumbnail: STARTER_MEDIA.marketplace.thumb,
+    sampleProducts: [],
     build: buildMarketplace,
   },
   {
     id: 'blank',
     name: 'Blank',
     description: 'An empty Home page with the default theme. Add your own blocks and pages.',
+    category: null,
+    thumbnail: null,
+    sampleProducts: [],
     build: () => ({ components: [], theme: { ...DEFAULT_THEME }, pages: [], navigation: null }),
   },
 ];
 
-export const DEFAULT_TEMPLATE_ID = 'marketplace';
+export const DEFAULT_TEMPLATE_ID: TemplateId = 'marketplace';

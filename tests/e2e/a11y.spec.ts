@@ -167,12 +167,23 @@ test('the app offers the theme presets the scans expect', () => {
 });
 
 test.describe('axe scan (WCAG 2.1 A and AA)', () => {
-  test('the builder with an empty store', async ({ owner }) => {
-    const { page } = owner;
-    await openBuilder(page, 0);
-    await expect(page.getByRole('region', { name: 'Choose a starting point' })).toBeVisible();
-    await expectNoViolations(page, 'builder');
-  });
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`the builder with an empty store (the template picker), in ${scheme} mode`, async ({ owner }) => {
+      const { page } = owner;
+      await page.emulateMedia({ colorScheme: scheme });
+      await openBuilder(page, 0);
+      await page.evaluate((s) => document.documentElement.classList.toggle('dark', s === 'dark'), scheme);
+      const section = page.getByRole('region', { name: 'Choose a starting point' });
+      await expect(section).toBeVisible();
+      await expect(section.getByRole('img')).toHaveCount(0);
+      await expect(section.locator('img[alt=""]').first()).toBeVisible();
+      await expectNoViolations(page, 'builder');
+      // A chip with no templates shows its note instead of cards.
+      await section.getByRole('button', { name: 'Beauty' }).click();
+      await expect(section.getByRole('status')).toHaveText('No templates here yet.');
+      await expectNoViolations(page, 'builder');
+    });
+  }
 
   test('the builder with a Newsletter block on the canvas', async ({ owner }) => {
     const { page, api } = owner;
@@ -228,16 +239,20 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
     await expectNoViolations(page, 'builder');
   });
 
-  test('the builder with the template picker dialog open', async ({ owner }) => {
-    const { page, api } = owner;
-    await seedMixedStore(api);
-    await openBuilder(page, 5);
-    await page.getByRole('button', { name: 'Start from template' }).click();
-    const dialog = page.getByRole('alertdialog', { name: 'Replace your current store?' });
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole('radio', { name: /^Marketplace/ })).toBeChecked();
-    await expectNoViolations(page, 'builder');
-  });
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`the builder with the template picker dialog open, in ${scheme} mode`, async ({ owner }) => {
+      const { page, api } = owner;
+      await seedMixedStore(api);
+      await page.emulateMedia({ colorScheme: scheme });
+      await openBuilder(page, 5);
+      await page.evaluate((s) => document.documentElement.classList.toggle('dark', s === 'dark'), scheme);
+      await page.getByRole('button', { name: 'Start from template' }).click();
+      const dialog = page.getByRole('alertdialog', { name: 'Replace your current store?' });
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByRole('radio', { name: /^Marketplace/ })).toBeChecked();
+      await expectNoViolations(page, 'builder');
+    });
+  }
 
   test('the builder with the delete-page confirmation open', async ({ owner }) => {
     const { page, api } = owner;

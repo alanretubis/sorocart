@@ -6,6 +6,22 @@ import { StartingPoint, isEmptyDraft } from '@/components/builder/StartingPoint'
 import { createComponent } from '@/lib/storeContent';
 import { DEFAULT_THEME } from '@/lib/themePresets';
 import { StoreDraft } from '@/types/store';
+import type { StoreTemplate } from '@/lib/templates';
+
+// No real template carries samples yet, so a test may append one to the list.
+let mockExtra: StoreTemplate[] = [];
+jest.mock('@/lib/templates', () => {
+  const actual = jest.requireActual<typeof import('@/lib/templates')>('@/lib/templates');
+  return {
+    ...actual,
+    get STORE_TEMPLATES() {
+      return [...actual.STORE_TEMPLATES, ...mockExtra];
+    },
+  };
+});
+afterEach(() => {
+  mockExtra = [];
+});
 
 // jsdom has no crypto.randomUUID; hand out distinct uuid-shaped ids.
 let uuidCount = 0;
@@ -26,7 +42,19 @@ beforeEach(() => mockToast.mockClear());
 
 // Stands in for the builder page: holds the draft, saves through updateDraft,
 // and has an Editing heading that takes focus after a template is applied.
-function Harness({ initial, updateDraft, ready = true }: { initial: StoreDraft; updateDraft: (patch: Partial<StoreDraft>) => void; ready?: boolean }) {
+function Harness({
+  initial,
+  updateDraft,
+  ready = true,
+  canAddSamples,
+  onOptions,
+}: {
+  initial: StoreDraft;
+  updateDraft: (patch: Partial<StoreDraft>) => void;
+  ready?: boolean;
+  canAddSamples?: boolean;
+  onOptions?: (options: { withSamples: boolean }) => void;
+}) {
   const [draft, setDraft] = useState(initial);
   const heading = useRef<HTMLHeadingElement>(null);
   return (
@@ -35,8 +63,10 @@ function Harness({ initial, updateDraft, ready = true }: { initial: StoreDraft; 
         ready={ready}
         isEmpty={isEmptyDraft(draft)}
         focusAfterApply={heading}
-        onApply={(next) => {
+        canAddSamples={canAddSamples}
+        onApply={(next, options) => {
           updateDraft(next);
+          onOptions?.(options);
           setDraft(next);
         }}
       />
@@ -156,4 +186,50 @@ test('confirming Marketplace replaces the store and the picker stays hidden', as
   const saved: StoreDraft = updateDraft.mock.calls[0][0];
   expect(saved.navigation?.style).toBe('header');
   expect(screen.queryByRole('heading', { name: 'Choose a starting point' })).not.toBeInTheDocument();
+});
+
+const withSamples: StoreTemplate = {
+  id: 'clothing',
+  name: 'Test clothing',
+  description: 'A shop with samples.',
+  category: 'fashion',
+  thumbnail: null,
+  sampleProducts: [
+    { name: 'Sample: Shirt', description: 'A sample product.', priceAmount: 10, priceAssetCode: 'XLM', imageUrl: null, inventory: 5, lowStockThreshold: 1 },
+  ],
+  build: () => ({ ...empty, components: [createComponent('TEXT_BLOCK', 'c1', 0)] }),
+};
+
+test('the empty picker passes the options through: no samples box for Marketplace', async () => {
+  const onOptions = jest.fn();
+  render(<Harness initial={empty} updateDraft={jest.fn()} canAddSamples onOptions={onOptions} />);
+  expect(screen.queryByRole('checkbox', { name: 'Add sample products' })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+  expect(onOptions).toHaveBeenCalledWith({ withSamples: false });
+});
+
+test.each([
+  ['the empty picker', empty, 'Apply'],
+  ['the replace dialog', withHome, 'Replace store'],
+])('%s forwards canAddSamples, and a ticked box asks for samples', async (_name, initial, applyName) => {
+  mockExtra = [withSamples];
+  const onOptions = jest.fn();
+  render(<Harness initial={initial} updateDraft={jest.fn()} canAddSamples onOptions={onOptions} />);
+  if (initial !== empty) await userEvent.click(screen.getByRole('button', { name: 'Start from template' }));
+  await userEvent.click(screen.getByRole('radio', { name: /Test clothing/ }));
+  expect(screen.getByRole('checkbox', { name: 'Add sample products' })).toBeChecked();
+  await userEvent.click(screen.getByRole('button', { name: applyName }));
+  expect(onOptions).toHaveBeenCalledTimes(1);
+  expect(onOptions).toHaveBeenCalledWith({ withSamples: true });
+});
+
+test.each([
+  ['the empty picker', empty],
+  ['the replace dialog', withHome],
+])('%s shows no samples box when canAddSamples is not given', async (_name, initial) => {
+  mockExtra = [withSamples];
+  render(<Harness initial={initial} updateDraft={jest.fn()} />);
+  if (initial !== empty) await userEvent.click(screen.getByRole('button', { name: 'Start from template' }));
+  await userEvent.click(screen.getByRole('radio', { name: /Test clothing/ }));
+  expect(screen.queryByRole('checkbox', { name: 'Add sample products' })).not.toBeInTheDocument();
 });

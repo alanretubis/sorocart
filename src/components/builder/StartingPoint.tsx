@@ -19,14 +19,19 @@ import {
 export const isEmptyDraft = (draft: StoreDraft): boolean =>
   draft.components.length === 0 && draft.pages.length === 0;
 
+type ApplyOptions = { withSamples: boolean };
+
 interface Props {
   // False while the owner's draft is loading or failed to load. Nothing shows
   // then: the empty draft on screen is not theirs, so offering to fill or
   // replace it could overwrite their real store.
   ready: boolean;
   isEmpty: boolean;
-  // Receives the whole template draft; the caller saves it in one update.
-  onApply: (draft: StoreDraft) => void;
+  // Receives the whole template draft; the caller saves it in one update. The
+  // options say whether the owner asked for the template's sample products.
+  onApply: (draft: StoreDraft, options: ApplyOptions) => void;
+  // True when the store has no products yet; only then is the samples box offered.
+  canAddSamples?: boolean;
   // Takes focus after a template is applied, since the control that applied it
   // (the picker's Apply, or the dialog) goes away.
   focusAfterApply?: React.RefObject<HTMLElement>;
@@ -34,14 +39,14 @@ interface Props {
 
 // An empty store offers the templates outright. A store with content only gets
 // a button, and replacing it asks first, so nothing is ever changed unasked.
-export const StartingPoint = ({ ready, isEmpty, onApply, focusAfterApply }: Props) => {
+export const StartingPoint = ({ ready, isEmpty, onApply, canAddSamples = false, focusAfterApply }: Props) => {
   const [open, setOpen] = useState(false);
   // Set when the dialog closes because a template was applied, so the dialog
   // does not hand focus back to its trigger.
   const appliedRef = useRef(false);
 
-  const apply = (draft: StoreDraft) => {
-    onApply(draft);
+  const apply = (draft: StoreDraft, options: ApplyOptions) => {
+    onApply(draft, options);
     focusAfterApply?.current?.focus();
     toast('Template applied');
   };
@@ -57,7 +62,7 @@ export const StartingPoint = ({ ready, isEmpty, onApply, focusAfterApply }: Prop
         <p className="mt-1 mb-3 text-sm text-slate-600 dark:text-slate-400">
           Start from a ready-made store and replace the text and products with your own, or start blank.
         </p>
-        <TemplatePicker onApply={apply} />
+        <TemplatePicker onApply={apply} canAddSamples={canAddSamples} />
       </section>
     );
   }
@@ -93,10 +98,11 @@ export const StartingPoint = ({ ready, isEmpty, onApply, focusAfterApply }: Prop
           className="border-0 shadow-none p-0 sm:p-0"
           applyLabel="Replace store"
           secondaryAction={<AlertDialogCancel className="mt-0">Cancel</AlertDialogCancel>}
-          onApply={(draft) => {
+          canAddSamples={canAddSamples}
+          onApply={(draft, options) => {
             appliedRef.current = true;
             setOpen(false);
-            apply(draft);
+            apply(draft, options);
           }}
         />
       </AlertDialogContent>

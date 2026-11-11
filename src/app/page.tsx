@@ -109,8 +109,13 @@ export default function Home() {
   const draftReady = !layoutHook.isLoading && !layoutHook.loadError;
   const editingHeading = useRef<HTMLHeadingElement>(null);
 
+  // Samples are offered only into a loaded store with no products, so they
+  // never duplicate or mix with the owner's own.
+  const canAddSamples = draftReady && !productsHook.isLoading && productsHook.products.length === 0;
+
   // A template replaces the whole draft in one update, so it is one save.
-  const applyTemplate = (next: StoreDraft) => {
+  // `options.withSamples` is not acted on yet: Task 4 creates the sample products.
+  const applyTemplate = (next: StoreDraft, _options: { withSamples: boolean }) => {
     layoutHook.updateDraft({ components: next.components, theme: next.theme, pages: next.pages, navigation: next.navigation });
     setSelectedPageId(HOME_PAGE_ID);
   };
@@ -273,13 +278,13 @@ export default function Home() {
                       isSaving={layoutHook.isSaving}
                       onSave={() => { void layoutHook.flushSaves(); }}
                     />
-                    {storeIsEmpty && <StartingPoint ready={draftReady} isEmpty onApply={applyTemplate} focusAfterApply={editingHeading} />}
+                    {storeIsEmpty && <StartingPoint ready={draftReady} isEmpty onApply={applyTemplate} canAddSamples={canAddSamples} focusAfterApply={editingHeading} />}
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                       <h3 ref={editingHeading} tabIndex={-1} className="text-lg font-semibold text-slate-800 dark:text-white focus:outline-none">
                         Editing: {activePage ? activePage.title : 'Home'}
                       </h3>
                       {!storeIsEmpty && (
-                        <StartingPoint ready={draftReady} isEmpty={false} onApply={applyTemplate} focusAfterApply={editingHeading} />
+                        <StartingPoint ready={draftReady} isEmpty={false} onApply={applyTemplate} canAddSamples={canAddSamples} focusAfterApply={editingHeading} />
                       )}
                     </div>
                   </>

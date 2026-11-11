@@ -1,8 +1,27 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TemplatePicker } from '@/components/builder/TemplatePicker';
 import { STORE_TEMPLATES } from '@/lib/templates';
+import type { StoreTemplate } from '@/lib/templates';
+import { STARTER_MEDIA } from '@/lib/starterMedia';
+import { DEFAULT_THEME } from '@/lib/themePresets';
 import { StoreDraft } from '@/types/store';
+
+// Later tasks add templates with samples; until then a test appends its own to
+// the real list through this mock, so the picker reads them as it reads the real ones.
+let mockExtra: StoreTemplate[] = [];
+jest.mock('@/lib/templates', () => {
+  const actual = jest.requireActual<typeof import('@/lib/templates')>('@/lib/templates');
+  return {
+    ...actual,
+    get STORE_TEMPLATES() {
+      return [...actual.STORE_TEMPLATES, ...mockExtra];
+    },
+  };
+});
+afterEach(() => {
+  mockExtra = [];
+});
 
 // jsdom has no crypto.randomUUID; hand out distinct uuid-shaped ids.
 let uuidCount = 0;
@@ -21,6 +40,35 @@ const build = (id: string) => {
   if (!t) throw new Error(`missing ${id}`);
   return t.build(() => crypto.randomUUID());
 };
+
+const emptyDraft = (): StoreDraft => ({ components: [], theme: { ...DEFAULT_THEME }, pages: [], navigation: null });
+
+const retail: StoreTemplate = {
+  id: 'retail',
+  name: 'Test retail',
+  description: 'A general shop without samples.',
+  category: 'general',
+  thumbnail: STARTER_MEDIA.retail.thumb,
+  sampleProducts: [],
+  build: emptyDraft,
+};
+
+const clothing: StoreTemplate = {
+  id: 'clothing',
+  name: 'Test clothing',
+  description: 'A fashion shop with samples.',
+  category: 'fashion',
+  thumbnail: STARTER_MEDIA.clothing.thumb,
+  sampleProducts: [
+    { name: 'Sample: Shirt', description: 'A sample product.', priceAmount: 10, priceAssetCode: 'XLM', imageUrl: null, inventory: 5, lowStockThreshold: 1 },
+  ],
+  build: emptyDraft,
+};
+
+const chips = () => screen.getByRole('group', { name: 'Template category' });
+const chip = (name: string) => within(chips()).getByRole('button', { name });
+const radioNames = () => screen.queryAllByRole('radio').map((r) => r.getAttribute('value'));
+const sampleBox = () => screen.queryByRole('checkbox', { name: 'Add sample products' });
 
 test('Marketplace is preselected and marked Recommended, Blank is offered', () => {
   render(<TemplatePicker onApply={jest.fn()} />);
@@ -42,23 +90,150 @@ test('the Marketplace description lists its sections', () => {
   expect(description).not.toHaveAccessibleDescription(/today's picks/i);
 });
 
-test('Apply builds the Marketplace once', async () => {
+test('shows all templates under All, and the status counts them', () => {
+  render(<TemplatePicker onApply={jest.fn()} />);
+  expect(radioNames()).toEqual(['marketplace', 'blank']);
+  expect(screen.getByRole('status')).toHaveTextContent('2 templates');
+});
+
+test('a chip narrows the list and the status announces the count, singular and plural', async () => {
+  mockExtra = [retail, clothing];
+  render(<TemplatePicker onApply={jest.fn()} />);
+  expect(radioNames()).toEqual(['marketplace', 'blank', 'retail', 'clothing']);
+  expect(screen.getByRole('status')).toHaveTextContent('4 templates');
+  await userEvent.click(chip('General'));
+  expect(radioNames()).toEqual(['marketplace', 'retail']);
+  expect(screen.getByRole('status')).toHaveTextContent(/^2 templates$/);
+  await userEvent.click(chip('Fashion'));
+  expect(radioNames()).toEqual(['clothing']);
+  expect(screen.getByRole('status')).toHaveTextContent(/^1 template$/);
+  await userEvent.click(chip('All'));
+  expect(radioNames()).toEqual(['marketplace', 'blank', 'retail', 'clothing']);
+});
+
+test('chips are toggle buttons in a labelled group and exactly one is pressed', async () => {
+  render(<TemplatePicker onApply={jest.fn()} />);
+  const buttons = within(chips()).getAllByRole('button');
+  expect(buttons.map((b) => b.textContent)).toEqual(['All', 'General', 'Fashion', 'Beauty', 'Sports']);
+  const pressed = () => buttons.filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent);
+  for (const b of buttons) expect(b).toHaveAttribute('aria-pressed');
+  expect(pressed()).toEqual(['All']);
+  await userEvent.click(chip('Sports'));
+  expect(pressed()).toEqual(['Sports']);
+  await userEvent.click(chip('General'));
+  expect(pressed()).toEqual(['General']);
+});
+
+test('an empty category says so instead of showing an empty grid, and nothing can be applied', async () => {
   const onApply = jest.fn();
   render(<TemplatePicker onApply={onApply} />);
+  await userEvent.click(chip('Beauty'));
+  expect(screen.queryAllByRole('radio')).toHaveLength(0);
+  expect(screen.getByRole('status')).toHaveTextContent('No templates here yet.');
+  const apply = screen.getByRole('button', { name: 'Apply' });
+  expect(apply).toBeDisabled();
+  await userEvent.click(apply);
+  expect(onApply).not.toHaveBeenCalled();
+});
+
+test('a card shows its thumbnail as a decorative picture; Blank has none', () => {
+  render(<TemplatePicker onApply={jest.fn()} />);
+  const marketplaceCard = screen.getByRole('radio', { name: /Marketplace/ }).closest('[data-template-card]');
+  const blankCard = screen.getByRole('radio', { name: /Blank/ }).closest('[data-template-card]');
+  if (!(marketplaceCard instanceof HTMLElement) || !(blankCard instanceof HTMLElement)) throw new Error('missing card');
+  const img = marketplaceCard.querySelector('img');
+  expect(img).toHaveAttribute('src', STARTER_MEDIA.marketplace.thumb);
+  expect(img).toHaveAttribute('alt', '');
+  expect(img).toHaveAttribute('width');
+  expect(img).toHaveAttribute('height');
+  expect(blankCard.querySelector('img')).toBeNull();
+});
+
+test('Marketplace is chosen by default and Apply passes its draft and {withSamples: false} when the box is absent', async () => {
+  const onApply = jest.fn();
+  render(<TemplatePicker onApply={onApply} canAddSamples />);
+  expect(sampleBox()).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
   expect(onApply).toHaveBeenCalledTimes(1);
   expect(shape(onApply.mock.calls[0][0])).toEqual(shape(build('marketplace')));
+  expect(onApply.mock.calls[0][1]).toEqual({ withSamples: false });
 });
 
-test('choosing Blank with the keyboard and applying builds the blank store', async () => {
+test('the sample checkbox is hidden when canAddSamples is false, even for a template with samples', async () => {
+  mockExtra = [clothing];
+  const onApply = jest.fn();
+  render(<TemplatePicker onApply={onApply} />);
+  await userEvent.click(screen.getByRole('radio', { name: /Test clothing/ }));
+  expect(sampleBox()).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+  expect(onApply).toHaveBeenCalledWith(emptyDraft(), { withSamples: false });
+});
+
+test('the sample checkbox is hidden when the chosen template has no samples, and ticked by default when it has', async () => {
+  mockExtra = [clothing];
+  const onApply = jest.fn();
+  render(<TemplatePicker onApply={onApply} canAddSamples />);
+  expect(sampleBox()).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('radio', { name: /Test clothing/ }));
+  expect(sampleBox()).toBeChecked();
+  await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+  expect(onApply).toHaveBeenCalledWith(emptyDraft(), { withSamples: true });
+  // Choosing a template without samples hides the box again.
+  await userEvent.click(screen.getByRole('radio', { name: /Blank/ }));
+  expect(sampleBox()).not.toBeInTheDocument();
+});
+
+test('unticking passes withSamples: false', async () => {
+  mockExtra = [clothing];
+  const onApply = jest.fn();
+  render(<TemplatePicker onApply={onApply} canAddSamples />);
+  await userEvent.click(screen.getByRole('radio', { name: /Test clothing/ }));
+  const box = sampleBox();
+  if (!box) throw new Error('missing checkbox');
+  await userEvent.click(box);
+  expect(box).not.toBeChecked();
+  await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+  expect(onApply).toHaveBeenCalledWith(emptyDraft(), { withSamples: false });
+});
+
+test('arrow keys move between cards, and Apply builds the one chosen', async () => {
   const onApply = jest.fn();
   render(<TemplatePicker onApply={onApply} />);
   screen.getByRole('radio', { name: /Marketplace/ }).focus();
   await userEvent.keyboard('{ArrowDown}');
   expect(screen.getByRole('radio', { name: /Blank/ })).toBeChecked();
+  expect(screen.getByRole('radio', { name: /Blank/ })).toHaveFocus();
+  await userEvent.keyboard('{ArrowUp}');
+  expect(screen.getByRole('radio', { name: /Marketplace/ })).toBeChecked();
+  await userEvent.keyboard('{ArrowRight}');
   await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
   expect(onApply).toHaveBeenCalledTimes(1);
-  expect(onApply).toHaveBeenCalledWith(build('blank'));
+  expect(onApply).toHaveBeenCalledWith(build('blank'), { withSamples: false });
+});
+
+test('a chip that hides the chosen card chooses the first visible one; a chip that keeps it keeps it', async () => {
+  mockExtra = [retail, clothing];
+  const onApply = jest.fn();
+  render(<TemplatePicker onApply={onApply} />);
+  await userEvent.click(screen.getByRole('radio', { name: /Blank/ }));
+  await userEvent.click(chip('General'));
+  expect(screen.getByRole('radio', { name: /Marketplace/ })).toBeChecked();
+  await userEvent.click(screen.getByRole('radio', { name: /Test retail/ }));
+  await userEvent.click(chip('All'));
+  expect(screen.getByRole('radio', { name: /Test retail/ })).toBeChecked();
+  await userEvent.click(chip('Fashion'));
+  expect(screen.getByRole('radio', { name: /Test clothing/ })).toBeChecked();
+  await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+  expect(onApply).toHaveBeenCalledWith(emptyDraft(), { withSamples: false });
+});
+
+test('an empty chip and back keeps a choice that is visible again', async () => {
+  const onApply = jest.fn();
+  render(<TemplatePicker onApply={onApply} />);
+  await userEvent.click(screen.getByRole('radio', { name: /Blank/ }));
+  await userEvent.click(chip('Sports'));
+  await userEvent.click(chip('All'));
+  expect(screen.getByRole('radio', { name: /Blank/ })).toBeChecked();
 });
 
 test('a disabled picker does not apply', async () => {
