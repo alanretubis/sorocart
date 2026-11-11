@@ -25,6 +25,9 @@ jest.mock('@/hooks/useProducts', () => ({
 jest.mock('@/hooks/useContactSubmissionCount', () => ({
   useContactSubmissionCount: () => ({ count: 0, isLoading: false }),
 }));
+jest.mock('@/hooks/useNewsletterSubscriberCount', () => ({
+  useNewsletterSubscriberCount: () => ({ count: 0, isLoading: false }),
+}));
 jest.mock('@/hooks/useStorePublish', () => ({
   useStorePublish: () => ({ publishedAt: null, isLoading: false, statusError: false, isPublishing: false, publish: jest.fn(), error: null }),
 }));

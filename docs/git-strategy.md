@@ -93,12 +93,13 @@ Note: proposal only, pending approval. Should land before Phase 13 so the market
 - `feature/store-header` (done): A header navigation style with product search and a product results page with sorting; the Marketplace template now uses it. Deferred to later branches: the department strip and "All" menu (they need product categories), filters and the "newest" sort, and the notice banner.
 - `feature/promo-cards`: Promo cards (2×2 tile cards and link cards).
 - `feature/footer`: Store-level footer and optional hero slides.
-- `feature/display-blocks`: Eight blocks that need no new data: Button, Divider, Feature strip, FAQ, Testimonials, Notice banner, Image gallery and Footer, with a shared list editor for their settings.
+- `feature/display-blocks` (done): Eight blocks that need no new data: Button, Divider, Feature strip, FAQ, Testimonials, Notice banner, Image gallery and Footer, with a shared list editor for their settings.
 - `feature/promo-rail-and-product-row` (done): A promo card rail and a product row, both scrolling sideways.
-- `feature/wide-builder-layout`: The builder fills the width with a searchable component library on the left and a settings panel on the right.
+- `feature/wide-builder-layout` (done): The builder fills the width with a searchable component library on the left and a settings panel on the right.
 - `feature/marketplace-template-v2`: Rebuild the default template from the new components.
+- `feature/newsletter-signup` (done): A Newsletter block that stores visitor sign-ups per store, with the subscriber count on the builder Dashboard.
 
-Note: `feature/image-support`, `feature/store-header` and `feature/promo-rail-and-product-row` are done; the remaining branches are a proposal only, pending approval. Depends on Phase 11. Review and plan: `docs/superpowers/plans/2026-11-05-marketplace-components-recommendation.md`.
+Note: `feature/image-support`, `feature/store-header`, `feature/wide-builder-layout`, `feature/display-blocks`, `feature/promo-rail-and-product-row` and `feature/newsletter-signup` are implemented; `feature/product-merchandising`, `feature/promo-cards`, `feature/footer` and `feature/marketplace-template-v2` are still a proposal only, pending approval. Depends on Phase 11. Review and plan: `docs/superpowers/plans/2026-11-05-marketplace-components-recommendation.md`.
 
 ## Merge Criteria
 Every feature branch must meet the following before merging into `develop`:
