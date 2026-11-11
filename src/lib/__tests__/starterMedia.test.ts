@@ -3,7 +3,7 @@
  */
 import fs from 'fs';
 import path from 'path';
-import { STARTER_MEDIA } from '../starterMedia';
+import { MEDIA_ICONS, STARTER_MEDIA } from '../starterMedia';
 import { renderStarterMedia } from '../starterMediaArt';
 import { isBundledMediaPath } from '../storeContent';
 
@@ -59,17 +59,17 @@ describe('starter media catalogue', () => {
   });
 
   it('every path in STARTER_MEDIA is produced by renderStarterMedia, and nothing else is', () => {
-    const rendered = Object.keys(renderStarterMedia()).sort();
+    const rendered = Object.keys(renderStarterMedia(MEDIA_ICONS)).sort();
     expect(rendered).toEqual(catalogPaths().map(toPublic).sort());
   });
 
   it('renderStarterMedia is deterministic', () => {
-    expect(renderStarterMedia()).toEqual(renderStarterMedia());
+    expect(renderStarterMedia(MEDIA_ICONS)).toEqual(renderStarterMedia(MEDIA_ICONS));
   });
 });
 
 describe('starter media files', () => {
-  const rendered = renderStarterMedia();
+  const rendered = renderStarterMedia(MEDIA_ICONS);
 
   it('every committed file under public/media equals the generator output', () => {
     const onDisk = filesUnder(MEDIA_DIR)

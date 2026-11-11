@@ -5,8 +5,8 @@ import { openBuilder } from './helpers/blocks';
 import { formatViolations, WCAG_TAGS } from './helpers/axe';
 import { noHorizontalOverflow } from './helpers/layout';
 
-// The end-to-end "tick the box and the samples appear" flow is asserted once a
-// template carries sample products (the template browser tests).
+// The end-to-end "tick the box and the samples appear" flow is asserted in
+// template-collection.spec.ts, for every template that carries samples.
 
 const SAMPLES = ['Sample: Shirt', 'Sample: Socks', 'Sample: Hat'];
 const OWNERS = ['Sampler kit', 'sample: lower-case mug'];

@@ -6,6 +6,26 @@ export type TemplateId = 'marketplace' | 'retail' | 'clothing' | 'cosmetics' | '
 
 export type MediaTemplateId = Exclude<TemplateId, 'blank'>;
 
+export type IconName =
+  | 'bag' | 'box' | 'tag' | 'cart' | 'gift'
+  | 'shirt' | 'dress' | 'hanger' | 'stack'
+  | 'bottle' | 'jar' | 'lipstick' | 'droplet' | 'leaf'
+  | 'ball' | 'shoe' | 'dumbbell' | 'racket' | 'trophy';
+
+// The one list of icons each template's pictures draw (src/lib/starterMediaArt.ts
+// receives it). Product picture k shows icons[k % icons.length], so a sample
+// product's name must fit that icon (see productIcon).
+export const MEDIA_ICONS: Record<MediaTemplateId, readonly IconName[]> = {
+  marketplace: ['box', 'cart', 'bag', 'tag'],
+  retail: ['bag', 'gift', 'tag', 'cart'],
+  clothing: ['shirt', 'dress', 'hanger', 'stack'],
+  cosmetics: ['bottle', 'jar', 'lipstick', 'droplet', 'leaf'],
+  sports: ['ball', 'shoe', 'dumbbell', 'racket', 'trophy'],
+};
+
+// The icon on product picture k (0-based) of a template.
+export const productIcon = (id: MediaTemplateId, k: number): IconName => MEDIA_ICONS[id][k % MEDIA_ICONS[id].length];
+
 export interface StarterMediaSet {
   hero: string;
   promos: readonly string[];

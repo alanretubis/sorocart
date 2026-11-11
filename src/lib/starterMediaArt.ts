@@ -1,4 +1,4 @@
-// Original starter artwork, drawn in code. renderStarterMedia() returns every
+// Original starter artwork, drawn in code. renderStarterMedia(MEDIA_ICONS) returns every
 // bundled picture as SVG text keyed by its file path under public/. It is pure
 // and deterministic (a seeded layout, no clock or Math.random), so the drift
 // test can compare it with the committed files.
@@ -9,13 +9,7 @@
 //
 // The pictures carry no text and use only shapes, gradients and opacity.
 
-import type { MediaTemplateId } from './starterMedia';
-
-type IconName =
-  | 'bag' | 'box' | 'tag' | 'cart' | 'gift'
-  | 'shirt' | 'dress' | 'hanger' | 'stack'
-  | 'bottle' | 'jar' | 'lipstick' | 'droplet' | 'leaf'
-  | 'ball' | 'shoe' | 'dumbbell' | 'racket' | 'trophy';
+import type { IconName, MediaTemplateId } from './starterMedia';
 
 interface Palette {
   dark: string;
@@ -35,27 +29,14 @@ interface Ink {
   detail: string;
 }
 
-const ART: Record<MediaTemplateId, Art> = {
-  marketplace: {
-    palette: { dark: '#232f3e', light: '#eaeded', accent: '#f59e0b', extra: '#64748b' },
-    icons: ['box', 'cart', 'bag', 'tag'],
-  },
-  retail: {
-    palette: { dark: '#0f766e', light: '#f0fdfa', accent: '#f97316', extra: '#5eead4' },
-    icons: ['bag', 'gift', 'tag', 'cart'],
-  },
-  clothing: {
-    palette: { dark: '#c2410c', light: '#fef3c7', accent: '#78350f', extra: '#d6a77a' },
-    icons: ['shirt', 'dress', 'hanger', 'stack'],
-  },
-  cosmetics: {
-    palette: { dark: '#be185d', light: '#fdf2f8', accent: '#a78bfa', extra: '#f9a8d4' },
-    icons: ['bottle', 'jar', 'lipstick', 'droplet', 'leaf'],
-  },
-  sports: {
-    palette: { dark: '#1d4ed8', light: '#eff6ff', accent: '#84cc16', extra: '#0ea5e9' },
-    icons: ['ball', 'shoe', 'dumbbell', 'racket', 'trophy'],
-  },
+// Icons are not listed here: MEDIA_ICONS in src/lib/starterMedia.ts is the one
+// list (the sample product names follow it), passed in to renderStarterMedia.
+const PALETTES: Record<MediaTemplateId, Palette> = {
+  marketplace: { dark: '#232f3e', light: '#eaeded', accent: '#f59e0b', extra: '#64748b' },
+  retail: { dark: '#0f766e', light: '#f0fdfa', accent: '#f97316', extra: '#5eead4' },
+  clothing: { dark: '#c2410c', light: '#fef3c7', accent: '#78350f', extra: '#d6a77a' },
+  cosmetics: { dark: '#be185d', light: '#fdf2f8', accent: '#a78bfa', extra: '#f9a8d4' },
+  sports: { dark: '#1d4ed8', light: '#eff6ff', accent: '#84cc16', extra: '#0ea5e9' },
 };
 
 const MEDIA_IDS: readonly MediaTemplateId[] = ['marketplace', 'retail', 'clothing', 'cosmetics', 'sports'];
@@ -429,10 +410,10 @@ function thumb(art: Art, id: MediaTemplateId): string {
   return svg(400, 260, defs, body);
 }
 
-export function renderStarterMedia(): Record<string, string> {
+export function renderStarterMedia(icons: Record<MediaTemplateId, readonly IconName[]>): Record<string, string> {
   const out: Record<string, string> = {};
   for (const id of MEDIA_IDS) {
-    const art = ART[id];
+    const art: Art = { palette: PALETTES[id], icons: icons[id] };
     const dir = `public/media/${id}`;
     out[`${dir}/hero.svg`] = hero(art, id);
     for (let k = 0; k < 4; k++) out[`${dir}/promo-${k + 1}.svg`] = promo(art, id, k);

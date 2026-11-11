@@ -5,11 +5,12 @@
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MEDIA_ICONS } from '../src/lib/starterMedia.ts';
 import { renderStarterMedia } from '../src/lib/starterMediaArt.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const mediaDir = join(root, 'public', 'media');
-const files = renderStarterMedia();
+const files = renderStarterMedia(MEDIA_ICONS);
 
 // Remove stale template folders so the folder matches the generator exactly
 // (README.md is kept).

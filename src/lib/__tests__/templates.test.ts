@@ -1,6 +1,6 @@
 import { DEFAULT_TEMPLATE_ID, SAMPLE_PREFIX, STORE_TEMPLATES, StoreTemplate, isSampleProduct } from '@/lib/templates';
 import { isBundledMediaPath } from '@/lib/storeContent';
-import { STARTER_MEDIA } from '@/lib/starterMedia';
+import { IconName, STARTER_MEDIA, productIcon } from '@/lib/starterMedia';
 import {
   HOME_PAGE_ID,
   normalizeComponents,
@@ -83,6 +83,15 @@ const imagesOf = (d: StoreDraft): string[] =>
         return [];
     }
   });
+
+// Words a sample's name may use for the icon on its picture. Later templates
+// extend this as they bring new icons; an icon with no entry fails the test.
+const ICON_WORDS: Partial<Record<IconName, readonly string[]>> = {
+  box: ['box', 'gift', 'crate', 'storage'],
+  cart: ['cart', 'bundle', 'essentials', 'pantry', 'basket'],
+  bag: ['bag', 'tote'],
+  tag: ['tag', 'card', 'deal', 'voucher', 'sale'],
+};
 
 const PUBLIC_DIR = path.resolve(__dirname, '../../../public');
 const onDisk = (src: string): boolean => fs.existsSync(path.join(PUBLIC_DIR, ...src.split('/').filter(Boolean)));
@@ -348,6 +357,19 @@ describe.each(STORE_TEMPLATES.map((t) => [t.id, t] as const))('template %s', (_i
         expect(isBundledMediaPath(p.imageUrl)).toBe(true);
         expect(onDisk(p.imageUrl)).toBe(true);
       }
+    });
+
+    test('each sample name fits the icon on its picture', () => {
+      if (t.id === 'blank') throw new Error('Blank has no media');
+      const id = t.id;
+      t.sampleProducts.forEach((p, k) => {
+        expect(p.imageUrl).toBe(STARTER_MEDIA[id].products[k]);
+        const icon = productIcon(id, k);
+        const words = ICON_WORDS[icon];
+        if (!words) throw new Error(`no name words for icon "${icon}"; add them to ICON_WORDS`);
+        const name = p.name.toLowerCase();
+        expect({ name: p.name, icon, fits: words.some((w) => new RegExp(`\\b${w}`).test(name)) }).toEqual({ name: p.name, icon, fits: true });
+      });
     });
   }
 });

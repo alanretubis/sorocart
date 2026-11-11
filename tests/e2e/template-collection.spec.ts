@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { openBuilder } from './helpers/blocks';
 import { formatViolations, unexpectedViolations } from './helpers/axe';
+import { KNOWN_EXCEPTIONS } from './helpers/a11yExceptions';
 import { noHorizontalOverflow } from './helpers/layout';
 import type { StoreApi } from './helpers/store';
 
@@ -14,18 +15,6 @@ const TEMPLATES: readonly { id: string; name: string; heroTitle: string }[] = [
   { id: 'marketplace', name: 'Marketplace', heroTitle: 'Everything you need, delivered' },
 ];
 
-// The exceptions that apply to every storefront scan (tests/e2e/a11y.spec.ts keeps the full list and
-// its stale check); nothing is added here.
-const STOREFRONT_EXCEPTIONS = [
-  {
-    id: 'A11Y-001',
-    rule: 'meta-viewport',
-    scope: 'document' as const,
-    pages: ['storefront' as const],
-    reason: 'src/app/layout.tsx sets `maximumScale: 1`, so pinch-zoom is blocked (WCAG 1.4.4).',
-    fix: 'Remove maximumScale from the viewport export.',
-  },
-];
 
 /** Requests for bundled pictures that failed or answered with an error, collected from now on. */
 function watchMedia(page: Page): string[] {
@@ -48,7 +37,9 @@ const productCount = async (page: Page, publicKey: string): Promise<number> => {
 async function applyAndPublish(page: Page, api: StoreApi, name: string): Promise<void> {
   await openBuilder(page, 0);
   const section = page.getByRole('region', { name: 'Choose a starting point' });
-  await section.getByRole('radio', { name: new RegExp(`^${name}`) }).check();
+  // The radio's name starts with the template name, so the name is matched literally.
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  await section.getByRole('radio', { name: new RegExp(`^${escaped}\\b`) }).check();
   await expect(section.getByRole('checkbox', { name: 'Add sample products' })).toBeChecked();
   await section.getByRole('button', { name: 'Apply' }).click();
   await expect(section).toBeHidden();
@@ -95,7 +86,7 @@ async function expectTemplateApplies(page: Page, api: StoreApi, templateId: stri
     await page.reload();
     await expect(page.getByRole('heading', { name: row.heroTitle, level: 1 })).toBeVisible();
     await expect(page.getByText(/^Loading (store|products)\.\.\.$/)).toHaveCount(0);
-    const violations = await unexpectedViolations(page, 'storefront', STOREFRONT_EXCEPTIONS);
+    const violations = await unexpectedViolations(page, 'storefront', KNOWN_EXCEPTIONS);
     expect(formatViolations(violations), `axe (${scheme})`).toEqual([]);
   }
 
