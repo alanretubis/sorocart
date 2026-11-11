@@ -7,8 +7,8 @@ import { STARTER_MEDIA } from '@/lib/starterMedia';
 import { DEFAULT_THEME } from '@/lib/themePresets';
 import { StoreDraft } from '@/types/store';
 
-// Later tasks add templates with samples; until then a test appends its own to
-// the real list through this mock, so the picker reads them as it reads the real ones.
+// A test may append its own templates to the real list through this mock, so
+// the picker reads them as it reads the real ones.
 let mockExtra: StoreTemplate[] = [];
 jest.mock('@/lib/templates', () => {
   const actual = jest.requireActual<typeof import('@/lib/templates')>('@/lib/templates');
@@ -84,7 +84,7 @@ test('Marketplace is preselected and marked Recommended, Blank is offered', () =
 test('the Marketplace description lists its sections', () => {
   render(<TemplatePicker onApply={jest.fn()} />);
   const description = screen.getByRole('radio', { name: /Marketplace/ });
-  for (const section of [/banner/i, /featured products/i, /three highlights/i, /Deals/, /Contact/, /header with product search/i]) {
+  for (const section of [/banner/i, /departments/i, /deals row/i, /featured products/i, /highlights/i, /Deals/, /Contact/, /header with product search/i]) {
     expect(description).toHaveAccessibleDescription(section);
   }
   expect(description).not.toHaveAccessibleDescription(/today's picks/i);
@@ -149,14 +149,25 @@ test('a card shows its thumbnail as a decorative picture; Blank has none', () =>
   expect(blankCard.querySelector('img')).toBeNull();
 });
 
-test('Marketplace is chosen by default and Apply passes its draft and {withSamples: false} when the box is absent', async () => {
+test('Marketplace is chosen by default, offers its samples ticked, and Apply passes its draft and its samples', async () => {
   const onApply = jest.fn();
   render(<TemplatePicker onApply={onApply} canAddSamples />);
-  expect(sampleBox()).not.toBeInTheDocument();
+  expect(sampleBox()).toBeChecked();
   await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
   expect(onApply).toHaveBeenCalledTimes(1);
   expect(shape(onApply.mock.calls[0][0])).toEqual(shape(build('marketplace')));
-  expect(onApply.mock.calls[0][1]).toEqual({ withSamples: false, samples: [] });
+  const marketplace = STORE_TEMPLATES.find((t) => t.id === 'marketplace');
+  expect(marketplace?.sampleProducts).toHaveLength(8);
+  expect(onApply.mock.calls[0][1]).toEqual({ withSamples: true, samples: marketplace?.sampleProducts });
+});
+
+test('Blank has no samples box, and Apply passes {withSamples: false}', async () => {
+  const onApply = jest.fn();
+  render(<TemplatePicker onApply={onApply} canAddSamples />);
+  await userEvent.click(screen.getByRole('radio', { name: /Blank/ }));
+  expect(sampleBox()).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+  expect(onApply).toHaveBeenCalledWith(emptyDraft(), { withSamples: false, samples: [] });
 });
 
 test('the sample checkbox is hidden when canAddSamples is false, even for a template with samples', async () => {
@@ -173,6 +184,7 @@ test('the sample checkbox is hidden when the chosen template has no samples, and
   mockExtra = [clothing];
   const onApply = jest.fn();
   render(<TemplatePicker onApply={onApply} canAddSamples />);
+  await userEvent.click(screen.getByRole('radio', { name: /Blank/ }));
   expect(sampleBox()).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('radio', { name: /Test clothing/ }));
   expect(sampleBox()).toBeChecked();

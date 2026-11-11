@@ -31,7 +31,7 @@ let mockProducts: UseProductsResult = { products: [], isLoading: false, addProdu
 jest.mock('@/hooks/useProducts', () => ({
   useProducts: () => mockProducts,
 }));
-// No real template carries samples yet, so a test may append one to the list.
+// A test may append its own template to the list.
 let mockExtra: StoreTemplate[] = [];
 jest.mock('@/lib/templates', () => {
   const actual = jest.requireActual<typeof import('@/lib/templates')>('@/lib/templates');
@@ -115,6 +115,8 @@ test('a loaded empty store shows the picker; Apply saves once, focuses the Editi
   layout({ updateDraft });
   render(<Home />);
   expect(screen.getByRole('heading', { name: 'Choose a starting point' })).toBeInTheDocument();
+  // Marketplace offers sample products; unticked, so the only toast is the template's.
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Add sample products' }));
   await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
   expect(updateDraft).toHaveBeenCalledTimes(1);
   const saved: Partial<StoreDraft> = updateDraft.mock.calls[0][0];
@@ -130,6 +132,8 @@ test('a loaded store with content offers Start from template, and confirming foc
   render(<Home />);
   expect(screen.queryByRole('heading', { name: 'Choose a starting point' })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Start from template' }));
+  // Marketplace offers sample products; unticked, so the only toast is the template's.
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Add sample products' }));
   await userEvent.click(screen.getByRole('button', { name: 'Replace store' }));
   expect(updateDraft).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();

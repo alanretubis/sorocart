@@ -9,7 +9,7 @@ import { StoreDraft } from '@/types/store';
 import type { StoreTemplate } from '@/lib/templates';
 import type { ApplyOptions } from '@/components/builder/TemplatePicker';
 
-// No real template carries samples yet, so a test may append one to the list.
+// A test may append its own template to the list.
 let mockExtra: StoreTemplate[] = [];
 jest.mock('@/lib/templates', () => {
   const actual = jest.requireActual<typeof import('@/lib/templates')>('@/lib/templates');
@@ -201,9 +201,10 @@ const withSamples: StoreTemplate = {
   build: () => ({ ...empty, components: [createComponent('TEXT_BLOCK', 'c1', 0)] }),
 };
 
-test('the empty picker passes the options through: no samples box for Marketplace', async () => {
+test('the empty picker passes the options through: no samples box for Blank', async () => {
   const onOptions = jest.fn();
   render(<Harness initial={empty} updateDraft={jest.fn()} canAddSamples onOptions={onOptions} />);
+  await userEvent.click(screen.getByRole('radio', { name: /Blank/ }));
   expect(screen.queryByRole('checkbox', { name: 'Add sample products' })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
   expect(onOptions).toHaveBeenCalledWith({ withSamples: false, samples: [] });

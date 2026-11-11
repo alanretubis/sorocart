@@ -1,5 +1,4 @@
-import { BlockLayout, LinkTarget, StoreComponent, StoreDraft, StoreTheme } from '@/types/store';
-import { DEFAULT_LAYOUT } from '@/lib/blockLayout';
+import { FeatureItem, FooterColumn, LinkTarget, PromoCard, StoreComponent, StoreDraft, StoreTheme } from '@/types/store';
 import { HOME_PAGE_ID } from '@/lib/storeContent';
 import { DEFAULT_THEME } from '@/lib/themePresets';
 import { STARTER_MEDIA, TemplateId } from '@/lib/starterMedia';
@@ -41,15 +40,18 @@ const MARKETPLACE_THEME: StoreTheme = {
   fontFamily: 'Inter',
 };
 
-// A third of the row; a small minimum height makes the three boxes in a row
-// the same height instead of each hugging its own text.
-const third: BlockLayout = { ...DEFAULT_LAYOUT, span: 4, minHeight: 'sm', background: '#ffffff' };
-
-const hero = (id: string, position: number, title: string, subtitle: string, button?: { label: string; link: LinkTarget }): StoreComponent => ({
+const hero = (
+  id: string,
+  position: number,
+  title: string,
+  subtitle: string,
+  button?: { label: string; link: LinkTarget },
+  imageUrl?: string,
+): StoreComponent => ({
   id,
   position,
   type: 'HERO',
-  props: { title, subtitle, buttonLabel: button?.label ?? '', buttonLink: button?.link ?? null, align: 'left' },
+  props: { title, subtitle, buttonLabel: button?.label ?? '', buttonLink: button?.link ?? null, align: 'left', ...(imageUrl ? { imageUrl } : {}) },
 });
 
 const grid = (id: string, position: number, heading: string, showSearch: boolean): StoreComponent => ({
@@ -59,31 +61,101 @@ const grid = (id: string, position: number, heading: string, showSearch: boolean
   props: { heading, showSearch, columns: 4 },
 });
 
-const highlight = (id: string, position: number, heading: string, content: string): StoreComponent => ({
+
+// A card's text colour comes from readableTextOn(background), so each colour
+// here is light enough for dark text at 4.5:1 or more.
+type CardSpec = Omit<PromoCard, 'id' | 'finePrint'>;
+const promoRail = (newId: () => string, position: number, heading: string, cards: CardSpec[]): StoreComponent => ({
+  id: newId(),
+  position,
+  type: 'PROMO_RAIL',
+  props: { heading, cards: cards.map((c) => ({ ...c, id: newId(), finePrint: '' })) },
+});
+
+const productRow = (id: string, position: number, heading: string): StoreComponent => ({
   id,
   position,
-  type: 'TEXT_BLOCK',
-  props: { heading, content },
-  layout: { ...third },
+  type: 'PRODUCT_ROW',
+  props: { heading, source: 'all', productIds: [], limit: 8, showSeeAll: true, seeAllLabel: 'See all' },
 });
+
+const featureStrip = (newId: () => string, position: number, items: Omit<FeatureItem, 'id'>[]): StoreComponent => ({
+  id: newId(),
+  position,
+  type: 'FEATURE_STRIP',
+  props: { items: items.map((i) => ({ ...i, id: newId() })) },
+});
+
+const newsletter = (id: string, position: number, heading: string, intro: string): StoreComponent => ({
+  id,
+  position,
+  type: 'NEWSLETTER',
+  props: { heading, intro, buttonLabel: 'Subscribe', successMessage: 'Thanks for subscribing!' },
+});
+
+type ColumnSpec = { heading: string; links: { label: string; target: LinkTarget }[] };
+const footer = (newId: () => string, position: number, copyright: string, columns: ColumnSpec[]): StoreComponent => ({
+  id: newId(),
+  position,
+  type: 'FOOTER',
+  props: {
+    columns: columns.map((c): FooterColumn => ({ id: newId(), heading: c.heading, links: c.links.map((l) => ({ id: newId(), ...l })) })),
+    copyright,
+    backToTop: true,
+  },
+});
+
+// One sentence every sample shares, so the owner knows it is theirs to change.
+const SAMPLE_NOTE = 'A sample product to show how your store looks; edit it or delete it.';
+const samples = (images: readonly string[], items: { name: string; price: number; inventory: number }[]): SampleProduct[] =>
+  items.map((item, i) => ({
+    name: `${SAMPLE_PREFIX}${item.name}`,
+    description: SAMPLE_NOTE,
+    priceAmount: item.price,
+    priceAssetCode: 'XLM',
+    imageUrl: images[i] ?? null,
+    inventory: item.inventory,
+    lowStockThreshold: 3,
+  }));
 
 function buildMarketplace(newId: () => string): StoreDraft {
   const dealsId = newId();
   const contactId = newId();
+  const home: LinkTarget = { kind: 'page', pageId: HOME_PAGE_ID };
   const toDeals: LinkTarget = { kind: 'page', pageId: dealsId };
+  const toContact: LinkTarget = { kind: 'page', pageId: contactId };
+  const pictures = STARTER_MEDIA.marketplace.promos;
   return {
     theme: { ...MARKETPLACE_THEME },
     components: [
-      hero(newId(), 0, 'Everything you need, delivered', 'Everyday essentials and new arrivals, all in one place.', {
-        label: 'Shop deals',
-        link: toDeals,
-      }),
-      grid(newId(), 1, 'Featured products', true),
+      hero(
+        newId(),
+        0,
+        'Everything you need, delivered',
+        'Everyday essentials and new arrivals, all in one place.',
+        { label: 'Shop deals', link: toDeals },
+        STARTER_MEDIA.marketplace.hero,
+      ),
+      promoRail(newId, 1, 'Shop by department', [
+        { heading: 'Home', subline: 'Kitchen, living and storage', imageUrl: pictures[0], background: '#ffffff', link: toDeals },
+        { heading: 'Electronics', subline: 'Audio, chargers and gadgets', imageUrl: pictures[1], background: '#e0f2fe', link: toDeals },
+        { heading: 'Fashion', subline: 'Bags, basics and accessories', imageUrl: pictures[2], background: '#fef3c7', link: toDeals },
+        { heading: 'Gifts', subline: 'Ideas for every occasion', imageUrl: pictures[3], background: '#dcfce7', link: toDeals },
+      ]),
+      productRow(newId(), 2, 'Deals of the day'),
+      grid(newId(), 3, 'Featured products', true),
       // Placeholder copy: the owner replaces it with their own delivery and
       // returns details, so it describes rather than promises.
-      highlight(newId(), 2, 'Fast delivery', 'Tell shoppers how and when their orders arrive.'),
-      highlight(newId(), 3, 'Easy returns', 'Explain how returns work at your store.'),
-      highlight(newId(), 4, 'Secure payments on Stellar', 'Pay with Stellar assets. Every payment is confirmed on the network.'),
+      featureStrip(newId, 4, [
+        { icon: 'truck', title: 'Fast delivery', text: 'Tell shoppers how and when their orders arrive.' },
+        { icon: 'rotate-ccw', title: 'Easy returns', text: 'Explain how returns work at your store.' },
+        { icon: 'shield-check', title: 'Secure payments on Stellar', text: 'Pay with Stellar assets. Every payment is confirmed on the network.' },
+      ]),
+      newsletter(newId(), 5, 'Stay in the loop', 'Hear about new arrivals and deals first.'),
+      footer(newId, 6, '© My Store', [
+        { heading: 'Shop', links: [{ label: 'Home', target: home }, { label: 'Deals', target: toDeals }] },
+        { heading: 'Help', links: [{ label: 'Contact', target: toContact }] },
+      ]),
     ],
     pages: [
       {
@@ -113,9 +185,9 @@ function buildMarketplace(newId: () => string): StoreDraft {
       style: 'header',
       brand: 'My Store',
       links: [
-        { id: newId(), label: 'Home', target: { kind: 'page', pageId: HOME_PAGE_ID } },
+        { id: newId(), label: 'Home', target: home },
         { id: newId(), label: 'Deals', target: toDeals },
-        { id: newId(), label: 'Contact', target: { kind: 'page', pageId: contactId } },
+        { id: newId(), label: 'Contact', target: toContact },
       ],
     },
   };
@@ -126,10 +198,19 @@ export const STORE_TEMPLATES: readonly StoreTemplate[] = [
     id: 'marketplace',
     name: 'Marketplace',
     description:
-      "A ready-to-edit shop: a promotional banner, Featured products and three highlights on Home, a Deals page, a Contact page and a header with product search.",
+      'A ready-to-edit general store: a banner, departments, a deals row, Featured products and store highlights on Home, a Deals page, a Contact page and a header with product search.',
     category: 'general',
     thumbnail: STARTER_MEDIA.marketplace.thumb,
-    sampleProducts: [],
+    sampleProducts: samples(STARTER_MEDIA.marketplace.products, [
+      { name: 'Canvas tote bag', price: 12.5, inventory: 20 },
+      { name: 'Wireless earbuds', price: 45, inventory: 8 },
+      { name: 'Ceramic mug', price: 9.5, inventory: 30 },
+      { name: 'Desk lamp', price: 32, inventory: 10 },
+      { name: 'Cotton throw blanket', price: 28, inventory: 12 },
+      { name: 'Steel water bottle', price: 15, inventory: 25 },
+      { name: 'Scented candle', price: 11, inventory: 18 },
+      { name: 'Gift box set', price: 24, inventory: 6 },
+    ]),
     build: buildMarketplace,
   },
   {

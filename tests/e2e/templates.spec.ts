@@ -54,7 +54,7 @@ async function expectMarketplace(page: Page, api: StoreApi, publicKey: string): 
         nav: d.navigation && { style: d.navigation.style, links: d.navigation.links.map((l) => l.label) },
       };
     })
-    .toEqual({ blocks: 5, pages: ['Deals', 'Contact'], nav: { style: 'header', links: ['Home', 'Deals', 'Contact'] } });
+    .toEqual({ blocks: 7, pages: ['Deals', 'Contact'], nav: { style: 'header', links: ['Home', 'Deals', 'Contact'] } });
 
   // The header is a storefront element, so it is checked on the draft preview.
   await page.goto(`/store/${publicKey}/preview`);
@@ -174,8 +174,8 @@ test('category chips filter the template cards and the count is announced', asyn
   await section.getByRole('radio', { name: /^Blank/ }).check();
   await categoryChips(section).getByRole('button', { name: 'General' }).click();
   await expect(section.getByRole('radio', { name: /^Marketplace/ })).toBeChecked();
-  // No template carries samples yet, so the box is not offered.
-  await expect(section.getByRole('checkbox', { name: 'Add sample products' })).toHaveCount(0);
+  // The Marketplace carries sample products, and the store has none, so the box is offered and ticked.
+  await expect(section.getByRole('checkbox', { name: 'Add sample products' })).toBeChecked();
 
   await section.getByRole('button', { name: 'Apply' }).click();
   await expect(section).toBeHidden();

@@ -531,7 +531,7 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
     const { page, api, publicKey } = owner;
     await openBuilder(page, 0);
     await page.getByRole('region', { name: 'Choose a starting point' }).getByRole('button', { name: 'Apply' }).click();
-    await expect.poll(async () => (await api.readDraft()).components.length).toBe(5);
+    await expect.poll(async () => (await api.readDraft()).components.length).toBe(7);
     await api.publish();
     await page.goto(`/store/${publicKey}`);
     await waitForStorefront(page, MARKETPLACE_HERO);
