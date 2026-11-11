@@ -101,6 +101,14 @@ Note: implemented and merged before Phase 13, so the marketplace components are 
 
 Note: `feature/image-support`, `feature/store-header`, `feature/wide-builder-layout`, `feature/display-blocks`, `feature/promo-rail-and-product-row` and `feature/newsletter-signup` are implemented; `feature/product-merchandising`, `feature/promo-cards`, `feature/footer` and `feature/marketplace-template-v2` are still a proposal only, pending approval. Depends on Phase 11. Review and plan: `docs/superpowers/plans/2026-11-05-marketplace-components-recommendation.md`.
 
+### Phase 14: Richer UI, Templates and Store Identity (proposed)
+- `feature/rich-ui-polish`: A shared set of visual tokens for the storefront and the builder: an elevation scale (shadows), hover, focus and press effects on cards, buttons and links (lift, soft shadow, gentle scale), image zoom on product cards and a soft reveal as blocks scroll into view. An "Effects" choice in Store Theme (None, Subtle, Lively) lets the owner tone it down. Every effect respects `prefers-reduced-motion` and keeps text contrast.
+- `feature/store-identity`: Store name, logo, tagline, favicon and a share image per store, shown in the header navigation, the browser tab title, the published page's metadata and the web app manifest. The logo starts as an image address; uploads follow when file storage lands.
+- `feature/media-library`: Default media for new stores: a bundled set of licensed placeholder images and illustrations, and an image picker in the builder (choose from the starter set or paste an address), used by the templates and the image-based blocks.
+- `feature/store-type-templates`: Templates for specific kinds of store (for example fashion, electronics, food and grocery, home and living, beauty, digital goods and art), each a ready-to-edit store with its own theme, pages, blocks, copy and sample products, plus a template picker with previews and categories.
+
+Note: proposal only, pending approval. Depends on Phase 13 (the new blocks and the wide builder). `feature/media-library` should land before `feature/store-type-templates`, which uses its images. Store identity adds fields to `Store` (a schema change). Scope, open decisions and constraints: `docs/superpowers/plans/2026-11-11-richer-ui-templates-and-identity-proposal.md`.
+
 ## Merge Criteria
 Every feature branch must meet the following before merging into `develop`:
 1. **Linting:** Pass TypeScript and ESLint checks.
