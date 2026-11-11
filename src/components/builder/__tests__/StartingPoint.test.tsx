@@ -7,6 +7,7 @@ import { createComponent } from '@/lib/storeContent';
 import { DEFAULT_THEME } from '@/lib/themePresets';
 import { StoreDraft } from '@/types/store';
 import type { StoreTemplate } from '@/lib/templates';
+import type { ApplyOptions } from '@/components/builder/TemplatePicker';
 
 // No real template carries samples yet, so a test may append one to the list.
 let mockExtra: StoreTemplate[] = [];
@@ -53,7 +54,7 @@ function Harness({
   updateDraft: (patch: Partial<StoreDraft>) => void;
   ready?: boolean;
   canAddSamples?: boolean;
-  onOptions?: (options: { withSamples: boolean }) => void;
+  onOptions?: (options: ApplyOptions) => void;
 }) {
   const [draft, setDraft] = useState(initial);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -205,7 +206,7 @@ test('the empty picker passes the options through: no samples box for Marketplac
   render(<Harness initial={empty} updateDraft={jest.fn()} canAddSamples onOptions={onOptions} />);
   expect(screen.queryByRole('checkbox', { name: 'Add sample products' })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
-  expect(onOptions).toHaveBeenCalledWith({ withSamples: false });
+  expect(onOptions).toHaveBeenCalledWith({ withSamples: false, samples: [] });
 });
 
 test.each([
@@ -220,7 +221,7 @@ test.each([
   expect(screen.getByRole('checkbox', { name: 'Add sample products' })).toBeChecked();
   await userEvent.click(screen.getByRole('button', { name: applyName }));
   expect(onOptions).toHaveBeenCalledTimes(1);
-  expect(onOptions).toHaveBeenCalledWith({ withSamples: true });
+  expect(onOptions).toHaveBeenCalledWith({ withSamples: true, samples: withSamples.sampleProducts });
 });
 
 test.each([

@@ -156,7 +156,7 @@ test('Marketplace is chosen by default and Apply passes its draft and {withSampl
   await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
   expect(onApply).toHaveBeenCalledTimes(1);
   expect(shape(onApply.mock.calls[0][0])).toEqual(shape(build('marketplace')));
-  expect(onApply.mock.calls[0][1]).toEqual({ withSamples: false });
+  expect(onApply.mock.calls[0][1]).toEqual({ withSamples: false, samples: [] });
 });
 
 test('the sample checkbox is hidden when canAddSamples is false, even for a template with samples', async () => {
@@ -166,7 +166,7 @@ test('the sample checkbox is hidden when canAddSamples is false, even for a temp
   await userEvent.click(screen.getByRole('radio', { name: /Test clothing/ }));
   expect(sampleBox()).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
-  expect(onApply).toHaveBeenCalledWith(emptyDraft(), { withSamples: false });
+  expect(onApply).toHaveBeenCalledWith(emptyDraft(), { withSamples: false, samples: clothing.sampleProducts });
 });
 
 test('the sample checkbox is hidden when the chosen template has no samples, and ticked by default when it has', async () => {
@@ -177,7 +177,7 @@ test('the sample checkbox is hidden when the chosen template has no samples, and
   await userEvent.click(screen.getByRole('radio', { name: /Test clothing/ }));
   expect(sampleBox()).toBeChecked();
   await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
-  expect(onApply).toHaveBeenCalledWith(emptyDraft(), { withSamples: true });
+  expect(onApply).toHaveBeenCalledWith(emptyDraft(), { withSamples: true, samples: clothing.sampleProducts });
   // Choosing a template without samples hides the box again.
   await userEvent.click(screen.getByRole('radio', { name: /Blank/ }));
   expect(sampleBox()).not.toBeInTheDocument();
@@ -193,7 +193,32 @@ test('unticking passes withSamples: false', async () => {
   await userEvent.click(box);
   expect(box).not.toBeChecked();
   await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
-  expect(onApply).toHaveBeenCalledWith(emptyDraft(), { withSamples: false });
+  expect(onApply).toHaveBeenCalledWith(emptyDraft(), { withSamples: false, samples: clothing.sampleProducts });
+});
+
+const sports: StoreTemplate = {
+  id: 'sports',
+  name: 'Test sports',
+  description: 'A sports shop with samples.',
+  category: 'sports',
+  thumbnail: STARTER_MEDIA.sports.thumb,
+  sampleProducts: [
+    { name: 'Sample: Ball', description: 'A sample product.', priceAmount: 12, priceAssetCode: 'XLM', imageUrl: null, inventory: 4, lowStockThreshold: 1 },
+  ],
+  build: emptyDraft,
+};
+
+test('the sample checkbox is ticked again after switching to another template with samples', async () => {
+  mockExtra = [clothing, sports];
+  const onApply = jest.fn();
+  render(<TemplatePicker onApply={onApply} canAddSamples />);
+  await userEvent.click(screen.getByRole('radio', { name: /Test clothing/ }));
+  await userEvent.click(sampleBox()!);
+  expect(sampleBox()).not.toBeChecked();
+  await userEvent.click(screen.getByRole('radio', { name: /Test sports/ }));
+  expect(sampleBox()).toBeChecked();
+  await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+  expect(onApply).toHaveBeenCalledWith(emptyDraft(), { withSamples: true, samples: sports.sampleProducts });
 });
 
 test('arrow keys move between cards, and Apply builds the one chosen', async () => {
@@ -208,7 +233,7 @@ test('arrow keys move between cards, and Apply builds the one chosen', async () 
   await userEvent.keyboard('{ArrowRight}');
   await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
   expect(onApply).toHaveBeenCalledTimes(1);
-  expect(onApply).toHaveBeenCalledWith(build('blank'), { withSamples: false });
+  expect(onApply).toHaveBeenCalledWith(build('blank'), { withSamples: false, samples: [] });
 });
 
 test('a chip that hides the chosen card chooses the first visible one; a chip that keeps it keeps it', async () => {
@@ -224,7 +249,7 @@ test('a chip that hides the chosen card chooses the first visible one; a chip th
   await userEvent.click(chip('Fashion'));
   expect(screen.getByRole('radio', { name: /Test clothing/ })).toBeChecked();
   await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
-  expect(onApply).toHaveBeenCalledWith(emptyDraft(), { withSamples: false });
+  expect(onApply).toHaveBeenCalledWith(emptyDraft(), { withSamples: false, samples: clothing.sampleProducts });
 });
 
 test('an empty chip and back keeps a choice that is visible again', async () => {

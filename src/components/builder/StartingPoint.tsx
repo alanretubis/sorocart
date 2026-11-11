@@ -3,7 +3,7 @@
 import React, { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { StoreDraft } from '@/types/store';
-import { TemplatePicker } from '@/components/builder/TemplatePicker';
+import { ApplyOptions, TemplatePicker } from '@/components/builder/TemplatePicker';
 import { Button } from '@/components/ui/button';
 import {
   AlertDialog,
@@ -18,8 +18,6 @@ import {
 // Empty means nothing the owner could lose: no Home blocks and no extra pages.
 export const isEmptyDraft = (draft: StoreDraft): boolean =>
   draft.components.length === 0 && draft.pages.length === 0;
-
-type ApplyOptions = { withSamples: boolean };
 
 interface Props {
   // False while the owner's draft is loading or failed to load. Nothing shows

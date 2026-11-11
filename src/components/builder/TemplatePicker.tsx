@@ -3,7 +3,7 @@
 import React, { useId, useRef, useState } from 'react';
 import { FilePlus } from 'lucide-react';
 import { StoreDraft } from '@/types/store';
-import { DEFAULT_TEMPLATE_ID, STORE_TEMPLATES, StoreTemplate, TemplateCategory } from '@/lib/templates';
+import { DEFAULT_TEMPLATE_ID, STORE_TEMPLATES, SampleProduct, StoreTemplate, TemplateCategory } from '@/lib/templates';
 import { Card } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
@@ -29,10 +29,13 @@ const inFilter = (filter: Filter) => (t: StoreTemplate) => filter === 'all' || t
 
 const countText = (n: number) => (n === 0 ? 'No templates here yet.' : `${n} ${n === 1 ? 'template' : 'templates'}`);
 
+// Whether the owner asked for sample products, and the applied template's own
+// samples, so the caller creates exactly the ones this template defines.
+export type ApplyOptions = { withSamples: boolean; samples: readonly SampleProduct[] };
+
 interface Props {
-  // Receives a fresh draft of the chosen template, and whether the owner asked
-  // for its sample products.
-  onApply: (draft: StoreDraft, options: { withSamples: boolean }) => void;
+  // Receives a fresh draft of the chosen template and the sample options.
+  onApply: (draft: StoreDraft, options: ApplyOptions) => void;
   // True only when the store has no products, so samples can never duplicate
   // or mix with the owner's own.
   canAddSamples?: boolean;
@@ -65,6 +68,13 @@ export const TemplatePicker = ({
   // Apply only ever acts on a card the owner can see.
   const template = visible.find((t) => t.id === chosen) ?? visible[0];
   const offersSamples = canAddSamples && template !== undefined && template.sampleProducts.length > 0;
+  // The box starts ticked for every template: choosing another one ticks it
+  // again (state adjusted during render, so no unticked frame shows).
+  const [tickedFor, setTickedFor] = useState(template?.id);
+  if (tickedFor !== template?.id) {
+    setTickedFor(template?.id);
+    setSamplesTicked(true);
+  }
   const groupLabelId = `${uid}-filter-label`;
 
   const choose = (next: Filter) => {
@@ -207,7 +217,7 @@ export const TemplatePicker = ({
           disabled={disabled || !template}
           onClick={() => {
             if (!template) return;
-            onApply(template.build(() => crypto.randomUUID()), { withSamples: offersSamples && samplesTicked });
+            onApply(template.build(() => crypto.randomUUID()), { withSamples: offersSamples && samplesTicked, samples: template.sampleProducts });
           }}
         >
           {applyLabel}
