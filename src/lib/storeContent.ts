@@ -471,8 +471,17 @@ export function safeHref(href: string): string | null {
   }
 }
 
-// An address an <img> may load: http or https only, never mailto, and bounded.
+// A starter image shipped in public/media: exactly "/media/" plus lowercase
+// segments ending in ".svg". No trimming, query, fragment, dots or escapes.
+const BUNDLED_MEDIA = /^\/media\/[a-z0-9-]+(?:\/[a-z0-9-]+)*\.svg$/;
+export function isBundledMediaPath(src: string): boolean {
+  return typeof src === 'string' && src.length <= MAX_URL && BUNDLED_MEDIA.test(src);
+}
+
+// An address an <img> may load: http or https only, never mailto, and bounded;
+// plus the bundled media folder.
 export function safeImageSrc(src: string): string | null {
+  if (isBundledMediaPath(src)) return src;
   const href = safeHref(src);
   if (!href || href.length > MAX_URL || href.toLowerCase().startsWith('mailto:')) return null;
   return href;
