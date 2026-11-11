@@ -15,7 +15,16 @@ const TEMPLATES: readonly { id: string; name: string; heroTitle: string }[] = [
   { id: 'marketplace', name: 'Marketplace', heroTitle: 'Everything you need, delivered' },
   { id: 'retail', name: 'Retail', heroTitle: 'Good things for every day' },
   { id: 'clothing', name: 'Clothing', heroTitle: 'Clothes you will love to wear' },
+  { id: 'cosmetics', name: 'Cosmetics', heroTitle: 'Care for your skin, every day' },
+  { id: 'sports', name: 'Sports', heroTitle: 'Gear up and get moving' },
 ];
+
+/**
+ * The one known exception a published template Home may show: A11Y-001 (the app-wide viewport meta).
+ * Each template applies with its samples, so its product grids and rows are never empty and A11Y-004
+ * (the empty product grid) must not be accepted here; the rest are builder-only.
+ */
+const STOREFRONT_EXCEPTIONS = KNOWN_EXCEPTIONS.filter((e) => e.id === 'A11Y-001');
 
 // Retail's eight sample names (src/lib/templates.ts), stated here rather than imported.
 const RETAIL_SAMPLES = [
@@ -108,7 +117,7 @@ async function expectTemplateApplies(page: Page, api: StoreApi, templateId: stri
     await page.reload();
     await expect(page.getByRole('heading', { name: row.heroTitle, level: 1 })).toBeVisible();
     await expect(page.getByText(/^Loading (store|products)\.\.\.$/)).toHaveCount(0);
-    const violations = await unexpectedViolations(page, 'storefront', KNOWN_EXCEPTIONS);
+    const violations = await unexpectedViolations(page, 'storefront', STOREFRONT_EXCEPTIONS);
     expect(formatViolations(violations), `axe (${scheme})`).toEqual([]);
   }
 

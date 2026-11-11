@@ -1,4 +1,4 @@
-// Original starter artwork, drawn in code. renderStarterMedia(MEDIA_ICONS) returns every
+// Original starter artwork, drawn in code. renderStarterMedia(MEDIA_ICONS, promoIcon) returns every
 // bundled picture as SVG text keyed by its file path under public/. It is pure
 // and deterministic (a seeded layout, no clock or Math.random), so the drift
 // test can compare it with the committed files.
@@ -21,7 +21,12 @@ interface Palette {
 interface Art {
   palette: Palette;
   icons: readonly IconName[];
+  // The icon on promo picture k (starterMedia's promoIcon for this template).
+  promoIcon: (k: number) => IconName;
 }
+
+// starterMedia's promoIcon, passed in because this module takes no value imports.
+export type PromoIconOf = (id: MediaTemplateId, k: number) => IconName;
 
 interface Ink {
   main: string;
@@ -350,7 +355,7 @@ function promo(art: Art, id: MediaTemplateId, k: number): string {
   for (let i = 0; i < 3; i++) {
     shapes += circle(rnd() * 400, rnd() * 600, 90 + rnd() * 120, mix(p.light, tint, 0.3 + i * 0.06), 0.35);
   }
-  const name = art.icons[(k + 1) % art.icons.length];
+  const name = art.promoIcon(k);
   const body =
     rect(0, 0, 400, 600, 'url(#bg)') +
     shapes +
@@ -410,10 +415,10 @@ function thumb(art: Art, id: MediaTemplateId): string {
   return svg(400, 260, defs, body);
 }
 
-export function renderStarterMedia(icons: Record<MediaTemplateId, readonly IconName[]>): Record<string, string> {
+export function renderStarterMedia(icons: Record<MediaTemplateId, readonly IconName[]>, promoIcon: PromoIconOf): Record<string, string> {
   const out: Record<string, string> = {};
   for (const id of MEDIA_IDS) {
-    const art: Art = { palette: PALETTES[id], icons: icons[id] };
+    const art: Art = { palette: PALETTES[id], icons: icons[id], promoIcon: (k) => promoIcon(id, k) };
     const dir = `public/media/${id}`;
     out[`${dir}/hero.svg`] = hero(art, id);
     for (let k = 0; k < 4; k++) out[`${dir}/promo-${k + 1}.svg`] = promo(art, id, k);

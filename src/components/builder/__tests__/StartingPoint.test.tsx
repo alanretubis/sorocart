@@ -6,23 +6,8 @@ import { StartingPoint, isEmptyDraft } from '@/components/builder/StartingPoint'
 import { createComponent } from '@/lib/storeContent';
 import { DEFAULT_THEME } from '@/lib/themePresets';
 import { StoreDraft } from '@/types/store';
-import type { StoreTemplate } from '@/lib/templates';
+import { STORE_TEMPLATES } from '@/lib/templates';
 import type { ApplyOptions } from '@/components/builder/TemplatePicker';
-
-// A test may append its own template to the list.
-let mockExtra: StoreTemplate[] = [];
-jest.mock('@/lib/templates', () => {
-  const actual = jest.requireActual<typeof import('@/lib/templates')>('@/lib/templates');
-  return {
-    ...actual,
-    get STORE_TEMPLATES() {
-      return [...actual.STORE_TEMPLATES, ...mockExtra];
-    },
-  };
-});
-afterEach(() => {
-  mockExtra = [];
-});
 
 // jsdom has no crypto.randomUUID; hand out distinct uuid-shaped ids.
 let uuidCount = 0;
@@ -189,18 +174,8 @@ test('confirming Marketplace replaces the store and the picker stays hidden', as
   expect(screen.queryByRole('heading', { name: 'Choose a starting point' })).not.toBeInTheDocument();
 });
 
-// A test-only template; its id is one no real template uses yet.
-const withSamples: StoreTemplate = {
-  id: 'cosmetics',
-  name: 'Test clothing',
-  description: 'A shop with samples.',
-  category: 'fashion',
-  thumbnail: null,
-  sampleProducts: [
-    { name: 'Sample: Shirt', description: 'A sample product.', priceAmount: 10, priceAssetCode: 'XLM', imageUrl: null, inventory: 5, lowStockThreshold: 1 },
-  ],
-  build: () => ({ ...empty, components: [createComponent('TEXT_BLOCK', 'c1', 0)] }),
-};
+// A real template that carries sample products.
+const withSamples = STORE_TEMPLATES.find((t) => t.id === 'retail')!;
 
 test('the empty picker passes the options through: no samples box for Blank', async () => {
   const onOptions = jest.fn();
@@ -215,11 +190,10 @@ test.each([
   ['the empty picker', empty, 'Apply'],
   ['the replace dialog', withHome, 'Replace store'],
 ])('%s forwards canAddSamples, and a ticked box asks for samples', async (_name, initial, applyName) => {
-  mockExtra = [withSamples];
   const onOptions = jest.fn();
   render(<Harness initial={initial} updateDraft={jest.fn()} canAddSamples onOptions={onOptions} />);
   if (initial !== empty) await userEvent.click(screen.getByRole('button', { name: 'Start from template' }));
-  await userEvent.click(screen.getByRole('radio', { name: /Test clothing/ }));
+  await userEvent.click(screen.getByRole('radio', { name: /^Retail/ }));
   expect(screen.getByRole('checkbox', { name: 'Add sample products' })).toBeChecked();
   await userEvent.click(screen.getByRole('button', { name: applyName }));
   expect(onOptions).toHaveBeenCalledTimes(1);
@@ -230,9 +204,8 @@ test.each([
   ['the empty picker', empty],
   ['the replace dialog', withHome],
 ])('%s shows no samples box when canAddSamples is not given', async (_name, initial) => {
-  mockExtra = [withSamples];
   render(<Harness initial={initial} updateDraft={jest.fn()} />);
   if (initial !== empty) await userEvent.click(screen.getByRole('button', { name: 'Start from template' }));
-  await userEvent.click(screen.getByRole('radio', { name: /Test clothing/ }));
+  await userEvent.click(screen.getByRole('radio', { name: /^Retail/ }));
   expect(screen.queryByRole('checkbox', { name: 'Add sample products' })).not.toBeInTheDocument();
 });

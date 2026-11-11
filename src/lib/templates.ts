@@ -1,4 +1,4 @@
-import { FeatureItem, FooterColumn, GalleryImage, LinkTarget, PromoCard, StoreComponent, StoreDraft, StorePage, StoreTheme, TestimonialItem } from '@/types/store';
+import { FaqItem, FeatureItem, FooterColumn, GalleryImage, LinkTarget, PromoCard, StoreComponent, StoreDraft, StorePage, StoreTheme, TestimonialItem } from '@/types/store';
 import { HOME_PAGE_ID } from '@/lib/storeContent';
 import { DEFAULT_THEME } from '@/lib/themePresets';
 import { STARTER_MEDIA, TemplateId } from '@/lib/starterMedia';
@@ -137,9 +137,10 @@ function buildMarketplace(newId: () => string): StoreDraft {
         STARTER_MEDIA.marketplace.hero,
       ),
       promoRail(newId, 1, 'Shop by department', [
-        { heading: 'Home', subline: 'Kitchen, living and storage', imageUrl: pictures[0], background: '#ffffff', link: toDeals },
-        { heading: 'Electronics', subline: 'Audio, chargers and gadgets', imageUrl: pictures[1], background: '#e0f2fe', link: toDeals },
-        { heading: 'Fashion', subline: 'Bags, basics and accessories', imageUrl: pictures[2], background: '#fef3c7', link: toDeals },
+        // Promo picture k shows promoIcon('marketplace', k): cart, bag, tag, box, so each department fits its picture.
+        { heading: 'Everyday essentials', subline: 'Kitchen, pantry and household', imageUrl: pictures[0], background: '#ffffff', link: toDeals },
+        { heading: 'Bags & Accessories', subline: 'Totes, basics and extras', imageUrl: pictures[1], background: '#e0f2fe', link: toDeals },
+        { heading: 'Deals', subline: 'Current offers across the store', imageUrl: pictures[2], background: '#fef3c7', link: toDeals },
         { heading: 'Gifts', subline: 'Ideas for every occasion', imageUrl: pictures[3], background: '#dcfce7', link: toDeals },
       ]),
       productRow(newId(), 2, 'Deals of the day'),
@@ -221,7 +222,7 @@ const testimonials = (newId: () => string, position: number, heading: string, it
   props: { heading, items: items.map((i) => ({ ...i, id: newId() })) },
 });
 
-// The page plan Retail and Clothing share: Home plus Shop (all products with
+// The page plan Retail, Clothing, Cosmetics and Sports share: Home plus Shop (all products with
 // search), About and Contact, and a header linking all four. `home` gets the
 // links so it can point its buttons and cards at Shop.
 interface ShopLinks {
@@ -270,7 +271,7 @@ function buildShop(newId: () => string, plan: ShopPlan): StoreDraft {
   };
 }
 
-// The footer both shops use: the four pages under two headings.
+// The footer every shop built by buildShop uses: the four pages under two headings.
 const shopFooter = (newId: () => string, position: number, l: ShopLinks): StoreComponent =>
   footer(newId, position, '© My Store', [
     { heading: 'Shop', links: [{ label: 'Home', target: l.home }, { label: 'All products', target: l.shop }] },
@@ -299,11 +300,11 @@ function buildRetail(newId: () => string): StoreDraft {
     home: (l) => [
       hero(newId(), 0, 'Good things for every day', 'Home goods, kitchen basics and gifts, chosen with care.', { label: 'Shop now', link: l.shop }, STARTER_MEDIA.retail.hero),
       promoRail(newId, 1, 'Shop by department', [
-        // Promo picture k shows gift, tag, cart, bag (MEDIA_ICONS order), so each department fits its picture.
+        // Promo picture k shows promoIcon('retail', k) (MEDIA_ICONS shifted by one): gift, tag, cart, bag, so each department fits its picture.
         { heading: 'Gifts', subline: 'Ideas for every occasion', imageUrl: pictures[0], background: '#ffffff', link: l.shop },
         { heading: 'Offers', subline: 'Bundles and current offers', imageUrl: pictures[1], background: '#ccfbf1', link: l.shop },
         { heading: 'Kitchen & Pantry', subline: 'Tools, tableware and basics', imageUrl: pictures[2], background: '#fef3c7', link: l.shop },
-        { heading: 'Home & Living', subline: 'Bags, storage and decor', imageUrl: pictures[3], background: '#e0e7ff', link: l.shop },
+        { heading: 'Bags & Storage', subline: 'Totes, pouches and storage', imageUrl: pictures[3], background: '#e0e7ff', link: l.shop },
       ]),
       productRow(newId(), 2, 'Our picks'),
       // Placeholder copy the owner replaces with their own terms.
@@ -340,9 +341,9 @@ function buildClothing(newId: () => string): StoreDraft {
     home: (l) => [
       hero(newId(), 0, 'Clothes you will love to wear', 'Easy pieces in soft fabrics, made for every season.', { label: 'Shop the collection', link: l.shop }, STARTER_MEDIA.clothing.hero),
       promoRail(newId, 1, 'Shop by collection', [
-        // Promo picture k shows dress, hanger, stack, shirt, so each collection fits its picture.
+        // Promo picture k shows promoIcon('clothing', k): dress, hanger, stack, shirt, so each collection fits its picture.
         { heading: 'Dresses', subline: 'Day to evening', imageUrl: pictures[0], background: '#fce7f3', link: l.shop },
-        { heading: 'New in', subline: 'Fresh on the rail', imageUrl: pictures[1], background: '#ffedd5', link: l.shop },
+        { heading: 'New on the rail', subline: 'Fresh pieces, just in', imageUrl: pictures[1], background: '#ffedd5', link: l.shop },
         { heading: 'Knitwear', subline: 'Soft, folded layers', imageUrl: pictures[2], background: '#fef3c7', link: l.shop },
         { heading: 'Shirts & Tops', subline: 'Easy everyday basics', imageUrl: pictures[3], background: '#ecfccb', link: l.shop },
       ]),
@@ -360,6 +361,115 @@ function buildClothing(newId: () => string): StoreDraft {
         { quote: 'Keep quotes short and true to what customers told you.', name: 'Customer name', place: 'Their town' },
       ]),
       newsletter(newId(), 5, 'Join the list', 'Hear about new collections first.'),
+      shopFooter(newId, 6, l),
+    ],
+  });
+}
+
+const faq = (newId: () => string, position: number, heading: string, items: Omit<FaqItem, 'id'>[]): StoreComponent => ({
+  id: newId(),
+  position,
+  type: 'FAQ',
+  props: { heading, items: items.map((i) => ({ ...i, id: newId() })) },
+});
+
+const noticeBanner = (id: string, position: number, text: string, linkLabel: string, link: LinkTarget): StoreComponent => ({
+  id,
+  position,
+  type: 'NOTICE_BANNER',
+  props: { text, link, linkLabel, tone: 'promo', dismissible: true },
+});
+
+// Plum text on a soft pink page (about 16:1); the rose accent takes white
+// text at about 6:1. Montserrat gives the rounder, softer look.
+const COSMETICS_THEME: StoreTheme = {
+  primaryColor: '#be185d',
+  backgroundColor: '#fdf2f8',
+  textColor: '#3b0d24',
+  fontFamily: 'Montserrat',
+};
+
+function buildCosmetics(newId: () => string): StoreDraft {
+  const pictures = STARTER_MEDIA.cosmetics.promos;
+  return buildShop(newId, {
+    theme: COSMETICS_THEME,
+    shopIntro: 'Browse every product in the store. Search by name to find a favourite.',
+    about: [
+      { heading: 'About us', content: 'Tell shoppers who makes your products, what goes into them and who they are for.' },
+      { heading: 'Ingredients and care', content: 'Explain how you choose ingredients and how to use and store each product. Replace this text with your own guide.' },
+    ],
+    contactIntro: "Questions about a product, ingredients or an order? Send us a message and we'll get back to you.",
+    home: (l) => [
+      hero(newId(), 0, 'Care for your skin, every day', 'Skincare and makeup in soft, simple routines.', { label: 'Shop now', link: l.shop }, STARTER_MEDIA.cosmetics.hero),
+      // Prompts the owner replaces: they state no claim the owner has not checked.
+      featureStrip(newId, 1, [
+        { icon: 'shield-check', title: 'Testing', text: 'Say how your products are tested, and whether animals are involved.' },
+        { icon: 'leaf', title: 'Ingredients', text: 'Tell shoppers what goes into your products and where it comes from.' },
+        { icon: 'truck', title: 'Shipping', text: 'Tell shoppers how and when their orders arrive.' },
+      ]),
+      promoRail(newId, 2, 'Shop by category', [
+        // Promo picture k shows promoIcon('cosmetics', k): jar, lipstick, droplet, leaf, so each category fits its picture.
+        { heading: 'Creams & Balms', subline: 'Moisturisers for day and night', imageUrl: pictures[0], background: '#fce7f3', link: l.shop },
+        { heading: 'Lips & Makeup', subline: 'Colour for every look', imageUrl: pictures[1], background: '#ffe4e6', link: l.shop },
+        { heading: 'Facial oils', subline: 'A few drops at a time', imageUrl: pictures[2], background: '#f3e8ff', link: l.shop },
+        { heading: 'Botanicals', subline: 'Made with plant extracts', imageUrl: pictures[3], background: '#ecfccb', link: l.shop },
+      ]),
+      productRow(newId(), 3, 'Bestsellers'),
+      // Placeholder quotes: the owner replaces them with real customer words.
+      testimonials(newId, 4, 'What customers say', [
+        { quote: 'Replace this with a short quote from a customer about a product they use.', name: 'Customer name', place: 'Their town' },
+        { quote: 'A second quote helps shoppers trust your store. Add one here.', name: 'Customer name', place: 'Their town' },
+        { quote: 'Keep quotes short and true to what customers told you.', name: 'Customer name', place: 'Their town' },
+      ]),
+      faq(newId, 5, 'Questions', [
+        { question: 'How is my order sent?', answer: 'Describe how you pack and send orders and how long they usually take.' },
+        { question: 'What is in your products?', answer: 'Explain where shoppers can find the full ingredient list for each product.' },
+        { question: 'Can I return a product?', answer: 'Explain your returns policy, including opened products.' },
+      ]),
+      newsletter(newId(), 6, 'Join the list', 'Hear about new products and routines first.'),
+      shopFooter(newId, 7, l),
+    ],
+  });
+}
+
+// Near-black on a cool off-white (about 17:1) with a bold blue that takes
+// white text at about 6.7:1. The lime and orange cards take dark text.
+const SPORTS_THEME: StoreTheme = {
+  primaryColor: '#1d4ed8',
+  backgroundColor: '#f8fafc',
+  textColor: '#0f172a',
+  fontFamily: 'Roboto',
+};
+
+function buildSports(newId: () => string): StoreDraft {
+  const pictures = STARTER_MEDIA.sports.promos;
+  return buildShop(newId, {
+    theme: SPORTS_THEME,
+    shopIntro: 'All the kit in one place. Search by name to find what you need.',
+    about: [
+      { heading: 'About us', content: 'Tell shoppers who you are, which sports you know best and how you choose your kit.' },
+      { heading: 'Sizing and fit', content: 'Explain how your shoes and clothing size up and how to pick the right gear. Replace this text with your own guide.' },
+    ],
+    contactIntro: "Questions about sizing, kit or an order? Send us a message and we'll get back to you.",
+    home: (l) => [
+      hero(newId(), 0, 'Gear up and get moving', 'Kit for training, match day and everything in between.', { label: 'Shop now', link: l.shop }, STARTER_MEDIA.sports.hero),
+      // A placeholder: the owner writes their own sale, or removes the banner.
+      noticeBanner(newId(), 1, 'Add your sale details here.', 'Shop the sale', l.shop),
+      promoRail(newId, 2, 'Shop by sport', [
+        // Promo picture k shows promoIcon('sports', k): shoe, dumbbell, racket, trophy, so each card fits its picture.
+        { heading: 'Running', subline: 'Shoes and kit for the road', imageUrl: pictures[0], background: '#ecfccb', link: l.shop },
+        { heading: 'Strength & Gym', subline: 'Weights and training gear', imageUrl: pictures[1], background: '#dbeafe', link: l.shop },
+        { heading: 'Racket sports', subline: 'Tennis, badminton and squash', imageUrl: pictures[2], background: '#ffedd5', link: l.shop },
+        { heading: 'Trophies & Awards', subline: 'For clubs and teams', imageUrl: pictures[3], background: '#fef9c3', link: l.shop },
+      ]),
+      productRow(newId(), 3, 'Best sellers'),
+      // Placeholder copy the owner replaces with their own terms.
+      featureStrip(newId, 4, [
+        { icon: 'truck', title: 'Delivery', text: 'Tell shoppers how and when their orders arrive.' },
+        { icon: 'rotate-ccw', title: 'Returns', text: 'Explain how returns and size swaps work at your store.' },
+        { icon: 'headset', title: 'Advice', text: 'Say how shoppers can ask for help choosing kit.' },
+      ]),
+      newsletter(newId(), 5, 'Stay in the game', 'Hear about new kit and sales first.'),
       shopFooter(newId, 6, l),
     ],
   });
@@ -425,6 +535,46 @@ export const STORE_TEMPLATES: readonly StoreTemplate[] = [
       { name: 'Folded knit stack', price: 60, inventory: 4 },
     ]),
     build: buildClothing,
+  },
+  {
+    id: 'cosmetics',
+    name: 'Cosmetics',
+    description:
+      'A soft pink beauty shop: a banner, store highlights, categories, Bestsellers, customer quotes and questions on Home, plus Shop, About and Contact pages and a header.',
+    category: 'beauty',
+    thumbnail: STARTER_MEDIA.cosmetics.thumb,
+    // Product picture k shows MEDIA_ICONS.cosmetics[k % 5]: bottle, jar, lipstick, droplet, leaf, so each name fits its picture.
+    sampleProducts: samples(STARTER_MEDIA.cosmetics.products, [
+      { name: 'Hydrating serum', price: 28, inventory: 12 },
+      { name: 'Day cream', price: 24, inventory: 15 },
+      { name: 'Satin lipstick', price: 16, inventory: 20 },
+      { name: 'Facial oil', price: 30, inventory: 8 },
+      { name: 'Botanical toner', price: 18, inventory: 10 },
+      { name: 'Foaming cleanser', price: 14, inventory: 18 },
+      { name: 'Clay face mask', price: 20, inventory: 9 },
+      { name: 'Tinted lip gloss', price: 12, inventory: 25 },
+    ]),
+    build: buildCosmetics,
+  },
+  {
+    id: 'sports',
+    name: 'Sports',
+    description:
+      'A bold blue sports shop: a banner, a sale notice, sports, Best sellers and store highlights on Home, plus Shop, About and Contact pages and a header.',
+    category: 'sports',
+    thumbnail: STARTER_MEDIA.sports.thumb,
+    // Product picture k shows MEDIA_ICONS.sports[k % 5]: ball, shoe, dumbbell, racket, trophy, so each name fits its picture.
+    sampleProducts: samples(STARTER_MEDIA.sports.products, [
+      { name: 'Training football', price: 22, inventory: 15 },
+      { name: 'Running shoes', price: 65, inventory: 10 },
+      { name: 'Hex dumbbell pair', price: 40, inventory: 6 },
+      { name: 'Tennis racket', price: 55, inventory: 7 },
+      { name: 'Engraved trophy', price: 25, inventory: 12 },
+      { name: 'Indoor basketball', price: 28, inventory: 9 },
+      { name: 'Trail running shoes', price: 75, inventory: 8 },
+      { name: 'Adjustable dumbbell', price: 90, inventory: 4 },
+    ]),
+    build: buildSports,
   },
   {
     id: 'blank',

@@ -38,6 +38,7 @@ Card grid with filter chips, replacing the current short list in `TemplatePicker
 - Below the grid, one checkbox "Add sample products" (ticked by default), shown only when the store has no products yet. **My call:** it is hidden, not disabled, when the store already has products.
 - Keyboard and screen reader: chips are a labelled group of toggle buttons; cards are reachable in order; the result count is announced when a chip changes the list. The grid is responsive down to a phone width with no sideways page scroll.
 - The existing rules stay: an empty store shows the picker outright; a store with content only gets a button, and replacing asks first.
+- As built: each card is a radio and the picker has one Apply button below the grid (not an Apply action per card), so arrow keys move between cards and Apply acts on the chosen one.
 
 ## Templates (my calls, for approval)
 

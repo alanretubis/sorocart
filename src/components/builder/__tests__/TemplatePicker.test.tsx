@@ -7,20 +7,20 @@ import { STARTER_MEDIA } from '@/lib/starterMedia';
 import { DEFAULT_THEME } from '@/lib/themePresets';
 import { StoreDraft } from '@/types/store';
 
-// A test may append its own templates to the real list through this mock, so
-// the picker reads them as it reads the real ones.
-let mockExtra: StoreTemplate[] = [];
+// A test may hide some real templates through this mock, to reach a state the
+// full list no longer has (an empty category). No fake templates are added.
+let mockHide: readonly string[] = [];
 jest.mock('@/lib/templates', () => {
   const actual = jest.requireActual<typeof import('@/lib/templates')>('@/lib/templates');
   return {
     ...actual,
     get STORE_TEMPLATES() {
-      return [...actual.STORE_TEMPLATES, ...mockExtra];
+      return actual.STORE_TEMPLATES.filter((t) => !mockHide.includes(t.id));
     },
   };
 });
 afterEach(() => {
-  mockExtra = [];
+  mockHide = [];
 });
 
 // jsdom has no crypto.randomUUID; hand out distinct uuid-shaped ids.
@@ -43,18 +43,13 @@ const build = (id: string) => {
 
 const emptyDraft = (): StoreDraft => ({ components: [], theme: { ...DEFAULT_THEME }, pages: [], navigation: null });
 
-// A test-only template; its id is one no real template uses yet.
-const clothing: StoreTemplate = {
-  id: 'cosmetics',
-  name: 'Test clothing',
-  description: 'A fashion shop with samples.',
-  category: 'fashion',
-  thumbnail: STARTER_MEDIA.cosmetics.thumb,
-  sampleProducts: [
-    { name: 'Sample: Shirt', description: 'A sample product.', priceAmount: 10, priceAssetCode: 'XLM', imageUrl: null, inventory: 5, lowStockThreshold: 1 },
-  ],
-  build: emptyDraft,
+const real = (id: string): StoreTemplate => {
+  const t = STORE_TEMPLATES.find((x) => x.id === id);
+  if (!t) throw new Error(`missing ${id}`);
+  return t;
 };
+
+const ALL_IDS = ['marketplace', 'retail', 'clothing', 'cosmetics', 'sports', 'blank'];
 
 const chips = () => screen.getByRole('group', { name: 'Template category' });
 const chip = (name: string) => within(chips()).getByRole('button', { name });
@@ -81,24 +76,41 @@ test('the Marketplace description lists its sections', () => {
   expect(description).not.toHaveAccessibleDescription(/today's picks/i);
 });
 
-test('shows all templates under All, and the status counts them', () => {
+test('shows all six templates under All, and the status counts them', () => {
   render(<TemplatePicker onApply={jest.fn()} />);
-  expect(radioNames()).toEqual(['marketplace', 'retail', 'clothing', 'blank']);
-  expect(screen.getByRole('status')).toHaveTextContent('4 templates');
+  expect(radioNames()).toEqual(ALL_IDS);
+  expect(screen.getByRole('status')).toHaveTextContent('6 templates');
 });
 
 test('a chip narrows the list and the status announces the count, singular and plural', async () => {
   render(<TemplatePicker onApply={jest.fn()} />);
-  expect(radioNames()).toEqual(['marketplace', 'retail', 'clothing', 'blank']);
-  expect(screen.getByRole('status')).toHaveTextContent('4 templates');
+  expect(radioNames()).toEqual(ALL_IDS);
+  expect(screen.getByRole('status')).toHaveTextContent('6 templates');
   await userEvent.click(chip('General'));
   expect(radioNames()).toEqual(['marketplace', 'retail']);
   expect(screen.getByRole('status')).toHaveTextContent(/^2 templates$/);
   await userEvent.click(chip('Fashion'));
   expect(radioNames()).toEqual(['clothing']);
   expect(screen.getByRole('status')).toHaveTextContent(/^1 template$/);
+  await userEvent.click(chip('Beauty'));
+  expect(radioNames()).toEqual(['cosmetics']);
+  expect(screen.getByRole('status')).toHaveTextContent(/^1 template$/);
+  await userEvent.click(chip('Sports'));
+  expect(radioNames()).toEqual(['sports']);
+  expect(screen.getByRole('status')).toHaveTextContent(/^1 template$/);
   await userEvent.click(chip('All'));
-  expect(radioNames()).toEqual(['marketplace', 'retail', 'clothing', 'blank']);
+  expect(radioNames()).toEqual(ALL_IDS);
+});
+
+test('the picker lists six templates and the Fashion chip shows only Clothing; Blank shows only under All', async () => {
+  render(<TemplatePicker onApply={jest.fn()} />);
+  expect(screen.queryAllByRole('radio')).toHaveLength(6);
+  await userEvent.click(chip('Fashion'));
+  expect(radioNames()).toEqual(['clothing']);
+  for (const name of ['General', 'Fashion', 'Beauty', 'Sports']) {
+    await userEvent.click(chip(name));
+    expect(radioNames()).not.toContain('blank');
+  }
 });
 
 test('chips are toggle buttons in a labelled group and exactly one is pressed', async () => {
@@ -114,7 +126,10 @@ test('chips are toggle buttons in a labelled group and exactly one is pressed', 
   expect(pressed()).toEqual(['General']);
 });
 
+// Every chip now has a template, so the empty state is reached by hiding the
+// real Cosmetics template; it still guards a category added before its template.
 test('an empty category says so instead of showing an empty grid, and nothing can be applied', async () => {
+  mockHide = ['cosmetics'];
   const onApply = jest.fn();
   render(<TemplatePicker onApply={onApply} />);
   await userEvent.click(chip('Beauty'));
@@ -160,67 +175,58 @@ test('Blank has no samples box, and Apply passes {withSamples: false}', async ()
   expect(onApply).toHaveBeenCalledWith(emptyDraft(), { withSamples: false, samples: [] });
 });
 
+// The applied draft, with ids replaced, and the options passed with it.
+const applied = (onApply: jest.Mock) => [shape(onApply.mock.calls[0][0]), onApply.mock.calls[0][1]];
+
 test('the sample checkbox is hidden when canAddSamples is false, even for a template with samples', async () => {
-  mockExtra = [clothing];
+  const retail = real('retail');
   const onApply = jest.fn();
   render(<TemplatePicker onApply={onApply} />);
-  await userEvent.click(screen.getByRole('radio', { name: /Test clothing/ }));
+  await userEvent.click(screen.getByRole('radio', { name: /^Retail/ }));
   expect(sampleBox()).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
-  expect(onApply).toHaveBeenCalledWith(emptyDraft(), { withSamples: false, samples: clothing.sampleProducts });
+  expect(applied(onApply)).toEqual([shape(build('retail')), { withSamples: false, samples: retail.sampleProducts }]);
 });
 
 test('the sample checkbox is hidden when the chosen template has no samples, and ticked by default when it has', async () => {
-  mockExtra = [clothing];
+  const retail = real('retail');
   const onApply = jest.fn();
   render(<TemplatePicker onApply={onApply} canAddSamples />);
   await userEvent.click(screen.getByRole('radio', { name: /Blank/ }));
   expect(sampleBox()).not.toBeInTheDocument();
-  await userEvent.click(screen.getByRole('radio', { name: /Test clothing/ }));
+  await userEvent.click(screen.getByRole('radio', { name: /^Retail/ }));
   expect(sampleBox()).toBeChecked();
   await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
-  expect(onApply).toHaveBeenCalledWith(emptyDraft(), { withSamples: true, samples: clothing.sampleProducts });
+  expect(applied(onApply)).toEqual([shape(build('retail')), { withSamples: true, samples: retail.sampleProducts }]);
   // Choosing a template without samples hides the box again.
   await userEvent.click(screen.getByRole('radio', { name: /Blank/ }));
   expect(sampleBox()).not.toBeInTheDocument();
 });
 
 test('unticking passes withSamples: false', async () => {
-  mockExtra = [clothing];
+  const retail = real('retail');
   const onApply = jest.fn();
   render(<TemplatePicker onApply={onApply} canAddSamples />);
-  await userEvent.click(screen.getByRole('radio', { name: /Test clothing/ }));
+  await userEvent.click(screen.getByRole('radio', { name: /^Retail/ }));
   const box = sampleBox();
   if (!box) throw new Error('missing checkbox');
   await userEvent.click(box);
   expect(box).not.toBeChecked();
   await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
-  expect(onApply).toHaveBeenCalledWith(emptyDraft(), { withSamples: false, samples: clothing.sampleProducts });
+  expect(applied(onApply)).toEqual([shape(build('retail')), { withSamples: false, samples: retail.sampleProducts }]);
 });
 
-const sports: StoreTemplate = {
-  id: 'sports',
-  name: 'Test sports',
-  description: 'A sports shop with samples.',
-  category: 'sports',
-  thumbnail: STARTER_MEDIA.sports.thumb,
-  sampleProducts: [
-    { name: 'Sample: Ball', description: 'A sample product.', priceAmount: 12, priceAssetCode: 'XLM', imageUrl: null, inventory: 4, lowStockThreshold: 1 },
-  ],
-  build: emptyDraft,
-};
-
 test('the sample checkbox is ticked again after switching to another template with samples', async () => {
-  mockExtra = [clothing, sports];
+  const sports = real('sports');
   const onApply = jest.fn();
   render(<TemplatePicker onApply={onApply} canAddSamples />);
-  await userEvent.click(screen.getByRole('radio', { name: /Test clothing/ }));
+  await userEvent.click(screen.getByRole('radio', { name: /^Clothing/ }));
   await userEvent.click(sampleBox()!);
   expect(sampleBox()).not.toBeChecked();
-  await userEvent.click(screen.getByRole('radio', { name: /Test sports/ }));
+  await userEvent.click(screen.getByRole('radio', { name: /^Sports/ }));
   expect(sampleBox()).toBeChecked();
   await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
-  expect(onApply).toHaveBeenCalledWith(emptyDraft(), { withSamples: true, samples: sports.sampleProducts });
+  expect(applied(onApply)).toEqual([shape(build('sports')), { withSamples: true, samples: sports.sampleProducts }]);
 });
 
 test('arrow keys move between cards, and Apply builds the one chosen', async () => {
@@ -232,7 +238,7 @@ test('arrow keys move between cards, and Apply builds the one chosen', async () 
   expect(screen.getByRole('radio', { name: /^Retail/ })).toHaveFocus();
   await userEvent.keyboard('{ArrowUp}');
   expect(screen.getByRole('radio', { name: /Marketplace/ })).toBeChecked();
-  await userEvent.keyboard('{ArrowRight}{ArrowRight}{ArrowRight}');
+  await userEvent.keyboard('{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}');
   expect(screen.getByRole('radio', { name: /Blank/ })).toHaveFocus();
   await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
   expect(onApply).toHaveBeenCalledTimes(1);
@@ -258,10 +264,12 @@ test('a chip that hides the chosen card chooses the first visible one; a chip th
 });
 
 test('an empty chip and back keeps a choice that is visible again', async () => {
+  mockHide = ['sports'];
   const onApply = jest.fn();
   render(<TemplatePicker onApply={onApply} />);
   await userEvent.click(screen.getByRole('radio', { name: /Blank/ }));
   await userEvent.click(chip('Sports'));
+  expect(screen.getByRole('status')).toHaveTextContent('No templates here yet.');
   await userEvent.click(chip('All'));
   expect(screen.getByRole('radio', { name: /Blank/ })).toBeChecked();
 });

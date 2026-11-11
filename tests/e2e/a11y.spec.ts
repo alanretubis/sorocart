@@ -105,9 +105,10 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
       await expect(section.getByRole('img')).toHaveCount(0);
       await expect(section.locator('img[alt=""]').first()).toBeVisible();
       await expectNoViolations(page, 'builder');
-      // A chip with no templates shows its note instead of cards.
+      // A chip narrows the cards; the pressed chip and the one card left are scanned too.
       await section.getByRole('button', { name: 'Beauty' }).click();
-      await expect(section.getByRole('status')).toHaveText('No templates here yet.');
+      await expect(section.getByRole('status')).toHaveText('1 template');
+      await expect(section.getByRole('radio', { name: /^Cosmetics/ })).toBeChecked();
       await expectNoViolations(page, 'builder');
     });
   }

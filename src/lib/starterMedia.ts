@@ -14,7 +14,8 @@ export type IconName =
 
 // The one list of icons each template's pictures draw (src/lib/starterMediaArt.ts
 // receives it). Product picture k shows icons[k % icons.length], so a sample
-// product's name must fit that icon (see productIcon).
+// product's name must fit that icon (see productIcon); promo picture k shows
+// promoIcon(id, k).
 export const MEDIA_ICONS: Record<MediaTemplateId, readonly IconName[]> = {
   marketplace: ['box', 'cart', 'bag', 'tag'],
   retail: ['bag', 'gift', 'tag', 'cart'],
@@ -25,6 +26,10 @@ export const MEDIA_ICONS: Record<MediaTemplateId, readonly IconName[]> = {
 
 // The icon on product picture k (0-based) of a template.
 export const productIcon = (id: MediaTemplateId, k: number): IconName => MEDIA_ICONS[id][k % MEDIA_ICONS[id].length];
+
+// The icon on promo picture k (0-based): the list shifted by one, so the first
+// promo does not repeat the hero's main icon. A promo card's heading must fit it.
+export const promoIcon = (id: MediaTemplateId, k: number): IconName => MEDIA_ICONS[id][(k + 1) % MEDIA_ICONS[id].length];
 
 export interface StarterMediaSet {
   hero: string;

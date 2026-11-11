@@ -147,8 +147,8 @@ test('category chips filter the template cards and the count is announced', asyn
   const status = section.getByRole('status');
   await expect(categoryChips(section).getByRole('button')).toHaveText(['All', 'General', 'Fashion', 'Beauty', 'Sports']);
   expect(await pressedChips(section)).toEqual(['All']);
-  await expect(section.getByRole('radio')).toHaveCount(4);
-  await expect(status).toHaveText('4 templates');
+  await expect(section.getByRole('radio')).toHaveCount(6);
+  await expect(status).toHaveText('6 templates');
   // The Marketplace card shows its bundled thumbnail, and it loads.
   const thumb = section.locator('[data-template-card]').filter({ hasText: 'Marketplace' }).locator('img');
   await expect(thumb).toHaveAttribute('alt', '');
@@ -170,11 +170,15 @@ test('category chips filter the template cards and the count is announced', asyn
   await expect(section.getByRole('radio')).toHaveCount(1);
   await expect(section.getByRole('radio', { name: /^Clothing/ })).toBeChecked();
 
-  // A category with no templates yet says so.
+  // Beauty holds Cosmetics and Sports holds Sports, each becoming the choice.
+  await categoryChips(section).getByRole('button', { name: 'Beauty' }).click();
+  await expect(status).toHaveText('1 template');
+  await expect(section.getByRole('radio')).toHaveCount(1);
+  await expect(section.getByRole('radio', { name: /^Cosmetics/ })).toBeChecked();
   await categoryChips(section).getByRole('button', { name: 'Sports' }).click();
-  await expect(status).toHaveText('No templates here yet.');
-  await expect(section.getByRole('radio')).toHaveCount(0);
-  await expect(section.getByRole('button', { name: 'Apply' })).toBeDisabled();
+  await expect(status).toHaveText('1 template');
+  await expect(section.getByRole('radio')).toHaveCount(1);
+  await expect(section.getByRole('radio', { name: /^Sports/ })).toBeChecked();
 
   // Choosing Blank under All, then General, moves the choice to the card that is left.
   await categoryChips(section).getByRole('button', { name: 'All' }).click();

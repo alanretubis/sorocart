@@ -1,6 +1,6 @@
 import { DEFAULT_TEMPLATE_ID, SAMPLE_PREFIX, STORE_TEMPLATES, StoreTemplate, isSampleProduct } from '@/lib/templates';
 import { isBundledMediaPath } from '@/lib/storeContent';
-import { IconName, STARTER_MEDIA, productIcon } from '@/lib/starterMedia';
+import { IconName, STARTER_MEDIA, productIcon, promoIcon } from '@/lib/starterMedia';
 import {
   HOME_PAGE_ID,
   normalizeComponents,
@@ -84,19 +84,34 @@ const imagesOf = (d: StoreDraft): string[] =>
     }
   });
 
-// Words a sample's name may use for the icon on its picture. Later templates
-// extend this as they bring new icons; an icon with no entry fails the test.
-const ICON_WORDS: Partial<Record<IconName, readonly string[]>> = {
+// Words a sample's name or a promo card's heading may use for the icon on its
+// picture. Every icon has a list, so a new icon cannot slip through untested.
+// A word matches at the start of a word, so "moistur" matches "moisturiser".
+const ICON_WORDS: Record<IconName, readonly string[]> = {
   box: ['box', 'gift', 'crate', 'storage'],
   cart: ['cart', 'bundle', 'essentials', 'pantry', 'basket'],
   bag: ['bag', 'tote'],
-  tag: ['tag', 'card', 'deal', 'voucher', 'sale'],
-  gift: ['gift', 'hamper', 'present', 'wrap'],
+  tag: ['tag', 'card', 'deal', 'voucher', 'sale', 'offer'],
+  gift: ['gift', 'hamper', 'present'],
   shirt: ['shirt', 'tee', 'top', 'blouse'],
   dress: ['dress', 'gown', 'frock'],
-  hanger: ['hanger', 'hook'],
-  stack: ['stack', 'folded', 'pack'],
+  hanger: ['hanger', 'hook', 'rail'],
+  // The stack is folded garments; knitwear is kept folded rather than hung.
+  stack: ['stack', 'folded', 'knit'],
+  bottle: ['bottle', 'serum', 'cleanser', 'lotion', 'toner', 'shampoo', 'wash', 'mist'],
+  jar: ['jar', 'cream', 'balm', 'butter', 'mask', 'moistur', 'scrub'],
+  lipstick: ['lipstick', 'lip', 'makeup', 'gloss'],
+  droplet: ['drop', 'oil', 'essence', 'elixir'],
+  leaf: ['leaf', 'botanical', 'herb', 'plant'],
+  ball: ['ball', 'football', 'basketball', 'volleyball', 'netball'],
+  shoe: ['shoe', 'running', 'trainer', 'sneaker', 'boot', 'cleat'],
+  dumbbell: ['dumbbell', 'weight', 'strength', 'kettlebell', 'gym'],
+  racket: ['racket', 'racquet', 'tennis', 'badminton', 'squash', 'padel'],
+  trophy: ['trophy', 'trophies', 'award', 'medal', 'cup', 'prize'],
 };
+
+const fitsIcon = (text: string, icon: IconName): boolean =>
+  ICON_WORDS[icon].some((w) => new RegExp(`\\b${w}`).test(text.toLowerCase()));
 
 const PUBLIC_DIR = path.resolve(__dirname, '../../../public');
 const onDisk = (src: string): boolean => fs.existsSync(path.join(PUBLIC_DIR, ...src.split('/').filter(Boolean)));
@@ -111,7 +126,7 @@ const allIds = (d: StoreDraft): string[] => [
 
 test('the default template is the marketplace', () => {
   expect(DEFAULT_TEMPLATE_ID).toBe('marketplace');
-  expect(STORE_TEMPLATES.map((t) => t.id)).toEqual(['marketplace', 'retail', 'clothing', 'blank']);
+  expect(STORE_TEMPLATES.map((t) => t.id)).toEqual(['marketplace', 'retail', 'clothing', 'cosmetics', 'sports', 'blank']);
 });
 
 describe('marketplace', () => {
@@ -154,7 +169,7 @@ describe('marketplace', () => {
     const rail = draft.components.find((c) => c.type === 'PROMO_RAIL');
     if (rail?.type !== 'PROMO_RAIL') throw new Error('missing promo rail');
     const { cards } = rail.props;
-    expect(cards.map((c) => c.heading)).toEqual(['Home', 'Electronics', 'Fashion', 'Gifts']);
+    expect(cards.map((c) => c.heading)).toEqual(['Everyday essentials', 'Bags & Accessories', 'Deals', 'Gifts']);
     expect(cards.map((c) => c.imageUrl)).toEqual([...STARTER_MEDIA.marketplace.promos]);
     for (const card of cards) {
       expect(card.subline.trim()).not.toBe('');
@@ -250,11 +265,13 @@ describe('marketplace', () => {
   });
 });
 
-// Retail and Clothing share one page plan: Home, then Shop, About and Contact,
-// and a header linking all four. They differ in their Home and theme.
+// Retail, Clothing, Cosmetics and Sports share one page plan: Home, then Shop,
+// About and Contact, and a header linking all four. They differ in their Home and theme.
 describe.each([
   ['retail', 'general', ['HERO', 'PROMO_RAIL', 'PRODUCT_ROW', 'FEATURE_STRIP', 'NEWSLETTER', 'FOOTER']],
   ['clothing', 'fashion', ['HERO', 'PROMO_RAIL', 'PRODUCT_ROW', 'GALLERY', 'TESTIMONIALS', 'NEWSLETTER', 'FOOTER']],
+  ['cosmetics', 'beauty', ['HERO', 'FEATURE_STRIP', 'PROMO_RAIL', 'PRODUCT_ROW', 'TESTIMONIALS', 'FAQ', 'NEWSLETTER', 'FOOTER']],
+  ['sports', 'sports', ['HERO', 'NOTICE_BANNER', 'PROMO_RAIL', 'PRODUCT_ROW', 'FEATURE_STRIP', 'NEWSLETTER', 'FOOTER']],
 ] as const)('%s', (id, category, homeTypes) => {
   const t = template(id);
   const draft = t.build(counter(`${id}-`));
@@ -340,13 +357,50 @@ test('Clothing is dark text on a warm light page with a terracotta accent', () =
   expect(theme).toEqual({ primaryColor: '#9a3412', backgroundColor: '#fffbeb', textColor: '#292524', fontFamily: 'Montserrat' });
 });
 
-test.each([
-  ['retail', ['Gifts', 'Offers', 'Kitchen & Pantry', 'Home & Living']],
-  ['clothing', ['Dresses', 'New in', 'Knitwear', 'Shirts & Tops']],
-] as const)('%s promo cards are named to fit the icon on their pictures', (id, headings) => {
-  const rail = template(id).build(counter('p-')).components.find((c) => c.type === 'PROMO_RAIL');
-  if (rail?.type !== 'PROMO_RAIL') throw new Error('missing promo rail');
-  expect(rail.props.cards.map((c) => c.heading)).toEqual(headings);
+test('Cosmetics is plum text on a soft pink page with a rose accent', () => {
+  const { theme } = template('cosmetics').build(counter('k-'));
+  expect(theme).toEqual({ primaryColor: '#be185d', backgroundColor: '#fdf2f8', textColor: '#3b0d24', fontFamily: 'Montserrat' });
+});
+
+test('Sports is a light page with a bold blue accent', () => {
+  const { theme } = template('sports').build(counter('s-'));
+  expect(theme).toEqual({ primaryColor: '#1d4ed8', backgroundColor: '#f8fafc', textColor: '#0f172a', fontFamily: 'Roboto' });
+});
+
+test('the Cosmetics Home has a feature strip of owner prompts, placeholder quotes and three FAQ questions', () => {
+  const draft = template('cosmetics').build(counter('k-'));
+  const strip = draft.components.find((c) => c.type === 'FEATURE_STRIP');
+  if (strip?.type !== 'FEATURE_STRIP') throw new Error('missing feature strip');
+  expect(strip.props.items.map((i) => i.title)).toEqual(['Testing', 'Ingredients', 'Shipping']);
+  // Prompts for the owner, not claims: nothing says the products are cruelty-free or natural.
+  expect(JSON.stringify(strip.props)).not.toMatch(/\b(is|are) (cruelty-free|natural|organic|vegan)|100%|certified/i);
+  const row = draft.components.find((c) => c.type === 'PRODUCT_ROW');
+  expect(row?.type === 'PRODUCT_ROW' && row.props.heading).toBe('Bestsellers');
+  const quotes = draft.components.find((c) => c.type === 'TESTIMONIALS');
+  if (quotes?.type !== 'TESTIMONIALS') throw new Error('missing testimonials');
+  expect(quotes.props.items.length).toBeGreaterThanOrEqual(2);
+  const faq = draft.components.find((c) => c.type === 'FAQ');
+  if (faq?.type !== 'FAQ') throw new Error('missing faq');
+  expect(faq.props.items).toHaveLength(3);
+  for (const item of faq.props.items) {
+    expect(item.question.trim()).not.toBe('');
+    expect(item.answer.trim()).not.toBe('');
+  }
+});
+
+test('the Sports Home has a sale notice for the owner to fill in, Shop by sport and Best sellers', () => {
+  const draft = template('sports').build(counter('s-'));
+  const banner = draft.components.find((c) => c.type === 'NOTICE_BANNER');
+  if (banner?.type !== 'NOTICE_BANNER') throw new Error('missing notice banner');
+  expect(banner.props.tone).toBe('promo');
+  expect(banner.props.text).toMatch(/sale/i);
+  expect(banner.props.text).not.toMatch(/\d/);
+  const shop = draft.pages.find((p) => p.slug === 'shop');
+  expect(banner.props.link).toEqual({ kind: 'page', pageId: shop?.id });
+  const rail = draft.components.find((c) => c.type === 'PROMO_RAIL');
+  expect(rail?.type === 'PROMO_RAIL' && rail.props.heading).toBe('Shop by sport');
+  const row = draft.components.find((c) => c.type === 'PRODUCT_ROW');
+  expect(row?.type === 'PRODUCT_ROW' && row.props.heading).toBe('Best sellers');
 });
 
 test('the Clothing lookbook shows its four promo pictures, each described', () => {
@@ -480,10 +534,20 @@ describe.each(STORE_TEMPLATES.map((t) => [t.id, t] as const))('template %s', (_i
       t.sampleProducts.forEach((p, k) => {
         expect(p.imageUrl).toBe(STARTER_MEDIA[id].products[k]);
         const icon = productIcon(id, k);
-        const words = ICON_WORDS[icon];
-        if (!words) throw new Error(`no name words for icon "${icon}"; add them to ICON_WORDS`);
-        const name = p.name.toLowerCase();
-        expect({ name: p.name, icon, fits: words.some((w) => new RegExp(`\\b${w}`).test(name)) }).toEqual({ name: p.name, icon, fits: true });
+        expect({ name: p.name, icon, fits: fitsIcon(p.name, icon) }).toEqual({ name: p.name, icon, fits: true });
+      });
+    });
+  }
+
+  if (t.id !== 'blank') {
+    const id = t.id;
+    test('each Home promo card heading fits the icon on its picture', () => {
+      const rail = draft.components.find((c) => c.type === 'PROMO_RAIL');
+      if (rail?.type !== 'PROMO_RAIL') throw new Error('missing promo rail');
+      rail.props.cards.forEach((card, k) => {
+        expect(card.imageUrl).toBe(STARTER_MEDIA[id].promos[k]);
+        const icon = promoIcon(id, k);
+        expect({ heading: card.heading, icon, fits: fitsIcon(card.heading, icon) }).toEqual({ heading: card.heading, icon, fits: true });
       });
     });
   }
