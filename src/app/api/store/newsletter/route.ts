@@ -6,6 +6,8 @@ const MAX_EMAIL_LENGTH = 254;
 const MAX_BODY_BYTES = 2048;
 // Stellar public keys are 56 characters; anything far longer is not a key.
 const MAX_PUBLIC_KEY_LENGTH = 128;
+// NUL and other control characters never belong in a key or an email.
+const CONTROL_CHARACTER = /[\u0000-\u001f\u007f]/;
 
 const badRequest = (error: string) => NextResponse.json({ error }, { status: 400 });
 
@@ -16,14 +18,17 @@ const notAvailable = () => NextResponse.json({ error: 'Sign-ups are not availabl
 const serverError = () => NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
 
 function readPublicKey(value: unknown): string | null {
-  if (typeof value !== 'string' || value === '' || value.length > MAX_PUBLIC_KEY_LENGTH) return null;
+  if (typeof value !== 'string' || value === '' || value.length > MAX_PUBLIC_KEY_LENGTH || CONTROL_CHARACTER.test(value)) {
+    return null;
+  }
   return value;
 }
 
 function normalizeEmail(value: unknown): string | null {
   if (typeof value !== 'string') return null;
+  // Surrounding whitespace (including a trailing newline) is trimmed; a control character left inside is refused.
   const email = value.trim().toLowerCase();
-  if (email.length > MAX_EMAIL_LENGTH || !EMAIL_PATTERN.test(email)) return null;
+  if (CONTROL_CHARACTER.test(email) || email.length > MAX_EMAIL_LENGTH || !EMAIL_PATTERN.test(email)) return null;
   return email;
 }
 
@@ -89,14 +94,20 @@ export async function POST(request: Request) {
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const publicKey = searchParams.get('publicKey');
+  const rawKey = searchParams.get('publicKey');
 
-  if (!publicKey) {
+  if (!rawKey) {
     return badRequest('Public key required');
   }
 
+  // A key that could never exist (too long, control characters) counts like an unknown store.
+  const publicKey = readPublicKey(rawKey);
+  if (!publicKey) {
+    return NextResponse.json({ count: 0 });
+  }
+
   try {
-    const store = await prisma.store.findFirst({ where: { user: { publicKey } } });
+    const store = await prisma.store.findFirst({ where: { user: { publicKey } }, select: { id: true } });
     if (!store) {
       return NextResponse.json({ count: 0 });
     }

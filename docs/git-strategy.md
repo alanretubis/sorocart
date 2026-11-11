@@ -82,17 +82,17 @@ Note: numbered after Phase 9 but independent of Phases 7–9, so it can be built
 
 Note: depends on Phase 10 (`feature/store-customization`). Layout settings live inside the existing block JSON, so there is no schema change. The Phase 6 deployment blocker still applies.
 
-### Phase 12: Browser UI Testing (proposed)
-- `feature/browser-ui-tests`: Real-browser tests (Playwright on Chromium) that check what a shopper or owner actually sees: layout geometry, interactions with real pointer and keyboard input and accessibility scans, against an isolated test database. Screenshots are review artifacts and are never committed. UI checking runs before every commit and in CI. Plan: `docs/superpowers/plans/2026-11-05-browser-ui-testing.md`.
+### Phase 12: Browser UI Testing (done)
+- `feature/browser-ui-tests` (done): Real-browser tests (Playwright on Chromium) that check what a shopper or owner actually sees: layout geometry, interactions with real pointer and keyboard input and accessibility scans, against an isolated test database. Screenshots are review artifacts and are never committed. UI checking runs before every commit and in CI. Plan: `docs/superpowers/plans/2026-11-05-browser-ui-testing.md`.
 
-Note: proposal only, pending approval. Should land before Phase 13 so the marketplace components are built with browser tests from the start.
+Note: implemented and merged before Phase 13, so the marketplace components are built with browser tests from the start (see `docs/testing.md`).
 
 ### Phase 13: Marketplace Components (in progress)
 - `feature/image-support` (done): Image addresses on the hero and a standalone Image block.
 - `feature/product-merchandising`: Product `category`, `featured` and `compareAtPrice`; deal badges; product grid source, limit and sort.
 - `feature/store-header` (done): A header navigation style with product search and a product results page with sorting; the Marketplace template now uses it. Deferred to later branches: the department strip and "All" menu (they need product categories), filters and the "newest" sort, and the notice banner.
 - `feature/promo-cards`: Promo cards (2×2 tile cards and link cards).
-- `feature/footer`: Store-level footer and optional hero slides.
+- `feature/footer`: Store-level footer and optional hero slides. A Footer block already exists from `feature/display-blocks`; this branch is the footer shared by every page of a store.
 - `feature/display-blocks` (done): Eight blocks that need no new data: Button, Divider, Feature strip, FAQ, Testimonials, Notice banner, Image gallery and Footer, with a shared list editor for their settings.
 - `feature/promo-rail-and-product-row` (done): A promo card rail and a product row, both scrolling sideways.
 - `feature/wide-builder-layout` (done): The builder fills the width with a searchable component library on the left and a settings panel on the right.

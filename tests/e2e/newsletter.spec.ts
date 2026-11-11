@@ -1,7 +1,8 @@
 import type { Page } from '@playwright/test';
 import { expect, generatePublicKey, requireBaseUrl, test, withOwner } from './fixtures';
-import { hero, ordered } from './helpers/blocks';
-import { ownerRowCount, subscriberCount } from './helpers/db';
+import { canvasCell, hero, isDesktop, openBuilder, ordered } from './helpers/blocks';
+import { deleteOwner, ownerRowCount, subscriberCount } from './helpers/db';
+import { noHorizontalOverflow } from './helpers/layout';
 import type { StoreApi } from './helpers/store';
 import type { StoreComponent } from '../../src/types/store';
 
@@ -88,16 +89,28 @@ test('an invalid email shows the error and stores nothing', async ({ owner, requ
 test('the preview shows the form disabled and stores nothing', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   await publishNewsletterStore(api);
+  // Every sign-up request is recorded and answered here, so one would be seen even if it slipped out.
   const sent: string[] = [];
-  page.on('request', (r) => {
-    if (r.url().includes('/api/store/newsletter')) sent.push(r.url());
+  await page.route('**/api/store/newsletter', (route) => {
+    sent.push(route.request().method());
+    return route.fulfill({ status: 201, contentType: 'application/json', body: '{"success":true}' });
   });
   await openStore(page, `/store/${publicKey}/preview`);
   await expect(page.getByText('Sign-ups are turned off in the preview.')).toBeVisible();
   await expect(page.getByLabel('Email address')).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Subscribe' })).toBeDisabled();
-  // Submitting by keyboard is a no-op too.
-  await page.getByLabel('Email address').evaluate((el) => (el as HTMLInputElement).form?.requestSubmit());
+  // Forcing a submit is a no-op too: the form flags the submit as handled, and nothing is sent.
+  const handled = await page.getByLabel('Email address').evaluate(
+    (el) =>
+      new Promise<boolean>((resolve) => {
+        const form = (el as HTMLInputElement).form!;
+        form.addEventListener('submit', (e) => setTimeout(() => resolve(e.defaultPrevented)), { once: true });
+        form.requestSubmit();
+      }),
+  );
+  expect(handled).toBe(true);
+  // Let any request the submit might have started reach the route before checking.
+  await page.evaluate(() => new Promise((r) => setTimeout(r, 500)));
   await expect(page.getByRole('status')).toHaveCount(0);
   expect(sent).toEqual([]);
   expect(await subscriberCount(publicKey)).toBe(0);
@@ -106,9 +119,16 @@ test('the preview shows the form disabled and stores nothing', async ({ owner })
 test('a sign-up for an unpublished store returns 404 and creates no user or store rows', async ({ owner, request }) => {
   // A key nobody has used: the same 404, and no user or store appears.
   const stranger = generatePublicKey();
-  const unknown = await request.post('/api/store/newsletter', { data: { publicKey: stranger, email: 'ada@example.com' } });
-  expect(unknown.status()).toBe(404);
-  expect(await ownerRowCount(stranger)).toBe(0);
+  let unknownBody: unknown;
+  try {
+    const unknown = await request.post('/api/store/newsletter', { data: { publicKey: stranger, email: 'ada@example.com' } });
+    expect(unknown.status()).toBe(404);
+    unknownBody = await unknown.json();
+    expect(await ownerRowCount(stranger)).toBe(0);
+  } finally {
+    // Nothing should exist, but a regression must not leave rows behind.
+    await deleteOwner(stranger);
+  }
 
   // A store with a draft that was never published: the same 404, nothing stored.
   const { api, publicKey } = owner;
@@ -116,7 +136,7 @@ test('a sign-up for an unpublished store returns 404 and creates no user or stor
   const before = await ownerRowCount(publicKey);
   const draftOnly = await request.post('/api/store/newsletter', { data: { publicKey, email: 'ada@example.com' } });
   expect(draftOnly.status()).toBe(404);
-  expect(await draftOnly.json()).toEqual(await unknown.json());
+  expect(await draftOnly.json()).toEqual(unknownBody);
   expect(await subscriberCount(publicKey)).toBe(0);
   expect(await ownerRowCount(publicKey)).toBe(before);
 });
@@ -147,4 +167,39 @@ test('the builder Dashboard shows the subscriber count after a reload', async ({
   await page.reload();
   await expect(value).toHaveText('2');
   expect(await subscriberCount(publicKey)).toBe(2);
+});
+
+test('an owner adds the block in the builder, edits it, publishes it and a visitor subscribes', async ({ owner }, info) => {
+  const { page, publicKey } = owner;
+  await openBuilder(page, 0);
+  await page.getByRole('button', { name: 'Add Newsletter' }).click();
+  const cell = canvasCell(page, 'Stay in the loop');
+  // On the canvas the form is shown turned off, without the preview's note.
+  await expect(cell.getByLabel('Email address')).toBeDisabled();
+  await expect(cell.getByRole('button', { name: 'Subscribe' })).toBeDisabled();
+  await expect(page.getByText('Sign-ups are turned off in the preview.')).toHaveCount(0);
+  if (!isDesktop(info)) expect(await noHorizontalOverflow(page)).toBe(true);
+
+  const edit = page.getByRole('button', { name: 'Edit newsletter block' });
+  if ((await edit.getAttribute('aria-expanded')) !== 'true') await edit.click();
+  await expect(edit).toHaveAttribute('aria-expanded', 'true');
+  await page.getByLabel('Heading', { exact: true }).fill('Join our list');
+  await page.getByLabel('Button label', { exact: true }).fill('Sign me up');
+  await expect
+    .poll(async () => {
+      const [first] = (await owner.api.readDraft()).components;
+      return first?.type === 'NEWSLETTER' ? [first.props.heading, first.props.buttonLabel] : null;
+    })
+    .toEqual(['Join our list', 'Sign me up']);
+
+  await page.getByRole('button', { name: 'Publish', exact: true }).click();
+  await expect(page.getByText('Store published')).toBeVisible();
+
+  await page.goto(`/store/${publicKey}`);
+  await expect(page.getByRole('heading', { name: 'Join our list' })).toBeVisible();
+  if (!isDesktop(info)) expect(await noHorizontalOverflow(page)).toBe(true);
+  await page.getByLabel('Email address').fill('ada@example.com');
+  await page.getByRole('button', { name: 'Sign me up' }).click();
+  await expect(page.getByRole('status').filter({ hasText: SUCCESS })).toBeFocused();
+  expect(await subscriberCount(publicKey)).toBe(1);
 });

@@ -174,6 +174,24 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
     await expectNoViolations(page, 'builder');
   });
 
+  test('the builder with a Newsletter block on the canvas', async ({ owner }) => {
+    const { page, api } = owner;
+    await api.saveDraft({
+      components: ordered([
+        hero('h', HERO_TITLE),
+        {
+          id: 'n1',
+          position: 0,
+          type: 'NEWSLETTER' as const,
+          props: { heading: 'Stay in the loop', intro: 'Get news about new products and offers.', buttonLabel: 'Subscribe', successMessage: 'Thanks for subscribing!' },
+        },
+      ]),
+    });
+    await openBuilder(page, 2);
+    await expect(canvasCell(page, 'Stay in the loop').getByLabel('Email address')).toBeDisabled();
+    await expectNoViolations(page, 'builder');
+  });
+
   test('the builder with a mixed-layout draft', async ({ owner }) => {
     const { page, api } = owner;
     await seedMixedStore(api);

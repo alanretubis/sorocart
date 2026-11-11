@@ -179,6 +179,24 @@ describe('POST /api/store/newsletter', () => {
     expectNoDatabase();
   });
 
+  test('a publicKey with a NUL or control character returns 400 and touches nothing', async () => {
+    for (const publicKey of ['GA\u0000BC', 'GABC\u001f', '\u007fGABC', 'GA\nBC']) {
+      const res = await subscribe({ publicKey, email: 'a@b.co' });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: 'Public key required' });
+    }
+    expectNoDatabase();
+  });
+
+  test('an email with a NUL or control character returns 400 and touches nothing', async () => {
+    for (const email of ['a\u0000b@c.co', 'a@b.co\u007f', '\u0001a@b.co', 'a@b\u001f.co']) {
+      const res = await subscribe({ publicKey: 'GABC', email });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: 'A valid email is required' });
+    }
+    expectNoDatabase();
+  });
+
   test('a database failure returns 500 without leaking the message', async () => {
     const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
     findFirst.mockResolvedValue(publishedStore);
@@ -200,6 +218,7 @@ describe('GET /api/store/newsletter', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ count: 3 });
     expect(subCount).toHaveBeenCalledWith({ where: { storeId: 's1' } });
+    expect(findFirst).toHaveBeenCalledWith({ where: { user: { publicKey: 'GABC' } }, select: { id: true } });
 
     findFirst.mockResolvedValueOnce(null);
     const unknown = await GET(new Request(`${URL_BASE}?publicKey=GUNKNOWN`));
@@ -211,6 +230,16 @@ describe('GET /api/store/newsletter', () => {
     const res = await GET(new Request(URL_BASE));
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: 'Public key required' });
+  });
+
+  test('an over-long key or one with a control character counts 0 without a database lookup', async () => {
+    for (const key of ['G'.repeat(129), 'GA\u0000BC', 'GABC\u007f']) {
+      const res = await GET(new Request(`${URL_BASE}?publicKey=${encodeURIComponent(key)}`));
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ count: 0 });
+    }
+    expect(findFirst).not.toHaveBeenCalled();
+    expect(subCount).not.toHaveBeenCalled();
   });
 
   test('a database failure returns 500 without leaking the message', async () => {
