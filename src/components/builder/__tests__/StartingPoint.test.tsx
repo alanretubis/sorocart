@@ -189,8 +189,9 @@ test('confirming Marketplace replaces the store and the picker stays hidden', as
   expect(screen.queryByRole('heading', { name: 'Choose a starting point' })).not.toBeInTheDocument();
 });
 
+// A test-only template; its id is one no real template uses yet.
 const withSamples: StoreTemplate = {
-  id: 'clothing',
+  id: 'cosmetics',
   name: 'Test clothing',
   description: 'A shop with samples.',
   category: 'fashion',

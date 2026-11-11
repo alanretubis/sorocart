@@ -43,22 +43,13 @@ const build = (id: string) => {
 
 const emptyDraft = (): StoreDraft => ({ components: [], theme: { ...DEFAULT_THEME }, pages: [], navigation: null });
 
-const retail: StoreTemplate = {
-  id: 'retail',
-  name: 'Test retail',
-  description: 'A general shop without samples.',
-  category: 'general',
-  thumbnail: STARTER_MEDIA.retail.thumb,
-  sampleProducts: [],
-  build: emptyDraft,
-};
-
+// A test-only template; its id is one no real template uses yet.
 const clothing: StoreTemplate = {
-  id: 'clothing',
+  id: 'cosmetics',
   name: 'Test clothing',
   description: 'A fashion shop with samples.',
   category: 'fashion',
-  thumbnail: STARTER_MEDIA.clothing.thumb,
+  thumbnail: STARTER_MEDIA.cosmetics.thumb,
   sampleProducts: [
     { name: 'Sample: Shirt', description: 'A sample product.', priceAmount: 10, priceAssetCode: 'XLM', imageUrl: null, inventory: 5, lowStockThreshold: 1 },
   ],
@@ -92,14 +83,13 @@ test('the Marketplace description lists its sections', () => {
 
 test('shows all templates under All, and the status counts them', () => {
   render(<TemplatePicker onApply={jest.fn()} />);
-  expect(radioNames()).toEqual(['marketplace', 'blank']);
-  expect(screen.getByRole('status')).toHaveTextContent('2 templates');
+  expect(radioNames()).toEqual(['marketplace', 'retail', 'clothing', 'blank']);
+  expect(screen.getByRole('status')).toHaveTextContent('4 templates');
 });
 
 test('a chip narrows the list and the status announces the count, singular and plural', async () => {
-  mockExtra = [retail, clothing];
   render(<TemplatePicker onApply={jest.fn()} />);
-  expect(radioNames()).toEqual(['marketplace', 'blank', 'retail', 'clothing']);
+  expect(radioNames()).toEqual(['marketplace', 'retail', 'clothing', 'blank']);
   expect(screen.getByRole('status')).toHaveTextContent('4 templates');
   await userEvent.click(chip('General'));
   expect(radioNames()).toEqual(['marketplace', 'retail']);
@@ -108,7 +98,7 @@ test('a chip narrows the list and the status announces the count, singular and p
   expect(radioNames()).toEqual(['clothing']);
   expect(screen.getByRole('status')).toHaveTextContent(/^1 template$/);
   await userEvent.click(chip('All'));
-  expect(radioNames()).toEqual(['marketplace', 'blank', 'retail', 'clothing']);
+  expect(radioNames()).toEqual(['marketplace', 'retail', 'clothing', 'blank']);
 });
 
 test('chips are toggle buttons in a labelled group and exactly one is pressed', async () => {
@@ -238,30 +228,33 @@ test('arrow keys move between cards, and Apply builds the one chosen', async () 
   render(<TemplatePicker onApply={onApply} />);
   screen.getByRole('radio', { name: /Marketplace/ }).focus();
   await userEvent.keyboard('{ArrowDown}');
-  expect(screen.getByRole('radio', { name: /Blank/ })).toBeChecked();
-  expect(screen.getByRole('radio', { name: /Blank/ })).toHaveFocus();
+  expect(screen.getByRole('radio', { name: /^Retail/ })).toBeChecked();
+  expect(screen.getByRole('radio', { name: /^Retail/ })).toHaveFocus();
   await userEvent.keyboard('{ArrowUp}');
   expect(screen.getByRole('radio', { name: /Marketplace/ })).toBeChecked();
-  await userEvent.keyboard('{ArrowRight}');
+  await userEvent.keyboard('{ArrowRight}{ArrowRight}{ArrowRight}');
+  expect(screen.getByRole('radio', { name: /Blank/ })).toHaveFocus();
   await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
   expect(onApply).toHaveBeenCalledTimes(1);
   expect(onApply).toHaveBeenCalledWith(build('blank'), { withSamples: false, samples: [] });
 });
 
 test('a chip that hides the chosen card chooses the first visible one; a chip that keeps it keeps it', async () => {
-  mockExtra = [retail, clothing];
   const onApply = jest.fn();
   render(<TemplatePicker onApply={onApply} />);
   await userEvent.click(screen.getByRole('radio', { name: /Blank/ }));
   await userEvent.click(chip('General'));
   expect(screen.getByRole('radio', { name: /Marketplace/ })).toBeChecked();
-  await userEvent.click(screen.getByRole('radio', { name: /Test retail/ }));
+  await userEvent.click(screen.getByRole('radio', { name: /^Retail/ }));
   await userEvent.click(chip('All'));
-  expect(screen.getByRole('radio', { name: /Test retail/ })).toBeChecked();
+  expect(screen.getByRole('radio', { name: /^Retail/ })).toBeChecked();
   await userEvent.click(chip('Fashion'));
-  expect(screen.getByRole('radio', { name: /Test clothing/ })).toBeChecked();
+  expect(screen.getByRole('radio', { name: /^Clothing/ })).toBeChecked();
   await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
-  expect(onApply).toHaveBeenCalledWith(emptyDraft(), { withSamples: false, samples: clothing.sampleProducts });
+  expect(onApply).toHaveBeenCalledTimes(1);
+  expect(shape(onApply.mock.calls[0][0])).toEqual(shape(build('clothing')));
+  const real = STORE_TEMPLATES.find((t) => t.id === 'clothing');
+  expect(onApply.mock.calls[0][1]).toEqual({ withSamples: false, samples: real?.sampleProducts });
 });
 
 test('an empty chip and back keeps a choice that is visible again', async () => {

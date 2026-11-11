@@ -1,4 +1,4 @@
-import { FeatureItem, FooterColumn, LinkTarget, PromoCard, StoreComponent, StoreDraft, StoreTheme } from '@/types/store';
+import { FeatureItem, FooterColumn, GalleryImage, LinkTarget, PromoCard, StoreComponent, StoreDraft, StorePage, StoreTheme, TestimonialItem } from '@/types/store';
 import { HOME_PAGE_ID } from '@/lib/storeContent';
 import { DEFAULT_THEME } from '@/lib/themePresets';
 import { STARTER_MEDIA, TemplateId } from '@/lib/starterMedia';
@@ -193,6 +193,178 @@ function buildMarketplace(newId: () => string): StoreDraft {
   };
 }
 
+const textBlock = (id: string, position: number, heading: string, content: string): StoreComponent => ({
+  id,
+  position,
+  type: 'TEXT_BLOCK',
+  props: { heading, content },
+});
+
+const contactForm = (id: string, intro: string): StoreComponent => ({
+  id,
+  position: 0,
+  type: 'CONTACT_FORM',
+  props: { heading: 'Contact us', intro },
+});
+
+const gallery = (newId: () => string, position: number, heading: string, images: Omit<GalleryImage, 'id'>[]): StoreComponent => ({
+  id: newId(),
+  position,
+  type: 'GALLERY',
+  props: { heading, columns: 4, images: images.map((i) => ({ ...i, id: newId() })) },
+});
+
+const testimonials = (newId: () => string, position: number, heading: string, items: Omit<TestimonialItem, 'id'>[]): StoreComponent => ({
+  id: newId(),
+  position,
+  type: 'TESTIMONIALS',
+  props: { heading, items: items.map((i) => ({ ...i, id: newId() })) },
+});
+
+// The page plan Retail and Clothing share: Home plus Shop (all products with
+// search), About and Contact, and a header linking all four. `home` gets the
+// links so it can point its buttons and cards at Shop.
+interface ShopLinks {
+  home: LinkTarget;
+  shop: LinkTarget;
+  about: LinkTarget;
+  contact: LinkTarget;
+}
+interface ShopPlan {
+  theme: StoreTheme;
+  shopIntro: string;
+  about: { heading: string; content: string }[];
+  contactIntro: string;
+  home: (links: ShopLinks) => StoreComponent[];
+}
+function buildShop(newId: () => string, plan: ShopPlan): StoreDraft {
+  const ids = { shop: newId(), about: newId(), contact: newId() };
+  const links: ShopLinks = {
+    home: { kind: 'page', pageId: HOME_PAGE_ID },
+    shop: { kind: 'page', pageId: ids.shop },
+    about: { kind: 'page', pageId: ids.about },
+    contact: { kind: 'page', pageId: ids.contact },
+  };
+  const components = plan.home(links);
+  const pages: StorePage[] = [
+    {
+      id: ids.shop,
+      title: 'Shop',
+      slug: 'shop',
+      components: [hero(newId(), 0, 'Shop', plan.shopIntro), grid(newId(), 1, 'All products', true)],
+    },
+    {
+      id: ids.about,
+      title: 'About',
+      slug: 'about',
+      components: plan.about.map((t, i) => textBlock(newId(), i, t.heading, t.content)),
+    },
+    { id: ids.contact, title: 'Contact', slug: 'contact', components: [contactForm(newId(), plan.contactIntro)] },
+  ];
+  const navLabels = [['Home', links.home], ['Shop', links.shop], ['About', links.about], ['Contact', links.contact]] as const;
+  return {
+    theme: { ...plan.theme },
+    components,
+    pages,
+    navigation: { style: 'header', brand: 'My Store', links: navLabels.map(([label, target]) => ({ id: newId(), label, target })) },
+  };
+}
+
+// The footer both shops use: the four pages under two headings.
+const shopFooter = (newId: () => string, position: number, l: ShopLinks): StoreComponent =>
+  footer(newId, position, '© My Store', [
+    { heading: 'Shop', links: [{ label: 'Home', target: l.home }, { label: 'All products', target: l.shop }] },
+    { heading: 'About', links: [{ label: 'Our story', target: l.about }, { label: 'Contact', target: l.contact }] },
+  ]);
+
+// Near-black on a cool off-white (about 17:1) with one teal accent; white
+// reads on the teal at about 5.5:1, so buttons stay readable.
+const RETAIL_THEME: StoreTheme = {
+  primaryColor: '#0f766e',
+  backgroundColor: '#f8fafc',
+  textColor: '#0f172a',
+  fontFamily: 'Inter',
+};
+
+function buildRetail(newId: () => string): StoreDraft {
+  const pictures = STARTER_MEDIA.retail.promos;
+  return buildShop(newId, {
+    theme: RETAIL_THEME,
+    shopIntro: 'Everything in the store, in one place. Search to find something quickly.',
+    about: [
+      { heading: 'About us', content: 'Tell shoppers who you are, what you sell and why. Replace this text with your own story.' },
+      { heading: 'How we work', content: 'Describe where your products come from, how you choose them and how orders are packed and sent.' },
+    ],
+    contactIntro: "Questions about an order or a product? Send us a message and we'll get back to you.",
+    home: (l) => [
+      hero(newId(), 0, 'Good things for every day', 'Home goods, kitchen basics and gifts, chosen with care.', { label: 'Shop now', link: l.shop }, STARTER_MEDIA.retail.hero),
+      promoRail(newId, 1, 'Shop by department', [
+        // Promo picture k shows gift, tag, cart, bag (MEDIA_ICONS order), so each department fits its picture.
+        { heading: 'Gifts', subline: 'Ideas for every occasion', imageUrl: pictures[0], background: '#ffffff', link: l.shop },
+        { heading: 'Offers', subline: 'Bundles and current offers', imageUrl: pictures[1], background: '#ccfbf1', link: l.shop },
+        { heading: 'Kitchen & Pantry', subline: 'Tools, tableware and basics', imageUrl: pictures[2], background: '#fef3c7', link: l.shop },
+        { heading: 'Home & Living', subline: 'Bags, storage and decor', imageUrl: pictures[3], background: '#e0e7ff', link: l.shop },
+      ]),
+      productRow(newId(), 2, 'Our picks'),
+      // Placeholder copy the owner replaces with their own terms.
+      featureStrip(newId, 3, [
+        { icon: 'truck', title: 'Delivery', text: 'Tell shoppers how and when their orders arrive.' },
+        { icon: 'rotate-ccw', title: 'Returns', text: 'Explain how returns work at your store.' },
+        { icon: 'headset', title: 'Support', text: 'Say how shoppers can reach you with a question.' },
+      ]),
+      newsletter(newId(), 4, 'Stay in the loop', 'Hear about new products and offers first.'),
+      shopFooter(newId, 5, l),
+    ],
+  });
+}
+
+// Warm stone text on a cream page (about 14:1); the terracotta accent takes
+// white text at about 7:1. Montserrat is the softest of the supported fonts.
+const CLOTHING_THEME: StoreTheme = {
+  primaryColor: '#9a3412',
+  backgroundColor: '#fffbeb',
+  textColor: '#292524',
+  fontFamily: 'Montserrat',
+};
+
+function buildClothing(newId: () => string): StoreDraft {
+  const pictures = STARTER_MEDIA.clothing.promos;
+  return buildShop(newId, {
+    theme: CLOTHING_THEME,
+    shopIntro: 'Browse the whole collection. Search by name to find a piece.',
+    about: [
+      { heading: 'About us', content: 'Tell shoppers about your label: who designs the clothes, what they are made of and who they are for.' },
+      { heading: 'Sizing and care', content: 'Explain how your sizes run and how to look after each fabric. Replace this text with your own guide.' },
+    ],
+    contactIntro: "Questions about sizing, an order or a piece? Send us a message and we'll get back to you.",
+    home: (l) => [
+      hero(newId(), 0, 'Clothes you will love to wear', 'Easy pieces in soft fabrics, made for every season.', { label: 'Shop the collection', link: l.shop }, STARTER_MEDIA.clothing.hero),
+      promoRail(newId, 1, 'Shop by collection', [
+        // Promo picture k shows dress, hanger, stack, shirt, so each collection fits its picture.
+        { heading: 'Dresses', subline: 'Day to evening', imageUrl: pictures[0], background: '#fce7f3', link: l.shop },
+        { heading: 'New in', subline: 'Fresh on the rail', imageUrl: pictures[1], background: '#ffedd5', link: l.shop },
+        { heading: 'Knitwear', subline: 'Soft, folded layers', imageUrl: pictures[2], background: '#fef3c7', link: l.shop },
+        { heading: 'Shirts & Tops', subline: 'Easy everyday basics', imageUrl: pictures[3], background: '#ecfccb', link: l.shop },
+      ]),
+      productRow(newId(), 2, 'New arrivals'),
+      gallery(newId, 3, 'Lookbook', [
+        { imageUrl: pictures[0], alt: 'Placeholder lookbook picture: a dress on a warm background' },
+        { imageUrl: pictures[1], alt: 'Placeholder lookbook picture: a hanger on a warm background' },
+        { imageUrl: pictures[2], alt: 'Placeholder lookbook picture: a stack of folded knitwear' },
+        { imageUrl: pictures[3], alt: 'Placeholder lookbook picture: a shirt on a warm background' },
+      ]),
+      // Placeholder quotes: the owner replaces them with real customer words.
+      testimonials(newId, 4, 'What customers say', [
+        { quote: 'Replace this with a short quote from a customer about fit or fabric.', name: 'Customer name', place: 'Their town' },
+        { quote: 'A second quote helps shoppers trust your store. Add one here.', name: 'Customer name', place: 'Their town' },
+        { quote: 'Keep quotes short and true to what customers told you.', name: 'Customer name', place: 'Their town' },
+      ]),
+      newsletter(newId(), 5, 'Join the list', 'Hear about new collections first.'),
+      shopFooter(newId, 6, l),
+    ],
+  });
+}
+
 export const STORE_TEMPLATES: readonly StoreTemplate[] = [
   {
     id: 'marketplace',
@@ -213,6 +385,46 @@ export const STORE_TEMPLATES: readonly StoreTemplate[] = [
       { name: 'Mystery deal', price: 18, inventory: 12 },
     ]),
     build: buildMarketplace,
+  },
+  {
+    id: 'retail',
+    name: 'Retail',
+    description:
+      'A clean general shop in teal: a banner, departments, Our picks and store highlights on Home, plus Shop, About and Contact pages and a header.',
+    category: 'general',
+    thumbnail: STARTER_MEDIA.retail.thumb,
+    // Product picture k shows MEDIA_ICONS.retail[k % 4]: bag, gift, tag, cart, so each name fits its picture.
+    sampleProducts: samples(STARTER_MEDIA.retail.products, [
+      { name: 'Everyday tote', price: 15, inventory: 20 },
+      { name: 'Gift hamper', price: 40, inventory: 5 },
+      { name: 'Store voucher', price: 25, inventory: 50 },
+      { name: 'Weekly shop bundle', price: 32, inventory: 10 },
+      { name: 'Paper shopping bag', price: 2.5, inventory: 100 },
+      { name: 'Gift wrap set', price: 8, inventory: 30 },
+      { name: 'Luggage tag set', price: 9, inventory: 25 },
+      { name: 'Pantry basket', price: 28, inventory: 8 },
+    ]),
+    build: buildRetail,
+  },
+  {
+    id: 'clothing',
+    name: 'Clothing',
+    description:
+      'A warm fashion shop: a large banner, collections, New arrivals, a lookbook and customer quotes on Home, plus Shop, About and Contact pages and a header.',
+    category: 'fashion',
+    thumbnail: STARTER_MEDIA.clothing.thumb,
+    // Product picture k shows MEDIA_ICONS.clothing[k % 4]: shirt, dress, hanger, stack, so each name fits its picture.
+    sampleProducts: samples(STARTER_MEDIA.clothing.products, [
+      { name: 'Linen shirt', price: 30, inventory: 12 },
+      { name: 'Summer dress', price: 45, inventory: 8 },
+      { name: 'Wooden hanger set', price: 10, inventory: 30 },
+      { name: 'Folded tee pack', price: 24, inventory: 15 },
+      { name: 'Oxford shirt', price: 35, inventory: 10 },
+      { name: 'Wrap dress', price: 52, inventory: 6 },
+      { name: 'Velvet hanger pack', price: 12, inventory: 20 },
+      { name: 'Folded knit stack', price: 60, inventory: 4 },
+    ]),
+    build: buildClothing,
   },
   {
     id: 'blank',

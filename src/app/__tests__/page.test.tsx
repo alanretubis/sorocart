@@ -411,8 +411,9 @@ const sample = (name: string): SampleProduct => ({
 
 const SAMPLES = [sample('Shirt'), sample('Socks'), sample('Hat')];
 
+// A test-only template; its id is one no real template uses yet.
 const withSamples: StoreTemplate = {
-  id: 'clothing',
+  id: 'cosmetics',
   name: 'Test clothing',
   description: 'A shop with samples.',
   category: 'fashion',

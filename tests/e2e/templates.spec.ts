@@ -147,8 +147,8 @@ test('category chips filter the template cards and the count is announced', asyn
   const status = section.getByRole('status');
   await expect(categoryChips(section).getByRole('button')).toHaveText(['All', 'General', 'Fashion', 'Beauty', 'Sports']);
   expect(await pressedChips(section)).toEqual(['All']);
-  await expect(section.getByRole('radio')).toHaveCount(2);
-  await expect(status).toHaveText('2 templates');
+  await expect(section.getByRole('radio')).toHaveCount(4);
+  await expect(status).toHaveText('4 templates');
   // The Marketplace card shows its bundled thumbnail, and it loads.
   const thumb = section.locator('[data-template-card]').filter({ hasText: 'Marketplace' }).locator('img');
   await expect(thumb).toHaveAttribute('alt', '');
@@ -156,12 +156,19 @@ test('category chips filter the template cards and the count is announced', asyn
   await thumb.scrollIntoViewIfNeeded();
   await expect.poll(() => thumb.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
 
-  // General holds the Marketplace only; Blank belongs to no category.
+  // General holds the Marketplace and Retail; Blank belongs to no category.
   await categoryChips(section).getByRole('button', { name: 'General' }).click();
   expect(await pressedChips(section)).toEqual(['General']);
+  await expect(status).toHaveText('2 templates');
+  await expect(section.getByRole('radio')).toHaveCount(2);
+  await expect(section.getByRole('radio', { name: /^Marketplace/ })).toBeChecked();
+  await expect(section.getByRole('radio', { name: /^Retail/ })).toBeVisible();
+
+  // Fashion holds Clothing, which becomes the choice.
+  await categoryChips(section).getByRole('button', { name: 'Fashion' }).click();
   await expect(status).toHaveText('1 template');
   await expect(section.getByRole('radio')).toHaveCount(1);
-  await expect(section.getByRole('radio', { name: /^Marketplace/ })).toBeChecked();
+  await expect(section.getByRole('radio', { name: /^Clothing/ })).toBeChecked();
 
   // A category with no templates yet says so.
   await categoryChips(section).getByRole('button', { name: 'Sports' }).click();

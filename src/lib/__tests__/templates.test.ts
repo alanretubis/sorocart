@@ -91,6 +91,11 @@ const ICON_WORDS: Partial<Record<IconName, readonly string[]>> = {
   cart: ['cart', 'bundle', 'essentials', 'pantry', 'basket'],
   bag: ['bag', 'tote'],
   tag: ['tag', 'card', 'deal', 'voucher', 'sale'],
+  gift: ['gift', 'hamper', 'present', 'wrap'],
+  shirt: ['shirt', 'tee', 'top', 'blouse'],
+  dress: ['dress', 'gown', 'frock'],
+  hanger: ['hanger', 'hook'],
+  stack: ['stack', 'folded', 'pack'],
 };
 
 const PUBLIC_DIR = path.resolve(__dirname, '../../../public');
@@ -106,7 +111,7 @@ const allIds = (d: StoreDraft): string[] => [
 
 test('the default template is the marketplace', () => {
   expect(DEFAULT_TEMPLATE_ID).toBe('marketplace');
-  expect(STORE_TEMPLATES.map((t) => t.id)).toEqual(['marketplace', 'blank']);
+  expect(STORE_TEMPLATES.map((t) => t.id)).toEqual(['marketplace', 'retail', 'clothing', 'blank']);
 });
 
 describe('marketplace', () => {
@@ -243,6 +248,116 @@ describe('marketplace', () => {
     expect(contrastRatio(theme.textColor, theme.backgroundColor)).toBeGreaterThanOrEqual(4.5);
     expect(theme).not.toEqual(DEFAULT_THEME);
   });
+});
+
+// Retail and Clothing share one page plan: Home, then Shop, About and Contact,
+// and a header linking all four. They differ in their Home and theme.
+describe.each([
+  ['retail', 'general', ['HERO', 'PROMO_RAIL', 'PRODUCT_ROW', 'FEATURE_STRIP', 'NEWSLETTER', 'FOOTER']],
+  ['clothing', 'fashion', ['HERO', 'PROMO_RAIL', 'PRODUCT_ROW', 'GALLERY', 'TESTIMONIALS', 'NEWSLETTER', 'FOOTER']],
+] as const)('%s', (id, category, homeTypes) => {
+  const t = template(id);
+  const draft = t.build(counter(`${id}-`));
+
+  test('has its category, its own thumbnail and 8 samples on its own pictures', () => {
+    expect(t.category).toBe(category);
+    expect(t.thumbnail).toBe(STARTER_MEDIA[id].thumb);
+    expect(t.sampleProducts).toHaveLength(8);
+    expect(t.sampleProducts.map((p) => p.imageUrl)).toEqual([...STARTER_MEDIA[id].products]);
+  });
+
+  test('has the Shop, About and Contact pages', () => {
+    expect(draft.pages.map((p) => p.slug)).toEqual(['shop', 'about', 'contact']);
+    expect(draft.pages.map((p) => p.title)).toEqual(['Shop', 'About', 'Contact']);
+    const [, about, contact] = draft.pages;
+    expect(about.components.map((c) => c.type)).toContain('TEXT_BLOCK');
+    expect(contact.components.map((c) => c.type)).toEqual(['CONTACT_FORM']);
+  });
+
+  test('a Shop page exists with a product grid with search', () => {
+    const shop = draft.pages.find((p) => p.slug === 'shop');
+    const grid = shop?.components.find((c) => c.type === 'PRODUCT_GRID');
+    if (grid?.type !== 'PRODUCT_GRID') throw new Error('missing shop grid');
+    expect(grid.props.showSearch).toBe(true);
+  });
+
+  test('Home runs its blocks in order, all full width', () => {
+    expect(draft.components.map((c) => c.type)).toEqual(homeTypes);
+    for (const c of draft.components) expect(layoutOf(c).span).toBe(12);
+    expect(draft.components.map((c) => c.position)).toEqual(draft.components.map((_, i) => i));
+  });
+
+  test('the hero shows its bundled picture and a button to the Shop page', () => {
+    const [first] = draft.components;
+    const shop = draft.pages.find((p) => p.slug === 'shop');
+    if (first.type !== 'HERO' || !shop) throw new Error('unexpected template shape');
+    expect(first.props.imageUrl).toBe(STARTER_MEDIA[id].hero);
+    expect(first.props.buttonLabel.trim()).not.toBe('');
+    expect(first.props.buttonLink).toEqual({ kind: 'page', pageId: shop.id });
+  });
+
+  test('the promo rail has four cards on its own promo pictures, each with a subline and a link', () => {
+    const rail = draft.components.find((c) => c.type === 'PROMO_RAIL');
+    if (rail?.type !== 'PROMO_RAIL') throw new Error('missing promo rail');
+    expect(rail.props.cards.map((c) => c.imageUrl)).toEqual([...STARTER_MEDIA[id].promos]);
+    for (const card of rail.props.cards) {
+      expect(card.subline.trim()).not.toBe('');
+      expect(card.link).not.toBeNull();
+    }
+  });
+
+  test('the header links Home, Shop, About and Contact under My Store', () => {
+    const nav = draft.navigation;
+    if (!nav) throw new Error('missing navigation');
+    expect(nav.style).toBe('header');
+    expect(nav.brand).toBe('My Store');
+    expect(nav.links.map((l) => l.label)).toEqual(['Home', 'Shop', 'About', 'Contact']);
+    expect(nav.links.map((l) => l.target)).toEqual([
+      { kind: 'page', pageId: HOME_PAGE_ID },
+      ...draft.pages.map((p) => ({ kind: 'page', pageId: p.id })),
+    ]);
+  });
+
+  test('its theme differs from the default, and body and button text read at 4.5:1', () => {
+    const { theme } = draft;
+    expect(theme).not.toEqual(DEFAULT_THEME);
+    expect(contrastRatio(theme.textColor, theme.backgroundColor)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(readableTextOn(theme.primaryColor), theme.primaryColor)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  test('placeholder copy describes rather than promises', () => {
+    expect(JSON.stringify(draft)).not.toMatch(/guarantee|free (delivery|shipping|returns)|within \d|\d+ days|% off/i);
+  });
+});
+
+test('Retail is a clear sans-serif theme with one teal accent', () => {
+  const { theme } = template('retail').build(counter('r-'));
+  expect(theme).toEqual({ primaryColor: '#0f766e', backgroundColor: '#f8fafc', textColor: '#0f172a', fontFamily: 'Inter' });
+});
+
+test('Clothing is dark text on a warm light page with a terracotta accent', () => {
+  const { theme } = template('clothing').build(counter('c-'));
+  expect(theme).toEqual({ primaryColor: '#9a3412', backgroundColor: '#fffbeb', textColor: '#292524', fontFamily: 'Montserrat' });
+});
+
+test.each([
+  ['retail', ['Gifts', 'Offers', 'Kitchen & Pantry', 'Home & Living']],
+  ['clothing', ['Dresses', 'New in', 'Knitwear', 'Shirts & Tops']],
+] as const)('%s promo cards are named to fit the icon on their pictures', (id, headings) => {
+  const rail = template(id).build(counter('p-')).components.find((c) => c.type === 'PROMO_RAIL');
+  if (rail?.type !== 'PROMO_RAIL') throw new Error('missing promo rail');
+  expect(rail.props.cards.map((c) => c.heading)).toEqual(headings);
+});
+
+test('the Clothing lookbook shows its four promo pictures, each described', () => {
+  const draft = template('clothing').build(counter('c-'));
+  const gallery = draft.components.find((c) => c.type === 'GALLERY');
+  if (gallery?.type !== 'GALLERY') throw new Error('missing gallery');
+  expect(gallery.props.images.map((i) => i.imageUrl)).toEqual([...STARTER_MEDIA.clothing.promos]);
+  for (const img of gallery.props.images) expect(img.alt.trim()).not.toBe('');
+  const quotes = draft.components.find((c) => c.type === 'TESTIMONIALS');
+  if (quotes?.type !== 'TESTIMONIALS') throw new Error('missing testimonials');
+  expect(quotes.props.items.length).toBeGreaterThanOrEqual(2);
 });
 
 test('the blank template builds an empty store with the default theme', () => {
