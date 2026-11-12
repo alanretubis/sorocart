@@ -17,7 +17,7 @@ import {
 } from './helpers/blocks';
 
 const MOBILE_POINTER =
-  'Pointer resizing and palette drags are desktop interactions: the resize handle is hidden below md (768 px) and the mobile project emulates touch, not a mouse.';
+  'Pointer resizing and palette drags are desktop interactions: the resize handle is hidden below md (768 px); the mobile project has a separate real-touch reorder test.';
 
 /** Scrolls the window so the element's top sits `y` px below the top of the viewport. */
 async function scrollElementTo(el: Locator, y: number): Promise<void> {
@@ -64,6 +64,44 @@ test('a mouse drag of the grip moves a block to a new position', async ({ owner 
     beforeRelease: () => expect.poll(() => beta.evaluate((el) => (el as HTMLElement).style.transform)).toMatch(/translate3d\(0px, -/),
   });
   const expected = ['Block Beta', 'Block Alpha', 'Block Gamma'];
+  await expect(canvasTitles(page)).toHaveText(expected);
+  await expect.poll(async () => titlesOf(await api.readDraft())).toEqual(expected);
+});
+
+test('a touch drag reorders blocks on a phone', async ({ owner }, info) => {
+  test.skip(isDesktop(info), 'Uses real touch events in the mobile project.');
+  const { page, api } = owner;
+  await api.saveDraft({ components: ordered([hero('a', 'Alpha'), hero('b', 'Beta'), hero('c', 'Gamma')]) });
+  await openBuilder(page, 3);
+  await page.getByRole('button', { name: 'Hide sidebar', exact: true }).click();
+  const grid = canvasGrid(page);
+  await grid.evaluate((element) => window.scrollTo(0, element.getBoundingClientRect().top + window.scrollY - 140));
+  const grip = page.getByRole('button', { name: 'Drag to reorder hero block 1', exact: true });
+  const target = canvasCell(page, 'Beta');
+  await grip.scrollIntoViewIfNeeded();
+  const start = await rectOf(grip);
+  const end = await rectOf(target);
+  const from = { x: start.x + start.width / 2, y: start.y + start.height / 2 };
+  const to = { x: end.x + end.width / 2, y: end.y + end.height / 2 };
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
+    for (let step = 1; step <= 20; step += 1) {
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{
+          x: from.x + ((to.x - from.x) * step) / 20,
+          y: from.y + ((to.y - from.y) * step) / 20,
+        }],
+      });
+      await page.waitForTimeout(30);
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  } finally {
+    await cdp.detach();
+  }
+
+  const expected = ['Beta', 'Alpha', 'Gamma'];
   await expect(canvasTitles(page)).toHaveText(expected);
   await expect.poll(async () => titlesOf(await api.readDraft())).toEqual(expected);
 });

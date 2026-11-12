@@ -1,6 +1,6 @@
 # Starter image picker implementation plan
 
-Status: Implemented and verified in the isolated Forge worktree; ready for independent Sentinel QA. The human approved the `.next-e2e` build and full UI checks. Codex is explicitly authorized to act as Forge for this task, superseding the original Claude-only restriction.
+Status: Implemented and reverified after Sentinel revisions; ready for fresh independent Sentinel QA at the current commit. The human approved the `.next-e2e` build and full UI checks. Codex is explicitly authorized to act as Forge for this task, superseding the original Claude-only restriction.
 
 ## Goal and scope
 
@@ -43,9 +43,13 @@ Use isolated branch `feature/media-library-image-picker` at pinned immutable bas
 - Existing lockfile dependencies installed with `npm ci --ignore-scripts`; `npx prisma generate` generated the child-local client. No dependency manifests or artwork changed.
 - Focused Jest command: `npm run test:ci -- --runTestsByPath src/lib/__tests__/starterMedia.test.ts src/components/builder/__tests__/StarterImagePicker.test.tsx src/components/builder/__tests__/BlockSettings.test.tsx` — PASS, 3 suites / 69 tests.
 - `npx tsc --noEmit` — PASS after correcting three unsupported Testing Library query options identified by the initial type check.
-- `npm run test:ui` — PASS: `npx tsc --noEmit`, 65 Jest suites / 1187 tests, `sorocart_test` schema check, and Playwright (384 passed, 34 skipped; desktop and mobile projects). The existing Canvas test emits a duplicate `new-id` key warning.
+- `npm run test:ui` — PASS after Sentinel revisions: `npx tsc --noEmit`, 65 Jest suites / 1187 tests, `sorocart_test` schema check, and Playwright (386 passed, 36 skipped; desktop and mobile projects). The existing Canvas test emits a duplicate `new-id` key warning.
 - `npm run test:e2e -- --project=desktop --grep "Marketplace storefront|store with content asks|category chips filter|applying it builds|Retail: ticking|clicking a block selects|an edit is held|switching auto-save on|A11Y-007|Marketplace: applies"` — PASS, 11 tests.
 - `npm run test:hooks` — PASS, 14 hook checks and 27 database-guard checks.
 - `git diff --check` — PASS.
 - `CI=1 npm run lint </dev/null` — unavailable: exits 1 at Next's ESLint setup prompt; the base has neither ESLint configuration nor a direct ESLint dependency. No configuration/dependencies were added.
-- `git diff --check` — PASS after final test changes. The hook-enforced `npm run test:ui` is green; changes are ready for the conventional commit.
+- Sentinel found that block-close focus targeted an Edit button underneath the visible right pane and that hiding Settings retained the picker's staged state. Close/Escape now returns focus to the persistent settings toggle; the browser test confirms the target is visible and the center point is not occluded. Hiding the right pane unmounts block settings; the browser regression stages a different image, hides and reopens the pane, then confirms the saved draft image is preselected and the staged choice was discarded.
+- The store-header tests no longer assume insertion order for default product queries, which have no specified order. The explicit price-ascending assertion still verifies the result order.
+- Added a mobile-project touch-event regression for reordering blocks; its real touch drag passes at the phone viewport.
+- Focused verification: page Jest suite PASS (1 suite / 38 tests); 11 targeted desktop/browser cases PASS on the initial overlay revision; exact Image Escape regression PASS (1 test); final focused set PASS (7 passed, 5 expected skips across projects); `npm run test:hooks` PASS (14 hook checks and 27 database-guard checks); `git diff --check` PASS.
+- The final hook-enforced `npm run test:ui` passed; the revisions are ready for a new independent Sentinel review. Do not push/open the PR until the coordinator completes that review.

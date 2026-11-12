@@ -21,6 +21,17 @@ async function bringIntoMiddleBand(page: Page, ...els: Locator[]): Promise<void>
   }
 }
 const settingsPane = (page: Page) => page.locator('#builder-settings');
+const settingsToggle = (page: Page) => page.getByRole('button', { name: 'Hide settings panel', exact: true });
+
+async function expectVisibleUnobscuredFocus(page: Page, target: Locator): Promise<void> {
+  await expect(target).toBeFocused();
+  await expect(target).toBeInViewport();
+  expect(await target.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    return hit !== null && (hit === element || element.contains(hit));
+  })).toBe(true);
+}
 
 test('at xl the sidebars overlay the full-width canvas', async ({ owner }, info) => {
   test.skip(!isDesktop(info), WIDE_ONLY);
@@ -50,7 +61,7 @@ test('at xl the sidebars overlay the full-width canvas', async ({ owner }, info)
   }
 });
 
-test('Edit opens the settings in the right pane with focus; typing keeps focus; Close returns to Edit', async ({ owner }, info) => {
+test('Edit opens the settings in the right pane with focus; typing keeps focus; Close returns to the visible pane toggle', async ({ owner }, info) => {
   test.skip(!isDesktop(info), WIDE_ONLY);
   const { page, api } = owner;
   await api.saveDraft({ components: ordered([hero('a', 'Alpha')]) });
@@ -73,7 +84,7 @@ test('Edit opens the settings in the right pane with focus; typing keeps focus; 
   await expect(title).toHaveValue('Alpha Beta');
   await expect(canvasTitles(page)).toHaveText(['Alpha Beta']);
   await settingsPane(page).getByRole('button', { name: 'Close' }).click();
-  await expect(edit).toBeFocused();
+  await expectVisibleUnobscuredFocus(page, settingsToggle(page));
   await expect(header).toBeHidden();
   await expect(settingsPane(page).getByRole('heading', { name: 'Manage Products' })).toBeVisible();
 });
@@ -106,17 +117,23 @@ test('hiding the settings overlay preserves canvas width, removes its tab stops,
   await expect(settingsPane(page)).toBeVisible();
 });
 
-test('Escape closes the settings, focus returns to the Edit button and the store sections return', async ({ owner }, info) => {
+test('Escape from Image settings returns focus to a reachable pane toggle and restores the store sections', async ({ owner }, info) => {
   test.skip(!isDesktop(info), WIDE_ONLY);
   const { page, api } = owner;
-  await api.saveDraft({ components: ordered([hero('a', 'Alpha')]) });
+  const image: StoreComponent = {
+    id: 'focus-image',
+    position: 0,
+    type: 'IMAGE',
+    props: { imageUrl: '/media/clothing/product-1.svg', alt: 'Focus regression image', caption: '', aspect: 'auto' },
+  };
+  await api.saveDraft({ components: [image] });
   await openBuilder(page, 1);
-  const edit = page.getByRole('button', { name: 'Edit hero block' });
+  const edit = page.getByRole('button', { name: 'Edit image block' });
   await clickEdit(page, edit);
-  await settingsPane(page).getByLabel('Title', { exact: true }).focus();
+  await settingsPane(page).getByLabel('Alt text', { exact: true }).focus();
   await page.keyboard.press('Escape');
-  await expect(settingsPane(page).getByRole('heading', { name: 'Hero block settings' })).toBeHidden();
-  await expect(edit).toBeFocused();
+  await expect(settingsPane(page).getByRole('heading', { name: 'Image block settings' })).toBeHidden();
+  await expectVisibleUnobscuredFocus(page, settingsToggle(page));
   for (const name of ['Publish', 'Pages', 'Navigation', 'Dashboard', 'Store Theme', 'Manage Products']) {
     await expect(settingsPane(page).getByRole('heading', { name, level: 3 })).toBeVisible();
   }
@@ -137,7 +154,7 @@ test('Escape closes an open dropdown first; only a second Escape closes the sett
   await expect(heading).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(heading).toBeHidden();
-  await expect(edit).toBeFocused();
+  await expectVisibleUnobscuredFocus(page, settingsToggle(page));
 });
 
 test('deleting the selected block clears the right pane', async ({ owner }, info) => {

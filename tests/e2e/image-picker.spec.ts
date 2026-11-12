@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { clickEdit, hero, openBuilder, ordered } from './helpers/blocks';
+import { clickEdit, hero, isDesktop, openBuilder, ordered } from './helpers/blocks';
 import { noHorizontalOverflow } from './helpers/layout';
 import { SELECTABLE_STARTER_IMAGES } from '../../src/lib/starterMedia';
 import type { StoreComponent } from '../../src/types/store';
@@ -123,6 +123,30 @@ test('all bundled choices are reachable, filtering is staged and the narrow pane
   await expect(picker(page).getByRole('button', { name: 'Use image' })).toBeDisabled();
   await picker(page).getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(opener(page)).toBeFocused();
+  expect((await api.readDraft()).components).toEqual([image()]);
+});
+
+test('hiding settings discards a staged image and reopening reads the saved draft address', async ({ owner }, info) => {
+  test.skip(!isDesktop(info), 'The settings overlay hide/show lifecycle is specific to the desktop floating pane.');
+  const { page, api } = owner;
+  await api.saveDraft({ components: [image()] });
+  await openBuilder(page, 1);
+  await edit(page, 'image');
+  await opener(page).click();
+  await picker(page).getByRole('radio', { name: SECOND_LABEL, exact: true }).check();
+  await expect(page.getByLabel('Image address', { exact: true })).toHaveValue(FIRST);
+
+  await page.getByRole('button', { name: 'Hide settings panel', exact: true }).click();
+  await expect(picker(page)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show settings panel', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Image block settings' })).toBeVisible();
+  await expect(opener(page)).toHaveAttribute('aria-expanded', 'false');
+
+  await opener(page).click();
+  await expect(picker(page).getByRole('radio', { name: FIRST_LABEL, exact: true })).toBeChecked();
+  await expect(picker(page).getByRole('radio', { name: SECOND_LABEL, exact: true })).not.toBeChecked();
+  await expect(page.getByLabel('Image address', { exact: true })).toHaveValue(FIRST);
+  await picker(page).getByRole('button', { name: 'Cancel', exact: true }).click();
   expect((await api.readDraft()).components).toEqual([image()]);
 });
 

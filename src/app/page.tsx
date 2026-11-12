@@ -85,6 +85,7 @@ export default function Home() {
   const [settingsCollapsed, setSettingsCollapsed] = useCollapsedPreference(SETTINGS_COLLAPSED_STORAGE_KEY);
   // The element in the right pane that the canvas renders block settings into.
   const [settingsSlot, setSettingsSlot] = useState<HTMLElement | null>(null);
+  const settingsToggleRef = useRef<HTMLButtonElement>(null);
   const layoutHook = useStoreLayout(isConnected ? publicKey : null, { autoSave });
   // Single owner of products state, shared by ProductManager (sidebar) and
   // every PRODUCT_GRID and PRODUCT_ROW block on the canvas and the product row's settings, so the preview stays in sync.
@@ -317,6 +318,7 @@ export default function Home() {
             <SidebarToggle collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed(!sidebarCollapsed)} controls="builder-sidebar" />
             {wide && (
               <PaneToggle
+                ref={settingsToggleRef}
                 collapsed={settingsCollapsed}
                 onToggle={() => setSettingsCollapsed(!settingsCollapsed)}
                 controls="builder-settings"
@@ -388,7 +390,9 @@ export default function Home() {
                     if (wide && settingsCollapsed && id !== null && (reason === 'edit' || reason === 'click')) setSettingsCollapsed(false);
                     setSelectedId(id);
                   }}
+                  onSettingsClose={() => settingsToggleRef.current?.focus()}
                   settingsSlot={wide ? settingsSlot : undefined}
+                  settingsVisible={!settingsCollapsed}
                 />
                 </>
               )}
