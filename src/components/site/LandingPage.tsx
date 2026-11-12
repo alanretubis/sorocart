@@ -51,8 +51,8 @@ const FEATURES: readonly { title: string; text: string; icon: Icon }[] = [
     icon: DevicePhoneMobileIcon,
   },
   {
-    title: 'Payments in Stellar assets',
-    text: 'Accept payments in assets on the Stellar network, the same network your wallet uses.',
+    title: 'Priced in Stellar assets',
+    text: 'Set prices in XLM or another Stellar asset code.',
     icon: BanknotesIcon,
   },
   {
@@ -71,7 +71,8 @@ const sectionHeading = 'text-3xl font-bold tracking-tight text-slate-900 sm:text
 const sectionLead = 'mt-3 text-base text-slate-600 sm:text-lg dark:text-slate-300';
 
 // A "Connect wallet" button with its error, wired to the shared wallet state.
-// The landing page has two of these areas (hero and closing band).
+// The landing page has two of these areas (hero and closing band). Only the
+// hero's error is an alert, so a screen reader announces it once.
 function ConnectArea({ wallet, onBand }: { wallet: WalletState; onBand: boolean }) {
   const { isLoading, error, onConnect } = wallet;
   return (
@@ -92,7 +93,7 @@ function ConnectArea({ wallet, onBand }: { wallet: WalletState; onBand: boolean 
       </Button>
       {error && (
         <p
-          role="alert"
+          role={onBand ? undefined : 'alert'}
           className="max-w-sm rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300"
         >
           {error}
@@ -192,8 +193,8 @@ export function LandingPage({ wallet }: { wallet: WalletState }) {
               Build your own online store in minutes
             </h1>
             <p className="mt-5 max-w-xl text-lg text-slate-600 sm:text-xl dark:text-slate-300">
-              Pick a ready-made template, arrange blocks by dragging them, and accept payments in Stellar assets.
-              Your wallet is your login.
+              Pick a ready-made template, arrange blocks by dragging them, and publish a store with a link you can
+              share. Your Stellar wallet is your login.
             </p>
             <div className="mt-8 flex flex-col items-center gap-4 sm:flex-row sm:items-start">
               <ConnectArea wallet={wallet} onBand={false} />
@@ -251,6 +252,8 @@ export function LandingPage({ wallet }: { wallet: WalletState }) {
           </div>
           <ul className="mt-14 flex flex-wrap justify-center gap-6">
             {templates.map((t) => (
+              // The calc() widths assume the list's gap-6 (1.5rem): two columns
+              // lose half a gap each, three columns lose two gaps between them.
               <li
                 key={t.id}
                 className="w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition sm:w-[calc(50%-0.75rem)] lg:w-[calc((100%-3rem)/3)] hover:-translate-y-0.5 hover:shadow-md dark:border-slate-800 dark:bg-slate-950"
@@ -280,7 +283,7 @@ export function LandingPage({ wallet }: { wallet: WalletState }) {
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="mx-auto max-w-2xl text-center">
             <h2 className={sectionHeading}>Everything you need</h2>
-            <p className={sectionLead}>The tools to build, run and share a small online store.</p>
+            <p className={sectionLead}>The tools to build and share a small online store.</p>
           </div>
           <ul className="mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {FEATURES.map(({ title, text, icon: FeatureIcon }) => (

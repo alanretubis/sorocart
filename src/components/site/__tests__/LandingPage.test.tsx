@@ -69,17 +69,17 @@ test('while loading both buttons are disabled and busy', () => {
   }
 });
 
-test('an error shows in an alert, once per call-to-action area', () => {
+test('an error is announced once, in the hero, and shown again by the closing button', () => {
   const { container } = render(<LandingPage wallet={makeWallet({ error: 'Freighter wallet not found.' })} />);
   const alerts = screen.getAllByRole('alert');
-  expect(alerts.length).toBeGreaterThanOrEqual(1);
-  for (const a of alerts) expect(a).toHaveTextContent('Freighter wallet not found.');
-  // Never duplicated inside one call-to-action area.
+  expect(alerts).toHaveLength(1);
+  expect(alerts[0]).toHaveTextContent('Freighter wallet not found.');
   const areas = container.querySelectorAll('[data-cta]');
-  expect(areas.length).toBe(2);
-  areas.forEach((area) => {
-    expect(area.querySelectorAll('[role="alert"]').length).toBeLessThanOrEqual(1);
-  });
+  expect(areas).toHaveLength(2);
+  expect(areas[0]).toContainElement(alerts[0]);
+  // The closing band repeats the message visibly, without a second announcement.
+  expect(areas[1]).toHaveTextContent('Freighter wallet not found.');
+  expect(areas[1].querySelector('[role="alert"]')).toBeNull();
 });
 
 test('no alert without an error', () => {
@@ -131,6 +131,12 @@ test('the Freighter link opens the extension page in a new tab and says so', () 
   expect(link).toHaveAttribute('target', '_blank');
   expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   expect(link).toHaveAccessibleName(/\(opens in a new tab\)/);
+});
+
+test('the copy claims no payments or orders, which the product does not take', () => {
+  const { container } = render(<LandingPage wallet={makeWallet({ error: 'Freighter wallet not found.' })} />);
+  const text = container.textContent ?? '';
+  expect(text).not.toMatch(/\b(payments?|pay|accept|checkout|cart|buy|sell|orders?|fees)\b/i);
 });
 
 test('the copy makes no promises: no free, cheap, fast or guarantee', () => {
