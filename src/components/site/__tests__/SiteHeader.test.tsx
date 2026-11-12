@@ -67,3 +67,21 @@ test('wide: from xl the header row spans the full width like the builder panes',
   rerender(<SiteHeader wallet={wallet()} darkMode={false} onToggleDarkMode={jest.fn()} wide />);
   expect(row()).toHaveClass('max-w-6xl', 'xl:max-w-none', 'xl:px-6');
 });
+
+test('not ready: a same-size placeholder instead of the wallet control, and no visitor links', () => {
+  const { rerender } = render(
+    <SiteHeader wallet={wallet()} darkMode={false} onToggleDarkMode={jest.fn()} ready={false} />,
+  );
+  const banner = screen.getByRole('banner');
+  expect(screen.queryByRole('button', { name: 'Connect wallet' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('navigation', { name: 'Primary' })).not.toBeInTheDocument();
+  const placeholder = banner.querySelector('[data-wallet-placeholder]');
+  expect(placeholder).toHaveAttribute('aria-hidden', 'true');
+  expect(placeholder).toHaveClass('h-9');
+  // The dark toggle and brand stay usable.
+  expect(screen.getByRole('button', { name: 'Toggle dark mode' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'SoroCart' })).toBeInTheDocument();
+  rerender(<SiteHeader wallet={wallet()} darkMode={false} onToggleDarkMode={jest.fn()} />);
+  expect(screen.getByRole('button', { name: 'Connect wallet' })).toBeInTheDocument();
+  expect(banner.querySelector('[data-wallet-placeholder]')).toBeNull();
+});

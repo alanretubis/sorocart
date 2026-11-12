@@ -13,19 +13,33 @@ export function useAuthHydrated(): boolean {
   // Kept across React's development double-run of effects, so the stored
   // session is read once per mount.
   const started = useRef(false);
+  const pendingRead = useRef<Promise<void> | null>(null);
 
   useEffect(() => {
     let active = true;
     const done = () => {
       if (active) setHydrated(true);
     };
-    const unsubscribe = useAuthStore.persist.onFinishHydration(done);
-    if (useAuthStore.persist.hasHydrated()) done();
+    // Zustand omits the persist API when storage is unavailable at creation.
+    const persistence = useAuthStore.persist;
+    if (!persistence) {
+      done();
+      return;
+    }
+    const unsubscribe = persistence.onFinishHydration(done);
+    if (persistence.hasHydrated()) done();
     if (!started.current) {
       started.current = true;
-      const pending: unknown = useAuthStore.persist.rehydrate();
-      if (pending instanceof Promise) pending.then(done, done);
+      try {
+        const pending = persistence.rehydrate();
+        if (pending === undefined) done();
+        else pendingRead.current = Promise.resolve(pending).then(() => undefined, () => undefined);
+      } catch {
+        // Blocked or corrupt storage must not leave the app on its loading shell.
+        done();
+      }
     }
+    pendingRead.current?.then(done);
     return () => {
       active = false;
       unsubscribe();

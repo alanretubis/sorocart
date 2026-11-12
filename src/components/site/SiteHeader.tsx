@@ -11,6 +11,7 @@ interface Props {
   onToggleDarkMode: () => void;
   /** The builder's three-pane layout: from xl the header spans the full width, like the panes. */
   wide?: boolean;
+  ready?: boolean;
 }
 
 const navLink =
@@ -18,7 +19,7 @@ const navLink =
 
 // The site header: skip link, brand, section links (visitors only), dark-mode
 // toggle and the wallet control. Static, not sticky.
-export function SiteHeader({ wallet, darkMode, onToggleDarkMode, wide = false }: Props) {
+export function SiteHeader({ wallet, darkMode, onToggleDarkMode, wide = false, ready = true }: Props) {
   return (
     <>
       <a
@@ -51,7 +52,7 @@ export function SiteHeader({ wallet, darkMode, onToggleDarkMode, wide = false }:
               </svg>
               <span className="truncate">SoroCart</span>
             </a>
-            {!wallet.isConnected && (
+            {ready && !wallet.isConnected && (
               <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
                 <a href="#how-it-works" className={navLink}>How it works</a>
                 <a href="#templates" className={navLink}>Templates</a>
@@ -73,7 +74,9 @@ export function SiteHeader({ wallet, darkMode, onToggleDarkMode, wide = false }:
                 <MoonIcon className="h-5 w-5 text-slate-800" aria-hidden="true" />
               )}
             </button>
-            <WalletButton wallet={wallet} />
+            {ready ? <WalletButton wallet={wallet} /> : (
+              <div data-wallet-placeholder aria-hidden="true" className="h-9 w-36 rounded-full bg-slate-100 dark:bg-slate-800" />
+            )}
           </div>
         </div>
       </header>

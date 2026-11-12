@@ -275,6 +275,7 @@ export default function Home() {
   const header = (
     <SiteHeader
       wallet={wallet}
+      ready={hydrated}
       darkMode={darkMode}
       onToggleDarkMode={() => setDarkMode((d) => !d)}
       wide={wide && hydrated && isConnected}

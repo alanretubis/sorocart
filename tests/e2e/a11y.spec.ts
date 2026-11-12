@@ -589,3 +589,21 @@ test.describe('contrast', () => {
     await expectReadable(box.getByText('Body text'), box);
   });
 });
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`landing page in ${scheme} mode`, async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    if (scheme === 'dark') await page.getByRole('button', { name: 'Toggle dark mode' }).click();
+    // Only the existing document-wide viewport exception applies to the landing page.
+    const violations = await unexpectedViolations(page, 'builder', KNOWN_EXCEPTIONS.filter((e) => e.scope === 'document'));
+    expect(formatViolations(violations)).toEqual([]);
+  });
+}
+
+test('open wallet menu is accessible', async ({ owner }) => {
+  await owner.page.goto('/');
+  await owner.page.getByRole('banner').getByRole('button', { name: /…/ }).click();
+  await expect(owner.page.getByRole('menu', { name: 'Wallet' })).toBeVisible();
+  await expectNoViolations(owner.page, 'builder');
+});

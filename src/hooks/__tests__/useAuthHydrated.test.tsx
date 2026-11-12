@@ -39,6 +39,8 @@ beforeEach(() => {
 });
 
 test('returns false first, then true after the persisted state is read', () => {
+  // An asynchronous read: still pending until the hydration event fires.
+  rehydrate.mockImplementation(() => new Promise<void>(() => undefined));
   const values: boolean[] = [];
   const { result } = renderHook(() => {
     const v = useAuthHydrated();
@@ -82,4 +84,59 @@ test('unsubscribes from the hydration event on unmount', () => {
   unmount();
   expect(unsubscribe).toHaveBeenCalledTimes(1);
   expect(listeners.size).toBe(0);
+});
+
+// Storage that cannot be read (blocked site data) makes zustand's rehydrate
+// return undefined; a corrupt stored value ends in its catch. Neither fires
+// the hydration event, but the read is over, so the page must not stay blank.
+test('becomes true when rehydrate returns undefined and never fires the event', () => {
+  rehydrate.mockImplementation(() => undefined);
+  const { result } = renderHook(() => useAuthHydrated());
+  expect(result.current).toBe(true);
+});
+
+test('becomes true when rehydrate throws, without throwing to React', () => {
+  rehydrate.mockImplementation(() => {
+    throw new Error('storage blocked');
+  });
+  const { result } = renderHook(() => useAuthHydrated());
+  expect(result.current).toBe(true);
+});
+
+test('becomes true when rehydrate returns a thenable that rejects', async () => {
+  const thenable = {
+    then: (_ok: () => void, fail?: (e: unknown) => void) => {
+      fail?.(new Error('bad JSON'));
+      return thenable;
+    },
+  };
+  rehydrate.mockImplementation(() => thenable as unknown as Promise<void>);
+  const { result } = renderHook(() => useAuthHydrated());
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(result.current).toBe(true);
+});
+
+test('becomes true when a rehydrate Promise rejects', async () => {
+  rehydrate.mockImplementation(() => Promise.reject(new Error('read failed')));
+  const { result } = renderHook(() => useAuthHydrated());
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(result.current).toBe(true);
+});
+
+
+test('storage unavailable at store creation leaves no persist API and still finishes', () => {
+  const { useAuthStore } = jest.requireMock<{ useAuthStore: { persist: unknown } }>('@/store/authStore');
+  const persistence = useAuthStore.persist;
+  useAuthStore.persist = undefined;
+  try {
+    const { result } = renderHook(() => useAuthHydrated());
+    expect(result.current).toBe(true);
+  } finally {
+    useAuthStore.persist = persistence;
+  }
 });
