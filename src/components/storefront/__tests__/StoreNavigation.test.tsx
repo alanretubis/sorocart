@@ -119,6 +119,13 @@ describe('header style', () => {
     expect(screen.getByRole('search')).toHaveAttribute('action', '/store/GABC/preview/products');
   });
 
+  test('the search box shows a visible hint that stays readable on white', () => {
+    renderNav(header());
+    const input = screen.getByRole('searchbox', { name: 'Search products' });
+    expect(input).toHaveAttribute('placeholder', 'Search products');
+    expect(input.className).toContain('placeholder:text-slate-600');
+  });
+
   test('the header shows its search even with no brand and no links', () => {
     renderNav(header({ brand: '', links: [] }));
     expect(screen.getByRole('search')).toBeInTheDocument();

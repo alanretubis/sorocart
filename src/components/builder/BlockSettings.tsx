@@ -28,25 +28,35 @@ interface TextFieldProps {
   value: string;
   max: number;
   multiline?: boolean;
+  // Helper text under the field, read out with it.
+  hint?: string;
   onChange: (value: string) => void;
 }
 
-const TextField = ({ id, label, value, max, multiline, onChange }: TextFieldProps) => (
-  <div>
-    <Label htmlFor={id} className={labelClass}>{label}</Label>
-    {multiline ? (
-      <Textarea id={id} value={value} maxLength={max} rows={5} onChange={(e) => onChange(e.target.value)} className={fieldClass} />
-    ) : (
-      <Input id={id} type="text" value={value} maxLength={max} onChange={(e) => onChange(e.target.value)} className={fieldClass} />
-    )}
-  </div>
-);
+const TextField = ({ id, label, value, max, multiline, hint, onChange }: TextFieldProps) => {
+  const describedBy = hint ? `${id}-hint` : undefined;
+  return (
+    <div>
+      <Label htmlFor={id} className={labelClass}>{label}</Label>
+      {multiline ? (
+        <Textarea id={id} value={value} maxLength={max} rows={5} aria-describedby={describedBy} onChange={(e) => onChange(e.target.value)} className={fieldClass} />
+      ) : (
+        <Input id={id} type="text" value={value} maxLength={max} aria-describedby={describedBy} onChange={(e) => onChange(e.target.value)} className={fieldClass} />
+      )}
+      {hint && <p id={`${id}-hint`} className="mt-1 text-xs text-amber-700">{hint}</p>}
+    </div>
+  );
+};
 
 const ASPECT_LABELS: Record<ImageAspect, string> = { auto: 'Auto', '1:1': 'Square (1:1)', '4:3': 'Landscape (4:3)', '16:9': 'Wide (16:9)' };
 
-// The address is saved as typed (the server refuses a bad one), but the owner is told early.
+// The address is saved as typed (the server refuses a bad one). The field is marked invalid
+// at once, but the message waits until the owner leaves the field, so a half-typed address
+// is not announced as an error.
 const AddressField = ({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (value: string) => void }) => {
+  const [left, setLeft] = useState(false);
   const invalid = value.trim() !== '' && !safeImageSrc(value.trim());
+  const showMessage = invalid && left;
   return (
     <div>
       <Label htmlFor={id} className={labelClass}>{label}</Label>
@@ -57,11 +67,12 @@ const AddressField = ({ id, label, value, onChange }: { id: string; label: strin
         maxLength={MAX_URL}
         placeholder="https://"
         aria-invalid={invalid}
-        aria-describedby={invalid ? `${id}-error` : undefined}
+        aria-describedby={showMessage ? `${id}-error` : undefined}
         onChange={(e) => onChange(e.target.value)}
+        onBlur={() => setLeft(true)}
         className={fieldClass}
       />
-      {invalid && (
+      {showMessage && (
         <p id={`${id}-error`} role="alert" className="mt-1 text-xs text-red-600">
           Use an address that starts with https://
         </p>
@@ -306,7 +317,14 @@ export const BlockSettings = ({ component, pages, onChange }: Props) => {
       fields = (
         <>
           <AddressField id={fid('image')} label="Image address" value={props.imageUrl} onChange={(value) => set({ imageUrl: value.trim() === '' ? '' : value })} />
-          <TextField id={fid('alt')} label="Alt text" value={props.alt} max={MAX_ALT} onChange={(alt) => set({ alt })} />
+          <TextField
+            id={fid('alt')}
+            label="Alt text"
+            value={props.alt}
+            max={MAX_ALT}
+            hint={props.imageUrl.trim() !== '' && props.alt.trim() === '' ? "Describe the image for people who can't see it. Leave it empty only if the image is purely decorative." : undefined}
+            onChange={(alt) => set({ alt })}
+          />
           <TextField id={fid('caption')} label="Caption" value={props.caption} max={MAX_CAPTION} onChange={(caption) => set({ caption })} />
           <Choice id={fid('aspect')} label="Aspect ratio" value={props.aspect} options={IMAGE_ASPECTS} labels={ASPECT_LABELS} onChange={(aspect) => set({ aspect })} />
         </>

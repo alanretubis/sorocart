@@ -103,6 +103,8 @@ test('an image block with an unsafe address is refused and the draft is unchange
 
   await openImageSettings(page);
   await page.getByLabel('Image address', { exact: true }).fill('javascript:alert(1)');
+  // The hint waits until the field is left; the server's refusal shows as soon as the draft saves.
+  await page.getByLabel('Image address', { exact: true }).blur();
   await expect(page.getByRole('alert').filter({ hasText: 'Use an address that starts with https://' })).toBeVisible();
   await expect(page.getByText('image address is unsafe')).toBeVisible();
   expect(firstImageUrl((await api.readDraft()).components)).toBe(IMAGE_URL);
@@ -117,4 +119,33 @@ test('an image block whose image fails shows its alt text', async ({ owner }) =>
 
   await expect(page.getByText('Missing picture', { exact: true })).toBeVisible();
   await expect(page.locator('figure img')).toHaveCount(0);
+});
+
+test('an image with an address but no alt text gets a nudge until alt text is added', async ({ owner }) => {
+  const { page, api } = owner;
+  await serveImages(page);
+  await api.saveDraft({ components: ordered([imageBlock('i', IMAGE_URL, '')]) });
+  await openBuilder(page, 1);
+  await openImageSettings(page);
+  const nudge = page.getByText(/Describe the image for people who can.t see it/);
+  await expect(nudge).toBeVisible();
+  await expect(page.getByLabel('Alt text', { exact: true })).toHaveAccessibleDescription(/Describe the image/);
+  await page.getByLabel('Alt text', { exact: true }).fill('A red mug');
+  await expect(nudge).toHaveCount(0);
+});
+
+test('a half-typed image address is not flagged until the field is left', async ({ owner }) => {
+  const { page, api } = owner;
+  await api.saveDraft({ components: ordered([imageBlock('i', '', '')]) });
+  await openBuilder(page, 1);
+  await openImageSettings(page);
+  const address = page.getByLabel('Image address', { exact: true });
+  await address.focus();
+  await page.keyboard.type('ht');
+  await expect(address).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByText('Use an address that starts with https://')).toHaveCount(0);
+  await address.blur();
+  await expect(page.getByText('Use an address that starts with https://')).toBeVisible();
+  await address.fill(IMAGE_URL);
+  await expect(page.getByText('Use an address that starts with https://')).toHaveCount(0);
 });

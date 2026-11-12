@@ -421,7 +421,7 @@ describe('image controls', () => {
     expect(onChange).toHaveBeenLastCalledWith({ ...withImage, props: { ...withImage.props, imageUrl: '' } });
   });
 
-  test('an address that is not a valid https/http address shows a hint', () => {
+  test('an address that is not a valid https/http address shows a hint once the field is left', () => {
     const onChange = jest.fn();
     const image = createComponent('IMAGE', 'i', 0);
     if (image.type !== 'IMAGE') throw new Error('expected an image block');
@@ -433,7 +433,46 @@ describe('image controls', () => {
     // The value is still saved, so the owner sees the server's refusal.
     expect(onChange).toHaveBeenLastCalledWith({ ...image, props: { ...image.props, imageUrl: 'javascript:alert(1)' } });
     rerender(<BlockSettings component={{ ...image, props: { ...image.props, imageUrl: 'javascript:alert(1)' } }} pages={pages} onChange={onChange} />);
-    expect(screen.getByRole('alert')).toHaveTextContent('Use an address that starts with https://');
+    // The field is marked invalid at once, but nothing is announced while the owner is still typing.
     expect(screen.getByLabelText('Image address')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.blur(screen.getByLabelText('Image address'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Use an address that starts with https://');
+  });
+
+  test('a half-typed address is not announced as an error while typing', () => {
+    const image = createComponent('IMAGE', 'i', 0);
+    if (image.type !== 'IMAGE') throw new Error('expected an image block');
+    render(<BlockSettings component={{ ...image, props: { ...image.props, imageUrl: 'ht' } }} pages={pages} onChange={jest.fn()} />);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  test('the hint goes away once the address is valid', () => {
+    const image = createComponent('IMAGE', 'i', 0);
+    if (image.type !== 'IMAGE') throw new Error('expected an image block');
+    const { rerender } = render(<BlockSettings component={{ ...image, props: { ...image.props, imageUrl: 'ht' } }} pages={pages} onChange={jest.fn()} />);
+    fireEvent.blur(screen.getByLabelText('Image address'));
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    rerender(<BlockSettings component={{ ...image, props: { ...image.props, imageUrl: 'https://images.test/a.png' } }} pages={pages} onChange={jest.fn()} />);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  test('an image with an address but no alt text gets a nudge, tied to the field', () => {
+    const image = createComponent('IMAGE', 'i', 0);
+    if (image.type !== 'IMAGE') throw new Error('expected an image block');
+    const withAddress = { ...image, props: { ...image.props, imageUrl: 'https://images.test/a.png' } };
+    const { rerender } = render(<BlockSettings component={withAddress} pages={pages} onChange={jest.fn()} />);
+    const hint = screen.getByText(/Describe the image for people who can.t see it/);
+    expect(screen.getByLabelText('Alt text')).toHaveAttribute('aria-describedby', hint.id);
+    rerender(<BlockSettings component={{ ...withAddress, props: { ...withAddress.props, alt: 'A red mug' } }} pages={pages} onChange={jest.fn()} />);
+    expect(screen.queryByText(/Describe the image for people who can.t see it/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Alt text')).not.toHaveAttribute('aria-describedby');
+  });
+
+  test('no nudge before there is an address', () => {
+    const image = createComponent('IMAGE', 'i', 0);
+    if (image.type !== 'IMAGE') throw new Error('expected an image block');
+    render(<BlockSettings component={image} pages={pages} onChange={jest.fn()} />);
+    expect(screen.queryByText(/Describe the image/)).not.toBeInTheDocument();
   });
 });

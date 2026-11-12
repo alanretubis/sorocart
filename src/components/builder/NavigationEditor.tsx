@@ -2,7 +2,7 @@
 
 import React, { useId } from 'react';
 import { NavLink, StoreNavigation, StorePage } from '@/types/store';
-import { HOME_PAGE_ID, MAX_LABEL, MAX_LINKS } from '@/lib/storeContent';
+import { HOME_PAGE_ID, LISTING_SLUG, MAX_LABEL, MAX_LINKS } from '@/lib/storeContent';
 import { LinkPicker } from '@/components/builder/LinkPicker';
 import { SortableList } from '@/components/builder/SortableList';
 import { Card } from '@/components/ui/card';
@@ -37,6 +37,8 @@ export const NavigationEditor = ({ navigation, pages, onChange }: Props) => {
   const uid = useId();
   const current = navigation ? navigation.style : 'none';
   const atLimit = navigation !== null && navigation.links.length >= MAX_LINKS;
+  // A page at the results address wins over the results page, so the header search would open it.
+  const takenPage = current === 'header' ? pages.find((p) => p.slug === LISTING_SLUG) : undefined;
 
   const handleStyle = (value: 'none' | StoreNavigation['style']) => {
     if (value === 'none') onChange(null);
@@ -86,6 +88,11 @@ export const NavigationEditor = ({ navigation, pages, onChange }: Props) => {
           </label>
         ))}
       </div>
+      {takenPage && (
+        <p role="note" className="mb-4 text-xs text-amber-700">
+          Your page &quot;{takenPage.title || takenPage.slug}&quot; uses the address /{LISTING_SLUG}, so the header search opens that page instead of the search results. To show search results, delete it and add a page with another title.
+        </p>
+      )}
       {navigation && (
         <div className="flex flex-col gap-4">
           <div>
