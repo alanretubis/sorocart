@@ -24,7 +24,10 @@ import { useProducts } from '@/hooks/useProducts';
 import { useAutoSavePreference } from '@/hooks/useAutoSavePreference';
 import { SaveControls } from '@/components/builder/SaveControls';
 import { SidebarToggle } from '@/components/builder/SidebarToggle';
+import { PaneToggle } from '@/components/builder/PaneToggle';
 import { useSidebarCollapsedPreference } from '@/hooks/useSidebarCollapsedPreference';
+import { SETTINGS_COLLAPSED_STORAGE_KEY, useCollapsedPreference } from '@/hooks/useCollapsedPreference';
+import { useWideLayout } from '@/hooks/useWideLayout';
 import { useContactSubmissionCount } from '@/hooks/useContactSubmissionCount';
 
 export default function Home() {
@@ -49,6 +52,12 @@ export default function Home() {
   const [sidebarCollapsed, setSidebarCollapsed] = useSidebarCollapsedPreference();
   // The element at the end of the sidebar that the canvas renders its palette into.
   const [paletteSlot, setPaletteSlot] = useState<HTMLElement | null>(null);
+  // From xl the builder has three panes: library, canvas, and a right pane with
+  // the selected block's settings (or the store sections when none is selected).
+  const wide = useWideLayout();
+  const [settingsCollapsed, setSettingsCollapsed] = useCollapsedPreference(SETTINGS_COLLAPSED_STORAGE_KEY);
+  // The element in the right pane that the canvas renders block settings into.
+  const [settingsSlot, setSettingsSlot] = useState<HTMLElement | null>(null);
   const layoutHook = useStoreLayout(isConnected ? publicKey : null, { autoSave });
   // Single owner of products state, shared by ProductManager (sidebar) and
   // every PRODUCT_GRID block on the canvas so the preview stays in sync.
@@ -61,6 +70,22 @@ export default function Home() {
   const activePage = layoutHook.pages.find((p) => p.id === selectedPageId);
   const activePageId = activePage ? activePage.id : HOME_PAGE_ID;
   const activeComponents = activePage ? activePage.components : layoutHook.components;
+
+  // The selected block (its settings are open). Owned here, in every layout, so
+  // crossing the xl breakpoint keeps the same block selected. A selection that
+  // is not on the active page counts as none, so the right pane never shows
+  // stale settings, and the effects below drop it for good.
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selectionOnPage = selectedId !== null && activeComponents.some((c) => c.id === selectedId);
+  const selection = selectionOnPage ? selectedId : null;
+
+  useEffect(() => {
+    setSelectedId(null);
+  }, [activePageId]);
+
+  useEffect(() => {
+    if (selectedId !== null && !selectionOnPage) setSelectedId(null);
+  }, [selectedId, selectionOnPage]);
 
   useEffect(() => {
     setSelectedPageId(HOME_PAGE_ID);
@@ -98,9 +123,61 @@ export default function Home() {
     }
   };
 
+  // Built once and placed in the sidebar (narrow) or the right pane (wide), so
+  // the same hook results feed both. Publish is separate: wide screens pin it above
+  // the settings while the other sections swap with them.
+  const publishPanel = (
+    <PublishPanel
+      publicKey={publicKey!}
+      flushDraft={layoutHook.flushSaves}
+      canPublish={!layoutHook.isLoading && !layoutHook.loadError}
+      previewSlug={activePage?.slug}
+    />
+  );
+  const storeSections = (
+    <>
+      {!layoutHook.isLoading && !layoutHook.loadError && (
+        <PageManager
+          draft={draft}
+          activePageId={activePageId}
+          onSelect={setSelectedPageId}
+          onChange={layoutHook.updateDraft}
+        />
+      )}
+      {!layoutHook.isLoading && !layoutHook.loadError && (
+        <NavigationEditor
+          navigation={layoutHook.navigation}
+          pages={layoutHook.pages}
+          onChange={(navigation) => layoutHook.updateDraft({ navigation })}
+        />
+      )}
+      <DashboardSummary
+        productCount={productsHook.products.length}
+        contactSubmissionCount={contactCountHook.count}
+        isLoading={contactCountHook.isLoading || productsHook.isLoading}
+      />
+      {/* Hidden until the saved layout has loaded: saving a theme before
+          then would persist the not-yet-loaded (empty) components. */}
+      {!layoutHook.isLoading && !layoutHook.loadError && (
+        <ThemeEditor theme={layoutHook.theme} onChange={(theme) => layoutHook.updateDraft({ theme })} />
+      )}
+      <ProductManager
+        products={productsHook.products}
+        isLoading={productsHook.isLoading}
+        addProduct={productsHook.addProduct}
+        removeProduct={productsHook.removeProduct}
+      />
+    </>
+  );
+
+  // Every class a literal: the columns follow which panes are open.
+  const wideColumns = sidebarCollapsed
+    ? (settingsCollapsed ? 'xl:grid-cols-1' : 'xl:grid-cols-[minmax(0,1fr)_22rem]')
+    : (settingsCollapsed ? 'xl:grid-cols-[18rem_minmax(0,1fr)]' : 'xl:grid-cols-[18rem_minmax(0,1fr)_22rem]');
+
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-900 py-12 px-4 transition-colors duration-300">
-      <div className="max-w-6xl mx-auto">
+    <div className={`min-h-screen bg-slate-50 dark:bg-slate-900 py-12 px-4 transition-colors duration-300${wide ? ' xl:px-6' : ''}`}>
+      <div className={wide ? 'max-w-6xl xl:max-w-none mx-auto' : 'max-w-6xl mx-auto'}>
         {/* Header with dark mode toggle */}
         <header className="flex items-center justify-between mb-8">
           <h2 className="text-2xl font-bold text-slate-800 dark:text-white">SoroCart Builder</h2>
@@ -145,57 +222,35 @@ export default function Home() {
 
         {isConnected && layoutHook && (
           <div className="mt-8">
-          <div className="mb-4">
+          <div className={wide ? 'mb-4 flex items-center justify-between gap-2' : 'mb-4'}>
             <SidebarToggle collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed(!sidebarCollapsed)} controls="builder-sidebar" />
+            {wide && (
+              <PaneToggle
+                collapsed={settingsCollapsed}
+                onToggle={() => setSettingsCollapsed(!settingsCollapsed)}
+                controls="builder-settings"
+                label="settings panel"
+                side="right"
+              />
+            )}
           </div>
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <div className={wide ? `grid grid-cols-1 gap-6 ${wideColumns}` : 'grid grid-cols-1 lg:grid-cols-12 gap-8'}>
             {/* Hidden (not just collapsed) so nothing inside can be tabbed to. On wide
-                screens it scrolls on its own, so the palette at its end stays reachable. */}
+                screens it scrolls on its own, so the palette at its end stays reachable;
+                the 70vh cap keeps its drag grips out of the auto-scroll zone. From xl
+                it holds the library only. */}
             <div
               id="builder-sidebar"
               hidden={sidebarCollapsed}
-              className={`${sidebarCollapsed ? 'hidden' : 'flex'} lg:col-span-3 flex-col gap-8 lg:sticky lg:top-4 lg:self-start lg:max-h-[70vh] lg:overflow-y-auto`}
+              className={wide
+                ? `${sidebarCollapsed ? 'hidden' : 'flex'} min-w-0 flex-col gap-8 lg:sticky lg:top-4 lg:self-start lg:max-h-[70vh] lg:overflow-y-auto`
+                : `${sidebarCollapsed ? 'hidden' : 'flex'} lg:col-span-3 flex-col gap-8 lg:sticky lg:top-4 lg:self-start lg:max-h-[70vh] lg:overflow-y-auto`}
             >
-              <PublishPanel
-                publicKey={publicKey!}
-                flushDraft={layoutHook.flushSaves}
-                canPublish={!layoutHook.isLoading && !layoutHook.loadError}
-                previewSlug={activePage?.slug}
-              />
-              {!layoutHook.isLoading && !layoutHook.loadError && (
-                <PageManager
-                  draft={draft}
-                  activePageId={activePageId}
-                  onSelect={setSelectedPageId}
-                  onChange={layoutHook.updateDraft}
-                />
-              )}
-              {!layoutHook.isLoading && !layoutHook.loadError && (
-                <NavigationEditor
-                  navigation={layoutHook.navigation}
-                  pages={layoutHook.pages}
-                  onChange={(navigation) => layoutHook.updateDraft({ navigation })}
-                />
-              )}
-              <DashboardSummary
-                productCount={productsHook.products.length}
-                contactSubmissionCount={contactCountHook.count}
-                isLoading={contactCountHook.isLoading || productsHook.isLoading}
-              />
-              {/* Hidden until the saved layout has loaded: saving a theme before
-                  then would persist the not-yet-loaded (empty) components. */}
-              {!layoutHook.isLoading && !layoutHook.loadError && (
-                <ThemeEditor theme={layoutHook.theme} onChange={(theme) => layoutHook.updateDraft({ theme })} />
-              )}
-              <ProductManager
-                products={productsHook.products}
-                isLoading={productsHook.isLoading}
-                addProduct={productsHook.addProduct}
-                removeProduct={productsHook.removeProduct}
-              />
+              {!wide && publishPanel}
+              {!wide && storeSections}
               <div ref={setPaletteSlot} />
             </div>
-            <div className={sidebarCollapsed ? 'lg:col-span-12' : 'lg:col-span-9'}>
+            <div className={wide ? 'min-w-0' : sidebarCollapsed ? 'lg:col-span-12' : 'lg:col-span-9'}>
               {layoutHook.loadError ? (
                 <Alert variant="destructive" className="w-full max-w-4xl mx-auto text-center">
                   <p className="mb-4">We couldn&apos;t load your store. Your saved draft hasn&apos;t been changed.</p>
@@ -237,10 +292,44 @@ export default function Home() {
                   products={productsHook.products}
                   productsLoading={productsHook.isLoading}
                   paletteSlot={paletteSlot}
+                  selectedId={selection}
+                  onSelect={(id, reason) => {
+                    // Edit or a click on a block must show its settings, even in a pane the
+                    // owner collapsed; a block added from the library leaves it alone.
+                    if (wide && settingsCollapsed && id !== null && (reason === 'edit' || reason === 'click')) setSettingsCollapsed(false);
+                    setSelectedId(id);
+                  }}
+                  settingsSlot={wide ? settingsSlot : undefined}
                 />
                 </>
               )}
             </div>
+            {wide && (
+              // Hidden like the sidebar, so a collapsed pane cannot be tabbed into.
+              <div
+                id="builder-settings"
+                hidden={settingsCollapsed}
+                className={`${settingsCollapsed ? 'hidden' : 'flex'} min-w-0 flex-col gap-8 xl:sticky xl:top-4 xl:self-start xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto`}
+              >
+                {/* Pinned above the settings so it is visible with or without a selection. */}
+                {publishPanel}
+                {/* Always rendered, so it exists before the first selection and the
+                    canvas can move focus to the panel header when Edit opens it. */}
+                <div
+                  ref={setSettingsSlot}
+                  data-settings-slot=""
+                  hidden={selection === null}
+                  className={selection === null ? 'hidden' : 'block'}
+                />
+                {/* Hidden rather than unmounted, so the sections keep their state. */}
+                <div
+                  hidden={selection !== null}
+                  className={`${selection !== null ? 'hidden' : 'flex'} flex-col gap-8`}
+                >
+                  {storeSections}
+                </div>
+              </div>
+            )}
           </div>
           </div>
         )}

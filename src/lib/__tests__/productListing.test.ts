@@ -11,6 +11,7 @@ describe('parseListingParams', () => {
   });
   test('trims whitespace', () => {
     expect(parseListingParams({ q: '  mug  ' }).q).toBe('mug');
+    expect(parseListingParams({ q: `"'%41%` }).q).toBe(`"'%41%`);
   });
   test('cuts a 5,000 character query to 100', () => {
     expect(parseListingParams({ q: 'a'.repeat(5000) }).q).toHaveLength(100);

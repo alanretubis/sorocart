@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { Active, DndContextProps, DragEndEvent, Over } from '@dnd-kit/core';
 import { Canvas } from '@/components/builder/Canvas';
 import { ComponentPalette } from '@/components/builder/ComponentPalette';
+import { LIBRARY } from '@/lib/componentLibrary';
 import { THEME_PRESETS } from '@/lib/themePresets';
 import { createComponent, MAX_BLOCKS } from '@/lib/storeContent';
 import { ComponentType, StoreComponent } from '@/types/store';
@@ -196,4 +197,81 @@ test('the palette offers Add Image and adds an IMAGE block', async () => {
   render(<ComponentPalette onAdd={onAdd} />);
   await userEvent.click(screen.getByRole('button', { name: 'Add Image' }));
   expect(onAdd).toHaveBeenCalledWith('IMAGE');
+});
+
+describe('the searchable library', () => {
+  const NAMES = ['Hero', 'Product Grid', 'Text Block', 'Image', 'Contact Form'];
+
+  test('shows every component under its group heading, in group order, hiding empty groups', () => {
+    render(<ComponentPalette onAdd={jest.fn()} />);
+    const headings = screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent);
+    expect(headings).toEqual(['Banners and promos', 'Products', 'Content', 'Media', 'Forms']);
+    const adds = screen.getAllByRole('button', { name: /^Add / }).map((b) => b.textContent);
+    expect(adds).toEqual(NAMES.map((n) => `Add ${n}`));
+  });
+
+  test('each item shows its icon, name and description, a drag grip named "Drag <name> onto the canvas" and a button named "Add <name>"', () => {
+    render(<ComponentPalette onAdd={jest.fn()} />);
+    for (const name of NAMES) {
+      expect(screen.getByRole('button', { name: `Drag ${name} onto the canvas` })).toBeInTheDocument();
+      const add = screen.getByRole('button', { name: `Add ${name}` });
+      const item = add.parentElement!.parentElement as HTMLElement;
+      expect(item.querySelector('svg.lucide')).not.toBeNull();
+      expect(item).toHaveTextContent(name);
+    }
+    expect(screen.getByText('A large banner with a title, subtitle and button.')).toBeInTheDocument();
+    // Every library entry shows its own description, clamped to two lines below the name row.
+    for (const entry of LIBRARY) {
+      const description = screen.getByText(entry.description);
+      expect(description).toHaveClass('text-xs', 'line-clamp-2');
+      expect(screen.getByRole('button', { name: `Add ${entry.name}` }).parentElement).not.toContainElement(description);
+    }
+  });
+
+  test('typing in the search field narrows the list and announces the count', async () => {
+    const user = userEvent.setup();
+    render(<ComponentPalette onAdd={jest.fn()} />);
+    expect(screen.getByRole('status')).toHaveTextContent('5 components');
+    await user.type(screen.getByRole('searchbox', { name: 'Search components' }), 'photo');
+    expect(screen.getByRole('status')).toHaveTextContent(/^1 component$/);
+    expect(screen.getByRole('button', { name: 'Add Image' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add Hero' })).toBeNull();
+    expect(screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent)).toEqual(['Media']);
+    await user.clear(screen.getByRole('searchbox'));
+    await user.type(screen.getByRole('searchbox'), 'zzz');
+    expect(screen.getByRole('status')).toHaveTextContent('No components match “zzz”.');
+    expect(screen.queryAllByRole('heading', { level: 4 })).toHaveLength(0);
+  });
+
+  test('clearing the search restores the list', async () => {
+    const user = userEvent.setup();
+    render(<ComponentPalette onAdd={jest.fn()} />);
+    const box = screen.getByRole('searchbox', { name: 'Search components' });
+    await user.type(box, 'photo');
+    await user.clear(box);
+    expect(screen.getAllByRole('button', { name: /^Add / })).toHaveLength(5);
+    expect(screen.getByRole('status')).toHaveTextContent('5 components');
+  });
+
+  test('search is case-insensitive and ignores surrounding spaces', async () => {
+    const user = userEvent.setup();
+    render(<ComponentPalette onAdd={jest.fn()} />);
+    await user.type(screen.getByRole('searchbox', { name: 'Search components' }), '  HERO ');
+    expect(screen.getByRole('button', { name: 'Add Hero' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/^1 component$/);
+  });
+
+  test('at the block limit every Add button is disabled and the limit message shows', () => {
+    render(<ComponentPalette onAdd={jest.fn()} atLimit />);
+    for (const name of NAMES) expect(screen.getByRole('button', { name: `Add ${name}` })).toBeDisabled();
+    expect(screen.getByText(`This page has reached the limit of ${MAX_BLOCKS} blocks.`)).toBeInTheDocument();
+  });
+
+  test('the search text is shown as text, not markup', async () => {
+    const user = userEvent.setup();
+    const { container } = render(<ComponentPalette onAdd={jest.fn()} />);
+    await user.type(screen.getByRole('searchbox', { name: 'Search components' }), '<b>x</b>');
+    expect(container.querySelector('b')).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('No components match “<b>x</b>”.');
+  });
 });

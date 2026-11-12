@@ -174,8 +174,11 @@ test('a palette drag inserts a new block before the block it lands on', async ({
   await expect.poll(async () => titlesOf(await api.readDraft())).toEqual(expected);
 });
 
-test('the settings panel opens on its own row after the open block’s row', async ({ owner }, info) => {
+test('below xl the settings panel opens on its own row after the open block’s row', async ({ owner }, info) => {
   const { page, api } = owner;
+  // From xl (1280 px) settings open in the right pane (tests/e2e/builder-layout.spec.ts); the
+  // inline panel is the layout below it, so the desktop project checks it at lg width.
+  if (isDesktop(info)) await page.setViewportSize({ width: 1100, height: 800 });
   await api.saveDraft({
     components: ordered([hero('a', 'Half Alpha', { span: 6 }), hero('b', 'Half Beta', { span: 6 }), hero('c', 'Full Gamma')]),
   });

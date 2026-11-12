@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { hero, ordered } from './helpers/blocks';
+import { hero, openBuilder, ordered } from './helpers/blocks';
 import type { StoreApi } from './helpers/store';
 
 const HEADER_NAV = { style: 'header' as const, brand: 'Test brand', links: [] };
@@ -104,4 +104,29 @@ test('the search form is usable at any width without horizontal scroll', async (
   await expect(cardNames(page)).toHaveText(['Steel bottle']);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test('the search box shows a visible hint', async ({ owner }) => {
+  const { page, api, publicKey } = owner;
+  await seedStore(api);
+  await page.goto(`/store/${publicKey}`);
+  const box = page.getByRole('searchbox', { name: 'Search products' });
+  await expect(box).toHaveAttribute('placeholder', 'Search products');
+  await expect(box).toBeVisible();
+});
+
+test('the builder warns when a "products" page takes over the header search', async ({ owner }) => {
+  const { page, api } = owner;
+  await api.saveDraft({
+    components: ordered([hero('h', 'Home hero')]),
+    pages: [{ id: 'pp', title: 'Our products', slug: 'products', components: [] }],
+    navigation: HEADER_NAV,
+  });
+  await openBuilder(page, 1);
+  const note = page.getByRole('note').filter({ hasText: 'Our products' });
+  await expect(note).toBeVisible();
+  await expect(note).toContainText('opens that page instead of the search results');
+  // Switching to the navbar style removes the warning.
+  await page.getByRole('radiogroup', { name: 'Navigation style' }).getByText('Navbar', { exact: true }).click();
+  await expect(page.getByRole('note').filter({ hasText: 'Our products' })).toHaveCount(0);
 });
