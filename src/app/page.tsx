@@ -1,11 +1,14 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { SunIcon, MoonIcon } from '@heroicons/react/24/outline';
 import { toast } from 'sonner';
 
 import { useAuthStore } from '@/store/authStore';
 import { useStellarWallet } from '@/hooks/useStellarWallet';
+import { useAuthHydrated } from '@/hooks/useAuthHydrated';
+import { SiteHeader } from '@/components/site/SiteHeader';
+import { LandingPage } from '@/components/site/LandingPage';
+import type { WalletState } from '@/components/site/WalletButton';
 import { Canvas } from '@/components/builder/Canvas';
 import { ThemeEditor } from '@/components/builder/ThemeEditor';
 import { ProductManager } from '@/components/builder/ProductManager';
@@ -43,11 +46,32 @@ export default function Home() {
     if (darkMode) root.classList.add('dark'); else root.classList.remove('dark');
   }, [darkMode]);
 
-  useEffect(() => {
-    useAuthStore.persist.rehydrate();
-  }, []);
+  // False until the stored session has been read: until then neither the
+  // landing page nor the builder shows, so a connected owner never sees the
+  // landing page flash.
+  const hydrated = useAuthHydrated();
 
   const { connectFreighter, handleDisconnect, isLoading, error } = useStellarWallet();
+  // One wallet state for the header and the landing page's calls to action, so
+  // a loading state or an error shows in both.
+  const wallet: WalletState = {
+    isConnected,
+    publicKey,
+    isLoading,
+    error,
+    onConnect: () => { void connectFreighter(); },
+    onDisconnect: handleDisconnect,
+  };
+
+  // After a disconnect the wallet chip (and its menu) is gone, so focus would be
+  // lost: move it to the main region. Not on the first render, nor on connect.
+  const mainRef = useRef<HTMLElement>(null);
+  const wasConnected = useRef(isConnected);
+  useEffect(() => {
+    // preventScroll: focusing would otherwise scroll the header out of view.
+    if (wasConnected.current && !isConnected) mainRef.current?.focus({ preventScroll: true });
+    wasConnected.current = isConnected;
+  }, [isConnected]);
   // Single owner of the draft (components, theme, pages, navigation), shared by ThemeEditor
   // (sidebar) and Canvas. Both must read and save the SAME copy: with separate
   // hook instances, a theme edit would persist stale components (deleting
@@ -248,53 +272,52 @@ export default function Home() {
     ? (settingsCollapsed ? 'xl:grid-cols-1' : 'xl:grid-cols-[minmax(0,1fr)_22rem]')
     : (settingsCollapsed ? 'xl:grid-cols-[18rem_minmax(0,1fr)]' : 'xl:grid-cols-[18rem_minmax(0,1fr)_22rem]');
 
+  const header = (
+    <SiteHeader
+      wallet={wallet}
+      darkMode={darkMode}
+      onToggleDarkMode={() => setDarkMode((d) => !d)}
+      wide={wide && hydrated && isConnected}
+    />
+  );
+
+  if (!hydrated) {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-900 transition-colors duration-300">
+        {header}
+        <main id="main" ref={mainRef} tabIndex={-1} aria-busy="true" className="focus:outline-none" />
+      </div>
+    );
+  }
+
+  if (!isConnected) {
+    return (
+      <div className="min-h-screen bg-white dark:bg-slate-950 transition-colors duration-300">
+        {header}
+        <main id="main" ref={mainRef} tabIndex={-1} className="focus:outline-none">
+          <LandingPage wallet={wallet} />
+        </main>
+        <footer className="border-t border-slate-200 px-4 py-8 text-center text-sm text-slate-600 dark:border-slate-800 dark:text-slate-400">
+          SoroCart: a store builder on the Stellar network.
+        </footer>
+        <Toaster />
+      </div>
+    );
+  }
+
   return (
-    <div className={`min-h-screen bg-slate-50 dark:bg-slate-900 py-12 px-4 transition-colors duration-300${wide ? ' xl:px-6' : ''}`}>
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-900 transition-colors duration-300">
+      {header}
+      <main
+        id="main"
+        ref={mainRef}
+        tabIndex={-1}
+        className={`py-12 px-4 focus:outline-none${wide ? ' xl:px-6' : ''}`}
+      >
       <div className={wide ? 'max-w-6xl xl:max-w-none mx-auto' : 'max-w-6xl mx-auto'}>
-        {/* Header with dark mode toggle */}
-        <header className="flex items-center justify-between mb-8">
-          <h2 className="text-2xl font-bold text-slate-800 dark:text-white">SoroCart Builder</h2>
-          <button
-            onClick={() => setDarkMode(!darkMode)}
-            className="p-2 rounded-full bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 transition"
-            aria-label="Toggle dark mode"
-          >
-            {darkMode ? <SunIcon className="h-5 w-5 text-yellow-400" /> : <MoonIcon className="h-5 w-5 text-slate-800" />}
-          </button>
-        </header>
-
-        <h1 className="text-5xl font-extrabold text-slate-900 dark:text-white mb-4">SoroCart</h1>
-        <p className="text-xl text-slate-600 dark:text-slate-400 max-w-2xl">
-          The decentralized drag-and-drop store creator powered by the Stellar Network.
-        </p>
-
-        <div className="mt-8">
-          {!isConnected ? (
-            <div>
-              <button
-                onClick={() => { connectFreighter(); }}
-                disabled={isLoading}
-                className="px-8 py-3 bg-blue-600 text-white rounded-full font-semibold hover:bg-blue-700 transition-all shadow-lg disabled:bg-blue-400"
-              >
-                {isLoading ? 'Connecting...' : 'Connect Freighter Wallet'}
-              </button>
-              {error && (
-                <p className="mt-2 text-sm text-red-500">{error}</p>
-              )}
-            </div>
-          ) : (
-            <div className="flex items-center gap-4 p-3 bg-white dark:bg-slate-800 rounded-full shadow-sm border border-slate-200 dark:border-slate-700">
-              <span className="text-sm font-medium text-slate-500 dark:text-slate-400">Connected:</span>
-              <span className="font-mono text-xs text-slate-800 dark:text-slate-200">{publicKey?.slice(0, 6)}...{publicKey?.slice(-6)}</span>
-              <button onClick={handleDisconnect} className="text-sm text-red-500 hover:text-red-700 font-medium ml-2">
-                Disconnect
-              </button>
-            </div>
-          )}
-        </div>
-
-        {isConnected && layoutHook && (
-          <div className="mt-8">
+        <h1 className="sr-only">SoroCart builder</h1>
+        {layoutHook && (
+          <div>
           <div className={wide ? 'mb-4 flex items-center justify-between gap-2' : 'mb-4'}>
             <SidebarToggle collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed(!sidebarCollapsed)} controls="builder-sidebar" />
             {wide && (
@@ -407,12 +430,8 @@ export default function Home() {
           </div>
         )}
 
-        {!isConnected && (
-          <div className="mt-20 text-center">
-            <p className="text-slate-400 text-sm italic">Please connect your wallet to start building your store.</p>
-          </div>
-        )}
       </div>
+      </main>
       <Toaster />
     </div>
   );

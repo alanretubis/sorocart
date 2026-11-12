@@ -67,6 +67,8 @@ describe('connected', () => {
 
   test('clicking opens the menu with two items', async () => {
     render(<WalletButton wallet={connected()} />);
+    // aria-controls points at the menu only while it exists.
+    expect(chip()).not.toHaveAttribute('aria-controls');
     await userEvent.click(chip());
     expect(chip()).toHaveAttribute('aria-expanded', 'true');
     expect(chip().getAttribute('aria-controls')).toBe(screen.getByRole('menu').id);

@@ -138,7 +138,7 @@ export function WalletButton({ wallet }: { wallet: WalletState }) {
             type="button"
             aria-haspopup="menu"
             aria-expanded={open}
-            aria-controls={menuId}
+            aria-controls={open ? menuId : undefined}
             onPointerDown={() => {
               focusFirst.current = false;
             }}

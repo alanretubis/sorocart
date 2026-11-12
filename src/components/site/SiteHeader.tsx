@@ -9,6 +9,8 @@ interface Props {
   wallet: WalletState;
   darkMode: boolean;
   onToggleDarkMode: () => void;
+  /** The builder's three-pane layout: from xl the header spans the full width, like the panes. */
+  wide?: boolean;
 }
 
 const navLink =
@@ -16,7 +18,7 @@ const navLink =
 
 // The site header: skip link, brand, section links (visitors only), dark-mode
 // toggle and the wallet control. Static, not sticky.
-export function SiteHeader({ wallet, darkMode, onToggleDarkMode }: Props) {
+export function SiteHeader({ wallet, darkMode, onToggleDarkMode, wide = false }: Props) {
   return (
     <>
       <a
@@ -26,7 +28,9 @@ export function SiteHeader({ wallet, darkMode, onToggleDarkMode }: Props) {
         Skip to content
       </a>
       <header className="border-b border-slate-200 dark:border-slate-800">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
+        <div
+          className={`mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3${wide ? ' xl:max-w-none xl:px-6' : ''}`}
+        >
           <div className="flex min-w-0 items-center gap-6">
             <a
               href="/"

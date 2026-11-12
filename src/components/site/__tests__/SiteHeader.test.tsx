@@ -58,3 +58,12 @@ test('the dark toggle calls onToggleDarkMode and reflects aria-pressed', async (
   rerender(<SiteHeader wallet={wallet()} darkMode onToggleDarkMode={onToggle} />);
   expect(screen.getByRole('button', { name: 'Toggle dark mode' })).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('wide: from xl the header row spans the full width like the builder panes', () => {
+  const { rerender } = render(<SiteHeader wallet={wallet()} darkMode={false} onToggleDarkMode={jest.fn()} />);
+  const row = () => screen.getByRole('banner').firstElementChild as HTMLElement;
+  expect(row()).toHaveClass('max-w-6xl');
+  expect(row()).not.toHaveClass('xl:max-w-none');
+  rerender(<SiteHeader wallet={wallet()} darkMode={false} onToggleDarkMode={jest.fn()} wide />);
+  expect(row()).toHaveClass('max-w-6xl', 'xl:max-w-none', 'xl:px-6');
+});

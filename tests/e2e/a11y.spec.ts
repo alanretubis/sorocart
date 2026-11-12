@@ -524,7 +524,7 @@ test.describe('stale exceptions', () => {
   });
 
   // The ids the probe tests below check; every exception must be in one of them.
-  const PROBED = ['A11Y-001', 'A11Y-004', 'A11Y-005', 'A11Y-010', 'A11Y-007', 'A11Y-008', 'A11Y-009'];
+  const PROBED = ['A11Y-001', 'A11Y-004', 'A11Y-010', 'A11Y-007', 'A11Y-008', 'A11Y-009'];
 
   test('every exception id is unique and probed below', () => {
     const ids = KNOWN_EXCEPTIONS.map((e) => e.id);
@@ -532,11 +532,11 @@ test.describe('stale exceptions', () => {
     expect([...PROBED].sort()).toEqual([...ids].sort());
   });
 
-  test('the empty builder and an empty product grid still show A11Y-001, 004, 005 and 010', async ({ owner }) => {
+  test('the empty builder and an empty product grid still show A11Y-001, 004 and 010', async ({ owner }) => {
     const { page, api, publicKey } = owner;
     await openBuilder(page, 0);
     await expect(page.getByText('Drag a block here, or use the buttons above.')).toBeVisible();
-    expect(await staleExceptions(page, byId('A11Y-001', 'A11Y-005', 'A11Y-010'))).toEqual([]);
+    expect(await staleExceptions(page, byId('A11Y-001', 'A11Y-010'))).toEqual([]);
     await api.saveDraft({ components: mixedLayout() });
     await page.goto(`/store/${publicKey}/preview`);
     await waitForStorefront(page, HERO_TITLE);

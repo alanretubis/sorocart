@@ -11,7 +11,8 @@ const hero = (id: string, title: string, position: number): StoreComponent => ({
   props: { title, subtitle: '', buttonLabel: '', buttonLink: null, align: 'center' },
 });
 
-const truncated = (key: string) => `${key.slice(0, 6)}...${key.slice(-6)}`;
+// The header's wallet chip shows the key shortened with an ellipsis (src/lib/shortAddress.ts).
+const truncated = (key: string) => `${key.slice(0, 6)}…${key.slice(-6)}`;
 
 const THEME: StoreTheme = {
   primaryColor: '#ff0000',
@@ -26,7 +27,7 @@ test.describe('owner fixture', () => {
   test('opens the builder already connected', async ({ owner }) => {
     expect(owner.publicKey).toMatch(/^GTEST[A-Z2-7]{51}$/);
     await owner.page.goto('/');
-    await expect(owner.page.getByText(truncated(owner.publicKey))).toBeVisible();
+    await expect(owner.page.getByRole('banner').getByText(truncated(owner.publicKey))).toBeVisible();
   });
 
   test('a saved draft shows up in the builder after a reload', async ({ owner }) => {
