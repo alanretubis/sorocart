@@ -38,3 +38,47 @@ This document provides instructions for AI agents contributing to the SoroCart c
 - **Blockchain Costs:** Always default to **Testnet** for all development.
 - **PWA Performance:** Keep the offline cache minimal. Do not store large binary files in IndexedDB.
 - **UI Checks:** A change to what a user sees adds or updates a browser test, and `npm run test:ui` passes before every commit (the pre-commit hook enforces it once `npm run prepare` is run; see `docs/testing.md`). Never commit screenshots.
+
+## Standing approval for low-risk agent actions
+
+The owner grants standing approval for routine, reversible actions needed for an
+already requested task. Proceed automatically without asking for confirmation
+again, and pass this approval to assigned workers within the same scope:
+
+- Read and search project files, docs, logs and Git history; inspect status,
+  diffs, ancestry, ports, containers and Orca workspaces or messages. Do not
+  disclose credentials or unrelated private data in output.
+- Make scoped source, test and documentation edits; run format, lint, TypeScript,
+  unit tests and other checks that do not build or change persistent user data.
+- Install the existing locked dependencies with lifecycle scripts disabled
+  (for example, `npm ci --ignore-scripts`) in the assigned worktree; generate
+  its local Prisma client without changing a database schema or lockfile.
+- Start or restart a task's local development server without building, replacing
+  shared resources, stopping unrelated processes or changing saved store data.
+- Use the Orca CLI for routine task messages, status checks and authorized
+  workspace/worker operations. A generic permission notification is not a new
+  human decision; inspect its actual requested action before escalating it.
+
+Read scripts before running them. Evaluate every part of a compound command;
+low-risk steps do not authorize an embedded build, destructive step or external
+write. Unknown effects require inspection, not automatic approval.
+
+Existing explicit approval persists for its stated scope across turns, workers,
+required reruns and commit hooks. Relay and record that approval instead of asking
+again. An authorized build may be rerun to fix findings within that same scope;
+new build types or targets still need approval.
+
+Builds (including `test:ui`/Playwright scripts that invoke a build), destructive
+cleanup, database migrations or resets, production data writes, changing secrets
+or access controls, significant architecture decisions, merges, pushes, PR
+publication and deployment require specific task authorization. A direct request
+such as “commit and open PR” or “clear inactive worktrees” authorizes those named
+actions within the requested scope; it does not waive required checks or a
+separate unapproved build. Never bypass hooks or safety guards.
+
+This policy grants task authorization; it does not disable runtime sandbox or
+permission enforcement. Use the supported approval mechanism when required,
+prefer narrow reusable command permissions for routine checks, and report an
+actual denial. Do not switch to Full Access or weaken system permissions to
+avoid prompts. Ask the owner only for new scope, a real decision, or an action
+outside existing authorization; explain the exact action and rule requiring it.

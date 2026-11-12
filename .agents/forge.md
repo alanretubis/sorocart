@@ -21,7 +21,10 @@ Keep offline storage minimal. Never build without explicit human approval.
 Inspect actual installed test tools and package scripts; documentation may be
 stale. Do not invent available tests or claim skipped checks passed. Run relevant
 lint/type/unit/integration checks; test commands that implicitly build also need
-approval. Request missing setup/permissions through Conductor. Do not weaken tests
+approval. Use AGENTS.md standing approval for routine setup and non-build checks;
+reuse explicit approvals within their stated scope, including required reruns and
+hooks. Ask Conductor only for missing authority or an actual blocked action.
+Do not weaken tests
 or security. Use focused QA for small changes and comprehensive coverage for risk.
 
 Review git diff and status, deliberately stage intended files, and make conventional

@@ -17,7 +17,19 @@ infrastructure supporting that roadmap; it does not authorize product scope chan
 Relevant domain docs and actual scripts/tools determine applicable verification.
 Missing verification is BLOCKED. Preserve project security, Testnet, Docker, PWA,
 test, branch and human-review requirements. Human approval is required for builds
-and significant architecture decisions. No automated merge, push or deployment.
+and significant architecture decisions. No merge, push or deployment without specific human task authorization.
+
+## Standing approval
+
+Apply [AGENTS.md](../AGENTS.md#standing-approval-for-low-risk-agent-actions) to
+Conductor, Forge and Sentinel. Routine reads, scoped edits, non-build checks,
+locked dependency setup without lifecycle scripts and task coordination proceed
+without repeated confirmation, subject to each role's write restrictions. This
+does not authorize starting workers or changing engines outside the assigned
+workflow. Include standing approval and any explicit task/build approvals in
+worker specs. Relay existing approvals when workers ask; request a human decision
+only for new scope or actions not already authorized. Runtime permission gates
+remain enforced; never replace narrow permissions with Full Access.
 
 ## Durable report
 

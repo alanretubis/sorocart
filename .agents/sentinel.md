@@ -14,7 +14,11 @@ Read actual package scripts before running them: docs can describe missing tools
 Missing essential tools/dependencies/permissions or verification means BLOCKED.
 Tests may create ignored artifacts; do not alter tracked or untracked source files.
 Check source status afterward. Never run builds without explicit human approval,
-including test/setup scripts that build. Ask Conductor when required, then end turn.
+including test/setup scripts that build. Apply AGENTS.md standing approval for
+routine reads, local dependency setup and non-build checks within your QA role.
+Reuse explicit scoped build approval supplied in the dispatch for necessary
+verification and reruns. Ask Conductor only for missing authority or an actual
+blocked action, then end your turn.
 
 Check acceptance criteria and regressions; strict TypeScript, Shadcn/responsive PWA,
 state conventions, Docker stability and minimal offline caching as applicable.
