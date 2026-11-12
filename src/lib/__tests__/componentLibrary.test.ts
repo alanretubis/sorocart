@@ -5,9 +5,17 @@ describe('componentLibrary', () => {
   it("LIBRARY has one entry per palette block with today's names and labels", () => {
     expect(LIBRARY.map(({ type, name, label }) => ({ type, name, label }))).toEqual([
       { type: 'HERO', name: 'Hero', label: 'Add Hero' },
+      { type: 'BUTTON', name: 'Button', label: 'Add Button' },
+      { type: 'NOTICE_BANNER', name: 'Notice Banner', label: 'Add Notice Banner' },
       { type: 'PRODUCT_GRID', name: 'Product Grid', label: 'Add Product Grid' },
       { type: 'TEXT_BLOCK', name: 'Text Block', label: 'Add Text Block' },
+      { type: 'FEATURE_STRIP', name: 'Feature Strip', label: 'Add Feature Strip' },
+      { type: 'FAQ', name: 'FAQ', label: 'Add FAQ' },
+      { type: 'TESTIMONIALS', name: 'Testimonials', label: 'Add Testimonials' },
       { type: 'IMAGE', name: 'Image', label: 'Add Image' },
+      { type: 'GALLERY', name: 'Image Gallery', label: 'Add Image Gallery' },
+      { type: 'DIVIDER', name: 'Divider', label: 'Add Divider' },
+      { type: 'FOOTER', name: 'Footer', label: 'Add Footer' },
       { type: 'CONTACT_FORM', name: 'Contact Form', label: 'Add Contact Form' },
     ]);
   });
@@ -42,8 +50,49 @@ describe('componentLibrary', () => {
       TEXT_BLOCK: true,
       CONTACT_FORM: true,
       IMAGE: true,
+      BUTTON: true,
+      DIVIDER: true,
+      NOTICE_BANNER: true,
+      FEATURE_STRIP: true,
+      FAQ: true,
+      TESTIMONIALS: true,
+      GALLERY: true,
+      FOOTER: true,
     };
     expect([...LIBRARY.map((e) => e.type)].sort()).toEqual(Object.keys(REQUIRED).sort());
+  });
+
+  it('Button is in banners and Divider in page, found by their keywords', () => {
+    expect(libraryEntry('BUTTON').group).toBe('banners');
+    expect(libraryEntry('DIVIDER').group).toBe('page');
+    expect(filterLibrary('call to action').map((e) => e.type)).toEqual(['BUTTON']);
+    expect(filterLibrary('cta').map((e) => e.type)).toContain('BUTTON');
+    expect(filterLibrary('spacer').map((e) => e.type)).toEqual(['DIVIDER']);
+    expect(filterLibrary('separator').map((e) => e.type)).toEqual(['DIVIDER']);
+  });
+
+  it('Feature Strip, FAQ and Testimonials are in content, found by their keywords', () => {
+    for (const t of ['FEATURE_STRIP', 'FAQ', 'TESTIMONIALS'] as const) expect(libraryEntry(t).group).toBe('content');
+    expect(filterLibrary('delivery').map((e) => e.type)).toContain('FEATURE_STRIP');
+    expect(filterLibrary('returns').map((e) => e.type)).toContain('FEATURE_STRIP');
+    expect(filterLibrary('benefits').map((e) => e.type)).toEqual(['FEATURE_STRIP']);
+    expect(filterLibrary('questions').map((e) => e.type)).toContain('FAQ');
+    expect(filterLibrary('help').map((e) => e.type)).toContain('FAQ');
+    expect(filterLibrary('reviews').map((e) => e.type)).toContain('TESTIMONIALS');
+    expect(filterLibrary('quotes').map((e) => e.type)).toContain('TESTIMONIALS');
+  });
+
+  it('Notice Banner is in banners, found by its keywords', () => {
+    expect(libraryEntry('NOTICE_BANNER').group).toBe('banners');
+    for (const k of ['announcement', 'sale', 'promo', 'alert', 'notice'])
+      expect(filterLibrary(k).map((e) => e.type)).toContain('NOTICE_BANNER');
+  });
+
+  it('Image Gallery is in media and Footer in page, found by their keywords', () => {
+    expect(libraryEntry('GALLERY').group).toBe('media');
+    expect(libraryEntry('FOOTER').group).toBe('page');
+    for (const k of ['photos', 'pictures', 'grid']) expect(filterLibrary(k).map((e) => e.type)).toContain('GALLERY');
+    for (const k of ['links', 'bottom', 'copyright']) expect(filterLibrary(k).map((e) => e.type)).toContain('FOOTER');
   });
 
   it('no two entries share a type', () => {

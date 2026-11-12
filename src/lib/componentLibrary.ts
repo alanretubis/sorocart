@@ -1,4 +1,4 @@
-import { Image as ImageIcon, Mail, Megaphone, ShoppingBag, Type, type LucideIcon } from 'lucide-react';
+import { BellRing, CircleHelp, Image as ImageIcon, Images, LayoutGrid, Mail, Megaphone, Minus, MousePointerClick, PanelBottom, Quote, ShoppingBag, Type, type LucideIcon } from 'lucide-react';
 import type { ComponentType } from '@/types/store';
 
 export type LibraryGroup = 'banners' | 'products' | 'content' | 'media' | 'forms' | 'page';
@@ -33,6 +33,24 @@ export const LIBRARY: readonly LibraryEntry[] = [
     icon: Megaphone,
   },
   {
+    type: 'BUTTON',
+    name: 'Button',
+    label: 'Add Button',
+    description: 'A standalone button that links to a page or an outside address.',
+    group: 'banners',
+    keywords: ['cta', 'link', 'call to action'],
+    icon: MousePointerClick,
+  },
+  {
+    type: 'NOTICE_BANNER',
+    name: 'Notice Banner',
+    label: 'Add Notice Banner',
+    description: 'A slim announcement bar that shoppers can dismiss.',
+    group: 'banners',
+    keywords: ['announcement', 'sale', 'promo', 'alert', 'notice'],
+    icon: BellRing,
+  },
+  {
     type: 'PRODUCT_GRID',
     name: 'Product Grid',
     label: 'Add Product Grid',
@@ -51,6 +69,33 @@ export const LIBRARY: readonly LibraryEntry[] = [
     icon: Type,
   },
   {
+    type: 'FEATURE_STRIP',
+    name: 'Feature Strip',
+    label: 'Add Feature Strip',
+    description: 'A row of short benefits, each with an icon, such as delivery or returns.',
+    group: 'content',
+    keywords: ['delivery', 'returns', 'benefits'],
+    icon: LayoutGrid,
+  },
+  {
+    type: 'FAQ',
+    name: 'FAQ',
+    label: 'Add FAQ',
+    description: 'Questions with answers that open and close.',
+    group: 'content',
+    keywords: ['questions', 'help'],
+    icon: CircleHelp,
+  },
+  {
+    type: 'TESTIMONIALS',
+    name: 'Testimonials',
+    label: 'Add Testimonials',
+    description: 'Quotes from happy customers, with their names.',
+    group: 'content',
+    keywords: ['reviews', 'quotes'],
+    icon: Quote,
+  },
+  {
     type: 'IMAGE',
     name: 'Image',
     label: 'Add Image',
@@ -58,6 +103,33 @@ export const LIBRARY: readonly LibraryEntry[] = [
     group: 'media',
     keywords: ['photo', 'picture', 'banner image'],
     icon: ImageIcon,
+  },
+  {
+    type: 'GALLERY',
+    name: 'Image Gallery',
+    label: 'Add Image Gallery',
+    description: 'A grid of pictures, two to four across.',
+    group: 'media',
+    keywords: ['photos', 'pictures', 'grid'],
+    icon: Images,
+  },
+  {
+    type: 'DIVIDER',
+    name: 'Divider',
+    label: 'Add Divider',
+    description: 'A thin line or an empty gap to separate parts of the page.',
+    group: 'page',
+    keywords: ['spacer', 'line', 'gap', 'separator'],
+    icon: Minus,
+  },
+  {
+    type: 'FOOTER',
+    name: 'Footer',
+    label: 'Add Footer',
+    description: 'Columns of links with a copyright line and a way back to the top.',
+    group: 'page',
+    keywords: ['links', 'bottom', 'copyright'],
+    icon: PanelBottom,
   },
   {
     type: 'CONTACT_FORM',

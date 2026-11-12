@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useDraggable } from '@dnd-kit/core';
-import { Bars3Icon } from '@heroicons/react/24/outline';
+import { Bars3Icon, ChevronDownIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -83,6 +83,15 @@ const PaletteItem = ({ entry, disabled, onAdd }: ItemProps) => {
 
 export const ComponentPalette = ({ onAdd, atLimit = false, className = 'mb-6' }: ComponentPaletteProps) => {
   const [query, setQuery] = useState('');
+  // Local and not persisted; ignored while a search is active.
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const searching = query.trim() !== '';
+  const toggleGroup = (id: string) =>
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
   const matches = filterLibrary(query);
   const count = matches.length;
   const status =
@@ -93,7 +102,7 @@ export const ComponentPalette = ({ onAdd, atLimit = false, className = 'mb-6' }:
     <Card className={`p-6 ${className}`.trim()}>
       <h3 className="font-bold text-slate-800 mb-1">Add Component</h3>
       <p className="text-xs text-slate-500 mb-4">Click to add at the end, or drag a grip onto the page.</p>
-      <div className="mb-3 space-y-1.5">
+      <div className="sticky top-0 z-10 -mx-6 mb-3 space-y-1.5 bg-card px-6 pb-2 pt-1">
         <Label htmlFor="library-search">Search components</Label>
         <Input
           id="library-search"
@@ -110,12 +119,30 @@ export const ComponentPalette = ({ onAdd, atLimit = false, className = 'mb-6' }:
         {LIBRARY_GROUPS.map((group) => {
           const entries = matches.filter((e) => e.group === group.id);
           if (entries.length === 0) return null;
+          const open = searching || !collapsed.has(group.id);
+          const listId = `library-group-${group.id}`;
           return (
             <section key={group.id} className="space-y-2">
-              <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">{group.name}</h4>
-              {entries.map((entry) => (
-                <PaletteItem key={entry.type} entry={entry} disabled={atLimit} onAdd={onAdd} />
-              ))}
+              <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  aria-controls={listId}
+                  disabled={searching}
+                  onClick={() => toggleGroup(group.id)}
+                  className="flex w-full items-center gap-1 rounded py-1 text-left uppercase disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                >
+                  {open ? <ChevronDownIcon aria-hidden="true" className="h-3 w-3 shrink-0" /> : <ChevronRightIcon aria-hidden="true" className="h-3 w-3 shrink-0" />}
+                  {group.name} ({entries.length})
+                </button>
+              </h4>
+              {open && (
+                <div id={listId} className="space-y-2">
+                  {entries.map((entry) => (
+                    <PaletteItem key={entry.type} entry={entry} disabled={atLimit} onAdd={onAdd} />
+                  ))}
+                </div>
+              )}
             </section>
           );
         })}

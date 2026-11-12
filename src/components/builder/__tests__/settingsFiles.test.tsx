@@ -9,12 +9,20 @@ const LABELS: Array<[ComponentType, string[]]> = [
   ['PRODUCT_GRID', ['Heading', 'Show search box', 'Columns']],
   ['CONTACT_FORM', ['Heading', 'Intro']],
   ['IMAGE', ['Image address', 'Alt text', 'Caption', 'Aspect ratio']],
+  ['BUTTON', ['Button label', 'Link', 'Style', 'Size', 'Alignment']],
+  ['DIVIDER', ['Kind', 'Height']],
+  ['NOTICE_BANNER', ['Text', 'Link', 'Link label', 'Tone', 'Let shoppers dismiss it']],
+  ['FEATURE_STRIP', ['Icon', 'Title', 'Text']],
+  ['FAQ', ['Heading', 'Question', 'Answer']],
+  ['TESTIMONIALS', ['Heading', 'Quote', 'Name', 'Place']],
+  ['GALLERY', ['Heading', 'Columns']],
+  ['FOOTER', ['Copyright', 'Show a Back to top button', 'Column heading']],
 ];
 
 test.each(LABELS)('%s settings expose the same field labels', (type, labels) => {
   const block = createComponent(type, 'b', 0);
   render(<BlockSettings component={block} pages={[]} onChange={jest.fn()} />);
-  for (const label of labels) expect(screen.getByLabelText(label)).toBeInTheDocument();
+  for (const label of labels) expect(screen.getAllByLabelText(label)[0]).toBeInTheDocument();
 });
 
 import { HeroSettings } from '@/components/builder/settings/HeroSettings';
@@ -22,6 +30,14 @@ import { TextBlockSettings } from '@/components/builder/settings/TextBlockSettin
 import { ProductGridSettings } from '@/components/builder/settings/ProductGridSettings';
 import { ContactFormSettings } from '@/components/builder/settings/ContactFormSettings';
 import { ImageSettings } from '@/components/builder/settings/ImageSettings';
+import { ButtonSettings } from '@/components/builder/settings/ButtonSettings';
+import { DividerSettings } from '@/components/builder/settings/DividerSettings';
+import { FeatureStripSettings } from '@/components/builder/settings/FeatureStripSettings';
+import { FaqSettings } from '@/components/builder/settings/FaqSettings';
+import { TestimonialsSettings } from '@/components/builder/settings/TestimonialsSettings';
+import { GallerySettings } from '@/components/builder/settings/GallerySettings';
+import { FooterSettings } from '@/components/builder/settings/FooterSettings';
+import { NoticeBannerSettings } from '@/components/builder/settings/NoticeBannerSettings';
 import { LayoutSettings } from '@/components/builder/settings/LayoutSettings';
 
 test.each([
@@ -30,6 +46,14 @@ test.each([
   ['ProductGridSettings', ProductGridSettings],
   ['ContactFormSettings', ContactFormSettings],
   ['ImageSettings', ImageSettings],
+  ['ButtonSettings', ButtonSettings],
+  ['DividerSettings', DividerSettings],
+  ['FeatureStripSettings', FeatureStripSettings],
+  ['FaqSettings', FaqSettings],
+  ['TestimonialsSettings', TestimonialsSettings],
+  ['NoticeBannerSettings', NoticeBannerSettings],
+  ['GallerySettings', GallerySettings],
+  ['FooterSettings', FooterSettings],
   ['LayoutSettings', LayoutSettings],
 ])('%s is exported as a function component', (_name, component) => {
   expect(typeof component).toBe('function');

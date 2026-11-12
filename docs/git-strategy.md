@@ -93,6 +93,7 @@ Note: proposal only, pending approval. Should land before Phase 13 so the market
 - `feature/store-header` (done): A header navigation style with product search and a product results page with sorting; the Marketplace template now uses it. Deferred to later branches: the department strip and "All" menu (they need product categories), filters and the "newest" sort, and the notice banner.
 - `feature/promo-cards`: Promo cards (a hero rail of tall cards, 2×2 tile cards and link cards), feature strip and a scrolling product row.
 - `feature/footer`: Store-level footer and optional hero slides.
+- `feature/display-blocks`: Eight blocks that need no new data: Button, Divider, Feature strip, FAQ, Testimonials, Notice banner, Image gallery and Footer, with a shared list editor for their settings.
 - `feature/wide-builder-layout`: The builder fills the width with a searchable component library on the left and a settings panel on the right.
 - `feature/marketplace-template-v2`: Rebuild the default template from the new components.
 

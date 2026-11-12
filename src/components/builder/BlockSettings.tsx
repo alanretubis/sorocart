@@ -9,6 +9,14 @@ import { TextBlockSettings } from './settings/TextBlockSettings';
 import { ProductGridSettings } from './settings/ProductGridSettings';
 import { ContactFormSettings } from './settings/ContactFormSettings';
 import { ImageSettings } from './settings/ImageSettings';
+import { ButtonSettings } from './settings/ButtonSettings';
+import { NoticeBannerSettings } from './settings/NoticeBannerSettings';
+import { DividerSettings } from './settings/DividerSettings';
+import { FeatureStripSettings } from './settings/FeatureStripSettings';
+import { GallerySettings } from './settings/GallerySettings';
+import { FooterSettings } from './settings/FooterSettings';
+import { FaqSettings } from './settings/FaqSettings';
+import { TestimonialsSettings } from './settings/TestimonialsSettings';
 
 interface Props {
   component: StoreComponent;
@@ -32,6 +40,30 @@ export const BlockSettings = ({ component, pages, onChange }: Props) => {
       break;
     case 'IMAGE':
       fields = <ImageSettings component={component} pages={pages} onChange={onChange} />;
+      break;
+    case 'BUTTON':
+      fields = <ButtonSettings component={component} pages={pages} onChange={onChange} />;
+      break;
+    case 'NOTICE_BANNER':
+      fields = <NoticeBannerSettings component={component} pages={pages} onChange={onChange} />;
+      break;
+    case 'DIVIDER':
+      fields = <DividerSettings component={component} pages={pages} onChange={onChange} />;
+      break;
+    case 'FEATURE_STRIP':
+      fields = <FeatureStripSettings component={component} pages={pages} onChange={onChange} />;
+      break;
+    case 'FAQ':
+      fields = <FaqSettings component={component} pages={pages} onChange={onChange} />;
+      break;
+    case 'TESTIMONIALS':
+      fields = <TestimonialsSettings component={component} pages={pages} onChange={onChange} />;
+      break;
+    case 'GALLERY':
+      fields = <GallerySettings component={component} pages={pages} onChange={onChange} />;
+      break;
+    case 'FOOTER':
+      fields = <FooterSettings component={component} pages={pages} onChange={onChange} />;
       break;
     case 'CONTACT_FORM':
       fields = <ContactFormSettings component={component} pages={pages} onChange={onChange} />;

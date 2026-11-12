@@ -5,6 +5,14 @@ import { backgroundOf, blockClasses, cornersClass, layoutOf, paddingClass, reada
 import { ProductGridBlock } from '@/components/builder/ProductGridBlock';
 import { HeroBlock } from '@/components/builder/HeroBlock';
 import { ImageBlock } from '@/components/builder/ImageBlock';
+import { ButtonBlock } from '@/components/builder/ButtonBlock';
+import { NoticeBannerBlock } from '@/components/builder/NoticeBannerBlock';
+import { DividerBlock } from '@/components/builder/DividerBlock';
+import { FeatureStripBlock } from '@/components/builder/FeatureStripBlock';
+import { FaqBlock } from '@/components/builder/FaqBlock';
+import { TestimonialsBlock } from '@/components/builder/TestimonialsBlock';
+import { GalleryBlock } from '@/components/builder/GalleryBlock';
+import { FooterBlock } from '@/components/builder/FooterBlock';
 import { ContactFormBlock } from '@/components/builder/ContactFormBlock';
 
 interface Props {
@@ -25,7 +33,7 @@ interface Props {
 // Owner text is only ever rendered as React text children, never as HTML.
 export const ComponentRenderer = ({ wrap = true, ...props }: Props) => {
   const block = <Block {...props} />;
-  return wrap ? <div className={blockClasses(layoutOf(props.component))}>{block}</div> : block;
+  return wrap ? <div className={`${blockClasses(layoutOf(props.component))} empty:hidden`}>{block}</div> : block;
 };
 
 const Block = ({ component, theme, publicKey, products, productsLoading, pages, basePath, interactive = true }: Props) => {
@@ -68,6 +76,22 @@ const Block = ({ component, theme, publicKey, products, productsLoading, pages, 
           <ImageBlock src={component.props.imageUrl} alt={component.props.alt} caption={component.props.caption} aspect={component.props.aspect} placeholder={!interactive} />
         </div>
       );
+    case 'BUTTON':
+      return <ButtonBlock {...component.props} layout={layout} theme={theme} pages={pages} basePath={basePath} interactive={interactive} />;
+    case 'NOTICE_BANNER':
+      return <NoticeBannerBlock {...component.props} storeKey={publicKey} blockId={component.id} layout={layout} pages={pages} basePath={basePath} interactive={interactive} />;
+    case 'DIVIDER':
+      return <DividerBlock {...component.props} layout={layout} theme={theme} />;
+    case 'FEATURE_STRIP':
+      return <FeatureStripBlock {...component.props} layout={layout} theme={theme} interactive={interactive} />;
+    case 'FAQ':
+      return <FaqBlock {...component.props} layout={layout} theme={theme} interactive={interactive} />;
+    case 'TESTIMONIALS':
+      return <TestimonialsBlock {...component.props} layout={layout} theme={theme} interactive={interactive} />;
+    case 'GALLERY':
+      return <GalleryBlock {...component.props} layout={layout} theme={theme} interactive={interactive} />;
+    case 'FOOTER':
+      return <FooterBlock {...component.props} layout={layout} theme={theme} pages={pages} basePath={basePath} interactive={interactive} />;
     case 'CONTACT_FORM':
       return <ContactFormBlock publicKey={publicKey} heading={component.props.heading} intro={component.props.intro} layout={layout} />;
     default:
