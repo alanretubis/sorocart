@@ -1,6 +1,8 @@
 # Richer UI, Templates and Store Identity: Proposal
 
-> **Status:** The template and starter-media parts are built by `feature/store-type-templates` (decision 1 was settled as bundled original art, drawn in code); the rest (the builder image picker and uploads, rich UI polish and store identity) is still open.
+> **Image/Hero picker update:** The limited inline starter-image picker in [the implementation plan](2026-11-12-starter-image-picker.md) is implemented and its required UI checks pass; it is ready for independent Sentinel QA. This does not approve uploads, other picker integrations, automatic new-block images, rich UI polish or store identity. The historical proposal wording below records the original scope.
+
+> **Status:** The template and starter-media parts are built by `feature/store-type-templates` (decision 1 was settled as bundled original art, drawn in code); the limited Image/Hero picker is implemented, while uploads, other picker integrations, rich UI polish and store identity remain open.
 >
 > **Original status:** Proposal for approval. Nothing here is built. Once approved, each branch below gets a design and a task-level implementation plan in the same format as the earlier plans.
 

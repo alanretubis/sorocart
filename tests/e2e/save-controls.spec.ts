@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { hero, openBuilder, ordered } from './helpers/blocks';
+import { clickEdit, hero, hideSettingsPanel, hideSidebar, openBuilder, ordered } from './helpers/blocks';
 import type { StoreApi } from './helpers/store';
 
 const heroTitle = async (api: StoreApi): Promise<string | undefined> => {
@@ -10,7 +10,7 @@ const heroTitle = async (api: StoreApi): Promise<string | undefined> => {
 
 async function typeHeroTitle(page: Page, title: string): Promise<void> {
   const edit = page.getByRole('button', { name: 'Edit hero block' });
-  if ((await edit.getAttribute('aria-expanded')) !== 'true') await edit.click();
+  if ((await edit.getAttribute('aria-expanded')) !== 'true') await clickEdit(page, edit);
   await page.getByLabel('Title', { exact: true }).fill(title);
   await expect(page.locator('[data-block-cell]').getByRole('heading', { name: title })).toBeVisible();
 }
@@ -36,6 +36,7 @@ test.describe('auto-save off (the default)', () => {
     await page.waitForTimeout(1500);
     expect(await heroTitle(api)).toBe(before);
 
+    await hideSettingsPanel(page);
     await save.click();
     await expect.poll(() => heroTitle(api)).toBe(after);
     await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
@@ -66,6 +67,8 @@ test.describe('auto-save off (the default)', () => {
     await openBuilder(page, 1);
     await typeHeroTitle(page, after);
 
+    await hideSettingsPanel(page);
+    await hideSidebar(page);
     await page.getByRole('switch', { name: 'Auto-save' }).click();
     await expect.poll(() => heroTitle(api)).toBe(after);
     await expect(page.getByRole('button', { name: 'Save changes' })).toHaveCount(0);

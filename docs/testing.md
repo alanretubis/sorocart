@@ -229,6 +229,14 @@ npm run test:e2e:ui            # Playwright UI mode
 - Review images are saved under `test-results/review/` for the landing page in both themes, the connected builder and the open wallet menu. They are ignored by Git.
 - Hydration unit coverage includes undefined, thrown, rejected and thenable storage reads. Header tests cover its placeholder while the persisted session loads; page tests verify that initial hydration does not move focus and disconnect moves focus to main.
 
+### Starter Image/Hero picker
+
+- `StarterImagePicker.test.tsx`, `BlockSettings.test.tsx` and `starterMedia.test.ts` cover the 65 selectable bundled pictures, staged selection, filtering, cancellation, focus, failed thumbnails, instance/block isolation and property preservation. Existing SVG drift/size and safe-address tests remain in force.
+- `tests/e2e/image-picker.spec.ts` covers real image loading, explicit save/reload/preview/publish, published isolation until republish, keyboard radios/filters/apply/cancel/Escape, closed-picker tab behavior, image failures and narrow-pane overflow at both configured widths. `a11y.spec.ts` scans the open Image and Hero pickers in light/dark, unfiltered and with a selected filtered card; no new exception is added.
+- Passing regression example: choose Clothing product 1, then Use image; only `imageUrl` becomes `/media/clothing/product-1.svg`, while authored alt/caption/aspect and Hero alignment stay intact. Save persists it through reload; publishing makes it public.
+- Failing regression example: choose another picture, then Cancel or Escape, and assert the draft changed. That expectation must fail: pending choices never mutate the block. Likewise a hidden or failed thumbnail must never enable Use image.
+- `npm run test:ui` (including the `.next-e2e` Playwright build) passed on 2026-11-12: TypeScript, 65 Jest suites / 1187 tests, isolated database schema check, and 384 browser tests passed with 34 expected skips across desktop and mobile. The hook and database guard tests also passed; no new accessibility exceptions were added.
+
 ### UI check before every commit and in CI
 Rule: every feature branch that changes what a user sees adds or updates a browser test, and the UI check passes before each commit. Screenshots are never committed. In plans, a task's browser-check step is "the browser spec passes", not a manual look at the app.
 

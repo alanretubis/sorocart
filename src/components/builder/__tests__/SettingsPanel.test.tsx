@@ -32,7 +32,7 @@ test('Escape inside the panel closes it, even when a child stops key events', as
 test('the header is a level 3 heading with the readable text colours', () => {
   render(<SettingsPanel name="hero block" onClose={jest.fn()}><p>x</p></SettingsPanel>);
   const header = screen.getByRole('heading', { name: 'Hero block settings', level: 3 });
-  expect(header).toHaveClass('text-slate-800', 'dark:text-white');
+  expect(header).toHaveClass('text-slate-800', 'dark:text-slate-800');
 });
 
 test('Escape while an input method is composing does not close the panel', () => {

@@ -1,8 +1,8 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import type { StoreComponent } from '../../src/types/store';
-import { canvasCell, canvasCells, canvasGrid, canvasTitles, hero, isDesktop, openBuilder, ordered, textBlock, titlesOf } from './helpers/blocks';
-import { contrastRatio, dragWithMouse, noHorizontalOverflow, rectOf, sameRow } from './helpers/layout';
+import { canvasCell, canvasCells, canvasGrid, canvasTitles, clickEdit, hero, isDesktop, openBuilder, ordered, textBlock, titlesOf } from './helpers/blocks';
+import { contrastRatio, dragWithMouse, noHorizontalOverflow, rectOf } from './helpers/layout';
 
 const WIDE_ONLY = 'The three-pane layout starts at the xl breakpoint (1280 px); the mobile project is a phone.';
 
@@ -22,7 +22,7 @@ async function bringIntoMiddleBand(page: Page, ...els: Locator[]): Promise<void>
 }
 const settingsPane = (page: Page) => page.locator('#builder-settings');
 
-test('at xl the library, canvas and settings pane sit side by side across the full width', async ({ owner }, info) => {
+test('at xl the sidebars overlay the full-width canvas', async ({ owner }, info) => {
   test.skip(!isDesktop(info), WIDE_ONLY);
   const { page, api } = owner;
   await api.saveDraft({ components: ordered([hero('a', 'Alpha')]) });
@@ -31,8 +31,12 @@ test('at xl the library, canvas and settings pane sit side by side across the fu
   const left = await rectOf(library(page));
   const canvas = await rectOf(canvasGrid(page));
   const right = await rectOf(settingsPane(page));
-  expect(sameRow(left, canvas, 200)).toBe(true);
-  expect(canvas.x + canvas.width).toBeLessThanOrEqual(right.x);
+  expect(await library(page).evaluate((el) => getComputedStyle(el).position)).toBe('fixed');
+  expect(await settingsPane(page).evaluate((el) => getComputedStyle(el).position)).toBe('fixed');
+  expect(left.y).toBe(120);
+  expect(right.y).toBe(120);
+  expect(canvas.x).toBeLessThan(left.x + left.width);
+  expect(canvas.x + canvas.width).toBeGreaterThan(right.x);
   // 18rem and 22rem panes, a 24 px gutter at the edges.
   expect(Math.round(left.width)).toBe(288);
   expect(Math.round(right.width)).toBe(352);
@@ -52,7 +56,7 @@ test('Edit opens the settings in the right pane with focus; typing keeps focus; 
   await api.saveDraft({ components: ordered([hero('a', 'Alpha')]) });
   await openBuilder(page, 1);
   const edit = page.getByRole('button', { name: 'Edit hero block' });
-  await edit.click();
+  await clickEdit(page, edit);
   const header = settingsPane(page).getByRole('heading', { name: 'Hero block settings' });
   await expect(header).toBeFocused();
   await expect(settingsPane(page).getByRole('heading', { name: 'Manage Products' })).toBeHidden();
@@ -74,7 +78,7 @@ test('Edit opens the settings in the right pane with focus; typing keeps focus; 
   await expect(settingsPane(page).getByRole('heading', { name: 'Manage Products' })).toBeVisible();
 });
 
-test('hiding the settings pane widens the canvas, cannot be tabbed into, and is remembered apart from the sidebar', async ({ owner }, info) => {
+test('hiding the settings overlay preserves canvas width, removes its tab stops, and remembers its preference', async ({ owner }, info) => {
   test.skip(!isDesktop(info), WIDE_ONLY);
   const { page, api } = owner;
   await api.saveDraft({ components: ordered([hero('a', 'Alpha')]) });
@@ -84,7 +88,8 @@ test('hiding the settings pane widens the canvas, cannot be tabbed into, and is 
   await expect(settingsPane(page)).toBeHidden();
   await expect(library(page)).toBeVisible();
   const after = await rectOf(canvasGrid(page));
-  expect(after.width).toBeGreaterThan(before.width + 300);
+  expect(after.width).toBeCloseTo(before.width, 0);
+  expect(after.x).toBeCloseTo(before.x, 0);
   // Hidden for real: the attribute is set, and walking backwards from the end of the page
   // (Shift+Tab, where the pane sits last in the DOM) never lands inside it.
   await expect(settingsPane(page)).toHaveAttribute('hidden', '');
@@ -107,7 +112,7 @@ test('Escape closes the settings, focus returns to the Edit button and the store
   await api.saveDraft({ components: ordered([hero('a', 'Alpha')]) });
   await openBuilder(page, 1);
   const edit = page.getByRole('button', { name: 'Edit hero block' });
-  await edit.click();
+  await clickEdit(page, edit);
   await settingsPane(page).getByLabel('Title', { exact: true }).focus();
   await page.keyboard.press('Escape');
   await expect(settingsPane(page).getByRole('heading', { name: 'Hero block settings' })).toBeHidden();
@@ -123,7 +128,7 @@ test('Escape closes an open dropdown first; only a second Escape closes the sett
   await api.saveDraft({ components: ordered([hero('a', 'Alpha')]) });
   await openBuilder(page, 1);
   const edit = page.getByRole('button', { name: 'Edit hero block' });
-  await edit.click();
+  await clickEdit(page, edit);
   const heading = settingsPane(page).getByRole('heading', { name: 'Hero block settings' });
   await settingsPane(page).getByLabel('Alignment', { exact: true }).click();
   await expect(page.getByRole('listbox')).toBeVisible();
@@ -140,12 +145,14 @@ test('deleting the selected block clears the right pane', async ({ owner }, info
   const { page, api } = owner;
   await api.saveDraft({ components: ordered([hero('a', 'Alpha'), textBlock('b', 'Text Beta')]) });
   await openBuilder(page, 2);
-  await page.getByRole('button', { name: 'Edit hero block' }).click();
+  await clickEdit(page, page.getByRole('button', { name: 'Edit hero block' }));
   await expect(settingsPane(page).getByRole('heading', { name: 'Hero block settings' })).toBeVisible();
+  await page.getByRole('button', { name: 'Hide settings panel', exact: true }).click();
   await canvasCell(page, 'Alpha').getByRole('button', { name: 'Remove component' }).click();
   await expect(canvasTitles(page)).toHaveText(['Text Beta']);
   await expect(settingsPane(page).getByRole('heading', { name: 'Hero block settings' })).toHaveCount(0);
   await expect(page.locator('[data-settings-slot]')).toBeHidden();
+  await page.getByRole('button', { name: 'Show settings panel', exact: true }).click();
   await expect(settingsPane(page).getByRole('heading', { name: 'Manage Products', level: 3 })).toBeVisible();
 });
 
@@ -157,7 +164,7 @@ test('switching page clears the selection and the right pane shows the store sec
     pages: [{ id: 'p-about', title: 'About', slug: 'about', components: ordered([textBlock('t', 'About text')]) }],
   });
   await openBuilder(page, 1);
-  await page.getByRole('button', { name: 'Edit hero block' }).click();
+  await clickEdit(page, page.getByRole('button', { name: 'Edit hero block' }));
   const slot = page.locator('[data-settings-slot]');
   await expect(slot).toBeVisible();
   // Pages is hidden while a block is selected, so the switch is a direct click on its button.
@@ -169,7 +176,7 @@ test('switching page clears the selection and the right pane shows the store sec
   }
 });
 
-test('at 1920 px the panes use the width with only the gutter at the edges', async ({ owner }, info) => {
+test('at 1920 px the canvas extends behind both floating panels', async ({ owner }, info) => {
   test.skip(!isDesktop(info), WIDE_ONLY);
   const { page, api } = owner;
   await api.saveDraft({ components: ordered([hero('a', 'Alpha')]) });
@@ -181,11 +188,9 @@ test('at 1920 px the panes use the width with only the gutter at the edges', asy
   const right = await rectOf(settingsPane(page));
   expect(Math.round(left.x)).toBe(24);
   expect(Math.round(1920 - (right.x + right.width))).toBe(24);
-  // The gap between panes is the 24 px column gap on both sides (panes neither overlap nor drift apart).
-  expect(canvas.x - (left.x + left.width)).toBeGreaterThanOrEqual(23);
-  expect(canvas.x - (left.x + left.width)).toBeLessThanOrEqual(25);
-  expect(right.x - (canvas.x + canvas.width)).toBeGreaterThanOrEqual(23);
-  expect(right.x - (canvas.x + canvas.width)).toBeLessThanOrEqual(25);
+  expect(canvas.x).toBeLessThan(left.x + left.width);
+  expect(canvas.x + canvas.width).toBeGreaterThan(right.x);
+  expect(canvas.width).toBeGreaterThan(1920 * 0.9);
   expect(right.x + right.width - left.x).toBeGreaterThanOrEqual(1920 * 0.9);
   expect(await noHorizontalOverflow(page)).toBe(true);
 });
@@ -197,7 +202,7 @@ test('Edit reveals a settings pane the owner collapsed; a library Add leaves it 
   await openBuilder(page, 1);
   await page.getByRole('button', { name: 'Hide settings panel' }).click();
   await expect(settingsPane(page)).toBeHidden();
-  await page.getByRole('button', { name: 'Edit hero block' }).click();
+  await clickEdit(page, page.getByRole('button', { name: 'Edit hero block' }));
   await expect(settingsPane(page)).toBeVisible();
   await expect(settingsPane(page).getByRole('heading', { name: 'Hero block settings' })).toBeFocused();
   await page.getByRole('button', { name: 'Hide settings panel' }).click();
@@ -208,15 +213,15 @@ test('Edit reveals a settings pane the owner collapsed; a library Add leaves it 
   await expect(page.getByRole('button', { name: 'Show settings panel' })).toBeVisible();
 });
 
-test('each library description is at most two lines, so the items stay compact', async ({ owner }, info) => {
+test('library descriptions remain readable without clipping in the narrow pane', async ({ owner }, info) => {
   test.skip(!isDesktop(info), WIDE_ONLY);
   const { page } = owner;
   await openBuilder(page, 0);
-  const found = await library(page).locator('p.text-xs.line-clamp-2').evaluateAll((els) =>
-    els.map((el) => ({ height: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight) })),
+  const found = await library(page).locator('[data-library-item] > p').evaluateAll((els) =>
+    els.map((el) => ({ clipped: el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth })),
   );
   expect(found).toHaveLength(16);
-  for (const d of found) expect(d.height).toBeLessThanOrEqual(d.line * 2 + 1);
+  for (const description of found) expect(description.clipped).toBe(false);
 });
 
 test('at 1920x1080 every Add button is inside the library pane once scrolled to', async ({ owner }, info) => {
@@ -243,7 +248,7 @@ test('the settings header is readable in dark mode', async ({ owner }, info) => 
   await api.saveDraft({ components: ordered([hero('a', 'Alpha')]) });
   await openBuilder(page, 1);
   await page.getByRole('button', { name: 'Toggle dark mode' }).click();
-  await page.getByRole('button', { name: 'Edit hero block' }).click();
+  await clickEdit(page, page.getByRole('button', { name: 'Edit hero block' }));
   const header = settingsPane(page).getByRole('heading', { name: 'Hero block settings', level: 3 });
   await expect(header).toBeVisible();
   const fg = await header.evaluate((el) => getComputedStyle(el).color);
@@ -279,7 +284,8 @@ test('clicking a block selects it, clicking empty canvas clears it, and clicking
   await expect(header).toBeVisible();
   await expect(page.getByRole('button', { name: 'Edit contact form block' })).toHaveAttribute('aria-expanded', 'false');
   // Empty canvas clears it.
-  await page.locator('[data-canvas-strip]').click({ position: { x: 20, y: 5 } });
+  const emptyStrip = page.locator('[data-canvas-strip]').first();
+  await emptyStrip.click({ position: { x: (await emptyStrip.evaluate((el) => el.clientWidth)) / 2, y: 5 } });
   await expect(header).toBeHidden();
   await expect(settingsPane(page).getByRole('heading', { name: 'Manage Products', level: 3 })).toBeVisible();
 });
@@ -289,7 +295,7 @@ test('a library item dragged onto the canvas lands there while the right pane sh
   const { page, api } = owner;
   await api.saveDraft({ components: ordered([textBlock('a', 'Text Alpha'), textBlock('b', 'Text Beta')]) });
   await openBuilder(page, 2);
-  await page.getByRole('button', { name: 'Edit text block 1' }).click();
+  await clickEdit(page, page.getByRole('button', { name: 'Edit text block 1' }));
   await expect(settingsPane(page).getByRole('heading', { name: 'Text block 1 settings' })).toBeVisible();
   const grip = library(page).getByRole('button', { name: 'Drag Hero onto the canvas' });
   const beta = canvasCell(page, 'Text Beta');
@@ -323,7 +329,7 @@ test('resizing across xl with a block selected moves its settings inline and bac
   const { page, api } = owner;
   await api.saveDraft({ components: ordered([hero('a', 'Alpha')]) });
   await openBuilder(page, 1);
-  await page.getByRole('button', { name: 'Edit hero block' }).click();
+  await clickEdit(page, page.getByRole('button', { name: 'Edit hero block' }));
   await settingsPane(page).getByLabel('Title', { exact: true }).fill('Alpha Edited');
   await page.setViewportSize({ width: 1100, height: 800 });
   await expect(settingsPane(page)).toHaveCount(0);
@@ -346,7 +352,7 @@ test('at 1024 px (below xl) settings open inline and the sidebar holds the libra
   await page.setViewportSize({ width: 1024, height: 800 });
   await openBuilder(page, 1);
   await expect(settingsPane(page)).toHaveCount(0);
-  await page.getByRole('button', { name: 'Edit hero block' }).click();
+  await clickEdit(page, page.getByRole('button', { name: 'Edit hero block' }));
   await expect(page.locator('[data-block-panel]').getByLabel('Title', { exact: true })).toHaveValue('Alpha');
   const headings = await library(page).locator('h3').allTextContents();
   expect(headings[0]).toBe('Publish');
@@ -361,7 +367,53 @@ test('on a phone there is no settings pane and settings open inline', async ({ o
   await openBuilder(page, 1);
   await expect(settingsPane(page)).toHaveCount(0);
   await expect(page.getByRole('button', { name: /settings panel/ })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Edit hero block' }).click();
+  await clickEdit(page, page.getByRole('button', { name: 'Edit hero block' }));
   await expect(page.locator('[data-block-panel]').getByLabel('Title', { exact: true })).toHaveValue('Alpha');
   expect(await noHorizontalOverflow(page)).toBe(true);
+});
+
+
+test('floating sidebars and their toggles stay reachable as the canvas scrolls', async ({ owner }, info) => {
+  test.skip(!isDesktop(info), WIDE_ONLY);
+  const { page, api } = owner;
+  await api.saveDraft({ components: ordered(Array.from({ length: 8 }, (_, i) => hero(`float-${i}`, `Section ${i + 1}`))) });
+  await openBuilder(page, 8);
+  const beforeLeft = await rectOf(library(page));
+  const beforeRight = await rectOf(settingsPane(page));
+  await page.evaluate(() => window.scrollTo(0, 900));
+  expect((await rectOf(library(page))).y).toBe(beforeLeft.y);
+  expect((await rectOf(settingsPane(page))).y).toBe(beforeRight.y);
+  await expect(page.getByRole('button', { name: 'Hide sidebar' })).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Hide settings panel' })).toBeInViewport();
+  await page.getByRole('button', { name: 'Hide sidebar' }).click();
+  await page.getByRole('button', { name: 'Hide settings panel' }).click();
+  await expect(library(page)).toBeHidden();
+  await expect(settingsPane(page)).toBeHidden();
+  await page.getByRole('button', { name: 'Show sidebar' }).click();
+  await page.getByRole('button', { name: 'Show settings panel' }).click();
+  await expect(library(page)).toBeInViewport();
+  await expect(settingsPane(page)).toBeInViewport();
+  expect(await noHorizontalOverflow(page)).toBe(true);
+});
+
+
+test('opened panels receive pointer input in front of the canvas beneath them', async ({ owner }, info) => {
+  test.skip(!isDesktop(info), WIDE_ONLY);
+  const { page, api } = owner;
+  await api.saveDraft({ components: ordered([hero('overlay', 'Behind the panels')]) });
+  await openBuilder(page, 1);
+  for (const id of ['builder-sidebar', 'builder-settings']) {
+    expect(await page.locator(`#${id}`).evaluate((panel) => {
+      const rect = panel.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + 32);
+      return hit !== null && panel.contains(hit);
+    })).toBe(true);
+  }
+  const before = await rectOf(canvasGrid(page));
+  await page.getByRole('button', { name: 'Hide sidebar' }).click();
+  await page.getByRole('button', { name: 'Hide settings panel' }).click();
+  const after = await rectOf(canvasGrid(page));
+  expect(after.x).toBeCloseTo(before.x, 0);
+  expect(after.width).toBeCloseTo(before.width, 0);
+  await expect(page.getByRole('button', { name: 'Edit hero block' })).toBeVisible();
 });

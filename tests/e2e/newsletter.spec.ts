@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, generatePublicKey, requireBaseUrl, test, withOwner } from './fixtures';
-import { canvasCell, hero, isDesktop, openBuilder, ordered } from './helpers/blocks';
+import { canvasCell, clickEdit, hero, isDesktop, openBuilder, ordered } from './helpers/blocks';
 import { deleteOwner, ownerRowCount, subscriberCount } from './helpers/db';
 import { noHorizontalOverflow } from './helpers/layout';
 import type { StoreApi } from './helpers/store';
@@ -181,7 +181,7 @@ test('an owner adds the block in the builder, edits it, publishes it and a visit
   if (!isDesktop(info)) expect(await noHorizontalOverflow(page)).toBe(true);
 
   const edit = page.getByRole('button', { name: 'Edit newsletter block' });
-  if ((await edit.getAttribute('aria-expanded')) !== 'true') await edit.click();
+  if ((await edit.getAttribute('aria-expanded')) !== 'true') await clickEdit(page, edit);
   await expect(edit).toHaveAttribute('aria-expanded', 'true');
   await page.getByLabel('Heading', { exact: true }).fill('Join our list');
   await page.getByLabel('Button label', { exact: true }).fill('Sign me up');

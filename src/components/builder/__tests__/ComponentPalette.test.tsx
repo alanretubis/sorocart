@@ -222,7 +222,7 @@ describe('the searchable library', () => {
     render(<ComponentPalette onAdd={jest.fn()} />);
     const headings = screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent);
     expect(headings).toEqual(['Banners and promos (4)', 'Products (2)', 'Content (4)', 'Media (2)', 'Forms (2)', 'Page (2)']);
-    const adds = screen.getAllByRole('button', { name: /^Add / }).map((b) => b.textContent);
+    const adds = screen.getAllByRole('button', { name: /^Add / }).map((b) => b.getAttribute('aria-label'));
     expect(adds).toEqual(NAMES.map((n) => `Add ${n}`));
   });
 
@@ -236,10 +236,11 @@ describe('the searchable library', () => {
       expect(item).toHaveTextContent(name);
     }
     expect(screen.getByText('A large banner with a title, subtitle and button.')).toBeInTheDocument();
-    // Every library entry shows its own description, clamped to two lines below the name row.
+    // Descriptions remain readable in full below the name row.
     for (const entry of LIBRARY) {
       const description = screen.getByText(entry.description);
-      expect(description).toHaveClass('text-xs', 'line-clamp-2');
+      expect(description).toHaveClass('text-xs');
+      expect(description).not.toHaveClass('line-clamp-2');
       expect(screen.getByRole('button', { name: `Add ${entry.name}` }).parentElement).not.toContainElement(description);
     }
   });
@@ -344,4 +345,35 @@ describe('the searchable library', () => {
       expect(section).toHaveClass('top-0', 'bg-card');
     });
   });
+});
+
+
+test('search reset restores collapsed categories and returns focus to the search field', async () => {
+  const user = userEvent.setup();
+  render(<ComponentPalette onAdd={jest.fn()} />);
+  await user.click(screen.getByRole('button', { name: /^Media \(2\)/ }));
+  const search = screen.getByRole('searchbox', { name: 'Search components' });
+  await user.type(search, 'photo');
+  expect(screen.getByRole('button', { name: 'Add Image' })).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Clear component search' }));
+  expect(search).toHaveValue('');
+  expect(search).toHaveFocus();
+  expect(screen.queryByRole('button', { name: 'Add Image' })).toBeNull();
+  await user.type(search, 'not-a-component');
+  await user.click(screen.getByRole('button', { name: 'Show all components' }));
+  expect(search).toHaveFocus();
+  expect(screen.getByRole('status')).toHaveTextContent('16 components');
+});
+
+test('Escape clears an active search without bubbling to the enclosing editor', async () => {
+  const user = userEvent.setup();
+  const onKeyDown = jest.fn();
+  render(<div onKeyDown={onKeyDown}><ComponentPalette onAdd={jest.fn()} /></div>);
+  const search = screen.getByRole('searchbox');
+  await user.type(search, 'photo');
+  onKeyDown.mockClear();
+  await user.keyboard('{Escape}');
+  expect(search).toHaveValue('');
+  expect(search).toHaveFocus();
+  expect(onKeyDown).not.toHaveBeenCalled();
 });

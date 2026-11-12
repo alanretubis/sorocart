@@ -5,6 +5,7 @@ import {
   canvasCell,
   canvasGrid,
   canvasTitles,
+  clickEdit,
   expectedSpanWidth,
   gridGap,
   hero,
@@ -45,10 +46,13 @@ async function expectInMiddleBand(page: Page, el: Locator): Promise<void> {
 
 const widthOf = async (page: Page, title: string) => (await rectOf(canvasCell(page, title))).width;
 
-test('a mouse drag of the grip moves a block to a new position', async ({ owner }) => {
+test('a mouse drag of the grip moves a block to a new position', async ({ owner }, info) => {
+  test.skip(!isDesktop(info), MOBILE_POINTER);
   const { page, api } = owner;
   await api.saveDraft({ components: ordered([hero('a', 'Block Alpha'), hero('b', 'Block Beta'), hero('c', 'Block Gamma')]) });
   await openBuilder(page, 3);
+  if (isDesktop(info)) await page.getByRole('button', { name: 'Hide settings panel', exact: true }).click();
+  await page.getByRole('button', { name: 'Hide sidebar', exact: true }).click();
   await scrollElementTo(canvasGrid(page), 170);
   const grip = page.getByRole('button', { name: 'Drag to reorder hero block 1' });
   const beta = canvasCell(page, 'Block Beta');
@@ -68,6 +72,7 @@ test('the resize handle shows from md up and is hidden on a phone', async ({ own
   const { page, api } = owner;
   await api.saveDraft({ components: ordered([hero('a', 'Resizable')]) });
   await openBuilder(page, 1);
+  if (isDesktop(info)) await page.getByRole('button', { name: 'Hide settings panel', exact: true }).click();
   const handle = page.getByRole('slider', { name: 'Resize hero block' });
   if (isDesktop(info)) await expect(handle).toBeVisible();
   else await expect(handle).toBeHidden();
@@ -78,6 +83,7 @@ test('dragging the resize handle changes the width and shows the span badge', as
   const { page, api } = owner;
   await api.saveDraft({ components: ordered([hero('a', 'Resizable')]) });
   await openBuilder(page, 1);
+  await page.getByRole('button', { name: 'Hide settings panel', exact: true }).click();
   const grid = canvasGrid(page);
   const handle = page.getByRole('slider', { name: 'Resize hero block' });
   await handle.scrollIntoViewIfNeeded();
@@ -183,7 +189,7 @@ test('below xl the settings panel opens on its own row after the open block’s 
     components: ordered([hero('a', 'Half Alpha', { span: 6 }), hero('b', 'Half Beta', { span: 6 }), hero('c', 'Full Gamma')]),
   });
   await openBuilder(page, 3);
-  await page.getByRole('button', { name: 'Edit hero block 1' }).click();
+  await clickEdit(page, page.getByRole('button', { name: 'Edit hero block 1' }));
   const panel = page.locator('[data-block-panel]');
   await expect(panel.getByRole('tab', { name: 'Content' })).toBeVisible();
 

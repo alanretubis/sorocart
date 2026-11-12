@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { hero, openBuilder, ordered, textBlock } from './helpers/blocks';
+import { clickEdit, hero, openBuilder, ordered, textBlock } from './helpers/blocks';
 import { storePage } from './helpers/builder';
 import { computedStyle, contrastRatio } from './helpers/layout';
 import { noHorizontalOverflow } from './helpers/layout';
@@ -12,7 +12,7 @@ import type { PromoCard, ProductRowProps, StoreComponent } from '../../src/types
 /** Opens a block's settings; a block just added from the palette may already have them open. */
 async function openSettings(page: Page, name: string): Promise<void> {
   const edit = page.getByRole('button', { name: `Edit ${name} block` });
-  if ((await edit.getAttribute('aria-expanded')) !== 'true') await edit.click();
+  if ((await edit.getAttribute('aria-expanded')) !== 'true') await clickEdit(page, edit);
   await expect(edit).toHaveAttribute('aria-expanded', 'true');
 }
 

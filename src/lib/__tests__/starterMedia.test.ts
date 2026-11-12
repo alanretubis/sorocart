@@ -3,7 +3,7 @@
  */
 import fs from 'fs';
 import path from 'path';
-import { MEDIA_ICONS, STARTER_MEDIA, promoIcon } from '../starterMedia';
+import { MEDIA_ICONS, MEDIA_COLLECTION_LABELS, SELECTABLE_STARTER_IMAGES, STARTER_MEDIA, productIcon, promoIcon } from '../starterMedia';
 import { renderStarterMedia } from '../starterMediaArt';
 import { isBundledMediaPath } from '../storeContent';
 
@@ -31,6 +31,23 @@ function filesUnder(dir: string): string[] {
 const toPublic = (src: string): string => `public${src}`;
 
 describe('starter media catalogue', () => {
+  it('offers exactly the 65 hero, promo and product pictures with unique labels and ids', () => {
+    expect(SELECTABLE_STARTER_IMAGES).toHaveLength(65);
+    for (const field of ['id', 'path', 'label'] as const) {
+      expect(new Set(SELECTABLE_STARTER_IMAGES.map((item) => item[field])).size).toBe(65);
+    }
+    const expected = Object.values(STARTER_MEDIA).flatMap((set) => [set.hero, ...set.promos, ...set.products]);
+    expect(SELECTABLE_STARTER_IMAGES.map((item) => item.path).sort()).toEqual(expected.sort());
+    for (const item of SELECTABLE_STARTER_IMAGES) {
+      expect(isBundledMediaPath(item.path)).toBe(true);
+      expect(fs.existsSync(path.join(ROOT, toPublic(item.path)))).toBe(true);
+      expect(item.path).not.toContain('thumb');
+      const set = STARTER_MEDIA[item.collection];
+      const index = item.kind === 'promo' ? set.promos.indexOf(item.path) : set.products.indexOf(item.path);
+      const icon = item.kind === 'hero' ? MEDIA_ICONS[item.collection][0] : item.kind === 'promo' ? promoIcon(item.collection, index) : productIcon(item.collection, index);
+      expect(item.label).toBe(`${MEDIA_COLLECTION_LABELS[item.collection]} — ${item.kind}${item.kind === 'hero' ? '' : ` ${index + 1}`} — ${icon}`);
+    }
+  });
   it('covers every template except blank', () => {
     expect(Object.keys(STARTER_MEDIA).sort()).toEqual(
       ['clothing', 'cosmetics', 'marketplace', 'retail', 'sports'],

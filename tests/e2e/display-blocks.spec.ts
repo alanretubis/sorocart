@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { openBuilder, ordered, publicGrid, textBlock } from './helpers/blocks';
+import { clickEdit, openBuilder, ordered, publicGrid, textBlock } from './helpers/blocks';
 import { storePage } from './helpers/builder';
 
 const ABOUT = storePage('about-id', 'About us', 'about-us');
@@ -8,7 +8,7 @@ const ABOUT = storePage('about-id', 'About us', 'about-us');
 /** Opens a block's settings; a block just added from the palette may already have them open. */
 async function openSettings(page: Page, name: string): Promise<void> {
   const edit = page.getByRole('button', { name: `Edit ${name} block` });
-  if ((await edit.getAttribute('aria-expanded')) !== 'true') await edit.click();
+  if ((await edit.getAttribute('aria-expanded')) !== 'true') await clickEdit(page, edit);
   await expect(edit).toHaveAttribute('aria-expanded', 'true');
 }
 

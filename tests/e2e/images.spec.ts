@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { hero, openBuilder, ordered } from './helpers/blocks';
+import { clickEdit, hero, openBuilder, ordered } from './helpers/blocks';
 import { computedStyle, contrastRatio, parseColor } from './helpers/layout';
 import type { StoreComponent } from '../../src/types/store';
 
@@ -16,7 +16,7 @@ async function serveImages(page: Page, status: 200 | 404 = 200): Promise<void> {
 /** Opens the image block's settings; a block just added from the palette may already have them open. */
 async function openImageSettings(page: Page): Promise<void> {
   const edit = page.getByRole('button', { name: 'Edit image block' });
-  if ((await edit.getAttribute('aria-expanded')) !== 'true') await edit.click();
+  if ((await edit.getAttribute('aria-expanded')) !== 'true') await clickEdit(page, edit);
   await expect(edit).toHaveAttribute('aria-expanded', 'true');
 }
 

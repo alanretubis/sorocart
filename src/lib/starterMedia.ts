@@ -58,3 +58,33 @@ export const STARTER_MEDIA: Record<MediaTemplateId, StarterMediaSet> = {
   cosmetics: mediaSet('cosmetics'),
   sports: mediaSet('sports'),
 };
+
+export const MEDIA_COLLECTION_LABELS: Readonly<Record<MediaTemplateId, string>> = {
+  marketplace: 'Marketplace', retail: 'Retail', clothing: 'Clothing', cosmetics: 'Cosmetics', sports: 'Sports',
+};
+
+export interface SelectableStarterImage {
+  readonly id: string;
+  readonly path: string;
+  readonly collection: MediaTemplateId;
+  readonly kind: 'hero' | 'promo' | 'product';
+  readonly label: string;
+}
+
+// Derive the selectable set from the same paths and icon helpers as the art and
+// templates. Preview thumbnails are intentionally absent.
+export const SELECTABLE_STARTER_IMAGES: readonly SelectableStarterImage[] = Object.freeze(
+  (Object.keys(STARTER_MEDIA) as MediaTemplateId[]).flatMap((collection) => {
+    const set = STARTER_MEDIA[collection];
+    const entry = (kind: SelectableStarterImage['kind'], path: string, icon: IconName, index?: number): SelectableStarterImage => Object.freeze({
+      id: `${collection}-${kind}${index === undefined ? '' : `-${index + 1}`}`,
+      path, collection, kind,
+      label: `${MEDIA_COLLECTION_LABELS[collection]} — ${kind}${index === undefined ? '' : ` ${index + 1}`} — ${icon}`,
+    });
+    return [
+      entry('hero', set.hero, MEDIA_ICONS[collection][0]),
+      ...set.promos.map((path, i) => entry('promo', path, promoIcon(collection, i), i)),
+      ...set.products.map((path, i) => entry('product', path, productIcon(collection, i), i)),
+    ];
+  }),
+);

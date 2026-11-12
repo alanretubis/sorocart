@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { StarterImagePicker } from '../StarterImagePicker';
 import { StoreComponent, StorePage } from '@/types/store';
 import { IMAGE_ASPECTS, MAX_ALT, MAX_CAPTION } from '@/lib/storeContent';
 import { AddressField, ASPECT_LABELS, Choice, TextField } from './fields';
@@ -18,6 +19,7 @@ export const ImageSettings = ({ component, onChange }: Props) => {
   return (
     <>
       <AddressField id={fid('image')} label="Image address" value={props.imageUrl} onChange={(value) => set({ imageUrl: value.trim() === '' ? '' : value })} />
+      <StarterImagePicker key={component.id} currentAddress={props.imageUrl} onSelect={(imageUrl) => set({ imageUrl })} />
       <TextField
         id={fid('alt')}
         label="Alt text"

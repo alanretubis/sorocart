@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { openBuilder } from './helpers/blocks';
+import { hideSettingsPanel, openBuilder } from './helpers/blocks';
 import { formatViolations, unexpectedViolations } from './helpers/axe';
 import { KNOWN_EXCEPTIONS } from './helpers/a11yExceptions';
 import { noHorizontalOverflow } from './helpers/layout';
@@ -61,6 +61,7 @@ const productCount = async (page: Page, publicKey: string): Promise<number> => (
 /** Picks a template in the empty store's picker, by the start of its radio's name. */
 async function chooseTemplate(page: Page, name: string) {
   await openBuilder(page, 0);
+  await hideSettingsPanel(page);
   const section = page.getByRole('region', { name: 'Choose a starting point' });
   // The radio's name starts with the template name, so the name is matched literally.
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

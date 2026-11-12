@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { StarterImagePicker } from '../StarterImagePicker';
 import { StoreComponent, StorePage } from '@/types/store';
 import { MAX_SUBTITLE, MAX_TITLE, MAX_LABEL, resolveLink } from '@/lib/storeContent';
 import { LinkPicker } from '../LinkPicker';
@@ -36,6 +37,7 @@ export const HeroSettings = ({ component, pages, onChange }: Props) => {
         <p className="text-xs text-amber-700">The button won&apos;t show until you choose a link.</p>
       )}
       <AddressField id={fid('image')} label="Background image address" value={props.imageUrl ?? ''} onChange={setImageUrl} />
+      <StarterImagePicker key={component.id} currentAddress={props.imageUrl ?? ''} onSelect={setImageUrl} />
       <div>
         <Label htmlFor={fid('align')} className={labelClass}>Alignment</Label>
         <Select value={props.align} onValueChange={(value) => set({ align: value === 'left' ? 'left' : 'center' })}>

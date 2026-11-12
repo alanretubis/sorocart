@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { computedStyle, contrastRatio, rectOf } from './helpers/layout';
-import { canvasCell, canvasGrid, canvasTitles, expectedSpanWidth, hero, isDesktop, openBuilder, ordered } from './helpers/blocks';
+import { canvasCell, canvasGrid, canvasTitles, clickEdit, expectedSpanWidth, hero, isDesktop, openBuilder, ordered } from './helpers/blocks';
 import type { StoreApi } from './helpers/store';
 import type { StoreComponent } from '../../src/types/store';
 
@@ -10,7 +10,7 @@ const HERO_TITLE = 'Original hero';
 async function openHero(page: Page, api: StoreApi): Promise<void> {
   await api.saveDraft({ components: ordered([hero('h1', HERO_TITLE)]) });
   await openBuilder(page, 1);
-  await page.getByRole('button', { name: 'Edit hero block' }).click();
+  await clickEdit(page, page.getByRole('button', { name: 'Edit hero block' }));
 }
 
 const heroOf = (components: StoreComponent[]) => {

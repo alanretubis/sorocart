@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { hero, openBuilder, ordered } from './helpers/blocks';
+import { clickEdit, hero, openBuilder, ordered } from './helpers/blocks';
 import { storePage } from './helpers/builder';
 import type { StoreApi } from './helpers/store';
 
@@ -19,7 +19,7 @@ const heroTitle = async (api: StoreApi): Promise<string | undefined> => {
 async function editHeroTitle(page: Page, api: StoreApi, title: string): Promise<void> {
   const edit = page.getByRole('button', { name: 'Edit hero block' });
   // The Edit button toggles the settings panel; open it only if it is closed.
-  if ((await edit.getAttribute('aria-expanded')) !== 'true') await edit.click();
+  if ((await edit.getAttribute('aria-expanded')) !== 'true') await clickEdit(page, edit);
   await expect(edit).toHaveAttribute('aria-expanded', 'true');
   await page.getByLabel('Title', { exact: true }).fill(title);
   await expect(page.locator('[data-block-cell]').getByRole('heading', { name: title })).toBeVisible();

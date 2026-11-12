@@ -80,8 +80,7 @@ export default function Home() {
   const [sidebarCollapsed, setSidebarCollapsed] = useSidebarCollapsedPreference();
   // The element at the end of the sidebar that the canvas renders its palette into.
   const [paletteSlot, setPaletteSlot] = useState<HTMLElement | null>(null);
-  // From xl the builder has three panes: library, canvas, and a right pane with
-  // the selected block's settings (or the store sections when none is selected).
+  // From xl, floating library and settings panels sit above the workspace.
   const wide = useWideLayout();
   const [settingsCollapsed, setSettingsCollapsed] = useCollapsedPreference(SETTINGS_COLLAPSED_STORAGE_KEY);
   // The element in the right pane that the canvas renders block settings into.
@@ -267,11 +266,6 @@ export default function Home() {
     </>
   );
 
-  // Every class a literal: the columns follow which panes are open.
-  const wideColumns = sidebarCollapsed
-    ? (settingsCollapsed ? 'xl:grid-cols-1' : 'xl:grid-cols-[minmax(0,1fr)_22rem]')
-    : (settingsCollapsed ? 'xl:grid-cols-[18rem_minmax(0,1fr)]' : 'xl:grid-cols-[18rem_minmax(0,1fr)_22rem]');
-
   const header = (
     <SiteHeader
       wallet={wallet}
@@ -319,7 +313,7 @@ export default function Home() {
         <h1 className="sr-only">SoroCart builder</h1>
         {layoutHook && (
           <div>
-          <div className={wide ? 'mb-4 flex items-center justify-between gap-2' : 'mb-4'}>
+          <div className={wide ? 'pointer-events-none fixed inset-x-6 top-[4.5rem] z-30 flex items-center justify-between gap-2 [&>button]:pointer-events-auto' : 'mb-4'}>
             <SidebarToggle collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed(!sidebarCollapsed)} controls="builder-sidebar" />
             {wide && (
               <PaneToggle
@@ -331,17 +325,15 @@ export default function Home() {
               />
             )}
           </div>
-          <div className={wide ? `grid grid-cols-1 gap-6 ${wideColumns}` : 'grid grid-cols-1 lg:grid-cols-12 gap-8'}>
-            {/* Hidden (not just collapsed) so nothing inside can be tabbed to. On wide
-                screens it scrolls on its own, so the palette at its end stays reachable;
-                the 70vh cap keeps its drag grips out of the auto-scroll zone. From xl
-                it holds the library only. */}
+          <div data-builder-workspace className={wide ? 'relative' : 'grid grid-cols-1 lg:grid-cols-12 gap-8'}>
+            {/* Hidden panels cannot be tabbed into. Desktop panels float above the
+                workspace and scroll independently below the persistent toggles. */}
             <div
               id="builder-sidebar"
               hidden={sidebarCollapsed}
               className={wide
-                ? `${sidebarCollapsed ? 'hidden' : 'flex'} min-w-0 flex-col gap-8 lg:sticky lg:top-4 lg:self-start lg:max-h-[70vh] lg:overflow-y-auto`
-                : `${sidebarCollapsed ? 'hidden' : 'flex'} lg:col-span-3 flex-col gap-8 lg:sticky lg:top-4 lg:self-start lg:max-h-[70vh] lg:overflow-y-auto`}
+                ? `${sidebarCollapsed ? 'hidden' : 'flex'} fixed bottom-4 left-6 top-[7.5rem] z-20 w-72 min-w-0 flex-col overflow-y-auto overscroll-y-contain rounded-xl bg-card shadow-xl shadow-slate-900/15 ring-1 ring-slate-900/10`
+                : `${sidebarCollapsed ? 'hidden' : 'flex'} lg:col-span-3 flex-col gap-8 lg:sticky lg:top-4 lg:self-start lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto`}
             >
               {!wide && publishPanel}
               {!wide && storeSections}
@@ -406,7 +398,7 @@ export default function Home() {
               <div
                 id="builder-settings"
                 hidden={settingsCollapsed}
-                className={`${settingsCollapsed ? 'hidden' : 'flex'} min-w-0 flex-col gap-8 xl:sticky xl:top-4 xl:self-start xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto`}
+                className={`${settingsCollapsed ? 'hidden' : 'flex'} fixed bottom-4 right-6 top-[7.5rem] z-20 w-[22rem] min-w-0 flex-col gap-4 overflow-y-auto overscroll-y-contain rounded-xl bg-card p-3 shadow-xl shadow-slate-900/15 ring-1 ring-slate-900/10`}
               >
                 {/* Pinned above the settings so it is visible with or without a selection. */}
                 {publishPanel}
@@ -421,7 +413,7 @@ export default function Home() {
                 {/* Hidden rather than unmounted, so the sections keep their state. */}
                 <div
                   hidden={selection !== null}
-                  className={`${selection !== null ? 'hidden' : 'flex'} flex-col gap-8`}
+                  className={`${selection !== null ? 'hidden' : 'flex'} flex-col gap-4`}
                 >
                   {storeSections}
                 </div>
