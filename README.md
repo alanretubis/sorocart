@@ -54,3 +54,7 @@ Detailed blueprints are available in the `/docs` folder:
 
 ## ⚖️ License
 Distributed under the MIT License. See `LICENSE` for more information.
+
+## Agent orchestration
+
+See [Orca development and QA workflow](docs/agent-workflow.md) for the Conductor, Claude/Forge and Codex/Sentinel setup.

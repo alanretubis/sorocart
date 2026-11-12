@@ -33,6 +33,7 @@ This document provides instructions for AI agents contributing to the SoroCart c
 - **PRs:** Every Pull Request must include a description of the changes and a link to the relevant doc in `/docs`.
 
 ## ⚠️ Critical Constraints
+- **Builds:** Do not build without approval.
 - **Security:** Never commit private keys or seed phrases to Git. Use `.env` files.
 - **Blockchain Costs:** Always default to **Testnet** for all development.
 - **PWA Performance:** Keep the offline cache minimal. Do not store large binary files in IndexedDB.
