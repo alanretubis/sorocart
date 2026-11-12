@@ -29,15 +29,6 @@ export const KNOWN_EXCEPTIONS: A11yException[] = [
     fix: 'Use text-slate-600.',
   },
   {
-    id: 'A11Y-005',
-    rule: 'color-contrast',
-    scope: 'element',
-    pages: ['builder'],
-    element: { selector: 'button.text-red-500', text: 'Disconnect' },
-    reason: `Builder "Disconnect" button (src/app/page.tsx): red-500 on white, 3.76:1. ${SMALL_TEXT}`,
-    fix: 'Use text-red-600 or text-red-700.',
-  },
-  {
     id: 'A11Y-007',
     rule: 'color-contrast',
     scope: 'element',

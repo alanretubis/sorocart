@@ -21,14 +21,19 @@ jest.setTimeout(20_000);
 
 jest.mock('sonner', () => ({ ...jest.requireActual('sonner'), toast: jest.fn() }));
 // The connected wallet; a test may switch it mid-flow.
-let mockPublicKey = 'GPAGETEST' + 'A'.repeat(47);
+let mockPublicKey: string | null = 'GPAGETEST' + 'A'.repeat(47);
 jest.mock('@/store/authStore', () => {
-  const state = () => ({ publicKey: mockPublicKey, isConnected: true });
+  const state = () => ({ publicKey: mockPublicKey, isConnected: mockPublicKey !== null });
   return { useAuthStore: Object.assign(state, { persist: { rehydrate: () => undefined } }) };
 });
+const mockConnectFreighter = jest.fn();
+const mockHandleDisconnect = jest.fn();
 jest.mock('@/hooks/useStellarWallet', () => ({
-  useStellarWallet: () => ({ connectFreighter: jest.fn(), handleDisconnect: jest.fn(), isLoading: false, error: null }),
+  useStellarWallet: () => ({ connectFreighter: mockConnectFreighter, handleDisconnect: mockHandleDisconnect, isLoading: false, error: null }),
 }));
+// Whether the stored session has been read; most tests start after it has.
+let mockHydrated = true;
+jest.mock('@/hooks/useAuthHydrated', () => ({ useAuthHydrated: () => mockHydrated }));
 // What useProducts returns; a test replaces it to control products and creates.
 let mockProducts: UseProductsResult = { products: [], isLoading: false, addProduct: jest.fn(), removeProduct: jest.fn() };
 jest.mock('@/hooks/useProducts', () => ({
@@ -80,6 +85,9 @@ beforeEach(() => {
   mockToast.mockClear();
   mockProducts = { products: [], isLoading: false, addProduct: jest.fn(), removeProduct: jest.fn() };
   mockPublicKey = KEY;
+  mockHydrated = true;
+  mockConnectFreighter.mockReset();
+  mockHandleDisconnect.mockReset();
 });
 
 const noStartingPoint = () => {
@@ -91,7 +99,8 @@ const noStartingPoint = () => {
 test('while the draft loads, neither the picker nor Start from template shows', () => {
   layout({ isLoading: true });
   render(<Home />);
-  expect(screen.getByText(KEY.slice(0, 6), { exact: false })).toBeInTheDocument();
+  // The header's wallet chip shows the connected (short) address.
+  expect(within(screen.getByRole('banner')).getByRole('button', { name: /GPAGET…AAAAAA/ })).toBeInTheDocument();
   noStartingPoint();
 });
 
@@ -591,4 +600,113 @@ test('switching wallets while the server is being checked adds no samples, and t
   });
   await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Sample products were not added because you switched wallets.'));
   expect(addProduct).not.toHaveBeenCalled();
+});
+
+describe('the site header and landing page', () => {
+  const landing = (container: HTMLElement) => container.querySelector('[data-landing]');
+
+  test('before hydration neither the landing page nor the builder renders', () => {
+    mockHydrated = false;
+    mockPublicKey = null;
+    layout({});
+    const { container } = render(<Home />);
+    expect(screen.getByRole('banner')).toBeInTheDocument();
+    const main = screen.getByRole('main');
+    expect(main).toHaveAttribute('aria-busy', 'true');
+    expect(main).toBeEmptyDOMElement();
+    expect(landing(container)).toBeNull();
+    expect(screen.queryByRole('heading', { name: /^Editing:/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/connect your wallet/i)).not.toBeInTheDocument();
+  });
+
+  test('before hydration a stored session does not show the builder either', () => {
+    mockHydrated = false;
+    layout({});
+    const { container } = render(<Home />);
+    expect(landing(container)).toBeNull();
+    expect(screen.queryByRole('heading', { name: /^Editing:/ })).not.toBeInTheDocument();
+  });
+
+  test("disconnected and hydrated shows the landing page and the header's Connect wallet", () => {
+    mockPublicKey = null;
+    layout({});
+    const { container } = render(<Home />);
+    expect(landing(container)).not.toBeNull();
+    expect(screen.getByRole('main')).not.toHaveAttribute('aria-busy');
+    expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Connect wallet' })).toBeInTheDocument();
+    expect(screen.getByRole('contentinfo')).toHaveTextContent('SoroCart: a store builder on the Stellar network.');
+    expect(screen.queryByRole('heading', { name: /^Editing:/ })).not.toBeInTheDocument();
+    // The old in-body title, button and hint are gone.
+    expect(screen.queryByRole('button', { name: 'Connect Freighter Wallet' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Please connect your wallet to start building your store.')).not.toBeInTheDocument();
+  });
+
+  test('either Connect wallet calls connectFreighter once', async () => {
+    mockPublicKey = null;
+    layout({});
+    render(<Home />);
+    const buttons = screen.getAllByRole('button', { name: 'Connect wallet' });
+    // The header's, the hero's and the closing band's.
+    expect(buttons.length).toBeGreaterThanOrEqual(2);
+    await userEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Connect wallet' }));
+    expect(mockConnectFreighter).toHaveBeenCalledTimes(1);
+    mockConnectFreighter.mockClear();
+    await userEvent.click(within(screen.getByRole('main')).getAllByRole('button', { name: 'Connect wallet' })[0]);
+    expect(mockConnectFreighter).toHaveBeenCalledTimes(1);
+  });
+
+  test('connected shows the builder and the short address in the header, with no [data-landing]', () => {
+    layout({});
+    const { container } = render(<Home />);
+    expect(screen.getByRole('heading', { name: 'Editing: Home' })).toBeInTheDocument();
+    expect(within(screen.getByRole('banner')).getByRole('button', { name: /GPAGET…AAAAAA/ })).toBeInTheDocument();
+    expect(within(screen.getByRole('banner')).queryByText(KEY)).not.toBeInTheDocument();
+    expect(landing(container)).toBeNull();
+    expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument();
+    expect(screen.queryByText('Connected:')).not.toBeInTheDocument();
+  });
+
+  test('Disconnect from the header menu calls handleDisconnect', async () => {
+    layout({});
+    render(<Home />);
+    await userEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: /GPAGET…AAAAAA/ }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Disconnect' }));
+    expect(mockHandleDisconnect).toHaveBeenCalledTimes(1);
+  });
+
+  test('the builder view has exactly one h1 (sr-only) and the landing view has exactly one', () => {
+    layout({});
+    const { unmount } = render(<Home />);
+    const builderH1s = screen.getAllByRole('heading', { level: 1 });
+    expect(builderH1s).toHaveLength(1);
+    expect(builderH1s[0]).toHaveTextContent('SoroCart builder');
+    expect(builderH1s[0]).toHaveClass('sr-only');
+    unmount();
+    mockPublicKey = null;
+    render(<Home />);
+    const landingH1s = screen.getAllByRole('heading', { level: 1 });
+    expect(landingH1s).toHaveLength(1);
+    expect(landingH1s[0]).not.toHaveClass('sr-only');
+  });
+
+  test('after Disconnect focus lands on main', async () => {
+    layout({});
+    mockHandleDisconnect.mockImplementation(() => {
+      mockPublicKey = null;
+    });
+    const { rerender } = render(<Home />);
+    await userEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: /GPAGET…AAAAAA/ }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Disconnect' }));
+    rerender(<Home />);
+    const main = screen.getByRole('main');
+    expect(main).toHaveAttribute('id', 'main');
+    expect(main).toHaveFocus();
+  });
+
+  test('first render with no session does not move focus to main', () => {
+    mockPublicKey = null;
+    layout({});
+    render(<Home />);
+    expect(screen.getByRole('main')).not.toHaveFocus();
+  });
 });

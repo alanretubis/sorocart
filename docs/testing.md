@@ -208,7 +208,6 @@ npm run test:e2e:ui            # Playwright UI mode
 - Current exceptions (to be filed by the owner; there is no issue tracker yet):
   - `A11Y-001` meta-viewport: `maximumScale: 1` in `src/app/layout.tsx` blocks pinch-zoom. Fix: remove `maximumScale`.
   - `A11Y-004` color-contrast: "No products available yet." (slate-500 on slate-100, 4.34:1). Fix: slate-600.
-  - `A11Y-005` color-contrast: builder "Disconnect" (red-500 on white, 3.76:1). Fix: red-600/700.
   - `A11Y-007` color-contrast: Manage Products "N/A" thumbnail (slate-400 on slate-200, 2.07:1). Fix: slate-600, at least text-xs.
   - `A11Y-008` color-contrast: Manage Products "Delete" (red-500 on slate-50, 3.59:1). Fix: red-700.
   - `A11Y-009` color-contrast: inactive block-settings tab (slate-500 on slate-100, 4.34:1). Fix: darker `--muted-foreground`.
@@ -223,6 +222,12 @@ npm run test:e2e:ui            # Playwright UI mode
 - `tests/e2e/template-samples.spec.ts` covers "Remove sample products" in Manage Products: it asks first (the dialog is axe-clean in light and dark and fits the screen), deletes only products whose names start with `Sample: ` (an owner's `Sampler kit` and `sample: lower-case mug` stay), moves focus to the Manage Products heading, then disappears; a reload shows the server agrees. The sample-adding rules (once only, never over existing products) are unit-tested in `src/app/__tests__/page.test.tsx`.
 - Starter pictures: `public/media/<template>/*.svg` are original art drawn in code by `src/lib/starterMediaArt.ts` and written by `npm run media:generate` (needs Node 22.18 or newer, for its built-in TypeScript type stripping; `.gitattributes` keeps the files at LF line endings). `src/lib/__tests__/starterMedia.test.ts` is the drift test: it fails when a committed file differs from the generator output, and checks every file is safe SVG of at most 15 000 bytes. After changing the art or `MEDIA_ICONS`, run the generator and commit the files. `src/lib/__tests__/templates.test.ts` checks every sample name and promo card heading fits the icon on its picture (`productIcon`, `promoIcon`).
 - `helpers/review-shots.ts`: `reviewShot(page, name)` saves a full-page PNG to `test-results/review/<project>-<name>.png` (Marketplace storefront and header, product results, a hero with an image, each preset's hero, the mixed-layout builder canvas, at both project widths). It asserts nothing; the images are for a person or agent to look at after a run and are never committed.
+
+### Landing page and wallet header
+- `tests/e2e/landing.spec.ts` checks visitor sections and the non-Blank template collection, desktop section anchors, keyboard skip navigation, missing Freighter errors and retry, stored-session hydration without inserting the landing page (including reload), keyboard wallet menu navigation, clipboard feedback and disconnect focus, blocked and corrupt storage recovery, and header geometry and horizontal overflow at 375 and 1280 px.
+- `tests/e2e/a11y.spec.ts` scans the landing page in light and dark at both project widths and the open wallet menu. The landing scans use only the existing document-level viewport exception; no new exceptions were added.
+- Review images are saved under `test-results/review/` for the landing page in both themes, the connected builder and the open wallet menu. They are ignored by Git.
+- Hydration unit coverage includes undefined, thrown, rejected and thenable storage reads. Header tests cover its placeholder while the persisted session loads; page tests verify that initial hydration does not move focus and disconnect moves focus to main.
 
 ### UI check before every commit and in CI
 Rule: every feature branch that changes what a user sees adds or updates a browser test, and the UI check passes before each commit. Screenshots are never committed. In plans, a task's browser-check step is "the browser spec passes", not a manual look at the app.

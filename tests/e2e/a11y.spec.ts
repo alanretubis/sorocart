@@ -524,7 +524,7 @@ test.describe('stale exceptions', () => {
   });
 
   // The ids the probe tests below check; every exception must be in one of them.
-  const PROBED = ['A11Y-001', 'A11Y-004', 'A11Y-005', 'A11Y-010', 'A11Y-007', 'A11Y-008', 'A11Y-009'];
+  const PROBED = ['A11Y-001', 'A11Y-004', 'A11Y-010', 'A11Y-007', 'A11Y-008', 'A11Y-009'];
 
   test('every exception id is unique and probed below', () => {
     const ids = KNOWN_EXCEPTIONS.map((e) => e.id);
@@ -532,11 +532,11 @@ test.describe('stale exceptions', () => {
     expect([...PROBED].sort()).toEqual([...ids].sort());
   });
 
-  test('the empty builder and an empty product grid still show A11Y-001, 004, 005 and 010', async ({ owner }) => {
+  test('the empty builder and an empty product grid still show A11Y-001, 004 and 010', async ({ owner }) => {
     const { page, api, publicKey } = owner;
     await openBuilder(page, 0);
     await expect(page.getByText('Drag a block here, or use the buttons above.')).toBeVisible();
-    expect(await staleExceptions(page, byId('A11Y-001', 'A11Y-005', 'A11Y-010'))).toEqual([]);
+    expect(await staleExceptions(page, byId('A11Y-001', 'A11Y-010'))).toEqual([]);
     await api.saveDraft({ components: mixedLayout() });
     await page.goto(`/store/${publicKey}/preview`);
     await waitForStorefront(page, HERO_TITLE);
@@ -588,4 +588,22 @@ test.describe('contrast', () => {
     await expectReadable(box.getByRole('heading', { name: 'Right half' }), box);
     await expectReadable(box.getByText('Body text'), box);
   });
+});
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`landing page in ${scheme} mode`, async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    if (scheme === 'dark') await page.getByRole('button', { name: 'Toggle dark mode' }).click();
+    // Only the existing document-wide viewport exception applies to the landing page.
+    const violations = await unexpectedViolations(page, 'builder', KNOWN_EXCEPTIONS.filter((e) => e.scope === 'document'));
+    expect(formatViolations(violations)).toEqual([]);
+  });
+}
+
+test('open wallet menu is accessible', async ({ owner }) => {
+  await owner.page.goto('/');
+  await owner.page.getByRole('banner').getByRole('button', { name: /…/ }).click();
+  await expect(owner.page.getByRole('menu', { name: 'Wallet' })).toBeVisible();
+  await expectNoViolations(owner.page, 'builder');
 });
