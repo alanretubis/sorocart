@@ -3,6 +3,9 @@ const withPWA = require('next-pwa')({
   disable: process.env.NODE_ENV === 'development',
   register: true,
   skipWaiting: true,
+  // Starter pictures in public/media are never precached, so the offline
+  // cache does not grow with them.
+  publicExcludes: ['!noprecache/**/*', '!media/**/*'],
 });
 
 /** @type {import('next').NextConfig} */

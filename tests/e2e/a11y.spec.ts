@@ -6,6 +6,7 @@ import { formatViolations, staleExceptions, unexpectedViolations } from './helpe
 import type { A11yException, ScanPage } from './helpers/axe';
 import { computedStyle, contrastRatio } from './helpers/layout';
 import { reviewShot } from './helpers/review-shots';
+import { KNOWN_EXCEPTIONS } from './helpers/a11yExceptions';
 import type { StoreApi } from './helpers/store';
 import type { StoreComponent, StoreTheme } from '../../src/types/store';
 // The app's own list (pure data; its only import is a type), so every preset the app offers is scanned.
@@ -19,80 +20,6 @@ async function serveImages(page: Page): Promise<void> {
   await page.route('https://images.test/**', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: PNG_1X1 }));
 }
 
-const ALL_PAGES: ScanPage[] = ['builder', 'storefront', 'preview'];
-const SMALL_TEXT = 'Small text (12-14px, normal weight) needs 4.5:1 (WCAG 1.4.3).';
-
-/**
- * Known, reported accessibility failures. Each has a stable id, the axe rule, where it occurs, why it
- * fails and the suggested fix. Document-level rules are disabled on the listed pages; element
- * exceptions accept only that exact element for that rule, so every other node is still checked.
- * The `stale exceptions` tests fail when an entry no longer reproduces, so fixed issues get removed.
- * Add an entry only for a genuine app issue reported to the owner, never to make a scan pass.
- */
-const KNOWN_EXCEPTIONS: A11yException[] = [
-  {
-    id: 'A11Y-001',
-    rule: 'meta-viewport',
-    scope: 'document',
-    pages: ALL_PAGES,
-    reason: 'src/app/layout.tsx sets `maximumScale: 1`, so the viewport meta has maximum-scale=1 and pinch-zoom is blocked (WCAG 1.4.4).',
-    fix: 'Remove maximumScale from the viewport export (or set it to at least 5).',
-  },
-  {
-    id: 'A11Y-004',
-    rule: 'color-contrast',
-    scope: 'element',
-    pages: ALL_PAGES,
-    element: { selector: 'p.text-slate-500', text: 'No products available yet.' },
-    reason: `Product grid empty state (ProductGridBlock): slate-500 on slate-100, 4.34:1. ${SMALL_TEXT}`,
-    fix: 'Use text-slate-600.',
-  },
-  {
-    id: 'A11Y-005',
-    rule: 'color-contrast',
-    scope: 'element',
-    pages: ['builder'],
-    element: { selector: 'button.text-red-500', text: 'Disconnect' },
-    reason: `Builder "Disconnect" button (src/app/page.tsx): red-500 on white, 3.76:1. ${SMALL_TEXT}`,
-    fix: 'Use text-red-600 or text-red-700.',
-  },
-  {
-    id: 'A11Y-007',
-    rule: 'color-contrast',
-    scope: 'element',
-    pages: ['builder'],
-    element: { selector: 'div.text-slate-400', text: 'N/A' },
-    reason: `Manage Products "N/A" thumbnail (ProductManager.tsx): slate-400 on slate-200 at 10px, 2.07:1. ${SMALL_TEXT}`,
-    fix: 'Use text-slate-600 and at least text-xs.',
-  },
-  {
-    id: 'A11Y-008',
-    rule: 'color-contrast',
-    scope: 'element',
-    pages: ['builder'],
-    element: { selector: 'button.text-red-500[aria-haspopup="dialog"]', text: 'Delete' },
-    reason: `Manage Products "Delete" button (ProductManager.tsx): red-500 on slate-50, 3.59:1. ${SMALL_TEXT}`,
-    fix: 'Use text-red-700.',
-  },
-  {
-    id: 'A11Y-009',
-    rule: 'color-contrast',
-    scope: 'element',
-    pages: ['builder'],
-    element: { selector: '[role="tab"][data-state="inactive"]' },
-    reason: `Inactive block-settings tab (ui/tabs.tsx, text-muted-foreground on bg-muted): slate-500 on slate-100, 4.34:1. ${SMALL_TEXT}`,
-    fix: 'Darken --muted-foreground, or give inactive tab triggers text-slate-600.',
-  },
-  {
-    id: 'A11Y-010',
-    rule: 'color-contrast',
-    scope: 'element',
-    pages: ['builder'],
-    element: { selector: 'div.border-dashed.opacity-60', text: 'Drag a block here, or use the buttons above.' },
-    reason: `Empty-canvas drop hint (Canvas.tsx, opacity-60): effective #787f89 on white, 4.04:1. ${SMALL_TEXT}`,
-    fix: 'Drop opacity-60 and use text-slate-600.',
-  },
-];
 
 // The Marketplace template's Home hero (src/lib/templates.ts).
 const MARKETPLACE_HERO = 'Everything you need, delivered';
@@ -167,12 +94,24 @@ test('the app offers the theme presets the scans expect', () => {
 });
 
 test.describe('axe scan (WCAG 2.1 A and AA)', () => {
-  test('the builder with an empty store', async ({ owner }) => {
-    const { page } = owner;
-    await openBuilder(page, 0);
-    await expect(page.getByRole('region', { name: 'Choose a starting point' })).toBeVisible();
-    await expectNoViolations(page, 'builder');
-  });
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`the builder with an empty store (the template picker), in ${scheme} mode`, async ({ owner }) => {
+      const { page } = owner;
+      await page.emulateMedia({ colorScheme: scheme });
+      await openBuilder(page, 0);
+      await page.evaluate((s) => document.documentElement.classList.toggle('dark', s === 'dark'), scheme);
+      const section = page.getByRole('region', { name: 'Choose a starting point' });
+      await expect(section).toBeVisible();
+      await expect(section.getByRole('img')).toHaveCount(0);
+      await expect(section.locator('img[alt=""]').first()).toBeVisible();
+      await expectNoViolations(page, 'builder');
+      // A chip narrows the cards; the pressed chip and the one card left are scanned too.
+      await section.getByRole('button', { name: 'Beauty' }).click();
+      await expect(section.getByRole('status')).toHaveText('1 template');
+      await expect(section.getByRole('radio', { name: /^Cosmetics/ })).toBeChecked();
+      await expectNoViolations(page, 'builder');
+    });
+  }
 
   test('the builder with a Newsletter block on the canvas', async ({ owner }) => {
     const { page, api } = owner;
@@ -228,16 +167,20 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
     await expectNoViolations(page, 'builder');
   });
 
-  test('the builder with the template picker dialog open', async ({ owner }) => {
-    const { page, api } = owner;
-    await seedMixedStore(api);
-    await openBuilder(page, 5);
-    await page.getByRole('button', { name: 'Start from template' }).click();
-    const dialog = page.getByRole('alertdialog', { name: 'Replace your current store?' });
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole('radio', { name: /^Marketplace/ })).toBeChecked();
-    await expectNoViolations(page, 'builder');
-  });
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`the builder with the template picker dialog open, in ${scheme} mode`, async ({ owner }) => {
+      const { page, api } = owner;
+      await seedMixedStore(api);
+      await page.emulateMedia({ colorScheme: scheme });
+      await openBuilder(page, 5);
+      await page.evaluate((s) => document.documentElement.classList.toggle('dark', s === 'dark'), scheme);
+      await page.getByRole('button', { name: 'Start from template' }).click();
+      const dialog = page.getByRole('alertdialog', { name: 'Replace your current store?' });
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByRole('radio', { name: /^Marketplace/ })).toBeChecked();
+      await expectNoViolations(page, 'builder');
+    });
+  }
 
   test('the builder with the delete-page confirmation open', async ({ owner }) => {
     const { page, api } = owner;
@@ -516,7 +459,7 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
     const { page, api, publicKey } = owner;
     await openBuilder(page, 0);
     await page.getByRole('region', { name: 'Choose a starting point' }).getByRole('button', { name: 'Apply' }).click();
-    await expect.poll(async () => (await api.readDraft()).components.length).toBe(5);
+    await expect.poll(async () => (await api.readDraft()).components.length).toBe(7);
     await api.publish();
     await page.goto(`/store/${publicKey}`);
     await waitForStorefront(page, MARKETPLACE_HERO);

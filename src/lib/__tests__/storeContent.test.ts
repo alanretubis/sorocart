@@ -11,6 +11,7 @@ import {
   MAX_ROW_LIMIT,
   MAX_URL,
   createComponent,
+  isBundledMediaPath,
   normalizeComponents,
   normalizeNavigation,
   normalizePages,
@@ -1159,5 +1160,85 @@ describe('newsletter fields', () => {
 
   test('validateContent accepts a newsletter on an extra page', () => {
     expect(validateContent({ layout: [], pages: [{ id: 'p1', title: 'News', slug: 'news', components: [block()] }] }).ok).toBe(true);
+  });
+});
+
+describe('bundled media folder', () => {
+  const heroWith = (imageUrl: string) =>
+    ({ id: 'h', position: 0, type: 'HERO', props: { title: 'T', subtitle: '', buttonLabel: 'Go', buttonLink: null, align: 'center', imageUrl } }) as StoreComponent;
+  const galleryWith = (imageUrl: string) =>
+    ({ id: 'g', position: 0, type: 'GALLERY', props: { heading: '', columns: 3, images: [{ id: 'i1', imageUrl, alt: 'a' }] } }) as StoreComponent;
+  const railWith = (imageUrl: string) =>
+    ({
+      id: 'r',
+      position: 0,
+      type: 'PROMO_RAIL',
+      props: { heading: '', cards: [{ id: 'c1', heading: 'C', subline: '', imageUrl, finePrint: '', background: '#e0f2fe', link: null }] },
+    }) as StoreComponent;
+
+  test('accepts /media/clothing/hero.svg', () => {
+    expect(safeImageSrc('/media/clothing/hero.svg')).toBe('/media/clothing/hero.svg');
+    expect(isBundledMediaPath('/media/clothing/hero.svg')).toBe(true);
+  });
+
+  test('accepts /media/retail/product-3.svg', () => {
+    expect(safeImageSrc('/media/retail/product-3.svg')).toBe('/media/retail/product-3.svg');
+  });
+
+  const hostile: [string, string][] = [
+    ['dot-dot segment', '/media/../x.svg'],
+    ['encoded dot-dot', '/media/%2e%2e/x.svg'],
+    ['protocol-relative', '//evil.test/media/a.svg'],
+    ['sibling folder', '/mediax/a.svg'],
+    ['query', '/media/a.svg?x=1'],
+    ['fragment', '/media/a.svg#f'],
+    ['backslash', '/media\\a.svg'],
+    ['leading space', ' /media/a.svg'],
+    ['trailing space', '/media/a.svg '],
+    ['not svg', '/media/a.png'],
+    ['no file', '/media/'],
+    ['empty name', '/media/.svg'],
+    ['uppercase folder', '/MEDIA/a.svg'],
+    ['uppercase name', '/media/A.svg'],
+    ['extra dot', '/media/a.b.svg'],
+    ['empty segment', '/media//a.svg'],
+  ];
+  for (const [name, path] of hostile) {
+    test(`refuses ${name}: ${JSON.stringify(path)}`, () => {
+      expect(isBundledMediaPath(path)).toBe(false);
+      expect(safeImageSrc(path)).toBeNull();
+    });
+  }
+
+  test('a bundled path longer than MAX_URL is refused', () => {
+    const long = `/media/${'a'.repeat(MAX_URL)}.svg`;
+    expect(long.length).toBeGreaterThan(MAX_URL);
+    expect(safeImageSrc(long)).toBeNull();
+    const exact = `/media/${'a'.repeat(MAX_URL - '/media/.svg'.length)}.svg`;
+    expect(exact.length).toBe(MAX_URL);
+    expect(safeImageSrc(exact)).toBe(exact);
+  });
+
+  test('still refuses javascript: and data: addresses', () => {
+    expect(safeImageSrc('javascript:alert(1)')).toBeNull();
+    expect(safeImageSrc('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>')).toBeNull();
+  });
+
+  test('safeHref still refuses a bundled path', () => {
+    expect(safeHref('/media/a.svg')).toBeNull();
+  });
+
+  test('a Gallery, Hero and Promo card with a bundled path validate', () => {
+    const p = '/media/clothing/hero.svg';
+    expect(validateContent({ layout: [heroWith(p)] }).ok).toBe(true);
+    expect(validateContent({ layout: [galleryWith(p)] }).ok).toBe(true);
+    expect(validateContent({ layout: [railWith(p)] }).ok).toBe(true);
+  });
+
+  test('a hostile bundled path is reported unsafe with the existing messages', () => {
+    const p = '/media/../x.svg';
+    expect(validateContent({ layout: [heroWith(p)] })).toEqual({ ok: false, error: 'layout: hero image address is unsafe' });
+    expect(validateContent({ layout: [galleryWith(p)] })).toEqual({ ok: false, error: 'layout: gallery image address is unsafe' });
+    expect(validateContent({ layout: [railWith(p)] })).toEqual({ ok: false, error: 'layout: promo card image address is unsafe' });
   });
 });

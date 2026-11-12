@@ -1,6 +1,8 @@
 # Richer UI, Templates and Store Identity: Proposal
 
-> **Status:** Proposal for approval. Nothing here is built. Once approved, each branch below gets a design and a task-level implementation plan in the same format as the earlier plans.
+> **Status:** The template and starter-media parts are built by `feature/store-type-templates` (decision 1 was settled as bundled original art, drawn in code); the rest (the builder image picker and uploads, rich UI polish and store identity) is still open.
+>
+> **Original status:** Proposal for approval. Nothing here is built. Once approved, each branch below gets a design and a task-level implementation plan in the same format as the earlier plans.
 
 **Goal:** Make stores look finished and feel alive out of the box: a richer visual finish (depth and motion), ready-made starting points for common kinds of store with real imagery, and a proper store identity (name, logo and the rest) that shows up everywhere a shopper meets the store.
 

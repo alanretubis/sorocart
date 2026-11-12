@@ -1,7 +1,13 @@
-import { render, screen } from '@testing-library/react';
+import { useState } from 'react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'sonner';
 import { ProductManager } from '@/components/builder/ProductManager';
 import { ProductDTO } from '@/types/product';
+
+jest.mock('sonner', () => ({ ...jest.requireActual('sonner'), toast: jest.fn() }));
+const mockToast = jest.mocked(toast);
+beforeEach(() => mockToast.mockClear());
 
 const product: ProductDTO = {
   id: 'p1',
@@ -65,4 +71,117 @@ test('a failed delete shows an alert', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
   await userEvent.click(await screen.findByRole('button', { name: 'Delete product' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Could not delete');
+});
+
+// ---- Remove sample products ----
+
+const named = (id: string, name: string): ProductDTO => ({ ...product, id, name });
+
+const mixed = (): ProductDTO[] => [
+  named('s1', 'Sample: Shirt'),
+  named('o1', 'Mug'),
+  named('s2', 'Sample: Socks'),
+  named('o2', 'sample: x'),
+  named('o3', 'Sampler'),
+  named('o4', 'My Sample: x'),
+  named('s3', 'Sample: Hat'),
+];
+
+// Removes from its own list, as the page's useProducts does, so the button can disappear.
+function SamplesHarness({ initial, remove }: { initial: ProductDTO[]; remove: (id: string) => Promise<void> }) {
+  const [products, setProducts] = useState(initial);
+  return (
+    <ProductManager
+      products={products}
+      isLoading={false}
+      addProduct={jest.fn()}
+      removeProduct={async (id) => {
+        await remove(id);
+        setProducts((prev) => prev.filter((p) => p.id !== id));
+      }}
+    />
+  );
+}
+
+const removeSamplesButton = () => screen.queryByRole('button', { name: 'Remove sample products' });
+
+test('the Remove sample products button appears only with sample products', () => {
+  const { rerender } = render(
+    <ProductManager products={[product, named('o2', 'sample: x'), named('o3', 'Sampler'), named('o4', 'My Sample: x')]} isLoading={false} addProduct={jest.fn()} removeProduct={jest.fn()} />,
+  );
+  expect(removeSamplesButton()).not.toBeInTheDocument();
+  rerender(<ProductManager products={[product, named('s1', 'Sample: Shirt')]} isLoading={false} addProduct={jest.fn()} removeProduct={jest.fn()} />);
+  expect(removeSamplesButton()).toBeInTheDocument();
+  rerender(<ProductManager products={[]} isLoading={false} addProduct={jest.fn()} removeProduct={jest.fn()} />);
+  expect(removeSamplesButton()).not.toBeInTheDocument();
+});
+
+test('the dialog names the count and says only "Sample: " products go', async () => {
+  render(<SamplesHarness initial={mixed()} remove={jest.fn().mockResolvedValue(undefined)} />);
+  await userEvent.click(removeSamplesButton()!);
+  const dialog = await screen.findByRole('alertdialog', { name: 'Remove 3 sample products?' });
+  expect(dialog).toHaveTextContent('Only products whose names start with "Sample: " are deleted. Your other products stay.');
+});
+
+test('confirming removes exactly the "Sample: " products, in order, keeps others, toasts and focuses the heading', async () => {
+  const remove = jest.fn().mockResolvedValue(undefined);
+  render(<SamplesHarness initial={mixed()} remove={remove} />);
+  await userEvent.click(removeSamplesButton()!);
+  await userEvent.click(await screen.findByRole('button', { name: 'Remove 3 sample products' }));
+  await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Removed 3 sample products'));
+  expect(remove.mock.calls.map((c) => c[0])).toEqual(['s1', 's2', 's3']);
+  for (const name of ['Mug', 'sample: x', 'Sampler', 'My Sample: x']) expect(screen.getByText(name)).toBeInTheDocument();
+  expect(screen.queryByText(/^Sample: /)).not.toBeInTheDocument();
+  expect(removeSamplesButton()).not.toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Manage Products' })).toHaveFocus();
+});
+
+test('a failing removal continues with the rest and reports the failures', async () => {
+  const remove = jest.fn((id: string) => (id === 's2' ? Promise.reject(new Error('nope')) : Promise.resolve()));
+  render(<SamplesHarness initial={mixed()} remove={remove} />);
+  await userEvent.click(removeSamplesButton()!);
+  await userEvent.click(await screen.findByRole('button', { name: 'Remove 3 sample products' }));
+  await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Removed 2 sample products. 1 sample product could not be removed.'));
+  expect(remove).toHaveBeenCalledTimes(3);
+  expect(screen.getByText('Sample: Socks')).toBeInTheDocument();
+  expect(removeSamplesButton()).toBeInTheDocument();
+});
+
+test('one sample product is named in the singular', async () => {
+  render(<SamplesHarness initial={[product, named('s1', 'Sample: Shirt')]} remove={jest.fn().mockResolvedValue(undefined)} />);
+  await userEvent.click(removeSamplesButton()!);
+  await screen.findByRole('alertdialog', { name: 'Remove 1 sample product?' });
+  await userEvent.click(screen.getByRole('button', { name: 'Remove 1 sample product' }));
+  await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Removed 1 sample product'));
+});
+
+test('cancel removes nothing', async () => {
+  const remove = jest.fn().mockResolvedValue(undefined);
+  render(<SamplesHarness initial={mixed()} remove={remove} />);
+  const trigger = removeSamplesButton()!;
+  await userEvent.click(trigger);
+  await screen.findByRole('alertdialog');
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(remove).not.toHaveBeenCalled();
+  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  expect(screen.getAllByText(/^Sample: /)).toHaveLength(3);
+  expect(trigger).toHaveFocus();
+});
+
+test('the Remove sample products button is disabled while removal runs, and enabled again after a failure', async () => {
+  let release: () => void = () => undefined;
+  const first = new Promise<void>((_resolve, reject) => {
+    release = () => reject(new Error('nope'));
+  });
+  const remove = jest.fn().mockReturnValueOnce(first).mockResolvedValue(undefined);
+  render(<SamplesHarness initial={mixed()} remove={remove} />);
+  await userEvent.click(removeSamplesButton()!);
+  await userEvent.click(await screen.findByRole('button', { name: 'Remove 3 sample products' }));
+  await waitFor(() => expect(remove).toHaveBeenCalledTimes(1));
+  expect(removeSamplesButton()).toBeDisabled();
+  release();
+  await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Removed 2 sample products. 1 sample product could not be removed.'));
+  // The one that failed is still there, and the button works again.
+  expect(removeSamplesButton()).toBeEnabled();
+  expect(remove).toHaveBeenCalledTimes(3);
 });

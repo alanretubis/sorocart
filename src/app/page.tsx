@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { SunIcon, MoonIcon } from '@heroicons/react/24/outline';
+import { toast } from 'sonner';
 
 import { useAuthStore } from '@/store/authStore';
 import { useStellarWallet } from '@/hooks/useStellarWallet';
@@ -16,6 +17,8 @@ import { PublishPanel } from '@/components/builder/PublishPanel';
 import { NavigationEditor } from '@/components/builder/NavigationEditor';
 import { PageManager } from '@/components/builder/PageManager';
 import { StartingPoint, isEmptyDraft } from '@/components/builder/StartingPoint';
+import type { ApplyOptions } from '@/components/builder/TemplatePicker';
+import type { SampleProduct } from '@/lib/templates';
 import { Toaster } from '@/components/ui/sonner';
 import { HOME_PAGE_ID } from '@/lib/storeContent';
 import { StoreComponent, StoreDraft } from '@/types/store';
@@ -109,10 +112,77 @@ export default function Home() {
   const draftReady = !layoutHook.isLoading && !layoutHook.loadError;
   const editingHeading = useRef<HTMLHeadingElement>(null);
 
+  // Samples are offered only into a loaded store with no products, so they
+  // never duplicate or mix with the owner's own.
+  const canAddSamples = draftReady && !productsHook.isLoading && productsHook.products.length === 0;
+
+  // True while sample products are being created, so a second Apply (or a
+  // double click) cannot create them twice.
+  const addingSamples = useRef(false);
+  // The wallet connected now, read by addSamples between awaits: samples for
+  // one wallet must never land in another's store.
+  const currentKey = useRef(publicKey);
+  currentKey.current = publicKey;
+
+  // Creates the applied template's samples after the draft is saved, so a
+  // failure never blocks the template. The server is asked first: the list on
+  // screen may be stale, and samples must never mix with the owner's products.
+  // Best effort: every sample is tried, nothing is rolled back, and the owner
+  // is told plainly what happened.
+  const addSamples = async (owner: string, samples: readonly SampleProduct[]) => {
+    addingSamples.current = true;
+    try {
+      let existing: unknown;
+      try {
+        const res = await fetch(`/api/store/products?publicKey=${owner}`);
+        existing = res.ok ? ((await res.json()) as { products?: unknown }).products : undefined;
+      } catch {
+        existing = undefined;
+      }
+      if (currentKey.current !== owner) {
+        toast('Sample products were not added because you switched wallets.');
+        return;
+      }
+      if (!Array.isArray(existing)) {
+        toast('Template applied, but sample products could not be added.');
+        return;
+      }
+      if (existing.length > 0) {
+        toast('Template applied. Sample products were not added because your store already has products.');
+        return;
+      }
+      let failed = 0;
+      for (let i = 0; i < samples.length; i++) {
+        if (currentKey.current !== owner) {
+          const added = i - failed;
+          toast(
+            added === 0
+              ? 'Sample products were not added because you switched wallets.'
+              : `Added ${added} of ${samples.length} sample products before you switched wallets. The rest were not added.`,
+          );
+          return;
+        }
+        try {
+          await productsHook.addProduct(samples[i]);
+        } catch {
+          failed += 1;
+        }
+      }
+      if (failed > 0) toast('Template applied, but some sample products could not be added.');
+      else toast(`Added ${samples.length} sample ${samples.length === 1 ? 'product' : 'products'}`);
+    } finally {
+      addingSamples.current = false;
+    }
+  };
+
   // A template replaces the whole draft in one update, so it is one save.
-  const applyTemplate = (next: StoreDraft) => {
+  const applyTemplate = (next: StoreDraft, options: ApplyOptions) => {
     layoutHook.updateDraft({ components: next.components, theme: next.theme, pages: next.pages, navigation: next.navigation });
     setSelectedPageId(HOME_PAGE_ID);
+    if (options.withSamples && canAddSamples && options.samples.length > 0 && publicKey) {
+      if (addingSamples.current) toast('Sample products are still being added. Try again in a moment.');
+      else void addSamples(publicKey, options.samples);
+    }
   };
 
   const handleCanvasChange = (components: StoreComponent[]) => {
@@ -273,13 +343,13 @@ export default function Home() {
                       isSaving={layoutHook.isSaving}
                       onSave={() => { void layoutHook.flushSaves(); }}
                     />
-                    {storeIsEmpty && <StartingPoint ready={draftReady} isEmpty onApply={applyTemplate} focusAfterApply={editingHeading} />}
+                    {storeIsEmpty && <StartingPoint ready={draftReady} isEmpty onApply={applyTemplate} canAddSamples={canAddSamples} focusAfterApply={editingHeading} />}
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                       <h3 ref={editingHeading} tabIndex={-1} className="text-lg font-semibold text-slate-800 dark:text-white focus:outline-none">
                         Editing: {activePage ? activePage.title : 'Home'}
                       </h3>
                       {!storeIsEmpty && (
-                        <StartingPoint ready={draftReady} isEmpty={false} onApply={applyTemplate} focusAfterApply={editingHeading} />
+                        <StartingPoint ready={draftReady} isEmpty={false} onApply={applyTemplate} canAddSamples={canAddSamples} focusAfterApply={editingHeading} />
                       )}
                     </div>
                   </>

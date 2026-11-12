@@ -8,19 +8,31 @@ import { DEFAULT_THEME } from '@/lib/themePresets';
 import { StoreComponent, StoreDraft, StorePage } from '@/types/store';
 import { SETTINGS_COLLAPSED_STORAGE_KEY } from '@/hooks/useCollapsedPreference';
 import { SIDEBAR_COLLAPSED_STORAGE_KEY } from '@/hooks/useSidebarCollapsedPreference';
+import type { UseProductsResult } from '@/hooks/useProducts';
+import { STORE_TEMPLATES } from '@/lib/templates';
+import type { SampleProduct } from '@/lib/templates';
+import { ProductDTO } from '@/types/product';
 
 const KEY = 'GPAGETEST' + 'A'.repeat(47);
 
+// Each test renders the whole builder and clicks through it with userEvent,
+// which takes 3-5 s on a loaded machine; the 5 s default timed out under load.
+jest.setTimeout(20_000);
+
 jest.mock('sonner', () => ({ ...jest.requireActual('sonner'), toast: jest.fn() }));
+// The connected wallet; a test may switch it mid-flow.
+let mockPublicKey = 'GPAGETEST' + 'A'.repeat(47);
 jest.mock('@/store/authStore', () => {
-  const state = () => ({ publicKey: 'GPAGETEST' + 'A'.repeat(47), isConnected: true });
+  const state = () => ({ publicKey: mockPublicKey, isConnected: true });
   return { useAuthStore: Object.assign(state, { persist: { rehydrate: () => undefined } }) };
 });
 jest.mock('@/hooks/useStellarWallet', () => ({
   useStellarWallet: () => ({ connectFreighter: jest.fn(), handleDisconnect: jest.fn(), isLoading: false, error: null }),
 }));
+// What useProducts returns; a test replaces it to control products and creates.
+let mockProducts: UseProductsResult = { products: [], isLoading: false, addProduct: jest.fn(), removeProduct: jest.fn() };
 jest.mock('@/hooks/useProducts', () => ({
-  useProducts: () => ({ products: [], isLoading: false, addProduct: jest.fn(), removeProduct: jest.fn() }),
+  useProducts: () => mockProducts,
 }));
 jest.mock('@/hooks/useContactSubmissionCount', () => ({
   useContactSubmissionCount: () => ({ count: 0, isLoading: false }),
@@ -66,6 +78,8 @@ const layout = (over: { components?: StoreComponent[]; pages?: StorePage[]; isLo
 beforeEach(() => {
   mockLayout.mockReset();
   mockToast.mockClear();
+  mockProducts = { products: [], isLoading: false, addProduct: jest.fn(), removeProduct: jest.fn() };
+  mockPublicKey = KEY;
 });
 
 const noStartingPoint = () => {
@@ -93,6 +107,8 @@ test('a loaded empty store shows the picker; Apply saves once, focuses the Editi
   layout({ updateDraft });
   render(<Home />);
   expect(screen.getByRole('heading', { name: 'Choose a starting point' })).toBeInTheDocument();
+  // Marketplace offers sample products; unticked, so the only toast is the template's.
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Add sample products' }));
   await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
   expect(updateDraft).toHaveBeenCalledTimes(1);
   const saved: Partial<StoreDraft> = updateDraft.mock.calls[0][0];
@@ -108,6 +124,8 @@ test('a loaded store with content offers Start from template, and confirming foc
   render(<Home />);
   expect(screen.queryByRole('heading', { name: 'Choose a starting point' })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Start from template' }));
+  // Marketplace offers sample products; unticked, so the only toast is the template's.
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Add sample products' }));
   await userEvent.click(screen.getByRole('button', { name: 'Replace store' }));
   expect(updateDraft).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
@@ -369,4 +387,208 @@ test('wide: Edit on a block reveals a collapsed settings pane and focuses its he
   await userEvent.click(screen.getByRole('button', { name: 'Add Hero' }));
   expect(settingsPane()).toHaveAttribute('hidden');
   expect(screen.getByRole('button', { name: 'Show settings panel' })).toBeInTheDocument();
+});
+
+// ---- Sample products ----
+
+// A real template that carries sample products: Retail and its eight samples.
+const withSamples = STORE_TEMPLATES.find((t) => t.id === 'retail')!;
+const SAMPLES = withSamples.sampleProducts;
+
+const existing: ProductDTO = { id: 'p1', name: 'Mug', description: null, priceAmount: 5, priceAssetCode: 'XLM', imageUrl: null, inventory: 3, lowStockThreshold: 1 };
+
+const fetchMock = jest.fn();
+const serverHas = (products: ProductDTO[]) =>
+  fetchMock.mockResolvedValue({ ok: true, json: async () => ({ products }) });
+
+const realFetch = globalThis.fetch;
+beforeEach(() => {
+  fetchMock.mockReset();
+  globalThis.fetch = fetchMock as unknown as typeof fetch;
+});
+afterEach(() => {
+  globalThis.fetch = realFetch;
+});
+
+const sampleBox = () => screen.queryByRole('checkbox', { name: 'Add sample products' });
+
+async function applyWithSamples(ticked = true) {
+  await userEvent.click(screen.getByRole('radio', { name: /^Retail/ }));
+  if (!ticked) await userEvent.click(sampleBox()!);
+  await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+}
+
+test('with samples ticked and no products on the server, addProduct is called once per sample in order', async () => {
+  const updateDraft = jest.fn();
+  const addProduct = jest.fn().mockResolvedValue(undefined);
+  mockProducts = { ...mockProducts, addProduct };
+  serverHas([]);
+  layout({ updateDraft });
+  render(<Home />);
+  await applyWithSamples();
+  await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Added 8 sample products'));
+  expect(updateDraft).toHaveBeenCalledTimes(1);
+  expect(fetchMock).toHaveBeenCalledWith(`/api/store/products?publicKey=${KEY}`);
+  expect(addProduct.mock.calls.map((c) => c[0])).toEqual(SAMPLES);
+  expect(mockToast).toHaveBeenCalledWith('Template applied');
+});
+
+test('samples are not added when the box is unticked', async () => {
+  const addProduct = jest.fn().mockResolvedValue(undefined);
+  mockProducts = { ...mockProducts, addProduct };
+  serverHas([]);
+  layout({});
+  render(<Home />);
+  await applyWithSamples(false);
+  expect(mockToast).toHaveBeenCalledWith('Template applied');
+  await act(async () => undefined);
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(addProduct).not.toHaveBeenCalled();
+});
+
+test.each([
+  ['products exist', { products: [existing], isLoading: false }],
+  ['products are loading', { products: [], isLoading: true }],
+])('samples are not offered or added when %s', async (_name, state) => {
+  const addProduct = jest.fn().mockResolvedValue(undefined);
+  mockProducts = { ...mockProducts, ...state, addProduct };
+  serverHas([]);
+  layout({});
+  render(<Home />);
+  await userEvent.click(screen.getByRole('radio', { name: /^Retail/ }));
+  expect(sampleBox()).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+  await act(async () => undefined);
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(addProduct).not.toHaveBeenCalled();
+});
+
+test('samples are not added when the server check finds products, and the owner is told', async () => {
+  const updateDraft = jest.fn();
+  const addProduct = jest.fn().mockResolvedValue(undefined);
+  mockProducts = { ...mockProducts, addProduct };
+  serverHas([existing]);
+  layout({ updateDraft });
+  render(<Home />);
+  await applyWithSamples();
+  await waitFor(() =>
+    expect(mockToast).toHaveBeenCalledWith('Template applied. Sample products were not added because your store already has products.'),
+  );
+  expect(updateDraft).toHaveBeenCalledTimes(1);
+  expect(addProduct).not.toHaveBeenCalled();
+});
+
+test.each([
+  ['the request rejects', () => fetchMock.mockRejectedValue(new Error('offline'))],
+  ['the server answers an error', () => fetchMock.mockResolvedValue({ ok: false, json: async () => ({ error: 'Internal Server Error' }) })],
+  ['the answer has no product list', () => fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) })],
+])('samples are not added when the server check fails (%s), and the owner is told', async (_name, fail) => {
+  const updateDraft = jest.fn();
+  const addProduct = jest.fn().mockResolvedValue(undefined);
+  mockProducts = { ...mockProducts, addProduct };
+  fail();
+  layout({ updateDraft });
+  render(<Home />);
+  await applyWithSamples();
+  await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Template applied, but sample products could not be added.'));
+  expect(updateDraft).toHaveBeenCalledTimes(1);
+  expect(addProduct).not.toHaveBeenCalled();
+});
+
+test('a rejecting addProduct still applies the template, tries the rest and shows the failure toast', async () => {
+  const updateDraft = jest.fn();
+  const addProduct = jest.fn((p: SampleProduct) => (p.name === SAMPLES[1].name ? Promise.reject(new Error('nope')) : Promise.resolve()));
+  mockProducts = { ...mockProducts, addProduct };
+  serverHas([]);
+  layout({ updateDraft });
+  render(<Home />);
+  await applyWithSamples();
+  await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Template applied, but some sample products could not be added.'));
+  expect(updateDraft).toHaveBeenCalledTimes(1);
+  expect(addProduct).toHaveBeenCalledTimes(SAMPLES.length);
+  expect(mockToast).not.toHaveBeenCalledWith(expect.stringMatching(/^Added/));
+});
+
+test('a second Apply while the samples are being created adds nothing more', async () => {
+  let release: () => void = () => undefined;
+  const first = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const addProduct = jest.fn().mockReturnValueOnce(first).mockResolvedValue(undefined);
+  mockProducts = { ...mockProducts, addProduct };
+  serverHas([]);
+  layout({});
+  render(<Home />);
+  await applyWithSamples();
+  await waitFor(() => expect(addProduct).toHaveBeenCalledTimes(1));
+  // The mocked draft stays empty, so the picker is still there to apply again.
+  await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+  await act(async () => {
+    release();
+  });
+  await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Added 8 sample products'));
+  expect(addProduct).toHaveBeenCalledTimes(SAMPLES.length);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  // The skipped Apply says why no samples came from it.
+  expect(mockToast).toHaveBeenCalledWith('Sample products are still being added. Try again in a moment.');
+});
+
+test('one sample product is announced in the singular', async () => {
+  const one = jest.replaceProperty(withSamples, 'sampleProducts', [SAMPLES[0]]);
+  try {
+    const addProduct = jest.fn().mockResolvedValue(undefined);
+    mockProducts = { ...mockProducts, addProduct };
+    serverHas([]);
+    layout({});
+    render(<Home />);
+    await applyWithSamples();
+    await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Added 1 sample product'));
+    expect(addProduct).toHaveBeenCalledTimes(1);
+  } finally {
+    one.restore();
+  }
+});
+
+test('switching wallets while samples are being added stops adding them, and the owner is told', async () => {
+  let release: () => void = () => undefined;
+  const first = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const addProduct = jest.fn().mockReturnValueOnce(first).mockResolvedValue(undefined);
+  mockProducts = { ...mockProducts, addProduct };
+  serverHas([]);
+  layout({});
+  const { rerender } = render(<Home />);
+  await applyWithSamples();
+  await waitFor(() => expect(addProduct).toHaveBeenCalledTimes(1));
+  mockPublicKey = 'GOTHER' + 'B'.repeat(50);
+  rerender(<Home />);
+  await act(async () => {
+    release();
+  });
+  // Only the one already under way went to the first wallet; none went to the second.
+  await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Added 1 of 8 sample products before you switched wallets. The rest were not added.'));
+  expect(addProduct).toHaveBeenCalledTimes(1);
+  expect(mockToast).not.toHaveBeenCalledWith(expect.stringMatching(/^Added \d+ sample/));
+});
+
+test('switching wallets while the server is being checked adds no samples, and the owner is told', async () => {
+  let answer: (v: unknown) => void = () => undefined;
+  fetchMock.mockReturnValue(new Promise((resolve) => {
+    answer = resolve;
+  }));
+  const addProduct = jest.fn().mockResolvedValue(undefined);
+  mockProducts = { ...mockProducts, addProduct };
+  layout({});
+  const { rerender } = render(<Home />);
+  await applyWithSamples();
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  mockPublicKey = 'GOTHER' + 'B'.repeat(50);
+  rerender(<Home />);
+  await act(async () => {
+    answer({ ok: true, json: async () => ({ products: [] }) });
+  });
+  await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Sample products were not added because you switched wallets.'));
+  expect(addProduct).not.toHaveBeenCalled();
 });
