@@ -18,6 +18,7 @@ import { GallerySettings } from './settings/GallerySettings';
 import { FooterSettings } from './settings/FooterSettings';
 import { ProductRowSettings } from './settings/ProductRowSettings';
 import { PromoRailSettings } from './settings/PromoRailSettings';
+import { NewsletterSettings } from './settings/NewsletterSettings';
 import { FaqSettings } from './settings/FaqSettings';
 import { TestimonialsSettings } from './settings/TestimonialsSettings';
 
@@ -78,6 +79,9 @@ export const BlockSettings = ({ component, pages, products = [], onChange }: Pro
       break;
     case 'CONTACT_FORM':
       fields = <ContactFormSettings component={component} pages={pages} onChange={onChange} />;
+      break;
+    case 'NEWSLETTER':
+      fields = <NewsletterSettings component={component} onChange={onChange} />;
       break;
   }
 

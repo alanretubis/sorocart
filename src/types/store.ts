@@ -1,4 +1,4 @@
-export type ComponentType = 'HERO' | 'PRODUCT_GRID' | 'TEXT_BLOCK' | 'CONTACT_FORM' | 'IMAGE' | 'BUTTON' | 'DIVIDER' | 'FEATURE_STRIP' | 'FAQ' | 'TESTIMONIALS' | 'NOTICE_BANNER' | 'GALLERY' | 'FOOTER' | 'PRODUCT_ROW' | 'PROMO_RAIL';
+export type ComponentType = 'HERO' | 'PRODUCT_GRID' | 'TEXT_BLOCK' | 'CONTACT_FORM' | 'IMAGE' | 'BUTTON' | 'DIVIDER' | 'FEATURE_STRIP' | 'FAQ' | 'TESTIMONIALS' | 'NOTICE_BANNER' | 'GALLERY' | 'FOOTER' | 'PRODUCT_ROW' | 'PROMO_RAIL' | 'NEWSLETTER';
 
 export type LinkTarget = { kind: 'page'; pageId: string } | { kind: 'url'; href: string };
 
@@ -122,6 +122,12 @@ export interface PromoRailProps {
   heading: string;
   cards: PromoCard[];
 }
+export interface NewsletterProps {
+  heading: string;
+  intro: string;
+  buttonLabel: string;
+  successMessage: string;
+}
 export type RowSource = 'all' | 'picked';
 export interface ProductRowProps {
   heading: string;
@@ -161,7 +167,8 @@ export type StoreComponent =
   | { id: string; position: number; type: 'GALLERY'; props: GalleryProps; layout?: BlockLayout }
   | { id: string; position: number; type: 'FOOTER'; props: FooterProps; layout?: BlockLayout }
   | { id: string; position: number; type: 'PRODUCT_ROW'; props: ProductRowProps; layout?: BlockLayout }
-  | { id: string; position: number; type: 'PROMO_RAIL'; props: PromoRailProps; layout?: BlockLayout };
+  | { id: string; position: number; type: 'PROMO_RAIL'; props: PromoRailProps; layout?: BlockLayout }
+  | { id: string; position: number; type: 'NEWSLETTER'; props: NewsletterProps; layout?: BlockLayout };
 
 export interface StoreTheme {
   primaryColor: string;

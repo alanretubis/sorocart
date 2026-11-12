@@ -17,6 +17,7 @@ import {
   GridColumns,
   ImageAspect,
   LinkTarget,
+  NewsletterProps,
   NoticeTone,
   ProductRowProps,
   PromoCard,
@@ -64,10 +65,17 @@ export const MAX_PICKED = 24;
 export const MAX_PRODUCT_ID = 64;
 export const MAX_PROMO_CARDS = 8;
 
+export const NEWSLETTER_DEFAULTS: Readonly<NewsletterProps> = {
+  heading: 'Stay in the loop',
+  intro: 'Get news about new products and offers.',
+  buttonLabel: 'Subscribe',
+  successMessage: 'Thanks for subscribing!',
+};
+
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
-const BLOCK_TYPES: ComponentType[] = ['HERO', 'PRODUCT_GRID', 'TEXT_BLOCK', 'CONTACT_FORM', 'IMAGE', 'BUTTON', 'DIVIDER', 'FEATURE_STRIP', 'FAQ', 'TESTIMONIALS', 'NOTICE_BANNER', 'GALLERY', 'FOOTER', 'PRODUCT_ROW', 'PROMO_RAIL'];
+const BLOCK_TYPES: ComponentType[] = ['HERO', 'PRODUCT_GRID', 'TEXT_BLOCK', 'CONTACT_FORM', 'IMAGE', 'BUTTON', 'DIVIDER', 'FEATURE_STRIP', 'FAQ', 'TESTIMONIALS', 'NOTICE_BANNER', 'GALLERY', 'FOOTER', 'PRODUCT_ROW', 'PROMO_RAIL', 'NEWSLETTER'];
 const isBlockType = (v: unknown): v is ComponentType => BLOCK_TYPES.includes(v as ComponentType);
 
 export const GRID_COLUMNS: readonly GridColumns[] = [2, 3, 4, 5];
@@ -151,6 +159,8 @@ export function createComponent(type: ComponentType, id: string, position: numbe
       return { id, position, type, props: { heading: '', showSearch: true } };
     case 'CONTACT_FORM':
       return { id, position, type, props: { heading: 'Contact Us', intro: '' } };
+    case 'NEWSLETTER':
+      return { id, position, type, props: { ...NEWSLETTER_DEFAULTS } };
     case 'IMAGE':
       return { id, position, type, props: { imageUrl: '', alt: '', caption: '', aspect: 'auto' } };
     case 'BUTTON':
@@ -377,6 +387,21 @@ function normalizeBase(raw: unknown, index: number): StoreComponent | null {
         type: 'FOOTER',
         props: { columns: normalizeItems(p.columns, footerColumn), copyright: str(p.copyright), backToTop: typeof p.backToTop === 'boolean' ? p.backToTop : true },
       };
+    case 'NEWSLETTER': {
+      // A missing or non-text field gets its default; text the owner cleared stays cleared.
+      const text = (v: unknown, fallback: string) => (typeof v === 'string' ? v : fallback);
+      return {
+        id,
+        position,
+        type: 'NEWSLETTER',
+        props: {
+          heading: text(p.heading, NEWSLETTER_DEFAULTS.heading),
+          intro: text(p.intro, NEWSLETTER_DEFAULTS.intro),
+          buttonLabel: text(p.buttonLabel, NEWSLETTER_DEFAULTS.buttonLabel),
+          successMessage: text(p.successMessage, NEWSLETTER_DEFAULTS.successMessage),
+        },
+      };
+    }
     case 'PROMO_RAIL':
       return { id, position, type: 'PROMO_RAIL', props: { heading: str(p.heading), cards: normalizeItems(p.cards, promoCard) } };
     case 'PRODUCT_ROW':
@@ -798,6 +823,12 @@ function checkBlocks(raw: unknown, where: string): { error: string } | { blocks:
       case 'CONTACT_FORM':
         if (tooLong(b.props.heading, MAX_TITLE)) return { error: `${where}: contact heading is too long` };
         if (tooLong(b.props.intro, MAX_SUBTITLE)) return { error: `${where}: contact intro is too long` };
+        break;
+      case 'NEWSLETTER':
+        if (tooLong(b.props.heading, MAX_TITLE)) return { error: `${where}: newsletter heading is too long` };
+        if (tooLong(b.props.intro, MAX_SUBTITLE)) return { error: `${where}: newsletter intro is too long` };
+        if (tooLong(b.props.buttonLabel, MAX_LABEL)) return { error: `${where}: newsletter button label is too long` };
+        if (tooLong(b.props.successMessage, MAX_SUBTITLE)) return { error: `${where}: newsletter success message is too long` };
         break;
     }
   }

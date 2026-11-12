@@ -33,6 +33,7 @@ model Store {
   updatedAt   DateTime @updatedAt
   products    Product[]
   contactSubmissions ContactSubmission[]
+  newsletterSubscriptions NewsletterSubscription[]
 }
 
 model Product {
@@ -58,4 +59,14 @@ model ContactSubmission {
   email     String
   message   String
   createdAt DateTime @default(now())
+}
+
+model NewsletterSubscription {
+  id        String   @id @default(cuid())
+  storeId   String
+  store     Store    @relation(fields: [storeId], references: [id])
+  email     String
+  createdAt DateTime @default(now())
+
+  @@unique([storeId, email])
 }

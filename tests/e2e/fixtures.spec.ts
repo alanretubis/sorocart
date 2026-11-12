@@ -1,5 +1,6 @@
 import { expect, generatePublicKey, requireBaseUrl, seedWallet, test, withOwner } from './fixtures';
-import { deleteOwner, ownerRowCount } from './helpers/db';
+import { deleteOwner, ownerRowCount, subscriberCount } from './helpers/db';
+import { StoreApi } from './helpers/store';
 import { contrastRatio, parseColor, sameRow } from './helpers/layout';
 import type { StoreComponent, StoreTheme } from '../../src/types/store';
 
@@ -104,6 +105,27 @@ test.describe('cleanup', () => {
       await deleteOwner(key);
       expect(await ownerRowCount(key)).toBe(0);
       await deleteOwner(key); // already gone: must not throw
+    } finally {
+      await ctx.dispose();
+      await deleteOwner(key);
+    }
+  });
+
+  test('deleteOwner removes the newsletter subscriptions with the store', async ({ playwright, baseURL }) => {
+    const key = generatePublicKey();
+    const ctx = await playwright.request.newContext({ baseURL });
+    try {
+      const api = new StoreApi(ctx, key);
+      await api.saveDraft({ components: [hero('n1', 'Newsletter store', 0)] });
+      await api.publish();
+      const res = await ctx.post('/api/store/newsletter', { data: { publicKey: key, email: 'cleanup@example.com' } });
+      expect(res.status()).toBe(201);
+      expect(await subscriberCount(key)).toBe(1);
+      // ownerRowCount counts the subscription too: user + store + subscription.
+      expect(await ownerRowCount(key)).toBe(3);
+      await deleteOwner(key);
+      expect(await subscriberCount(key)).toBe(0);
+      expect(await ownerRowCount(key)).toBe(0);
     } finally {
       await ctx.dispose();
       await deleteOwner(key);

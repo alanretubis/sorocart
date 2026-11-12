@@ -48,6 +48,7 @@ const BLOCK_NAMES: Record<ComponentType, string> = {
   FOOTER: 'footer',
   PRODUCT_ROW: 'product row',
   PROMO_RAIL: 'promo rail',
+  NEWSLETTER: 'newsletter',
 };
 
 // The droppable around the grid: a palette item dropped on it, below the

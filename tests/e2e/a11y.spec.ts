@@ -174,6 +174,24 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
     await expectNoViolations(page, 'builder');
   });
 
+  test('the builder with a Newsletter block on the canvas', async ({ owner }) => {
+    const { page, api } = owner;
+    await api.saveDraft({
+      components: ordered([
+        hero('h', HERO_TITLE),
+        {
+          id: 'n1',
+          position: 0,
+          type: 'NEWSLETTER' as const,
+          props: { heading: 'Stay in the loop', intro: 'Get news about new products and offers.', buttonLabel: 'Subscribe', successMessage: 'Thanks for subscribing!' },
+        },
+      ]),
+    });
+    await openBuilder(page, 2);
+    await expect(canvasCell(page, 'Stay in the loop').getByLabel('Email address')).toBeDisabled();
+    await expectNoViolations(page, 'builder');
+  });
+
   test('the builder with a mixed-layout draft', async ({ owner }) => {
     const { page, api } = owner;
     await seedMixedStore(api);
@@ -389,6 +407,51 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
       await expect(page.getByText('A photo that is missing')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Back to top' })).toBeVisible();
       await expectNoViolations(page, 'storefront');
+    }
+  });
+
+  test('axe: the newsletter block has no violations in light and dark, with its messages and in the preview', async ({ owner }) => {
+    const { page, api, publicKey } = owner;
+    // Sign-ups are answered here, so the scan stores nothing (the sign-up itself is covered in newsletter.spec.ts).
+    await page.route('**/api/store/newsletter', (route) => route.fulfill({ status: 201, contentType: 'application/json', body: '{"success":true}' }));
+    const props = { heading: 'Stay in the loop', intro: 'Get news about new products and offers.', buttonLabel: 'Subscribe', successMessage: 'Thanks for subscribing!' };
+    await api.saveDraft({
+      components: ordered([
+        hero('h', HERO_TITLE),
+        { id: 'n1', position: 0, type: 'NEWSLETTER' as const, props },
+        {
+          id: 'n2',
+          position: 0,
+          type: 'NEWSLETTER' as const,
+          props: { ...props, heading: 'Dark sign-up' },
+          layout: { span: 12, minHeight: 'auto', padding: 'default', background: '#1e293b', corners: 'default' },
+        },
+      ]),
+    });
+    await api.publish();
+    const first = page.locator('form').filter({ has: page.getByLabel('Email address') }).first();
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(`/store/${publicKey}`);
+      await page.evaluate((s) => document.documentElement.classList.toggle('dark', s === 'dark'), scheme);
+      await waitForStorefront(page, HERO_TITLE);
+      await expect(page.getByRole('heading', { name: 'Dark sign-up' })).toBeVisible();
+      await expectNoViolations(page, 'storefront');
+      // The error, then the success message.
+      await first.getByLabel('Email address').fill('not-an-email');
+      await first.getByRole('button', { name: 'Subscribe' }).click();
+      await expect(page.getByRole('alert').filter({ hasText: 'Enter a valid email address.' })).toBeVisible();
+      await expectNoViolations(page, 'storefront');
+      await first.getByLabel('Email address').fill('ada@example.com');
+      await first.getByRole('button', { name: 'Subscribe' }).click();
+      await expect(page.getByRole('status').filter({ hasText: 'Thanks for subscribing!' })).toBeFocused();
+      await expectNoViolations(page, 'storefront');
+      // The preview shows the form turned off, with its note.
+      await page.goto(`/store/${publicKey}/preview`);
+      await page.evaluate((s) => document.documentElement.classList.toggle('dark', s === 'dark'), scheme);
+      await waitForStorefront(page, HERO_TITLE);
+      await expect(page.getByText('Sign-ups are turned off in the preview.')).toHaveCount(2);
+      await expectNoViolations(page, 'preview');
     }
   });
 

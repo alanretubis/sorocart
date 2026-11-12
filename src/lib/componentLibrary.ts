@@ -1,4 +1,4 @@
-import { BellRing, GalleryHorizontalEnd, CircleHelp, Image as ImageIcon, Images, LayoutGrid, Mail, Megaphone, Minus, MousePointerClick, PanelBottom, Quote, Rows3, ShoppingBag, Type, type LucideIcon } from 'lucide-react';
+import { BellRing, GalleryHorizontalEnd, CircleHelp, Image as ImageIcon, Images, LayoutGrid, Mail, MailPlus, Megaphone, Minus, MousePointerClick, PanelBottom, Quote, Rows3, ShoppingBag, Type, type LucideIcon } from 'lucide-react';
 import type { ComponentType } from '@/types/store';
 
 export type LibraryGroup = 'banners' | 'products' | 'content' | 'media' | 'forms' | 'page';
@@ -157,6 +157,15 @@ export const LIBRARY: readonly LibraryEntry[] = [
     group: 'forms',
     keywords: ['email', 'message', 'enquiry', 'inquiry'],
     icon: Mail,
+  },
+  {
+    type: 'NEWSLETTER',
+    name: 'Newsletter',
+    label: 'Add Newsletter',
+    description: 'An email sign-up form so shoppers can join your mailing list.',
+    group: 'forms',
+    keywords: ['email', 'subscribe', 'mailing list', 'signup'],
+    icon: MailPlus,
   },
 ];
 

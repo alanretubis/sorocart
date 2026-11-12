@@ -29,6 +29,7 @@ import { useSidebarCollapsedPreference } from '@/hooks/useSidebarCollapsedPrefer
 import { SETTINGS_COLLAPSED_STORAGE_KEY, useCollapsedPreference } from '@/hooks/useCollapsedPreference';
 import { useWideLayout } from '@/hooks/useWideLayout';
 import { useContactSubmissionCount } from '@/hooks/useContactSubmissionCount';
+import { useNewsletterSubscriberCount } from '@/hooks/useNewsletterSubscriberCount';
 
 export default function Home() {
   const { publicKey, isConnected } = useAuthStore();
@@ -63,6 +64,7 @@ export default function Home() {
   // every PRODUCT_GRID and PRODUCT_ROW block on the canvas and the product row's settings, so the preview stays in sync.
   const productsHook = useProducts(isConnected ? publicKey : null);
   const contactCountHook = useContactSubmissionCount(isConnected ? publicKey : null);
+  const newsletterCountHook = useNewsletterSubscriberCount(isConnected ? publicKey : null);
 
   // The page being edited. A page that is gone (deleted, or missing after the
   // draft changed) falls back to Home, so nothing ever indexes a missing page.
@@ -154,7 +156,8 @@ export default function Home() {
       <DashboardSummary
         productCount={productsHook.products.length}
         contactSubmissionCount={contactCountHook.count}
-        isLoading={contactCountHook.isLoading || productsHook.isLoading}
+        newsletterSubscriberCount={newsletterCountHook.count}
+        isLoading={contactCountHook.isLoading || newsletterCountHook.isLoading || productsHook.isLoading}
       />
       {/* Hidden until the saved layout has loaded: saving a theme before
           then would persist the not-yet-loaded (empty) components. */}
