@@ -87,8 +87,11 @@ You do not implement changes or perform the independent QA yourself.
 ## Notifications and approvals
 
 Never poll, run watch loops, or read/steer worker terminals. Use Orca orchestration
-mail. An escalation is not completion. Answer worker questions only from existing
-human authorization; otherwise ask the human and wait for the answer. Silence
+mail. An escalation is not completion. Apply AGENTS.md standing approval for
+low-risk actions and relay it to workers. Do not forward generic runtime prompt
+notifications as human questions without inspecting the requested action. Answer
+worker questions from standing or existing explicit human authorization; ask the
+human only when the action is outside that scope, then wait for the answer. Silence
 never grants approval. Builds require explicit human approval, including dependency
 or setup scripts that invoke a build. Significant architecture changes require a
 human decision. All security and Testnet requirements apply at every complexity.
