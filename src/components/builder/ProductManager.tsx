@@ -1,7 +1,9 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { ProductDTO } from '@/types/product';
+import { SAMPLE_PREFIX, isSampleProduct } from '@/lib/templates';
 import { UseProductsResult } from '@/hooks/useProducts';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -57,7 +59,16 @@ const validateLowStockThreshold = (value: string): string | null => {
   return null;
 };
 
+const sampleCount = (n: number) => `${n} sample ${n === 1 ? 'product' : 'products'}`;
+
 export const ProductManager = ({ products, isLoading, addProduct, removeProduct }: Props) => {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const removingSamples = useRef(false);
+  // Shown state for the same run, so the trigger is disabled while it lasts.
+  const [removing, setRemoving] = useState(false);
+  // Set when the dialog closes because the owner confirmed.
+  const confirmedRemove = useRef(false);
+  const samples = products.filter(isSampleProduct);
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -92,6 +103,34 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
       await removeProduct(productId);
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : 'Failed to delete product');
+    }
+  };
+
+  // Deletes only the products named as samples, one after another. A failure
+  // does not stop the rest; the toast says how many went and how many stayed.
+  const handleRemoveSamples = async () => {
+    // The trigger is disabled during a run; this guards a confirm that still slips through.
+    if (removingSamples.current) {
+      toast('Sample products are already being removed.');
+      return;
+    }
+    removingSamples.current = true;
+    setRemoving(true);
+    try {
+      const targets = samples.map((p) => p.id);
+      let failed = 0;
+      for (const id of targets) {
+        try {
+          await removeProduct(id);
+        } catch {
+          failed += 1;
+        }
+      }
+      const removed = targets.length - failed;
+      toast(failed === 0 ? `Removed ${sampleCount(removed)}` : `Removed ${sampleCount(removed)}. ${sampleCount(failed)} could not be removed.`);
+    } finally {
+      removingSamples.current = false;
+      setRemoving(false);
     }
   };
 
@@ -133,7 +172,51 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
 
   return (
     <Card className="p-6 h-fit">
-      <h3 className="font-bold text-slate-800 mb-4">Manage Products</h3>
+      {/* Takes focus after sample products are removed, since their button goes away. */}
+      <h3 ref={headingRef} tabIndex={-1} className="font-bold text-slate-800 mb-4 focus:outline-none">
+        Manage Products
+      </h3>
+
+      {samples.length > 0 && (
+        <AlertDialog
+          onOpenChange={(open) => {
+            if (open) confirmedRemove.current = false;
+          }}
+        >
+          <AlertDialogTrigger asChild>
+            <Button type="button" variant="outline" size="sm" disabled={removing} className="mb-4 w-full text-red-700 hover:text-red-800">
+              Remove sample products
+            </Button>
+          </AlertDialogTrigger>
+          <AlertDialogContent
+            onCloseAutoFocus={(e) => {
+              // Confirming removes the trigger, so focus goes to the stable heading.
+              if (!confirmedRemove.current) return;
+              e.preventDefault();
+              headingRef.current?.focus();
+            }}
+          >
+            <AlertDialogHeader>
+              <AlertDialogTitle>Remove {sampleCount(samples.length)}?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Only products whose names start with &quot;{SAMPLE_PREFIX}&quot; are deleted. Your other products stay.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                onClick={() => {
+                  confirmedRemove.current = true;
+                  void handleRemoveSamples();
+                }}
+              >
+                Remove {sampleCount(samples.length)}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
 
       {deleteError && <Alert variant="destructive" className="mb-2 text-xs">{deleteError}</Alert>}
 

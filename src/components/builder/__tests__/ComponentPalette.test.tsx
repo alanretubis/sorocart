@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { Active, DndContextProps, DragEndEvent, Over } from '@dnd-kit/core';
 import { Canvas } from '@/components/builder/Canvas';
 import { ComponentPalette } from '@/components/builder/ComponentPalette';
+import { LIBRARY } from '@/lib/componentLibrary';
 import { THEME_PRESETS } from '@/lib/themePresets';
 import { createComponent, MAX_BLOCKS } from '@/lib/storeContent';
 import { ComponentType, StoreComponent } from '@/types/store';
@@ -191,9 +192,156 @@ test('a block dropped on itself changes nothing', () => {
   expect(onChange).not.toHaveBeenCalled();
 });
 
+test.each([
+  ['Add Button', 'BUTTON'],
+  ['Add Divider', 'DIVIDER'],
+  ['Add Feature Strip', 'FEATURE_STRIP'],
+  ['Add FAQ', 'FAQ'],
+  ['Add Notice Banner', 'NOTICE_BANNER'],
+  ['Add Image Gallery', 'GALLERY'],
+  ['Add Footer', 'FOOTER'],
+  ['Add Testimonials', 'TESTIMONIALS'],
+])('the palette offers %s and adds a %s block', async (label, type) => {
+  const onAdd = jest.fn();
+  render(<ComponentPalette onAdd={onAdd} />);
+  await userEvent.click(screen.getByRole('button', { name: label }));
+  expect(onAdd).toHaveBeenCalledWith(type);
+});
+
 test('the palette offers Add Image and adds an IMAGE block', async () => {
   const onAdd = jest.fn();
   render(<ComponentPalette onAdd={onAdd} />);
   await userEvent.click(screen.getByRole('button', { name: 'Add Image' }));
   expect(onAdd).toHaveBeenCalledWith('IMAGE');
+});
+
+describe('the searchable library', () => {
+  const NAMES = ['Hero', 'Button', 'Notice Banner', 'Promo Rail', 'Product Grid', 'Product Row', 'Text Block', 'Feature Strip', 'FAQ', 'Testimonials', 'Image', 'Image Gallery', 'Contact Form', 'Newsletter', 'Divider', 'Footer'];
+
+  test('shows every component under its group heading, in group order, hiding empty groups', () => {
+    render(<ComponentPalette onAdd={jest.fn()} />);
+    const headings = screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent);
+    expect(headings).toEqual(['Banners and promos (4)', 'Products (2)', 'Content (4)', 'Media (2)', 'Forms (2)', 'Page (2)']);
+    const adds = screen.getAllByRole('button', { name: /^Add / }).map((b) => b.textContent);
+    expect(adds).toEqual(NAMES.map((n) => `Add ${n}`));
+  });
+
+  test('each item shows its icon, name and description, a drag grip named "Drag <name> onto the canvas" and a button named "Add <name>"', () => {
+    render(<ComponentPalette onAdd={jest.fn()} />);
+    for (const name of NAMES) {
+      expect(screen.getByRole('button', { name: `Drag ${name} onto the canvas` })).toBeInTheDocument();
+      const add = screen.getByRole('button', { name: `Add ${name}` });
+      const item = add.parentElement!.parentElement as HTMLElement;
+      expect(item.querySelector('svg.lucide')).not.toBeNull();
+      expect(item).toHaveTextContent(name);
+    }
+    expect(screen.getByText('A large banner with a title, subtitle and button.')).toBeInTheDocument();
+    // Every library entry shows its own description, clamped to two lines below the name row.
+    for (const entry of LIBRARY) {
+      const description = screen.getByText(entry.description);
+      expect(description).toHaveClass('text-xs', 'line-clamp-2');
+      expect(screen.getByRole('button', { name: `Add ${entry.name}` }).parentElement).not.toContainElement(description);
+    }
+  });
+
+  test('typing in the search field narrows the list and announces the count', async () => {
+    const user = userEvent.setup();
+    render(<ComponentPalette onAdd={jest.fn()} />);
+    expect(screen.getByRole('status')).toHaveTextContent('16 components');
+    await user.type(screen.getByRole('searchbox', { name: 'Search components' }), 'photo');
+    expect(screen.getByRole('status')).toHaveTextContent(/^2 components$/);
+    expect(screen.getByRole('button', { name: 'Add Image' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add Image Gallery' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add Hero' })).toBeNull();
+    expect(screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent)).toEqual(['Media (2)']);
+    await user.clear(screen.getByRole('searchbox'));
+    await user.type(screen.getByRole('searchbox'), 'zzz');
+    expect(screen.getByRole('status')).toHaveTextContent('No components match “zzz”.');
+    expect(screen.queryAllByRole('heading', { level: 4 })).toHaveLength(0);
+  });
+
+  test('clearing the search restores the list', async () => {
+    const user = userEvent.setup();
+    render(<ComponentPalette onAdd={jest.fn()} />);
+    const box = screen.getByRole('searchbox', { name: 'Search components' });
+    await user.type(box, 'photo');
+    await user.clear(box);
+    expect(screen.getAllByRole('button', { name: /^Add / })).toHaveLength(16);
+    expect(screen.getByRole('status')).toHaveTextContent('16 components');
+  });
+
+  test('search is case-insensitive and ignores surrounding spaces', async () => {
+    const user = userEvent.setup();
+    render(<ComponentPalette onAdd={jest.fn()} />);
+    await user.type(screen.getByRole('searchbox', { name: 'Search components' }), '  HERO ');
+    expect(screen.getByRole('button', { name: 'Add Hero' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/^1 component$/);
+  });
+
+  test('at the block limit every Add button is disabled and the limit message shows', () => {
+    render(<ComponentPalette onAdd={jest.fn()} atLimit />);
+    for (const name of NAMES) expect(screen.getByRole('button', { name: `Add ${name}` })).toBeDisabled();
+    expect(screen.getByText(`This page has reached the limit of ${MAX_BLOCKS} blocks.`)).toBeInTheDocument();
+  });
+
+  test('the search text is shown as text, not markup', async () => {
+    const user = userEvent.setup();
+    const { container } = render(<ComponentPalette onAdd={jest.fn()} />);
+    await user.type(screen.getByRole('searchbox', { name: 'Search components' }), '<b>x</b>');
+    expect(container.querySelector('b')).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('No components match “<b>x</b>”.');
+  });
+
+  describe('collapsible groups', () => {
+    const toggle = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name} \\(`) });
+
+    test('each heading holds a real toggle button, expanded by default, wired to its list', () => {
+      render(<ComponentPalette onAdd={jest.fn()} />);
+      for (const h of screen.getAllByRole('heading', { level: 4 })) {
+        const btn = h.querySelector('button') as HTMLButtonElement;
+        expect(btn).toHaveAttribute('type', 'button');
+        expect(btn).toHaveAttribute('aria-expanded', 'true');
+        const list = document.getElementById(btn.getAttribute('aria-controls') as string);
+        expect(list).not.toBeNull();
+        expect(h.parentElement).toContainElement(list);
+      }
+    });
+
+    test('collapsing removes the group Add buttons and grips; expanding brings them back', async () => {
+      const user = userEvent.setup();
+      render(<ComponentPalette onAdd={jest.fn()} />);
+      await user.click(toggle('Banners and promos'));
+      expect(toggle('Banners and promos')).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByRole('button', { name: 'Add Hero' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Drag Hero onto the canvas' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Add Image' })).toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent('16 components');
+      await user.click(toggle('Banners and promos'));
+      expect(screen.getByRole('button', { name: 'Add Hero' })).toBeInTheDocument();
+    });
+
+    test('searching shows matching groups expanded and disables the toggles; clearing restores the collapsed state', async () => {
+      const user = userEvent.setup();
+      render(<ComponentPalette onAdd={jest.fn()} />);
+      await user.click(toggle('Media'));
+      await user.click(toggle('Content'));
+      const box = screen.getByRole('searchbox', { name: 'Search components' });
+      await user.type(box, 'photo');
+      expect(screen.getByRole('button', { name: 'Add Image Gallery' })).toBeInTheDocument();
+      expect(toggle('Media')).toBeDisabled();
+      expect(toggle('Media')).toHaveAttribute('aria-expanded', 'true');
+      await user.clear(box);
+      expect(toggle('Media')).toHaveAttribute('aria-expanded', 'false');
+      expect(toggle('Media')).not.toBeDisabled();
+      expect(screen.queryByRole('button', { name: 'Add Image Gallery' })).toBeNull();
+      expect(toggle('Content')).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.getByRole('button', { name: 'Add Hero' })).toBeInTheDocument();
+    });
+
+    test('the search field section is sticky with an opaque background', () => {
+      render(<ComponentPalette onAdd={jest.fn()} />);
+      const section = screen.getByRole('searchbox').closest('div.sticky');
+      expect(section).toHaveClass('top-0', 'bg-card');
+    });
+  });
 });

@@ -24,22 +24,30 @@ export async function deleteOwner(publicKey: string): Promise<void> {
   const prisma = db();
   await prisma.$transaction([
     prisma.contactSubmission.deleteMany({ where: { store: { user: { publicKey } } } }),
+    // The subscription's store relation restricts deletes, so these go before the store.
+    prisma.newsletterSubscription.deleteMany({ where: { store: { user: { publicKey } } } }),
     prisma.product.deleteMany({ where: { store: { user: { publicKey } } } }),
     prisma.store.deleteMany({ where: { user: { publicKey } } }),
     prisma.user.deleteMany({ where: { publicKey } }),
   ]);
 }
 
-/** Number of rows (user, store, products, submissions) that still belong to the owner. */
+/** Number of rows (user, store, products, submissions, subscriptions) that still belong to the owner. */
 export async function ownerRowCount(publicKey: string): Promise<number> {
   const prisma = db();
-  const [users, stores, products, submissions] = await Promise.all([
+  const [users, stores, products, submissions, subscriptions] = await Promise.all([
     prisma.user.count({ where: { publicKey } }),
     prisma.store.count({ where: { user: { publicKey } } }),
     prisma.product.count({ where: { store: { user: { publicKey } } } }),
     prisma.contactSubmission.count({ where: { store: { user: { publicKey } } } }),
+    prisma.newsletterSubscription.count({ where: { store: { user: { publicKey } } } }),
   ]);
-  return users + stores + products + submissions;
+  return users + stores + products + submissions + subscriptions;
+}
+
+/** Number of newsletter subscriptions stored for the owner's store. */
+export async function subscriberCount(publicKey: string): Promise<number> {
+  return db().newsletterSubscription.count({ where: { store: { user: { publicKey } } } });
 }
 
 /** Number of users whose key starts with GTEST (leak check). */

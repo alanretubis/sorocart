@@ -47,6 +47,19 @@ export class StoreApi {
     await ok(res, 'saveDraft');
   }
 
+  /** Posts a layout as-is, with no read-merge and no success check, so a test can see the server refuse it. */
+  async saveLayoutRaw(layout: unknown): Promise<{ status: number; error: string }> {
+    const res = await this.request.post('/api/store/layout', { data: { publicKey: this.publicKey, layout } });
+    let error = '';
+    try {
+      const body: unknown = await res.json();
+      if (typeof body === 'object' && body !== null && 'error' in body) error = String((body as { error: unknown }).error);
+    } catch {
+      // not JSON
+    }
+    return { status: res.status(), error };
+  }
+
   async publish(): Promise<{ publishedAt: string }> {
     const res = await this.request.post('/api/store/published', { data: { publicKey: this.publicKey } });
     await ok(res, 'publish');

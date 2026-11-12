@@ -82,20 +82,35 @@ Note: numbered after Phase 9 but independent of Phases 7–9, so it can be built
 
 Note: depends on Phase 10 (`feature/store-customization`). Layout settings live inside the existing block JSON, so there is no schema change. The Phase 6 deployment blocker still applies.
 
-### Phase 12: Browser UI Testing (proposed)
-- `feature/browser-ui-tests`: Real-browser tests (Playwright on Chromium) that check what a shopper or owner actually sees: layout geometry, interactions with real pointer and keyboard input and accessibility scans, against an isolated test database. Screenshots are review artifacts and are never committed. UI checking runs before every commit and in CI. Plan: `docs/superpowers/plans/2026-11-05-browser-ui-testing.md`.
+### Phase 12: Browser UI Testing (done)
+- `feature/browser-ui-tests` (done): Real-browser tests (Playwright on Chromium) that check what a shopper or owner actually sees: layout geometry, interactions with real pointer and keyboard input and accessibility scans, against an isolated test database. Screenshots are review artifacts and are never committed. UI checking runs before every commit and in CI. Plan: `docs/superpowers/plans/2026-11-05-browser-ui-testing.md`.
 
-Note: proposal only, pending approval. Should land before Phase 13 so the marketplace components are built with browser tests from the start.
+Note: implemented and merged before Phase 13, so the marketplace components are built with browser tests from the start (see `docs/testing.md`).
 
 ### Phase 13: Marketplace Components (in progress)
 - `feature/image-support` (done): Image addresses on the hero and a standalone Image block.
 - `feature/product-merchandising`: Product `category`, `featured` and `compareAtPrice`; deal badges; product grid source, limit and sort.
 - `feature/store-header` (done): A header navigation style with product search and a product results page with sorting; the Marketplace template now uses it. Deferred to later branches: the department strip and "All" menu (they need product categories), filters and the "newest" sort, and the notice banner.
-- `feature/promo-cards`: Promo cards (a hero rail of tall cards, 2×2 tile cards and link cards), feature strip and a scrolling product row.
-- `feature/footer`: Store-level footer and optional hero slides.
-- `feature/marketplace-template-v2`: Rebuild the default template from the new components.
+- `feature/promo-cards`: Promo cards (2×2 tile cards and link cards).
+- `feature/footer`: Store-level footer and optional hero slides. A Footer block already exists from `feature/display-blocks`; this branch is the footer shared by every page of a store.
+- `feature/display-blocks` (done): Eight blocks that need no new data: Button, Divider, Feature strip, FAQ, Testimonials, Notice banner, Image gallery and Footer, with a shared list editor for their settings.
+- `feature/promo-rail-and-product-row` (done): A promo card rail and a product row, both scrolling sideways.
+- `feature/wide-builder-layout` (done): The builder fills the width with a searchable component library on the left and a settings panel on the right.
+- `feature/marketplace-template-v2`: Rebuild the default template from the new components. (Done: the Marketplace template was rebuilt on the new blocks by `feature/store-type-templates`.)
+- `feature/newsletter-signup` (done): A Newsletter block that stores visitor sign-ups per store, with the subscriber count on the builder Dashboard.
 
-Note: `feature/image-support` and `feature/store-header` are done; the remaining branches are a proposal only, pending approval. Depends on Phase 11. Review and plan: `docs/superpowers/plans/2026-11-05-marketplace-components-recommendation.md`.
+Note: `feature/image-support`, `feature/store-header`, `feature/wide-builder-layout`, `feature/display-blocks`, `feature/promo-rail-and-product-row` and `feature/newsletter-signup` are implemented; `feature/product-merchandising`, `feature/promo-cards` and `feature/footer` are still a proposal only, pending approval; `feature/marketplace-template-v2` is done (the Marketplace template was rebuilt on the new blocks by `feature/store-type-templates`). Depends on Phase 11. Review and plan: `docs/superpowers/plans/2026-11-05-marketplace-components-recommendation.md`.
+
+### Phase 14: Richer UI, Templates and Store Identity (partly built)
+- `feature/landing-wallet-nav` (done): A visitor landing page with template previews and a shared site header for wallet connection, address copying and disconnecting. Stored sessions load before visitor controls appear; blocked or corrupt storage falls back to the landing page. Plan: `docs/superpowers/plans/2026-11-12-landing-and-wallet-nav.md`.
+- `feature/rich-ui-polish`: A shared set of visual tokens for the storefront and the builder: an elevation scale (shadows), hover, focus and press effects on cards, buttons and links (lift, soft shadow, gentle scale), image zoom on product cards and a soft reveal as blocks scroll into view. An "Effects" choice in Store Theme (None, Subtle, Lively) lets the owner tone it down. Every effect respects `prefers-reduced-motion` and keeps text contrast.
+- `feature/store-identity`: Store name, logo, tagline, favicon and a share image per store, shown in the header navigation, the browser tab title, the published page's metadata and the web app manifest. The logo starts as an image address; uploads follow when file storage lands.
+- `feature/media-library`: Default media for new stores: a bundled set of original illustrations, and an image picker in the builder (choose from the starter set or paste an address), used by the templates and the image-based blocks.
+- `feature/store-type-templates` (built): Templates for specific kinds of store (for example fashion, electronics, food and grocery, home and living, beauty, digital goods and art), each a ready-to-edit store with its own theme, pages, blocks, copy and sample products, plus a template picker with previews and categories.
+
+Note: `feature/store-type-templates` is built (see Progress below), including the bundled starter pictures it needed, so it did not wait for `feature/media-library`. `feature/rich-ui-polish`, `feature/store-identity` and the rest of `feature/media-library` (the builder image picker, uploads) remain proposals, pending approval. Depends on Phase 13 (the new blocks and the wide builder). Store identity adds fields to `Store` (a schema change). Scope, open decisions and constraints: `docs/superpowers/plans/2026-11-11-richer-ui-templates-and-identity-proposal.md`.
+
+Progress: `feature/store-type-templates` delivers the template collection (Retail, Clothing, Cosmetics, Sports, the rebuilt Marketplace and Blank) in a picker with category chips, a first set of bundled starter pictures (original SVG art generated by `npm run media:generate`) and optional sample products that can be removed again. The rest of `feature/media-library` (an image picker in the builder, uploads), `feature/rich-ui-polish` and `feature/store-identity` remain proposals. Design: `docs/superpowers/specs/2026-11-11-store-type-templates-design.md`.
 
 ## Merge Criteria
 Every feature branch must meet the following before merging into `develop`:

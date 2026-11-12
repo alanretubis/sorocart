@@ -314,3 +314,15 @@ describe('hero background image', () => {
     expect(heroBox(container)).toHaveStyle({ backgroundColor: theme.primaryColor, color: readableTextOn(theme.primaryColor) });
   });
 });
+
+describe('a block with nothing to show', () => {
+  test('the storefront cell hides itself when the block renders nothing, and keeps its size otherwise', () => {
+    const btn = createComponent('BUTTON', 'b1', 0);
+    const { container, unmount } = renderBlock(btn);
+    expect(container.firstElementChild).toBeEmptyDOMElement();
+    expect(container.firstElementChild).toHaveClass('empty:hidden');
+    unmount();
+    const shown = renderBlock(hero());
+    expect(shown.container.firstElementChild).not.toBeEmptyDOMElement();
+  });
+});

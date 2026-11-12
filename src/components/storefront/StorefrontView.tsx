@@ -26,9 +26,11 @@ interface Props {
   navigation: StoreNavigationConfig | null;
   // When set, the product results page replaces the page blocks.
   listing?: { query: string; sort: ListingSort };
+  // True in the owner's draft preview: forms show but store nothing.
+  preview?: boolean;
 }
 
-export function StorefrontView({ components, theme, publicKey, products, productsLoading, pages, basePath, pageNotFound, activeSlug, navigation, listing }: Props) {
+export function StorefrontView({ components, theme, publicKey, products, productsLoading, pages, basePath, pageNotFound, activeSlug, navigation, listing, preview = false }: Props) {
   return (
     <div
       className={`min-h-screen w-full transition-colors duration-300 ${navigation?.style === 'sidebar' ? 'flex flex-col md:flex-row' : ''}`}
@@ -62,6 +64,7 @@ export function StorefrontView({ components, theme, publicKey, products, product
                 productsLoading={productsLoading}
                 pages={pages}
                 basePath={basePath}
+                preview={preview}
               />
             ))}
           </div>

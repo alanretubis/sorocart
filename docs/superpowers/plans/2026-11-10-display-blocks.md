@@ -123,6 +123,22 @@ Every block below is done by the same eight edits. Tasks refer to this list; eac
 - [ ] **Step 5: Run everything and look.** `npx tsc --noEmit && npm run test:ci && npm run test:e2e`; then review shots of a page using all eight blocks at desktop and phone width (never committed); fix visible problems (clipping, overflow).
 - [ ] **Step 6: Update docs:** mark the eight blocks in `docs/git-strategy.md` Phase 13 (`feature/display-blocks`), and add the blocks to the testing doc's spec list. Commit `feat: add Image gallery and Footer blocks, and document the display blocks`.
 
+### Task 6: The library at scale and Notice banner accessibility
+
+**Goal:** keep a 13 to 17 entry library usable in the 70vh left pane, and fix two accessibility notes on the Notice banner.
+
+**Files:** `src/components/builder/ComponentPalette.tsx`, `src/components/builder/NoticeBannerBlock.tsx`, their unit tests, `tests/e2e/sidebar.spec.ts`, `tests/e2e/display-blocks.spec.ts`, `tests/e2e/a11y.spec.ts`.
+
+- [ ] The search section is `sticky top-0` with an opaque card background inside the pane's own scroll, so it stays visible while the list scrolls.
+- [ ] Each group `h4` holds a `button` (`aria-expanded`, `aria-controls`) that toggles the group's list; expanded by default, local state, not persisted; the heading text shows the count, for example "Media (2)".
+- [ ] A collapsed group renders no Add buttons or grips, so they cannot be tabbed to. While a search is active matching groups show expanded, the toggles are disabled, and clearing the search restores the earlier collapsed state.
+- [ ] Accessible names, the "Add Component" `h3`, the status line and the drag exports are unchanged.
+- [ ] A banner is a plain element with `data-notice`, not a `region` landmark; tests locate it by that attribute.
+- [ ] Dismissing moves focus to the next focusable element after the banner, else the nearest preceding one, never `body` (unit and browser test).
+- [ ] The mount effect sets `data-dismissal-checked="true"` after reading storage (also when the read fails); the "still visible after reload" browser assertions wait for it first.
+- [ ] Browser tests at 1280x800: the pane scrolls the library while the search field stays at its top; collapse hides Add buttons; search expands matching groups; Tab skips a collapsed group. Review shots are looked at, never committed.
+- [ ] Commit `feat: keep the library usable at scale and make Notice banners landmark-free with managed focus`.
+
 ---
 
 ## Out of scope

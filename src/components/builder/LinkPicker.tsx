@@ -103,9 +103,9 @@ export const LinkPicker = ({ value, pages, onChange, allowNone = true, fallbackN
               Enter a full address starting with https:// or mailto:
             </p>
           )}
-          {fallbackName && safeHref(text) === null && (
+          {safeHref(text) === null && (fallbackName || allowNone) && (
             <p className="mt-1 text-xs text-amber-700">
-              Enter an address; until then this link points to {fallbackName}.
+              Enter an address; until then {fallbackName ? `this link points to ${fallbackName}` : 'there is no link'}.
             </p>
           )}
         </div>
