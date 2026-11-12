@@ -20,8 +20,10 @@ const KEY = 'GPAGETEST' + 'A'.repeat(47);
 jest.setTimeout(20_000);
 
 jest.mock('sonner', () => ({ ...jest.requireActual('sonner'), toast: jest.fn() }));
+// The connected wallet; a test may switch it mid-flow.
+let mockPublicKey = 'GPAGETEST' + 'A'.repeat(47);
 jest.mock('@/store/authStore', () => {
-  const state = () => ({ publicKey: 'GPAGETEST' + 'A'.repeat(47), isConnected: true });
+  const state = () => ({ publicKey: mockPublicKey, isConnected: true });
   return { useAuthStore: Object.assign(state, { persist: { rehydrate: () => undefined } }) };
 });
 jest.mock('@/hooks/useStellarWallet', () => ({
@@ -77,6 +79,7 @@ beforeEach(() => {
   mockLayout.mockReset();
   mockToast.mockClear();
   mockProducts = { products: [], isLoading: false, addProduct: jest.fn(), removeProduct: jest.fn() };
+  mockPublicKey = KEY;
 });
 
 const noStartingPoint = () => {
@@ -500,7 +503,7 @@ test('a rejecting addProduct still applies the template, tries the rest and show
   layout({ updateDraft });
   render(<Home />);
   await applyWithSamples();
-  await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Template applied, but some sample products could not be added'));
+  await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Template applied, but some sample products could not be added.'));
   expect(updateDraft).toHaveBeenCalledTimes(1);
   expect(addProduct).toHaveBeenCalledTimes(SAMPLES.length);
   expect(mockToast).not.toHaveBeenCalledWith(expect.stringMatching(/^Added/));
@@ -527,4 +530,65 @@ test('a second Apply while the samples are being created adds nothing more', asy
   await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Added 8 sample products'));
   expect(addProduct).toHaveBeenCalledTimes(SAMPLES.length);
   expect(fetchMock).toHaveBeenCalledTimes(1);
+  // The skipped Apply says why no samples came from it.
+  expect(mockToast).toHaveBeenCalledWith('Sample products are still being added. Try again in a moment.');
+});
+
+test('one sample product is announced in the singular', async () => {
+  const one = jest.replaceProperty(withSamples, 'sampleProducts', [SAMPLES[0]]);
+  try {
+    const addProduct = jest.fn().mockResolvedValue(undefined);
+    mockProducts = { ...mockProducts, addProduct };
+    serverHas([]);
+    layout({});
+    render(<Home />);
+    await applyWithSamples();
+    await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Added 1 sample product'));
+    expect(addProduct).toHaveBeenCalledTimes(1);
+  } finally {
+    one.restore();
+  }
+});
+
+test('switching wallets while samples are being added stops adding them, and the owner is told', async () => {
+  let release: () => void = () => undefined;
+  const first = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const addProduct = jest.fn().mockReturnValueOnce(first).mockResolvedValue(undefined);
+  mockProducts = { ...mockProducts, addProduct };
+  serverHas([]);
+  layout({});
+  const { rerender } = render(<Home />);
+  await applyWithSamples();
+  await waitFor(() => expect(addProduct).toHaveBeenCalledTimes(1));
+  mockPublicKey = 'GOTHER' + 'B'.repeat(50);
+  rerender(<Home />);
+  await act(async () => {
+    release();
+  });
+  // Only the one already under way went to the first wallet; none went to the second.
+  await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Added 1 of 8 sample products before you switched wallets. The rest were not added.'));
+  expect(addProduct).toHaveBeenCalledTimes(1);
+  expect(mockToast).not.toHaveBeenCalledWith(expect.stringMatching(/^Added \d+ sample/));
+});
+
+test('switching wallets while the server is being checked adds no samples, and the owner is told', async () => {
+  let answer: (v: unknown) => void = () => undefined;
+  fetchMock.mockReturnValue(new Promise((resolve) => {
+    answer = resolve;
+  }));
+  const addProduct = jest.fn().mockResolvedValue(undefined);
+  mockProducts = { ...mockProducts, addProduct };
+  layout({});
+  const { rerender } = render(<Home />);
+  await applyWithSamples();
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  mockPublicKey = 'GOTHER' + 'B'.repeat(50);
+  rerender(<Home />);
+  await act(async () => {
+    answer({ ok: true, json: async () => ({ products: [] }) });
+  });
+  await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Sample products were not added because you switched wallets.'));
+  expect(addProduct).not.toHaveBeenCalled();
 });

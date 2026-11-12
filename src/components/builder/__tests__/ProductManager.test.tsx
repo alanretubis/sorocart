@@ -167,3 +167,21 @@ test('cancel removes nothing', async () => {
   expect(screen.getAllByText(/^Sample: /)).toHaveLength(3);
   expect(trigger).toHaveFocus();
 });
+
+test('the Remove sample products button is disabled while removal runs, and enabled again after a failure', async () => {
+  let release: () => void = () => undefined;
+  const first = new Promise<void>((_resolve, reject) => {
+    release = () => reject(new Error('nope'));
+  });
+  const remove = jest.fn().mockReturnValueOnce(first).mockResolvedValue(undefined);
+  render(<SamplesHarness initial={mixed()} remove={remove} />);
+  await userEvent.click(removeSamplesButton()!);
+  await userEvent.click(await screen.findByRole('button', { name: 'Remove 3 sample products' }));
+  await waitFor(() => expect(remove).toHaveBeenCalledTimes(1));
+  expect(removeSamplesButton()).toBeDisabled();
+  release();
+  await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Removed 2 sample products. 1 sample product could not be removed.'));
+  // The one that failed is still there, and the button works again.
+  expect(removeSamplesButton()).toBeEnabled();
+  expect(remove).toHaveBeenCalledTimes(3);
+});

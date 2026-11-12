@@ -119,6 +119,10 @@ export default function Home() {
   // True while sample products are being created, so a second Apply (or a
   // double click) cannot create them twice.
   const addingSamples = useRef(false);
+  // The wallet connected now, read by addSamples between awaits: samples for
+  // one wallet must never land in another's store.
+  const currentKey = useRef(publicKey);
+  currentKey.current = publicKey;
 
   // Creates the applied template's samples after the draft is saved, so a
   // failure never blocks the template. The server is asked first: the list on
@@ -135,6 +139,10 @@ export default function Home() {
       } catch {
         existing = undefined;
       }
+      if (currentKey.current !== owner) {
+        toast('Sample products were not added because you switched wallets.');
+        return;
+      }
       if (!Array.isArray(existing)) {
         toast('Template applied, but sample products could not be added.');
         return;
@@ -144,14 +152,23 @@ export default function Home() {
         return;
       }
       let failed = 0;
-      for (const sample of samples) {
+      for (let i = 0; i < samples.length; i++) {
+        if (currentKey.current !== owner) {
+          const added = i - failed;
+          toast(
+            added === 0
+              ? 'Sample products were not added because you switched wallets.'
+              : `Added ${added} of ${samples.length} sample products before you switched wallets. The rest were not added.`,
+          );
+          return;
+        }
         try {
-          await productsHook.addProduct(sample);
+          await productsHook.addProduct(samples[i]);
         } catch {
           failed += 1;
         }
       }
-      if (failed > 0) toast('Template applied, but some sample products could not be added');
+      if (failed > 0) toast('Template applied, but some sample products could not be added.');
       else toast(`Added ${samples.length} sample ${samples.length === 1 ? 'product' : 'products'}`);
     } finally {
       addingSamples.current = false;
@@ -162,8 +179,9 @@ export default function Home() {
   const applyTemplate = (next: StoreDraft, options: ApplyOptions) => {
     layoutHook.updateDraft({ components: next.components, theme: next.theme, pages: next.pages, navigation: next.navigation });
     setSelectedPageId(HOME_PAGE_ID);
-    if (options.withSamples && canAddSamples && options.samples.length > 0 && publicKey && !addingSamples.current) {
-      void addSamples(publicKey, options.samples);
+    if (options.withSamples && canAddSamples && options.samples.length > 0 && publicKey) {
+      if (addingSamples.current) toast('Sample products are still being added. Try again in a moment.');
+      else void addSamples(publicKey, options.samples);
     }
   };
 

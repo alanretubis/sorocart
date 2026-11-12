@@ -97,6 +97,12 @@ describe('starter media files', () => {
       expect(svg).not.toMatch(/<script/i);
       expect(svg).not.toMatch(/\son[a-z]+\s*=/i);
       expect(svg).not.toMatch(/href\s*=/i);
+      // No links, references to other content, animation or embedded data.
+      expect(svg).not.toMatch(/<a[\s>]/i);
+      expect(svg).not.toMatch(/<use[\s>/]/i);
+      expect(svg).not.toMatch(/<animate/i);
+      expect(svg).not.toMatch(/<set[\s>/]/i);
+      expect(svg).not.toMatch(/data:/i);
       expect(svg).not.toMatch(/url\(\s*['"]?\s*(https?:|\/\/|data:)/i);
       expect(svg).not.toMatch(/foreignObject/i);
       expect(svg).not.toMatch(/<image/i);

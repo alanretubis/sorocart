@@ -117,6 +117,8 @@ async function expectTemplateApplies(page: Page, api: StoreApi, templateId: stri
     await page.reload();
     await expect(page.getByRole('heading', { name: row.heroTitle, level: 1 })).toBeVisible();
     await expect(page.getByText(/^Loading (store|products)\.\.\.$/)).toHaveCount(0);
+    // Tailwind's dark variant follows the `dark` class (darkMode: 'class'), so set it as a11y.spec.ts does.
+    await page.evaluate((s) => document.documentElement.classList.toggle('dark', s === 'dark'), scheme);
     const violations = await unexpectedViolations(page, 'storefront', STOREFRONT_EXCEPTIONS);
     expect(formatViolations(violations), `axe (${scheme})`).toEqual([]);
   }

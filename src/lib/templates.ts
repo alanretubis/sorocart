@@ -401,20 +401,21 @@ function buildCosmetics(newId: () => string): StoreDraft {
     contactIntro: "Questions about a product, ingredients or an order? Send us a message and we'll get back to you.",
     home: (l) => [
       hero(newId(), 0, 'Care for your skin, every day', 'Skincare and makeup in soft, simple routines.', { label: 'Shop now', link: l.shop }, STARTER_MEDIA.cosmetics.hero),
-      // Prompts the owner replaces: they state no claim the owner has not checked.
-      featureStrip(newId, 1, [
-        { icon: 'shield-check', title: 'Testing', text: 'Say how your products are tested, and whether animals are involved.' },
-        { icon: 'leaf', title: 'Ingredients', text: 'Tell shoppers what goes into your products and where it comes from.' },
-        { icon: 'truck', title: 'Shipping', text: 'Tell shoppers how and when their orders arrive.' },
-      ]),
-      promoRail(newId, 2, 'Shop by category', [
+      promoRail(newId, 1, 'Shop by category', [
         // Promo picture k shows promoIcon('cosmetics', k): jar, lipstick, droplet, leaf, so each category fits its picture.
         { heading: 'Creams & Balms', subline: 'Moisturisers for day and night', imageUrl: pictures[0], background: '#fce7f3', link: l.shop },
         { heading: 'Lips & Makeup', subline: 'Colour for every look', imageUrl: pictures[1], background: '#ffe4e6', link: l.shop },
         { heading: 'Facial oils', subline: 'A few drops at a time', imageUrl: pictures[2], background: '#f3e8ff', link: l.shop },
-        { heading: 'Botanicals', subline: 'Made with plant extracts', imageUrl: pictures[3], background: '#ecfccb', link: l.shop },
+        { heading: 'Botanicals', subline: 'Plant-inspired picks to browse', imageUrl: pictures[3], background: '#ecfccb', link: l.shop },
       ]),
-      productRow(newId(), 3, 'Bestsellers'),
+      productRow(newId(), 2, 'Bestsellers'),
+      // After the headed blocks, so its h3 items sit under an h2 rather than the hero's h1.
+      // Prompts the owner replaces: they state no claim the owner has not checked.
+      featureStrip(newId, 3, [
+        { icon: 'shield-check', title: 'Testing', text: 'Say how your products are tested, and whether animals are involved.' },
+        { icon: 'leaf', title: 'Ingredients', text: 'Tell shoppers what goes into your products and where it comes from.' },
+        { icon: 'truck', title: 'Shipping', text: 'Tell shoppers how and when their orders arrive.' },
+      ]),
       // Placeholder quotes: the owner replaces them with real customer words.
       testimonials(newId, 4, 'What customers say', [
         { quote: 'Replace this with a short quote from a customer about a product they use.', name: 'Customer name', place: 'Their town' },
@@ -540,7 +541,7 @@ export const STORE_TEMPLATES: readonly StoreTemplate[] = [
     id: 'cosmetics',
     name: 'Cosmetics',
     description:
-      'A soft pink beauty shop: a banner, store highlights, categories, Bestsellers, customer quotes and questions on Home, plus Shop, About and Contact pages and a header.',
+      'A soft pink beauty shop: a banner, categories, Bestsellers, store highlights, customer quotes and questions on Home, plus Shop, About and Contact pages and a header.',
     category: 'beauty',
     thumbnail: STARTER_MEDIA.cosmetics.thumb,
     // Product picture k shows MEDIA_ICONS.cosmetics[k % 5]: bottle, jar, lipstick, droplet, leaf, so each name fits its picture.

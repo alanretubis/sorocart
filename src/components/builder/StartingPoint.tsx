@@ -89,7 +89,7 @@ export const StartingPoint = ({ ready, isEmpty, onApply, canAddSamples = false, 
         <AlertDialogHeader>
           <AlertDialogTitle>Replace your current store?</AlertDialogTitle>
           <AlertDialogDescription>
-            The template replaces all your blocks, pages, navigation and theme. Your live site only changes when you publish.
+            The template replaces all your blocks, pages, navigation and theme. Your live pages only change when you publish.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <TemplatePicker

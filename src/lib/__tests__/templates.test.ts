@@ -113,6 +113,10 @@ const ICON_WORDS: Record<IconName, readonly string[]> = {
 const fitsIcon = (text: string, icon: IconName): boolean =>
   ICON_WORDS[icon].some((w) => new RegExp(`\\b${w}`).test(text.toLowerCase()));
 
+// Claims about the products themselves (how they are made, tested or certified).
+// Template copy only prompts the owner to say such things.
+const CLAIMS = /cruelty-free|\b(is|are) (natural|organic|vegan|hypoallergenic)|100%|certified|dermatolog|clinically|made with|plant extracts|non-toxic/i;
+
 const PUBLIC_DIR = path.resolve(__dirname, '../../../public');
 const onDisk = (src: string): boolean => fs.existsSync(path.join(PUBLIC_DIR, ...src.split('/').filter(Boolean)));
 
@@ -270,7 +274,7 @@ describe('marketplace', () => {
 describe.each([
   ['retail', 'general', ['HERO', 'PROMO_RAIL', 'PRODUCT_ROW', 'FEATURE_STRIP', 'NEWSLETTER', 'FOOTER']],
   ['clothing', 'fashion', ['HERO', 'PROMO_RAIL', 'PRODUCT_ROW', 'GALLERY', 'TESTIMONIALS', 'NEWSLETTER', 'FOOTER']],
-  ['cosmetics', 'beauty', ['HERO', 'FEATURE_STRIP', 'PROMO_RAIL', 'PRODUCT_ROW', 'TESTIMONIALS', 'FAQ', 'NEWSLETTER', 'FOOTER']],
+  ['cosmetics', 'beauty', ['HERO', 'PROMO_RAIL', 'PRODUCT_ROW', 'FEATURE_STRIP', 'TESTIMONIALS', 'FAQ', 'NEWSLETTER', 'FOOTER']],
   ['sports', 'sports', ['HERO', 'NOTICE_BANNER', 'PROMO_RAIL', 'PRODUCT_ROW', 'FEATURE_STRIP', 'NEWSLETTER', 'FOOTER']],
 ] as const)('%s', (id, category, homeTypes) => {
   const t = template(id);
@@ -372,8 +376,6 @@ test('the Cosmetics Home has a feature strip of owner prompts, placeholder quote
   const strip = draft.components.find((c) => c.type === 'FEATURE_STRIP');
   if (strip?.type !== 'FEATURE_STRIP') throw new Error('missing feature strip');
   expect(strip.props.items.map((i) => i.title)).toEqual(['Testing', 'Ingredients', 'Shipping']);
-  // Prompts for the owner, not claims: nothing says the products are cruelty-free or natural.
-  expect(JSON.stringify(strip.props)).not.toMatch(/\b(is|are) (cruelty-free|natural|organic|vegan)|100%|certified/i);
   const row = draft.components.find((c) => c.type === 'PRODUCT_ROW');
   expect(row?.type === 'PRODUCT_ROW' && row.props.heading).toBe('Bestsellers');
   const quotes = draft.components.find((c) => c.type === 'TESTIMONIALS');
@@ -473,6 +475,19 @@ describe.each(STORE_TEMPLATES.map((t) => [t.id, t] as const))('template %s', (_i
     const b = allIds(t.build(counter('b_')));
     expect(new Set(a).size).toBe(a.length);
     expect(a.some((id) => b.includes(id))).toBe(false);
+  });
+
+  test('its copy and samples make no product claim the owner would have to verify', () => {
+    const text = JSON.stringify([draft, t.sampleProducts]);
+    expect(text).not.toMatch(CLAIMS);
+  });
+
+  test('Home never puts a feature strip before a block with its own heading', () => {
+    // A feature strip's items are h3s; the hero's title is the h1, so an h2 must come between.
+    const firstStrip = draft.components.findIndex((c) => c.type === 'FEATURE_STRIP');
+    if (firstStrip === -1) return;
+    const before = draft.components.slice(0, firstStrip).map((c) => c.type);
+    expect(before.some((type) => !['HERO', 'NOTICE_BANNER', 'BUTTON', 'DIVIDER', 'IMAGE'].includes(type))).toBe(true);
   });
 
   test('uses only existing block types', () => {

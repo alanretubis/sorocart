@@ -187,6 +187,10 @@ test('category chips filter the template cards and the count is announced', asyn
   await expect(section.getByRole('radio', { name: /^Marketplace/ })).toBeChecked();
   // The Marketplace carries sample products, and the store has none, so the box is offered and ticked.
   await expect(section.getByRole('checkbox', { name: 'Add sample products' })).toBeChecked();
+  // The box says the samples are live at once, unlike the pages.
+  await expect(section.getByRole('checkbox', { name: 'Add sample products' })).toHaveAccessibleDescription(
+    'Sample products are added to your store straight away and show on a published store. Remove them any time in Manage Products.',
+  );
 
   await section.getByRole('button', { name: 'Apply' }).click();
   await expect(section).toBeHidden();

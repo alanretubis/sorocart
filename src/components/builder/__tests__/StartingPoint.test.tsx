@@ -134,7 +134,9 @@ test('Start from template asks first, and Cancel changes nothing', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Start from template' }));
   const dialog = screen.getByRole('alertdialog', { name: 'Replace your current store?' });
   expect(dialog).toHaveAccessibleDescription(/blocks, pages, navigation and theme/);
-  expect(dialog).toHaveAccessibleDescription(/publish/i);
+  // Only the pages wait for Publish: sample products are added straight away.
+  expect(dialog).toHaveAccessibleDescription(/Your live pages only change when you publish\./);
+  expect(dialog).not.toHaveAccessibleDescription(/live site/);
   expect(screen.getByRole('radio', { name: /Marketplace/ })).toBeChecked();
   await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();

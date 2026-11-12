@@ -195,18 +195,25 @@ export const TemplatePicker = ({
       )}
 
       {offersSamples && (
-        <div className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            id={`${uid}-samples`}
-            checked={samplesTicked}
-            disabled={disabled}
-            onChange={(e) => setSamplesTicked(e.target.checked)}
-            className="h-4 w-4 shrink-0 accent-primary cursor-pointer disabled:cursor-not-allowed"
-          />
-          <Label htmlFor={`${uid}-samples`} className="text-sm text-slate-800 cursor-pointer">
-            Add sample products
-          </Label>
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              id={`${uid}-samples`}
+              checked={samplesTicked}
+              disabled={disabled}
+              aria-describedby={`${uid}-samples-hint`}
+              onChange={(e) => setSamplesTicked(e.target.checked)}
+              className="h-4 w-4 shrink-0 accent-primary cursor-pointer disabled:cursor-not-allowed"
+            />
+            <Label htmlFor={`${uid}-samples`} className="text-sm text-slate-800 cursor-pointer">
+              Add sample products
+            </Label>
+          </div>
+          {/* Unlike the pages, products are live at once: the owner is told before applying. */}
+          <p id={`${uid}-samples-hint`} className="pl-6 text-xs text-slate-600">
+            Sample products are added to your store straight away and show on a published store. Remove them any time in Manage Products.
+          </p>
         </div>
       )}
 

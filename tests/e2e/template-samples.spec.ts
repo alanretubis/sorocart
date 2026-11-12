@@ -21,10 +21,13 @@ const productNames = async (section: Locator): Promise<string[]> => (await secti
 async function expectDialogAccessible(page: Page): Promise<void> {
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme });
+    // Tailwind's dark variant follows the `dark` class (darkMode: 'class'), so set it as a11y.spec.ts does.
+    await page.evaluate((s) => document.documentElement.classList.toggle('dark', s === 'dark'), scheme);
     const results = await new AxeBuilder({ page }).include('[role="alertdialog"]').withTags(WCAG_TAGS).analyze();
     expect(formatViolations(results.violations), `axe (${scheme})`).toEqual([]);
   }
   await page.emulateMedia({ colorScheme: 'light' });
+  await page.evaluate(() => document.documentElement.classList.remove('dark'));
 }
 
 test('the Remove sample products button deletes only "Sample: " products and keeps the owner\'s', async ({ owner }) => {

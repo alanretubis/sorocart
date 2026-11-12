@@ -1,6 +1,6 @@
 # Store-Type Templates and Starter Media: Design
 
-> **Status:** Draft for approval. Nothing here is built.
+> **Status:** Approved and built by `feature/store-type-templates`: the template collection, the picker, the bundled starter pictures and the optional sample products. The builder image picker and uploads (the rest of `feature/media-library`) are not part of this design and remain proposed.
 > **Roadmap:** `docs/git-strategy.md`, Phase 13 `feature/marketplace-template-v2` and Phase 14 `feature/store-type-templates` and `feature/media-library` (this design builds a first, small part of both).
 
 ## Intent

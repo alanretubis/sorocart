@@ -64,6 +64,8 @@ const sampleCount = (n: number) => `${n} sample ${n === 1 ? 'product' : 'product
 export const ProductManager = ({ products, isLoading, addProduct, removeProduct }: Props) => {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const removingSamples = useRef(false);
+  // Shown state for the same run, so the trigger is disabled while it lasts.
+  const [removing, setRemoving] = useState(false);
   // Set when the dialog closes because the owner confirmed.
   const confirmedRemove = useRef(false);
   const samples = products.filter(isSampleProduct);
@@ -107,20 +109,29 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
   // Deletes only the products named as samples, one after another. A failure
   // does not stop the rest; the toast says how many went and how many stayed.
   const handleRemoveSamples = async () => {
-    if (removingSamples.current) return;
-    removingSamples.current = true;
-    const targets = samples.map((p) => p.id);
-    let failed = 0;
-    for (const id of targets) {
-      try {
-        await removeProduct(id);
-      } catch {
-        failed += 1;
-      }
+    // The trigger is disabled during a run; this guards a confirm that still slips through.
+    if (removingSamples.current) {
+      toast('Sample products are already being removed.');
+      return;
     }
-    removingSamples.current = false;
-    const removed = targets.length - failed;
-    toast(failed === 0 ? `Removed ${sampleCount(removed)}` : `Removed ${sampleCount(removed)}. ${sampleCount(failed)} could not be removed.`);
+    removingSamples.current = true;
+    setRemoving(true);
+    try {
+      const targets = samples.map((p) => p.id);
+      let failed = 0;
+      for (const id of targets) {
+        try {
+          await removeProduct(id);
+        } catch {
+          failed += 1;
+        }
+      }
+      const removed = targets.length - failed;
+      toast(failed === 0 ? `Removed ${sampleCount(removed)}` : `Removed ${sampleCount(removed)}. ${sampleCount(failed)} could not be removed.`);
+    } finally {
+      removingSamples.current = false;
+      setRemoving(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -173,7 +184,7 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
           }}
         >
           <AlertDialogTrigger asChild>
-            <Button type="button" variant="outline" size="sm" className="mb-4 w-full text-red-700 hover:text-red-800">
+            <Button type="button" variant="outline" size="sm" disabled={removing} className="mb-4 w-full text-red-700 hover:text-red-800">
               Remove sample products
             </Button>
           </AlertDialogTrigger>

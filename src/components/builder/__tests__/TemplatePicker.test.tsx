@@ -203,6 +203,17 @@ test('the sample checkbox is hidden when the chosen template has no samples, and
   expect(sampleBox()).not.toBeInTheDocument();
 });
 
+test('the sample checkbox is described by a hint that samples are added straight away', async () => {
+  render(<TemplatePicker onApply={jest.fn()} canAddSamples />);
+  const box = sampleBox();
+  if (!box) throw new Error('missing checkbox');
+  const hint = 'Sample products are added to your store straight away and show on a published store. Remove them any time in Manage Products.';
+  expect(screen.getByText(hint)).toBeInTheDocument();
+  expect(box).toHaveAccessibleDescription(hint);
+  const ids = (box.getAttribute('aria-describedby') ?? '').split(' ');
+  expect(ids).toContain(screen.getByText(hint).id);
+});
+
 test('unticking passes withSamples: false', async () => {
   const retail = real('retail');
   const onApply = jest.fn();
