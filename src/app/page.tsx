@@ -60,7 +60,7 @@ export default function Home() {
   const [settingsSlot, setSettingsSlot] = useState<HTMLElement | null>(null);
   const layoutHook = useStoreLayout(isConnected ? publicKey : null, { autoSave });
   // Single owner of products state, shared by ProductManager (sidebar) and
-  // every PRODUCT_GRID block on the canvas so the preview stays in sync.
+  // every PRODUCT_GRID and PRODUCT_ROW block on the canvas and the product row's settings, so the preview stays in sync.
   const productsHook = useProducts(isConnected ? publicKey : null);
   const contactCountHook = useContactSubmissionCount(isConnected ? publicKey : null);
 

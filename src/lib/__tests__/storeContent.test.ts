@@ -3,6 +3,11 @@ import {
   MAX_BLOCKS,
   MAX_LINKS,
   MAX_PAGES,
+  MAX_PICKED,
+  MAX_PROMO_CARDS,
+  MAX_SUBTITLE,
+  MAX_TITLE,
+  MAX_ROW_LIMIT,
   MAX_URL,
   createComponent,
   normalizeComponents,
@@ -897,5 +902,222 @@ describe('footer link targets', () => {
     const [f] = normalizeComponents([foot([good, page])]);
     expect(f.type === 'FOOTER' && f.props.columns[0].links).toEqual([good, page]);
     expect(validateContent({ layout: [foot([good, page])] }).ok).toBe(true);
+  });
+});
+
+describe('product row fields', () => {
+  const row = (props: Record<string, unknown> = {}, id = 'r1') => ({
+    id,
+    position: 0,
+    type: 'PRODUCT_ROW',
+    props: { heading: 'Featured products', source: 'all', productIds: [], limit: 8, showSeeAll: true, seeAllLabel: 'See all', ...props },
+  });
+  const propsOf = (raw: unknown) => {
+    const [c] = normalizeComponents([raw]);
+    return c.type === 'PRODUCT_ROW' ? c.props : null;
+  };
+
+  test('createComponent builds the default PRODUCT_ROW', () => {
+    expect(createComponent('PRODUCT_ROW', 'x', 1)).toEqual({
+      id: 'x',
+      position: 1,
+      type: 'PRODUCT_ROW',
+      props: { heading: 'Featured products', source: 'all', productIds: [], limit: 8, showSeeAll: true, seeAllLabel: 'See all' },
+    });
+  });
+
+  test('exports the limits', () => {
+    expect(MAX_ROW_LIMIT).toBe(12);
+    expect(MAX_PICKED).toBe(24);
+  });
+
+  test('a missing props object normalizes to the defaults', () => {
+    expect(propsOf({ id: 'r', type: 'PRODUCT_ROW' })).toEqual(row().props);
+  });
+
+  test('normalize repairs an unknown source, non-array ids and a bad limit', () => {
+    expect(propsOf(row({ source: 'random' }))?.source).toBe('all');
+    expect(propsOf(row({ productIds: 'a' }))?.productIds).toEqual([]);
+    expect(propsOf(row({ limit: 99 }))?.limit).toBe(12);
+    expect(propsOf(row({ limit: 0 }))?.limit).toBe(1);
+    expect(propsOf(row({ limit: -4 }))?.limit).toBe(1);
+    expect(propsOf(row({ limit: 3.6 }))?.limit).toBe(4);
+    expect(propsOf(row({ limit: 'x' }))?.limit).toBe(8);
+  });
+
+  test('normalize drops non-string and over-long ids and removes duplicates, keeping order', () => {
+    expect(propsOf(row({ productIds: ['b', 7, null, 'a', 'b', '', 'c'.repeat(65), 'a'] }))?.productIds).toEqual(['b', 'a']);
+  });
+
+  test('normalize keeps valid choices', () => {
+    expect(propsOf(row({ source: 'picked', productIds: ['z', 'y'], limit: 12, showSeeAll: false, seeAllLabel: '', heading: '' }))).toEqual({
+      heading: '',
+      source: 'picked',
+      productIds: ['z', 'y'],
+      limit: 12,
+      showSeeAll: false,
+      seeAllLabel: '',
+    });
+  });
+
+  test('validateContent accepts a valid row, 24 ids and the limits', () => {
+    const ids = Array.from({ length: 24 }, (_, i) => `p${i}`);
+    expect(validateContent({ layout: [row({ source: 'picked', productIds: ids, limit: 12 })] }).ok).toBe(true);
+    expect(validateContent({ layout: [row({ heading: 'a'.repeat(120), seeAllLabel: 'b'.repeat(40), limit: 1 })] }).ok).toBe(true);
+    expect(validateContent({ layout: [row({ productIds: ['a'.repeat(64)] })] }).ok).toBe(true);
+  });
+
+  test('validateContent rejects more than 24 picked products', () => {
+    const ids = Array.from({ length: 25 }, (_, i) => `p${i}`);
+    expect(validateContent({ layout: [row({ source: 'picked', productIds: ids })] })).toEqual({
+      ok: false,
+      error: 'layout: product row has more than 24 picked products',
+    });
+  });
+
+  test('validateContent rejects an over-long heading or label', () => {
+    expect(validateContent({ layout: [row({ heading: 'a'.repeat(121) })] })).toEqual({ ok: false, error: 'layout: product row heading is too long' });
+    expect(validateContent({ layout: [row({ seeAllLabel: 'a'.repeat(41) })] })).toEqual({ ok: false, error: 'layout: product row see all label is too long' });
+  });
+
+  test('validateContent rejects a limit outside 1 to 12 and an unknown source, read from the raw props', () => {
+    expect(validateContent({ layout: [row({ limit: 0 })] })).toEqual({ ok: false, error: 'layout: block "r1" has an invalid limit' });
+    expect(validateContent({ layout: [row({ limit: 13 })] })).toEqual({ ok: false, error: 'layout: block "r1" has an invalid limit' });
+    expect(validateContent({ layout: [row({ limit: '5' })] })).toEqual({ ok: false, error: 'layout: block "r1" has an invalid limit' });
+    expect(validateContent({ layout: [row({ source: 'random' })] })).toEqual({ ok: false, error: 'layout: block "r1" has an invalid source' });
+  });
+
+  test('validateContent rejects non-string and over-long ids and a non-array list', () => {
+    expect(validateContent({ layout: [row({ productIds: ['a', 5] })] })).toEqual({ ok: false, error: 'layout: block "r1" has an invalid product id' });
+    expect(validateContent({ layout: [row({ productIds: 'a' })] })).toEqual({ ok: false, error: 'layout: block "r1" has an invalid product id' });
+    expect(validateContent({ layout: [row({ productIds: ['a'.repeat(65)] })] })).toEqual({ ok: false, error: 'layout: product row product id is too long' });
+    expect(validateContent({ layout: [row({ productIds: ['a', ''] })] })).toEqual({ ok: false, error: 'layout: block "r1" has an invalid product id' });
+  });
+});
+
+describe('promo rail fields', () => {
+  const card = (id: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    heading: `Card ${id}`,
+    subline: '',
+    imageUrl: '',
+    finePrint: '',
+    background: '#e0f2fe',
+    link: null,
+    ...extra,
+  });
+  const rail = (props: Record<string, unknown> = {}, id = 'pr1') => ({ id, position: 0, type: 'PROMO_RAIL', props: { heading: '', cards: [card('a')], ...props } });
+  const propsOf = (raw: unknown) => {
+    const [c] = normalizeComponents([raw]);
+    return c.type === 'PROMO_RAIL' ? c.props : null;
+  };
+
+  test('createComponent builds the default PROMO_RAIL with three example cards', () => {
+    const c = createComponent('PROMO_RAIL', 'x', 1);
+    expect(c).toMatchObject({ id: 'x', position: 1, type: 'PROMO_RAIL' });
+    if (c.type !== 'PROMO_RAIL') throw new Error('wrong type');
+    expect(c.props.heading).toBe('');
+    expect(c.props.cards.map((k) => k.heading)).toEqual(['New arrivals', 'Home essentials', 'Gift ideas']);
+    expect(c.props.cards.map((k) => k.background)).toEqual(['#e0f2fe', '#fef3c7', '#dcfce7']);
+    for (const k of c.props.cards) {
+      expect(k.link).toBeNull();
+      expect(k.imageUrl).toBe('');
+      expect(k.id).not.toBe('');
+      expect(k.subline).not.toBe('');
+    }
+    expect(new Set(c.props.cards.map((k) => k.id)).size).toBe(3);
+    expect(validateContent({ layout: [c] }).ok).toBe(true);
+  });
+
+  test('exports the limit', () => {
+    expect(MAX_PROMO_CARDS).toBe(8);
+  });
+
+  test('a missing props object normalizes to an empty rail', () => {
+    expect(propsOf({ id: 'r', type: 'PROMO_RAIL' })).toEqual({ heading: '', cards: [] });
+  });
+
+  test('normalize repairs a missing list, drops cards without an id and a non-hex background', () => {
+    expect(propsOf(rail({ cards: 'x' }))?.cards).toEqual([]);
+    const cards = propsOf(rail({ cards: [card('a', { background: 'red' }), { heading: 'no id' }, card('', {}), card('b', { background: '#abc' }), card('c', { background: '#AABBCC' }), card('d', { background: 5 })] }))?.cards;
+    expect(cards?.map((k) => [k.id, k.background])).toEqual([['a', null], ['b', null], ['c', '#aabbcc'], ['d', null]]);
+  });
+
+  test('normalize fills missing text with empty strings, keeps a valid link and drops a malformed one', () => {
+    const cards = propsOf(rail({ cards: [{ id: 'a', link: { kind: 'page', pageId: 'p1' }, extra: 1 }, { id: 'b', link: { kind: 'bogus' } }] }))?.cards;
+    expect(cards).toEqual([
+      { id: 'a', heading: '', subline: '', imageUrl: '', finePrint: '', background: null, link: { kind: 'page', pageId: 'p1' } },
+      { id: 'b', heading: '', subline: '', imageUrl: '', finePrint: '', background: null, link: null },
+    ]);
+  });
+
+  test('validateContent accepts 8 cards and rejects 9', () => {
+    const many = (n: number) => Array.from({ length: n }, (_, i) => card(`c${i}`));
+    expect(validateContent({ layout: [rail({ cards: many(8) })] }).ok).toBe(true);
+    expect(validateContent({ layout: [rail({ cards: many(9) })] })).toEqual({ ok: false, error: 'layout: promo rail has more than 8 cards' });
+  });
+
+  test('validateContent rejects over-long fields with the exact messages', () => {
+    expect(validateContent({ layout: [rail({ heading: 'a'.repeat(MAX_TITLE + 1) })] })).toEqual({ ok: false, error: 'layout: promo rail heading is too long' });
+    expect(validateContent({ layout: [rail({ cards: [card('a', { heading: 'a'.repeat(MAX_TITLE + 1) })] })] })).toEqual({ ok: false, error: 'layout: promo card heading is too long' });
+    expect(validateContent({ layout: [rail({ cards: [card('a', { subline: 'a'.repeat(MAX_SUBTITLE + 1) })] })] })).toEqual({ ok: false, error: 'layout: promo card subline is too long' });
+    expect(validateContent({ layout: [rail({ cards: [card('a', { finePrint: 'a'.repeat(MAX_SUBTITLE + 1) })] })] })).toEqual({ ok: false, error: 'layout: promo card fine print is too long' });
+    expect(validateContent({ layout: [rail({ cards: [card('a', { imageUrl: 'https://x.example.com/' + 'a'.repeat(MAX_URL) })] })] })).toEqual({ ok: false, error: 'layout: promo card image address is too long' });
+    expect(validateContent({ layout: [rail({ cards: [card('a', { heading: 'a'.repeat(MAX_TITLE), subline: 'a'.repeat(MAX_SUBTITLE), finePrint: 'a'.repeat(MAX_SUBTITLE) })] })] }).ok).toBe(true);
+  });
+
+  test('validateContent rejects an unsafe card image with the exact message', () => {
+    for (const imageUrl of ['javascript:alert(1)', 'data:image/png;base64,AAAA', 'mailto:a@example.com']) {
+      expect(validateContent({ layout: [rail({ cards: [card('a', { imageUrl })] })] })).toEqual({ ok: false, error: 'layout: promo card image address is unsafe' });
+    }
+    expect(validateContent({ layout: [rail({ cards: [card('a', { imageUrl: 'https://images.example.com/a.png' })] })] }).ok).toBe(true);
+  });
+
+  test('validateContent rejects an unsafe or over-long card link', () => {
+    expect(validateContent({ layout: [rail({ cards: [card('a', { link: { kind: 'url', href: 'javascript:alert(1)' } })] })] })).toEqual({ ok: false, error: 'layout: promo card link has an unsafe URL' });
+    expect(validateContent({ layout: [rail({ cards: [card('a', { link: { kind: 'url', href: 'https://example.com/' + 'a'.repeat(MAX_URL) } })] })] })).toEqual({ ok: false, error: 'layout: promo card link address is too long' });
+    expect(validateContent({ layout: [rail({ cards: [card('a', { link: { kind: 'url', href: 'https://example.com/ok' } })] })] }).ok).toBe(true);
+  });
+
+  test('validateContent rejects a background that is not #rrggbb, read from the raw props', () => {
+    for (const background of ['red', '#abc', '#12345g', 5]) {
+      expect(validateContent({ layout: [rail({ cards: [card('a', { background })] })] })).toEqual({ ok: false, error: 'layout: promo card has an invalid background' });
+    }
+  });
+
+  test('validateContent rejects a cards value that is not a list and duplicate card ids', () => {
+    expect(validateContent({ layout: [rail({ cards: 'x' })] })).toEqual({ ok: false, error: 'layout: block "pr1" cards must be a list' });
+    expect(validateContent({ layout: [rail({ cards: [card('d'), card('d')] })] })).toEqual({ ok: false, error: 'layout: duplicate item id "d"' });
+    expect(validateContent({ layout: [rail({ cards: [card('d')] }), rail({ cards: [card('d')] }, 'pr2')] }).ok).toBe(true);
+  });
+
+  test('removePage clears card links to the removed page, keeping the cards and other links', () => {
+    const mk = (id: string) => ({
+      id,
+      position: 0,
+      type: 'PROMO_RAIL',
+      props: {
+        heading: '',
+        cards: [card('a', { link: { kind: 'page', pageId: 'p1' } }), card('b', { link: { kind: 'page', pageId: 'p2' } }), card('c', { link: { kind: 'url', href: 'https://example.com' } }), card('d')],
+      },
+    });
+    const draft = {
+      components: [mk('r1')],
+      pages: [
+        { id: 'p1', title: 'A', slug: 'a', components: [] },
+        { id: 'p2', title: 'B', slug: 'b', components: [mk('r2')] },
+      ],
+      navigation: null,
+    } as unknown as Parameters<typeof removePage>[0];
+    const out = removePage(draft, 'p1');
+    const links = (cs: StoreComponent[]) => {
+      const [c] = normalizeComponents(cs);
+      return c.type === 'PROMO_RAIL' ? c.props.cards.map((k) => [k.id, k.link]) : null;
+    };
+    const expected = [['a', null], ['b', { kind: 'page', pageId: 'p2' }], ['c', { kind: 'url', href: 'https://example.com' }], ['d', null]];
+    expect(links(out.components)).toEqual(expected);
+    expect(links(out.pages[0].components)).toEqual(expected);
+    // The original draft is not changed.
+    expect(links(draft.components)?.[0]).toEqual(['a', { kind: 'page', pageId: 'p1' }]);
   });
 });

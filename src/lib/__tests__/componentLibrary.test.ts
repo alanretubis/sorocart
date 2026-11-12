@@ -7,7 +7,9 @@ describe('componentLibrary', () => {
       { type: 'HERO', name: 'Hero', label: 'Add Hero' },
       { type: 'BUTTON', name: 'Button', label: 'Add Button' },
       { type: 'NOTICE_BANNER', name: 'Notice Banner', label: 'Add Notice Banner' },
+      { type: 'PROMO_RAIL', name: 'Promo Rail', label: 'Add Promo Rail' },
       { type: 'PRODUCT_GRID', name: 'Product Grid', label: 'Add Product Grid' },
+      { type: 'PRODUCT_ROW', name: 'Product Row', label: 'Add Product Row' },
       { type: 'TEXT_BLOCK', name: 'Text Block', label: 'Add Text Block' },
       { type: 'FEATURE_STRIP', name: 'Feature Strip', label: 'Add Feature Strip' },
       { type: 'FAQ', name: 'FAQ', label: 'Add FAQ' },
@@ -58,6 +60,8 @@ describe('componentLibrary', () => {
       TESTIMONIALS: true,
       GALLERY: true,
       FOOTER: true,
+      PRODUCT_ROW: true,
+      PROMO_RAIL: true,
     };
     expect([...LIBRARY.map((e) => e.type)].sort()).toEqual(Object.keys(REQUIRED).sort());
   });
@@ -93,6 +97,16 @@ describe('componentLibrary', () => {
     expect(libraryEntry('FOOTER').group).toBe('page');
     for (const k of ['photos', 'pictures', 'grid']) expect(filterLibrary(k).map((e) => e.type)).toContain('GALLERY');
     for (const k of ['links', 'bottom', 'copyright']) expect(filterLibrary(k).map((e) => e.type)).toContain('FOOTER');
+  });
+
+  it('Product Row is in products, found by its keywords', () => {
+    expect(libraryEntry('PRODUCT_ROW').group).toBe('products');
+    for (const k of ['featured', 'carousel', 'scroll', 'slider', 'deals']) expect(filterLibrary(k).map((e) => e.type)).toContain('PRODUCT_ROW');
+  });
+
+  it('Promo Rail is in banners, found by its keywords', () => {
+    expect(libraryEntry('PROMO_RAIL').group).toBe('banners');
+    for (const k of ['cards', 'carousel', 'promotions', 'slider', 'deals']) expect(filterLibrary(k).map((e) => e.type)).toContain('PROMO_RAIL');
   });
 
   it('no two entries share a type', () => {

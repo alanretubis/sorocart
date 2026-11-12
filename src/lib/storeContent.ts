@@ -18,6 +18,9 @@ import {
   ImageAspect,
   LinkTarget,
   NoticeTone,
+  ProductRowProps,
+  PromoCard,
+  RowSource,
   NavLink,
   StoreComponent,
   StoreDraft,
@@ -56,11 +59,15 @@ export const MAX_QUOTE = 400;
 export const MAX_GALLERY = 12;
 export const MAX_FOOTER_COLUMNS = 4;
 export const MAX_FOOTER_LINKS = 6;
+export const MAX_ROW_LIMIT = 12;
+export const MAX_PICKED = 24;
+export const MAX_PRODUCT_ID = 64;
+export const MAX_PROMO_CARDS = 8;
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
-const BLOCK_TYPES: ComponentType[] = ['HERO', 'PRODUCT_GRID', 'TEXT_BLOCK', 'CONTACT_FORM', 'IMAGE', 'BUTTON', 'DIVIDER', 'FEATURE_STRIP', 'FAQ', 'TESTIMONIALS', 'NOTICE_BANNER', 'GALLERY', 'FOOTER'];
+const BLOCK_TYPES: ComponentType[] = ['HERO', 'PRODUCT_GRID', 'TEXT_BLOCK', 'CONTACT_FORM', 'IMAGE', 'BUTTON', 'DIVIDER', 'FEATURE_STRIP', 'FAQ', 'TESTIMONIALS', 'NOTICE_BANNER', 'GALLERY', 'FOOTER', 'PRODUCT_ROW', 'PROMO_RAIL'];
 const isBlockType = (v: unknown): v is ComponentType => BLOCK_TYPES.includes(v as ComponentType);
 
 export const GRID_COLUMNS: readonly GridColumns[] = [2, 3, 4, 5];
@@ -94,6 +101,16 @@ export const isDividerHeight = (v: unknown): v is DividerHeight => DIVIDER_HEIGH
 export const GALLERY_COLUMNS: readonly GalleryColumns[] = [2, 3, 4];
 export const isGalleryColumns = (v: unknown): v is GalleryColumns => GALLERY_COLUMNS.some((c) => c === v);
 
+export const ROW_SOURCES: readonly RowSource[] = ['all', 'picked'];
+export const isRowSource = (v: unknown): v is RowSource => ROW_SOURCES.some((s) => s === v);
+export const ROW_LIMITS: readonly number[] = Array.from({ length: MAX_ROW_LIMIT }, (_, i) => i + 1);
+const ROW_DEFAULTS: ProductRowProps = { heading: 'Featured products', source: 'all', productIds: [], limit: 8, showSeeAll: true, seeAllLabel: 'See all' };
+// Strings of 1 to 64 characters, each once, in their order; anything else is dropped.
+const normalizeProductIds = (raw: unknown): string[] =>
+  Array.isArray(raw) ? Array.from(new Set(raw.filter((v): v is string => typeof v === 'string' && v !== '' && v.length <= MAX_PRODUCT_ID))) : [];
+const normalizeRowLimit = (raw: unknown): number =>
+  typeof raw === 'number' && Number.isFinite(raw) ? Math.min(MAX_ROW_LIMIT, Math.max(1, Math.round(raw))) : ROW_DEFAULTS.limit;
+
 export const FEATURE_ICONS: readonly FeatureIcon[] = ['truck', 'rotate-ccw', 'shield-check', 'headset', 'gift', 'leaf', 'star', 'tag'];
 export const isFeatureIcon = (v: unknown): v is FeatureIcon => FEATURE_ICONS.some((i) => i === v);
 
@@ -109,6 +126,15 @@ const galleryImage = (id: string, p: Obj): GalleryImage => ({ id, imageUrl: str(
 const footerLinks = (raw: unknown): FooterLink[] =>
   normalizeItems(raw, (id, p) => ({ id, label: str(p.label), target: normalizeLink(p.target) })).flatMap((l) => (l.target ? [{ ...l, target: l.target }] : []));
 const footerColumn = (id: string, p: Obj): FooterColumn => ({ id, heading: str(p.heading), links: footerLinks(p.links) });
+const promoCard = (id: string, p: Obj): PromoCard => ({
+  id,
+  heading: str(p.heading),
+  subline: str(p.subline),
+  imageUrl: str(p.imageUrl),
+  finePrint: str(p.finePrint),
+  background: typeof p.background === 'string' && HEX_COLOR.test(p.background) ? p.background.toLowerCase() : null,
+  link: normalizeLink(p.link),
+});
 const testimonialItem = (id: string, p: Obj): TestimonialItem => ({ id, quote: str(p.quote), name: str(p.name), place: str(p.place) });
 
 // Item ids only need to be unique within a block; the fallback covers environments without randomUUID.
@@ -161,6 +187,22 @@ export function createComponent(type: ComponentType, id: string, position: numbe
       };
     case 'GALLERY':
       return { id, position, type, props: { heading: '', images: [], columns: 3 } };
+    case 'PRODUCT_ROW':
+      return { id, position, type, props: { ...ROW_DEFAULTS, productIds: [] } };
+    case 'PROMO_RAIL':
+      return {
+        id,
+        position,
+        type,
+        props: {
+          heading: '',
+          cards: [
+            { id: newItemId(), heading: 'New arrivals', subline: 'Fresh picks for the season', imageUrl: '', finePrint: '', background: '#e0f2fe', link: null },
+            { id: newItemId(), heading: 'Home essentials', subline: 'Everyday things, made well', imageUrl: '', finePrint: '', background: '#fef3c7', link: null },
+            { id: newItemId(), heading: 'Gift ideas', subline: 'Something for everyone', imageUrl: '', finePrint: '', background: '#dcfce7', link: null },
+          ],
+        },
+      };
     case 'FOOTER':
       return {
         id,
@@ -335,6 +377,22 @@ function normalizeBase(raw: unknown, index: number): StoreComponent | null {
         type: 'FOOTER',
         props: { columns: normalizeItems(p.columns, footerColumn), copyright: str(p.copyright), backToTop: typeof p.backToTop === 'boolean' ? p.backToTop : true },
       };
+    case 'PROMO_RAIL':
+      return { id, position, type: 'PROMO_RAIL', props: { heading: str(p.heading), cards: normalizeItems(p.cards, promoCard) } };
+    case 'PRODUCT_ROW':
+      return {
+        id,
+        position,
+        type: 'PRODUCT_ROW',
+        props: {
+          heading: typeof p.heading === 'string' ? p.heading : ROW_DEFAULTS.heading,
+          source: isRowSource(p.source) ? p.source : 'all',
+          productIds: normalizeProductIds(p.productIds),
+          limit: normalizeRowLimit(p.limit),
+          showSeeAll: typeof p.showSeeAll === 'boolean' ? p.showSeeAll : true,
+          seeAllLabel: typeof p.seeAllLabel === 'string' ? p.seeAllLabel : ROW_DEFAULTS.seeAllLabel,
+        },
+      };
     case 'TESTIMONIALS':
       return {
         id,
@@ -446,6 +504,8 @@ const clearHeroLinks = (components: StoreComponent[], pageId: string): StoreComp
       return { ...c, props: { ...c.props, link: null } };
     if (c.type === 'NOTICE_BANNER' && c.props.link?.kind === 'page' && c.props.link.pageId === pageId)
       return { ...c, props: { ...c.props, link: null } };
+    if (c.type === 'PROMO_RAIL' && c.props.cards.some((k) => k.link && pointsAt(k.link, pageId)))
+      return { ...c, props: { ...c.props, cards: c.props.cards.map((k) => (k.link && pointsAt(k.link, pageId) ? { ...k, link: null } : k)) } };
     if (c.type === 'FOOTER' && c.props.columns.some((col) => col.links.some((l) => pointsAt(l.target, pageId))))
       return {
         ...c,
@@ -587,6 +647,47 @@ function checkFooterBlock(b: Extract<StoreComponent, { type: 'FOOTER' }>, rawPro
   return null;
 }
 
+// Normalizing repairs a bad list or background, so these are checked on what was sent.
+function checkPromoRail(b: Extract<StoreComponent, { type: 'PROMO_RAIL' }>, rawProps: unknown, where: string): string | null {
+  const rawCards = isObj(rawProps) ? rawProps.cards : undefined;
+  if (rawCards !== undefined && !Array.isArray(rawCards)) return `${where}: block "${b.id}" cards must be a list`;
+  if (Array.isArray(rawCards) && rawCards.some((c) => isObj(c) && c.background !== undefined && c.background !== null && !(typeof c.background === 'string' && HEX_COLOR.test(c.background)))) {
+    return `${where}: promo card has an invalid background`;
+  }
+  if (b.props.heading.length > MAX_TITLE) return `${where}: promo rail heading is too long`;
+  if (b.props.cards.length > MAX_PROMO_CARDS) return `${where}: promo rail has more than ${MAX_PROMO_CARDS} cards`;
+  const ids = new Set<string>();
+  for (const card of b.props.cards) {
+    if (ids.has(card.id)) return `${where}: duplicate item id "${card.id}"`;
+    ids.add(card.id);
+    if (card.heading.length > MAX_TITLE) return `${where}: promo card heading is too long`;
+    if (card.subline.length > MAX_SUBTITLE) return `${where}: promo card subline is too long`;
+    if (card.finePrint.length > MAX_SUBTITLE) return `${where}: promo card fine print is too long`;
+    if (card.imageUrl.length > MAX_URL) return `${where}: promo card image address is too long`;
+    // An unfilled image is allowed; a filled one must be a safe address.
+    if (card.imageUrl !== '' && !safeImageSrc(card.imageUrl)) return `${where}: promo card image address is unsafe`;
+    const error = checkLink(card.link, `${where}: promo card link`);
+    if (error) return error;
+  }
+  return null;
+}
+
+// Normalizing repairs a bad source, limit or id, so these are checked on what was sent.
+function checkProductRow(b: Extract<StoreComponent, { type: 'PRODUCT_ROW' }>, rawProps: unknown, where: string): string | null {
+  if (b.props.heading.length > MAX_TITLE) return `${where}: product row heading is too long`;
+  if (b.props.seeAllLabel.length > MAX_LABEL) return `${where}: product row see all label is too long`;
+  if (!isObj(rawProps)) return null;
+  const { productIds, source, limit } = rawProps;
+  if (productIds !== undefined) {
+    if (!Array.isArray(productIds) || productIds.some((v) => typeof v !== 'string' || v === '')) return `${where}: block "${b.id}" has an invalid product id`;
+    if (productIds.length > MAX_PICKED) return `${where}: product row has more than ${MAX_PICKED} picked products`;
+    if (productIds.some((v) => v.length > MAX_PRODUCT_ID)) return `${where}: product row product id is too long`;
+  }
+  if (source !== undefined && !isRowSource(source)) return `${where}: block "${b.id}" has an invalid source`;
+  if (limit !== undefined && !(typeof limit === 'number' && limit >= 1 && limit <= MAX_ROW_LIMIT)) return `${where}: block "${b.id}" has an invalid limit`;
+  return null;
+}
+
 function checkBlocks(raw: unknown, where: string): { error: string } | { blocks: StoreComponent[] } {
   if (!Array.isArray(raw)) return { error: `${where} must be a list` };
   if (raw.some((b) => !isObj(b) || !isBlockType(b.type))) return { error: `${where} has an unknown block type` };
@@ -681,6 +782,16 @@ function checkBlocks(raw: unknown, where: string): { error: string } | { blocks:
       }
       case 'FOOTER': {
         const error = checkFooterBlock(b, (raw[i] as Obj).props, where);
+        if (error) return { error };
+        break;
+      }
+      case 'PROMO_RAIL': {
+        const error = checkPromoRail(b, (raw[i] as Obj).props, where);
+        if (error) return { error };
+        break;
+      }
+      case 'PRODUCT_ROW': {
+        const error = checkProductRow(b, (raw[i] as Obj).props, where);
         if (error) return { error };
         break;
       }

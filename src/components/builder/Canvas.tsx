@@ -46,6 +46,8 @@ const BLOCK_NAMES: Record<ComponentType, string> = {
   TESTIMONIALS: 'testimonials',
   GALLERY: 'gallery',
   FOOTER: 'footer',
+  PRODUCT_ROW: 'product row',
+  PROMO_RAIL: 'promo rail',
 };
 
 // The droppable around the grid: a palette item dropped on it, below the
@@ -514,7 +516,7 @@ export const Canvas = ({
                 // so it can never be dragged.
                 !inSlot && open && index === panelAfter ? (
                   <div key={`settings-${open.id}`} data-block-panel="" className="col-span-12 pl-9">
-                    <BlockSettings component={open} pages={pages} onChange={handleUpdate} />
+                    <BlockSettings component={open} pages={pages} products={products} onChange={handleUpdate} />
                   </div>
                 ) : null,
               ])}
@@ -554,7 +556,7 @@ export const Canvas = ({
           (which only changes the block's props) never remounts it. */}
       {settingsSlot && open && createPortal(
         <SettingsPanel key={open.id} name={nameOf(open)} onClose={closeSettings}>
-          <BlockSettings component={open} pages={pages} onChange={handleUpdate} />
+          <BlockSettings component={open} pages={pages} products={products} onChange={handleUpdate} />
         </SettingsPanel>,
         settingsSlot,
       )}

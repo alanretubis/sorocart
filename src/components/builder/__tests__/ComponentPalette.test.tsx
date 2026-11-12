@@ -216,12 +216,12 @@ test('the palette offers Add Image and adds an IMAGE block', async () => {
 });
 
 describe('the searchable library', () => {
-  const NAMES = ['Hero', 'Button', 'Notice Banner', 'Product Grid', 'Text Block', 'Feature Strip', 'FAQ', 'Testimonials', 'Image', 'Image Gallery', 'Contact Form', 'Divider', 'Footer'];
+  const NAMES = ['Hero', 'Button', 'Notice Banner', 'Promo Rail', 'Product Grid', 'Product Row', 'Text Block', 'Feature Strip', 'FAQ', 'Testimonials', 'Image', 'Image Gallery', 'Contact Form', 'Divider', 'Footer'];
 
   test('shows every component under its group heading, in group order, hiding empty groups', () => {
     render(<ComponentPalette onAdd={jest.fn()} />);
     const headings = screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent);
-    expect(headings).toEqual(['Banners and promos (3)', 'Products (1)', 'Content (4)', 'Media (2)', 'Forms (1)', 'Page (2)']);
+    expect(headings).toEqual(['Banners and promos (4)', 'Products (2)', 'Content (4)', 'Media (2)', 'Forms (1)', 'Page (2)']);
     const adds = screen.getAllByRole('button', { name: /^Add / }).map((b) => b.textContent);
     expect(adds).toEqual(NAMES.map((n) => `Add ${n}`));
   });
@@ -247,7 +247,7 @@ describe('the searchable library', () => {
   test('typing in the search field narrows the list and announces the count', async () => {
     const user = userEvent.setup();
     render(<ComponentPalette onAdd={jest.fn()} />);
-    expect(screen.getByRole('status')).toHaveTextContent('13 components');
+    expect(screen.getByRole('status')).toHaveTextContent('15 components');
     await user.type(screen.getByRole('searchbox', { name: 'Search components' }), 'photo');
     expect(screen.getByRole('status')).toHaveTextContent(/^2 components$/);
     expect(screen.getByRole('button', { name: 'Add Image' })).toBeInTheDocument();
@@ -266,8 +266,8 @@ describe('the searchable library', () => {
     const box = screen.getByRole('searchbox', { name: 'Search components' });
     await user.type(box, 'photo');
     await user.clear(box);
-    expect(screen.getAllByRole('button', { name: /^Add / })).toHaveLength(13);
-    expect(screen.getByRole('status')).toHaveTextContent('13 components');
+    expect(screen.getAllByRole('button', { name: /^Add / })).toHaveLength(15);
+    expect(screen.getByRole('status')).toHaveTextContent('15 components');
   });
 
   test('search is case-insensitive and ignores surrounding spaces', async () => {
@@ -315,7 +315,7 @@ describe('the searchable library', () => {
       expect(screen.queryByRole('button', { name: 'Add Hero' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Drag Hero onto the canvas' })).toBeNull();
       expect(screen.getByRole('button', { name: 'Add Image' })).toBeInTheDocument();
-      expect(screen.getByRole('status')).toHaveTextContent('13 components');
+      expect(screen.getByRole('status')).toHaveTextContent('15 components');
       await user.click(toggle('Banners and promos'));
       expect(screen.getByRole('button', { name: 'Add Hero' })).toBeInTheDocument();
     });
