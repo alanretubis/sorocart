@@ -15,12 +15,13 @@ interface Props {
   side?: 'left' | 'right';
 }
 
-export const PaneToggle = ({ collapsed, onToggle, controls, label, side = 'left' }: Props) => {
+export const PaneToggle = React.forwardRef<HTMLButtonElement, Props>(({ collapsed, onToggle, controls, label, side = 'left' }, ref) => {
   const Icon = side === 'left'
     ? (collapsed ? PanelLeftOpen : PanelLeftClose)
     : (collapsed ? PanelRightOpen : PanelRightClose);
   return (
     <Button
+      ref={ref}
       type="button"
       variant="outline"
       size="icon"
@@ -32,4 +33,5 @@ export const PaneToggle = ({ collapsed, onToggle, controls, label, side = 'left'
       <Icon className="h-4 w-4" aria-hidden="true" />
     </Button>
   );
-};
+});
+PaneToggle.displayName = 'PaneToggle';

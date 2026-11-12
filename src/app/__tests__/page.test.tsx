@@ -273,7 +273,7 @@ test('wide: selecting a block shows its settings in the right pane and hides the
   for (const name of STORE_SECTIONS) {
     expect(within(right).getByRole('heading', { name, level: 3 })).toBeVisible();
   }
-  expect(edit).toHaveFocus();
+  expect(screen.getByRole('button', { name: 'Hide settings panel' })).toHaveFocus();
   expect(edit).toHaveAttribute('aria-expanded', 'false');
 });
 

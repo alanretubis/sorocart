@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { canvasCell, hero, isDesktop, openBuilder, ordered, textBlock } from './helpers/blocks';
+import { canvasCell, clickEdit, hideSettingsPanel, hero, isDesktop, openBuilder, ordered, textBlock } from './helpers/blocks';
 import { pagesPanel, storePage } from './helpers/builder';
 import { formatViolations, staleExceptions, unexpectedViolations } from './helpers/axe';
 import type { A11yException, ScanPage } from './helpers/axe';
@@ -14,6 +14,29 @@ import { THEME_PRESETS } from '../../src/lib/themePresets';
 
 const PNG_1X1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const IMAGE_URL = 'https://images.test/photo.png';
+
+for (const scheme of ['light', 'dark'] as const) {
+  for (const type of ['IMAGE', 'HERO'] as const) {
+    test(`open ${type} starter image picker is accessible in ${scheme}`, async ({ owner }) => {
+      const { page, api } = owner;
+      const block: StoreComponent = type === 'IMAGE'
+        ? { id: 'picker-image', position: 0, type: 'IMAGE', props: { imageUrl: '', alt: 'Authored description', caption: '', aspect: 'auto' } }
+        : hero('picker-hero', 'Picker hero');
+      await api.saveDraft({ components: [block] });
+      await page.emulateMedia({ colorScheme: scheme });
+      await openBuilder(page, 1);
+      await page.evaluate((value) => document.documentElement.classList.toggle('dark', value === 'dark'), scheme);
+      await clickEdit(page, page.getByRole('button', { name: `Edit ${type.toLowerCase()} block`, exact: true }));
+      await page.getByRole('button', { name: 'Choose starter image' }).click();
+      const picker = page.getByRole('region', { name: 'Starter images' });
+      await expect(picker).toBeVisible();
+      await expectNoViolations(page, 'builder');
+      await picker.getByRole('button', { name: 'Clothing', exact: true }).click();
+      await picker.getByRole('radio', { name: 'Clothing — product 1 — shirt' }).check();
+      await expectNoViolations(page, 'builder');
+    });
+  }
+}
 
 /** Answers every request to the test image host with a 1x1 PNG; register before navigating. */
 async function serveImages(page: Page): Promise<void> {
@@ -145,7 +168,7 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
     await seedMixedStore(api);
     await openBuilder(page, 5);
     const edit = page.getByRole('button', { name: 'Edit hero block' });
-    await edit.click();
+    await clickEdit(page, edit);
     await expect(edit).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByLabel('Title', { exact: true })).toBeVisible();
     await expectNoViolations(page, 'builder');
@@ -162,7 +185,7 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
     // The pointer rests on the button just clicked; its hover colour is not what is being scanned.
     await page.mouse.move(0, 0);
     const edit = page.getByRole('button', { name: 'Edit footer block' });
-    if ((await edit.getAttribute('aria-expanded')) !== 'true') await edit.click();
+    if ((await edit.getAttribute('aria-expanded')) !== 'true') await clickEdit(page, edit);
     await expect(page.getByRole('group', { name: 'column 1', exact: true })).toBeVisible();
     await expectNoViolations(page, 'builder');
   });
@@ -458,6 +481,7 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
   test('the Marketplace storefront', async ({ owner }) => {
     const { page, api, publicKey } = owner;
     await openBuilder(page, 0);
+    await hideSettingsPanel(page);
     await page.getByRole('region', { name: 'Choose a starting point' }).getByRole('button', { name: 'Apply' }).click();
     await expect.poll(async () => (await api.readDraft()).components.length).toBe(7);
     await api.publish();
@@ -470,6 +494,7 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
   test('the Marketplace storefront header', async ({ owner }) => {
     const { page, api, publicKey } = owner;
     await openBuilder(page, 0);
+    await hideSettingsPanel(page);
     await page.getByRole('region', { name: 'Choose a starting point' }).getByRole('button', { name: 'Apply' }).click();
     await expect.poll(async () => (await api.readDraft()).navigation?.style).toBe('header');
     await api.publish();
@@ -549,10 +574,13 @@ test.describe('stale exceptions', () => {
     await seedMixedStore(api);
     await openBuilder(page, 5);
     await expect(canvasCell(page, PRODUCT_NAME)).toBeVisible();
+    // The floating settings pane scrolls independently; bring the product manager into view
+    // before checking its known element-level exceptions.
+    await page.getByRole('heading', { name: 'Manage Products' }).scrollIntoViewIfNeeded();
     // At xl Manage Products shows in the right pane only while no block is selected, so its
     // exceptions are probed before the settings open, and the settings' one after.
     expect(await staleExceptions(page, byId('A11Y-007', 'A11Y-008'))).toEqual([]);
-    await page.getByRole('button', { name: 'Edit hero block' }).click();
+    await clickEdit(page, page.getByRole('button', { name: 'Edit hero block' }));
     await expect(page.getByRole('tab', { name: 'Layout' })).toBeVisible();
     expect(await staleExceptions(page, byId('A11Y-009'))).toEqual([]);
   });

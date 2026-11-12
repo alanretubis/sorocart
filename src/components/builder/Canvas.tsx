@@ -270,10 +270,16 @@ interface CanvasProps {
   // Why the selection changed: Edit button, a click on a block, a block added from
   // the library, or cleared (Close, Escape, empty canvas, removal).
   onSelect?: (id: string | null, reason: SelectReason) => void;
+  // Where focus should return after a settings panel closes if its canvas Edit
+  // control is covered by the still-open floating settings pane.
+  onSettingsClose?: () => void;
   // Where to render the selected block's settings. Left out, they open inline
   // below the block's row. Given, they render inside that element (the builder's
   // settings pane); nothing renders until the element exists (null).
   settingsSlot?: HTMLElement | null;
+  // The selected settings editor is unmounted while its floating pane is hidden,
+  // discarding any staged local picker state.
+  settingsVisible?: boolean;
 }
 
 export const Canvas = ({
@@ -288,7 +294,9 @@ export const Canvas = ({
   paletteSlot,
   selectedId,
   onSelect,
+  onSettingsClose,
   settingsSlot,
+  settingsVisible = true,
 }: CanvasProps) => {
   // Only one block's settings are open at a time. The block keeps its key, so
   // editing never remounts it and typing keeps focus and cursor position.
@@ -315,7 +323,8 @@ export const Canvas = ({
   const closeSettings = () => {
     const id = openId;
     setOpenId(null, 'clear');
-    if (id !== null) editButtons.current.get(id)?.focus();
+    if (settingsSlot && onSettingsClose) onSettingsClose();
+    else if (id !== null) editButtons.current.get(id)?.focus();
   };
   const basePath = `/store/${publicKey}`;
 
@@ -555,7 +564,7 @@ export const Canvas = ({
       </div>
       {/* Keyed by the block, so switching blocks starts a fresh panel while typing
           (which only changes the block's props) never remounts it. */}
-      {settingsSlot && open && createPortal(
+      {settingsSlot && settingsVisible && open && createPortal(
         <SettingsPanel key={open.id} name={nameOf(open)} onClose={closeSettings}>
           <BlockSettings component={open} pages={pages} products={products} onChange={handleUpdate} />
         </SettingsPanel>,

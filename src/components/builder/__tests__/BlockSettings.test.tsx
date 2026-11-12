@@ -11,6 +11,54 @@ import { chooseOption } from './selectHelpers';
 
 const pages: StorePage[] = [{ id: 'p1', title: 'About', slug: 'about', components: [] }];
 
+describe.each(['IMAGE', 'HERO'] as const)('%s starter image settings', (type) => {
+  test('applies only imageUrl and preserves authored properties', async () => {
+    const original = createComponent(type, 'picker-block', 0);
+    const component = original.type === 'IMAGE'
+      ? { ...original, props: { ...original.props, alt: 'Authored description', caption: 'My caption', aspect: '4:3' as const } }
+      : original;
+    const onChange = jest.fn();
+    render(<BlockSettings component={component} pages={pages} onChange={onChange} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Choose starter image' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Clothing — product 1 — shirt' }));
+    expect(onChange).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Use image' }));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith({ ...component, props: { ...component.props, imageUrl: '/media/clothing/product-1.svg' } });
+  });
+
+  test('cancellation emits nothing, manual addresses and clearing retain existing behavior', async () => {
+    const original = createComponent(type, 'picker-block', 0);
+    if (original.type !== 'IMAGE' && original.type !== 'HERO') throw new Error('expected image settings');
+    const component = { ...original, props: { ...original.props, imageUrl: '/media/sports/hero.svg' } } as StoreComponent;
+    const onChange = jest.fn();
+    render(<BlockSettings component={component} pages={pages} onChange={onChange} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Choose starter image' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Clothing — product 1 — shirt' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onChange).not.toHaveBeenCalled();
+    const address = screen.getByLabelText(type === 'IMAGE' ? 'Image address' : 'Background image address');
+    fireEvent.change(address, { target: { value: 'https://example.com/picture.png' } });
+    expect(onChange).toHaveBeenLastCalledWith({ ...component, props: { ...component.props, imageUrl: 'https://example.com/picture.png' } });
+    // The saved component has a nonempty bundled address, so clearing exercises
+    // Image's empty string and Hero's omitted optional property.
+    const { imageUrl: _imageUrl, ...withoutImage } = { ...component.props, imageUrl: '' };
+    // Image has a required string; Hero omits the optional property.
+    fireEvent.change(address, { target: { value: ' ' } });
+    expect(onChange).toHaveBeenLastCalledWith({ ...component, props: type === 'IMAGE' ? { ...component.props, imageUrl: '' } : withoutImage });
+  });
+
+  test('switching block resets the picker in the actual settings integration', async () => {
+    const onChange = jest.fn();
+    const { rerender } = render(<BlockSettings component={createComponent(type, 'first', 0)} pages={pages} onChange={onChange} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Choose starter image' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Sports — hero — ball' }));
+    rerender(<BlockSettings component={createComponent(type, 'second', 1)} pages={pages} onChange={onChange} />);
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
 test('typing in Hero title calls onChange with only that field changed', () => {
   const onChange = jest.fn();
   const hero = createComponent('HERO', 'h', 0);
