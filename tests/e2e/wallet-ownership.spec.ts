@@ -190,8 +190,57 @@ test('private drafts are not served offline from service-worker caches after log
     const cached = await page.evaluate(async () => {
       const requests = await Promise.all((await caches.keys()).map(async (name) => (await (await caches.open(name)).keys()).map((r) => new URL(r.url).pathname)));
       // Static JS bundles carry code, not drafts; the private document, its data and the layout API must not be cached.
-      return requests.flat().filter((p) => !p.startsWith('/_next/static/') && (p === '/api/store/layout' || /\/preview(?:\/|$)/.test(p)));
+      return requests.flat().filter((p) => !p.startsWith('/_next/static/') && /^\/*api\/(store\/(layout|contact|newsletter)|auth)|\/preview(?:\/|$)/.test(p));
     });
     expect(cached).toEqual([]);
+  } finally { await context.setOffline(false); await context.close(); }
+});
+
+// Alias spellings of private GET endpoints. The service worker matcher must treat each like its canonical path.
+function privateAliases(key: string): string[] {
+  const query = `?publicKey=${key}`;
+  const paths = ['/api/store/layout', '/api/store/contact', '/api/store/newsletter'];
+  return [
+    ...paths.flatMap((p) => [`${p}${query}`, `${p}/${query}`, `${p}//${query}`]),
+    '/api/auth/session', '/api/auth/session/',
+    `/store/${key}/preview`, `/store/${key}/preview/`,
+  ];
+}
+
+test('private API aliases (trailing slash, repeated slash) are never cached by the service worker', async ({ owner, browser, baseURL }) => {
+  await owner.api.saveDraft({ components: [hero('secret', 'Alias private title')] });
+  const context = await browser.newContext({ baseURL, serviceWorkers: 'allow' });
+  try {
+    await context.addCookies((await owner.api.request.storageState()).cookies);
+    const page = await context.newPage();
+    await page.goto(`/store/${owner.publicKey}/preview`);
+    await expect(page.getByRole('heading', { name: 'Alias private title' })).toBeVisible();
+    await page.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; });
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Alias private title' })).toBeVisible();
+    const aliases = privateAliases(owner.publicKey);
+    const fetchAll = (urls: string[]) => page.evaluate(async (list) => Promise.all(list.map(async (url) => {
+      try { const r = await fetch(url, { redirect: 'follow' }); return { url, status: r.status, body: (await r.text()).includes('Alias private title') }; }
+      catch { return { url, status: 0, body: false }; }
+    })), urls);
+    // While the owner is signed in the aliases resolve (online, so the worker may try to cache them).
+    const online = await fetchAll(aliases);
+    expect(online.filter((r) => r.status !== 200).map((r) => r.url)).toEqual([]);
+    expect(online.find((r) => r.url === `/api/store/layout/?publicKey=${owner.publicKey}`)?.body).toBe(true);
+
+    await page.evaluate(async () => { await fetch('/api/auth/logout', { method: 'POST' }); });
+    // Server-side the canonical request is now refused.
+    expect((await page.evaluate(async (key) => (await fetch(`/api/store/layout?publicKey=${key}`)).status, owner.publicKey))).toBe(401);
+    // Offline, no alias may be answered from a worker cache.
+    await context.setOffline(true);
+    const offline = await fetchAll(aliases);
+    expect(offline.filter((r) => r.status !== 0).map((r) => `${r.status} ${r.url}`)).toEqual([]);
+    expect(offline.some((r) => r.body)).toBe(false);
+    const cached = await page.evaluate(async () => {
+      const keys = await Promise.all((await caches.keys()).map(async (name) => (await (await caches.open(name)).keys()).map((r) => new URL(r.url).pathname)));
+      return keys.flat().filter((p) => !p.startsWith('/_next/static/'));
+    });
+    // Nothing private under any spelling: no store API, auth or preview entry in any cache.
+    expect(cached.filter((p) => /^\/*api\/(store\/(layout|contact|newsletter)|auth)|\/preview(?:\/|$)/.test(p))).toEqual([]);
   } finally { await context.setOffline(false); await context.close(); }
 });

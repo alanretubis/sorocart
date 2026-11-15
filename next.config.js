@@ -6,11 +6,17 @@ const withPWA = require('next-pwa')({
   buildExcludes: [/app-build-manifest\.json$/],
   runtimeCaching: [
     {
-      urlPattern: ({ url, sameOrigin }) => sameOrigin && (
-        url.pathname === '/' || url.pathname.startsWith('/api/auth/') ||
-        ['/api/store/layout', '/api/store/contact', '/api/store/newsletter'].includes(url.pathname) ||
-        /^\/store\/[^/]+\/preview(?:\/|$)/.test(url.pathname)
-      ),
+      // Serialized into sw.js, so it must stay self-contained. Repeated and trailing slashes are collapsed
+      // (the server redirects those spellings to the canonical path, and Workbox would cache the redirect target).
+      urlPattern: ({ url, sameOrigin }) => {
+        if (!sameOrigin) return false;
+        let path = url.pathname;
+        try { path = decodeURIComponent(path); } catch { /* keep the raw path */ }
+        path = path.replace(/\/{2,}/g, '/').replace(/\/+$/, '') || '/';
+        return path === '/' || path === '/api/auth' || path.startsWith('/api/auth/') ||
+          ['/api/store/layout', '/api/store/contact', '/api/store/newsletter'].includes(path) ||
+          /^\/store\/[^/]+\/preview(?:\/|$)/.test(path);
+      },
       handler: 'NetworkOnly',
       method: 'GET',
     },
