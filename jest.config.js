@@ -13,4 +13,12 @@ const customConfig = {
   testPathIgnorePatterns: ['/node_modules/', '/.next/'],
 };
 
-module.exports = createJestConfig(customConfig);
+// The locked Stellar SDK uses ESM crypto dependencies. Exercise real signature
+// verification in Node tests rather than mocking the cryptographic boundary.
+module.exports = async () => {
+  const config = await createJestConfig(customConfig)();
+  config.transformIgnorePatterns = config.transformIgnorePatterns.map((pattern) =>
+    pattern === '/node_modules/' ? '/node_modules/(?!(?:@stellar/stellar-sdk|@noble|uint8array-extras|@exodus/bytes)/)' : pattern,
+  );
+  return config;
+};

@@ -23,6 +23,10 @@ export function useContactSubmissionCount(publicKey: string | null): UseContactS
     async function loadCount() {
       try {
         const res = await fetch(`/api/store/contact?publicKey=${publicKey}`);
+        if (!res.ok) {
+          if (!cancelled && res.status === 401) window.dispatchEvent(new Event('sorocart-session-expired'));
+          throw new Error('Could not load private store count');
+        }
         const data = await res.json();
         if (!cancelled && typeof data.count === 'number') {
           setCount(data.count);

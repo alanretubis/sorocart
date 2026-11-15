@@ -1,3 +1,5 @@
+import { Keypair } from '@stellar/stellar-sdk';
+import { authenticate } from './helpers/auth';
 import { expect, generatePublicKey, requireBaseUrl, seedWallet, test, withOwner } from './fixtures';
 import { deleteOwner, ownerRowCount, subscriberCount } from './helpers/db';
 import { StoreApi } from './helpers/store';
@@ -25,7 +27,7 @@ test.describe('owner fixture', () => {
   test.describe.configure({ mode: 'parallel' });
 
   test('opens the builder already connected', async ({ owner }) => {
-    expect(owner.publicKey).toMatch(/^GTEST[A-Z2-7]{51}$/);
+    expect(owner.publicKey).toMatch(/^G[A-Z2-7]{55}$/);
     await owner.page.goto('/');
     await expect(owner.page.getByRole('banner').getByText(truncated(owner.publicKey))).toBeVisible();
   });
@@ -52,6 +54,7 @@ test.describe('owner fixture', () => {
         isMobile: use.isMobile,
       });
       try {
+        await ctx.addCookies(second.cookies);
         await seedWallet(ctx, second.publicKey);
         const page2 = await ctx.newPage();
         await owner.api.saveDraft({ components: [hero('a1', 'Alpha only title', 0)] });
@@ -95,9 +98,11 @@ test.describe('owner fixture', () => {
 
 test.describe('cleanup', () => {
   test('deleteOwner removes every row and tolerates a missing owner', async ({ playwright, baseURL }) => {
-    const key = generatePublicKey();
-    const ctx = await playwright.request.newContext({ baseURL });
+    const keypair = Keypair.random();
+    const key = keypair.publicKey();
+    const ctx = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { Origin: new URL(requireBaseUrl(baseURL)).origin } });
     try {
+      await authenticate(ctx, keypair, requireBaseUrl(baseURL));
       const res = await ctx.post('/api/store/products', {
         data: { publicKey: key, name: 'Temp', priceAmount: 1 },
       });
@@ -113,9 +118,11 @@ test.describe('cleanup', () => {
   });
 
   test('deleteOwner removes the newsletter subscriptions with the store', async ({ playwright, baseURL }) => {
-    const key = generatePublicKey();
-    const ctx = await playwright.request.newContext({ baseURL });
+    const keypair = Keypair.random();
+    const key = keypair.publicKey();
+    const ctx = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { Origin: new URL(requireBaseUrl(baseURL)).origin } });
     try {
+      await authenticate(ctx, keypair, requireBaseUrl(baseURL));
       const api = new StoreApi(ctx, key);
       await api.saveDraft({ components: [hero('n1', 'Newsletter store', 0)] });
       await api.publish();

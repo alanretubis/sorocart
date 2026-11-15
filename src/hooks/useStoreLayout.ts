@@ -37,7 +37,9 @@ function normalizeDraft(raw: {
 // never be mistaken for an empty draft.
 async function fetchDraft(publicKey: string): Promise<StoreDraft> {
   const res = await fetch(`/api/store/layout?publicKey=${encodeURIComponent(publicKey)}`);
-  if (!res.ok) throw new Error(`Layout request failed with status ${res.status}`);
+  if (!res.ok) {
+    throw new Error(`Layout request failed with status ${res.status}`);
+  }
   const data: DraftResponse = await res.json();
   return normalizeDraft({
     components: data.layout,
@@ -51,6 +53,8 @@ const GENERIC_SAVE_ERROR = "Your latest changes couldn't be saved.";
 
 interface SaveSession {
   key: string | null;
+  cancelled: boolean;
+  blocked: boolean;
   inFlight: boolean;
   pending: string | null;
   latest: string | null;
@@ -64,6 +68,8 @@ interface SaveSession {
 
 const newSession = (key: string | null): SaveSession => ({
   key,
+  cancelled: false,
+  blocked: false,
   inFlight: false,
   pending: null,
   latest: null,
@@ -78,7 +84,7 @@ const wakeWaiters = (s: SaveSession) => {
   waiters.forEach((w) => w());
 };
 
-async function postDraft(body: string): Promise<{ ok: true } | { ok: false; error: string }> {
+async function postDraft(body: string): Promise<{ ok: true } | { ok: false; error: string; auth?: boolean }> {
   try {
     const res = await fetch('/api/store/layout', {
       method: 'POST',
@@ -86,11 +92,11 @@ async function postDraft(body: string): Promise<{ ok: true } | { ok: false; erro
       body,
     });
     if (res.ok) return { ok: true };
-    console.error('Failed to save store', res.status);
+    const auth = res.status === 401 || res.status === 403;
     const data: unknown = await res.json().catch(() => null);
     const message =
       typeof data === 'object' && data !== null && 'error' in data ? (data as { error: unknown }).error : null;
-    return { ok: false, error: typeof message === 'string' && message ? message : GENERIC_SAVE_ERROR };
+    return { ok: false, auth, error: typeof message === 'string' && message ? message : GENERIC_SAVE_ERROR };
   } catch (e) {
     console.error('Failed to save store', e);
     return { ok: false, error: GENERIC_SAVE_ERROR };
@@ -126,11 +132,8 @@ export function useStoreLayout(publicKey: string | null, { autoSave = true }: St
   // builds a backlog. Every payload is the full draft, so the last one sent
   // is the only result that matters.
   //
-  // All of that state lives in a per-key session. When the key changes the old
-  // session keeps draining its pending payload under its own key (so the
-  // previous wallet's last edits are not lost) but, because the pump only
-  // touches the session it was given, it cannot affect the new session's
-  // state, draft, saveError or flush result.
+  // A cookie belongs to the active server session. Cancel unsent work on
+  // wallet changes; old payloads must never drain under a new session cookie.
   const sessionRef = useRef<SaveSession | null>(null);
   // Sessions that still have a save in flight or pending.
   const busySessionsRef = useRef<Set<SaveSession>>(new Set());
@@ -140,6 +143,7 @@ export function useStoreLayout(publicKey: string | null, { autoSave = true }: St
   // Write gate, mirroring loadedKey. A ref so that a callback captured before
   // the key changed still sees the current state when it finally runs.
   const loadedKeyRef = useRef<string | null>(null);
+  const [authError, setAuthError] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   // Mirrors of the current session's unsaved and in-flight state, for the UI.
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
@@ -153,10 +157,12 @@ export function useStoreLayout(publicKey: string | null, { autoSave = true }: St
     const previous = sessionRef.current;
     const session = newSession(publicKey);
     sessionRef.current = session;
-    if (previous) wakeWaiters(previous); // let its flushSaves calls return false
+    if (previous) { previous.cancelled = true; previous.pending = null; wakeWaiters(previous); }
+    // Previous flushSaves calls return false after the identity change.
     draftRef.current = EMPTY_DRAFT;
     setDraft(EMPTY_DRAFT);
     setSaveError(null);
+    setAuthError(false);
     setHasUnsavedChanges(false);
     setIsSaving(false);
     setLoadedKey(null);
@@ -184,11 +190,18 @@ export function useStoreLayout(publicKey: string | null, { autoSave = true }: St
         if (cancelled) return;
         console.error('Failed to load layout', e);
         setFailedKey(key);
+        if (e instanceof Error && /status (401|403)/.test(e.message)) {
+          setAuthError(true);
+          window.dispatchEvent(new Event('sorocart-session-expired'));
+        }
       }
     }
     loadLayout(publicKey);
     return () => {
       cancelled = true;
+      session.cancelled = true;
+      session.pending = null;
+      wakeWaiters(session);
     };
   }, [publicKey, loadAttempt]);
 
@@ -228,11 +241,20 @@ export function useStoreLayout(publicKey: string | null, { autoSave = true }: St
     busySessionsRef.current.add(session);
     if (sessionRef.current === session) setIsSaving(true);
     try {
-      while (session.pending !== null) {
+      while (!session.cancelled && session.pending !== null) {
         const body = session.pending;
         session.pending = null;
         const result = await postDraft(body);
         session.lastOk = result.ok;
+        if (!result.ok && result.auth) {
+          session.blocked = true;
+          session.pending = null;
+          session.unsaved = true;
+          if (sessionRef.current === session) {
+            setHasUnsavedChanges(true);
+            window.dispatchEvent(new Event('sorocart-session-expired'));
+          }
+        }
         if (sessionRef.current === session) setSaveError(result.ok ? null : result.error);
       }
     } finally {
@@ -244,7 +266,13 @@ export function useStoreLayout(publicKey: string | null, { autoSave = true }: St
   };
 
   const queueSave = (session: SaveSession, body: string) => {
+    if (session.cancelled) return;
     session.latest = body;
+    if (session.blocked) {
+      session.unsaved = true;
+      if (sessionRef.current === session) setHasUnsavedChanges(true);
+      return;
+    }
     session.pending = body;
     session.unsaved = false;
     if (sessionRef.current === session) setHasUnsavedChanges(false);
@@ -289,6 +317,7 @@ export function useStoreLayout(publicKey: string | null, { autoSave = true }: St
     if (!publicKey || !session || session.key !== publicKey || loadedKeyRef.current !== publicKey) return false;
     // Edits held back while auto-save was off are sent now: Save, Publish and
     // switching auto-save on all come through here.
+    session.blocked = false;
     if (session.unsaved) queueSave(session, bodyOf(publicKey, draftRef.current));
     await waitForIdle(session);
     if (sessionRef.current !== session) return false;
@@ -316,7 +345,8 @@ export function useStoreLayout(publicKey: string | null, { autoSave = true }: St
       setDraft(latest);
       return 'changed';
     } catch (e) {
-      console.error('Failed to refresh draft', e);
+      if (epoch !== epochRef.current || loadedKeyRef.current !== publicKey) return 'failed';
+      if (e instanceof Error && /status (401|403)/.test(e.message)) { setAuthError(true); window.dispatchEvent(new Event('sorocart-session-expired')); }
       return 'failed';
     }
   };
@@ -334,6 +364,7 @@ export function useStoreLayout(publicKey: string | null, { autoSave = true }: St
     refreshDraft,
     isLoading,
     loadError,
+    authError,
     retryLoad,
   };
 }

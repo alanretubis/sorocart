@@ -12,7 +12,7 @@ interface PostCall {
     pages: unknown[];
     navigation: unknown;
   };
-  respond: (ok: boolean, error?: string) => void;
+  respond: (ok: boolean, error?: string, status?: number) => void;
   fail: () => void;
 }
 
@@ -28,8 +28,8 @@ function mockFetch(gets: Record<string, GetResult>) {
       return new Promise<Response>((resolve, reject) => {
         const call: PostCall = {
           body: JSON.parse(init.body as string),
-          respond: (ok, error) =>
-            resolve({ ok, status: ok ? 200 : 400, json: async () => (error ? { error } : {}) } as Response),
+          respond: (ok, error, status) =>
+            resolve({ ok, status: status ?? (ok ? 200 : 400), json: async () => (error ? { error } : {}) } as Response),
           fail: () => reject(new Error('network')),
         };
         posts.push(call);
@@ -287,7 +287,7 @@ describe('flushSaves', () => {
 });
 
 describe('changing wallets', () => {
-  test('changing publicKey lets the previous wallet\'s pending save finish under its own key, without touching the new draft', async () => {
+  test('changing wallets cancels unsent prior-wallet payloads and isolates late responses', async () => {
     const { result, net, rerender } = await renderLoaded('K1', {
       K1: loaded(),
       K2: loaded({ layout: [hero('k2', 'Two')] }),
@@ -301,17 +301,12 @@ describe('changing wallets', () => {
     expect(result.current.components).toEqual([hero('k2', 'Two')]);
     expect(result.current.theme).toEqual(DEFAULT_THEME);
     await act(async () => net.posts[0].respond(true));
-    // the pending payload for K1 is still sent, under K1
-    await waitFor(() => expect(net.posts).toHaveLength(2));
-    expect(net.posts[1].body.publicKey).toBe('K1');
-    expect(net.posts[1].body.layout).toEqual([hero('p', 'Pending')]);
-    // a late failure for K1 changes nothing for K2
-    await act(async () => net.posts[1].respond(false, 'K1 broke'));
+    // No pending K1 payload may be sent under K2's cookie.
+    expect(net.posts).toHaveLength(1);
     expect(result.current.components).toEqual([hero('k2', 'Two')]);
     expect(result.current.theme).toEqual(DEFAULT_THEME);
     expect(result.current.saveError).toBeNull();
     await expect(result.current.flushSaves()).resolves.toBe(true);
-    expect(net.posts).toHaveLength(2);
   });
 
   test('a save in flight for the previous wallet does not block or affect the new wallet', async () => {
@@ -333,7 +328,7 @@ describe('changing wallets', () => {
     expect(result.current.saveError).toBeNull();
   });
 
-  test('reconnecting the same wallet loads the draft only after its previous saves finish', async () => {
+  test('reconnecting waits for an in-flight save but never sends canceled pending work', async () => {
     const { result, net, rerender } = await renderLoaded();
     const gets = () => net.fn.mock.calls.filter(([, init]) => init?.method !== 'POST').length;
     act(() => result.current.updateDraft({ theme: red }));
@@ -343,15 +338,12 @@ describe('changing wallets', () => {
     expect(result.current.isLoading).toBe(true);
     await act(async () => {});
     expect(gets()).toBe(1);
+    net.state.gets.K1 = loaded({ theme: red });
     await act(async () => net.posts[0].respond(true));
-    await waitFor(() => expect(net.posts).toHaveLength(2));
-    await act(async () => {});
-    expect(gets()).toBe(1); // still waiting on the pending save
-    net.state.gets.K1 = loaded({ layout: [hero('p', 'Pending')], theme: red });
-    await act(async () => net.posts[1].respond(true));
     await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(net.posts).toHaveLength(1);
     expect(gets()).toBe(2);
-    expect(result.current.components).toEqual([hero('p', 'Pending')]);
+    expect(result.current.components).toEqual([hero('a', 'A')]);
     expect(result.current.theme).toEqual(red);
   });
 });
@@ -546,4 +538,44 @@ describe('auto-save off', () => {
     expect(net.posts).toHaveLength(1);
     expect(result.current.hasUnsavedChanges).toBe(false);
   });
+});
+
+test('an expired save retains edits, stops queued writes and requires an explicit retry', async () => {
+  const { result, net } = await renderLoaded();
+  act(() => result.current.updateDraft({ theme: red }));
+  act(() => result.current.updateDraft({ components: [hero('pending', 'Latest edit')] }));
+  await act(async () => net.posts[0].respond(false, 'Verify your wallet to continue.', 401));
+  expect(result.current.components).toEqual([hero('pending', 'Latest edit')]);
+  expect(result.current.hasUnsavedChanges).toBe(true);
+  expect(net.posts).toHaveLength(1);
+  act(() => result.current.updateDraft({ components: [hero('new', 'Still editing')] }));
+  expect(net.posts).toHaveLength(1);
+  let flushed!: Promise<boolean>;
+  act(() => { flushed = result.current.flushSaves(); });
+  expect(net.posts).toHaveLength(2);
+  expect(net.posts[1].body.layout).toEqual([hero('new', 'Still editing')]);
+  await act(async () => net.posts[1].respond(true));
+  await expect(flushed).resolves.toBe(true);
+});
+
+test('a late prior-wallet auth failure does not expire the new wallet UI', async () => {
+  const expired = jest.fn(); window.addEventListener('sorocart-session-expired', expired);
+  try {
+    const { result, net, rerender } = await renderLoaded('K1', { K1: loaded(), K2: loaded() });
+    act(() => result.current.updateDraft({ theme: red }));
+    rerender({ k: 'K2' });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await act(async () => net.posts[0].respond(false, 'Expired prior session', 401));
+    expect(expired).not.toHaveBeenCalled();
+    expect(result.current.saveError).toBeNull();
+  } finally { window.removeEventListener('sorocart-session-expired', expired); }
+});
+
+test('unmount cancels unsent payloads behind an in-flight save', async () => {
+  const { result, net, unmount } = await renderLoaded();
+  act(() => result.current.updateDraft({ theme: red }));
+  act(() => result.current.updateDraft({ components: [hero('pending', 'Never sent')] }));
+  unmount();
+  await act(async () => net.posts[0].respond(true));
+  expect(net.posts).toHaveLength(1);
 });

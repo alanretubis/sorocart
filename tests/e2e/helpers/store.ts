@@ -28,7 +28,7 @@ async function ok(res: APIResponse, what: string): Promise<void> {
 
 export class StoreApi {
   constructor(
-    private readonly request: APIRequestContext,
+    readonly request: APIRequestContext,
     readonly publicKey: string,
   ) {}
 

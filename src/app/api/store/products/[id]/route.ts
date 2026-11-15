@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
-import { Prisma } from '@prisma/client';
-import { prisma } from '@/lib/db/prisma';
-import { ProductDTO } from '@/types/product';
 import { Product } from '@prisma/client';
+import { ProductDTO } from '@/types/product';
+import { prisma } from '@/lib/db/prisma';
+import { apiRoute, ApiError, readJson } from '@/lib/auth/http';
+import { requireStoreOwner } from '@/lib/auth/session';
+import { productInput } from '@/lib/productInput';
 
 function toDTO(product: Product): ProductDTO {
   return {
@@ -17,69 +19,25 @@ function toDTO(product: Product): ProductDTO {
   };
 }
 
-function isNotFoundError(error: unknown): boolean {
-  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025';
-}
 
-export async function PATCH(request: Request, { params }: { params: { id: string } }) {
-  const body = await request.json();
-  const { name, description, priceAmount, priceAssetCode, imageUrl, inventory, lowStockThreshold } = body;
+type Context = { params: { id: string } };
+export const PATCH = apiRoute(async (request: Request, { params }: Context) => {
+  const publicKey = await requireStoreOwner(request);
+  const data = productInput(await readJson(request, 16384));
+  const where = { id: params.id, store: { user: { publicKey } } };
+  const product = await prisma.$transaction(async (tx) => {
+    const result = await tx.product.updateMany({ where, data });
+    if (result.count !== 1) throw new ApiError(404, 'Product not found');
+    const updated = await tx.product.findFirst({ where });
+    if (!updated) throw new ApiError(404, 'Product not found');
+    return updated;
+  });
+  return NextResponse.json({ product: toDTO(product) });
+});
 
-  if (priceAmount !== undefined) {
-    if (!(typeof priceAmount === 'number' && Number.isFinite(priceAmount) && priceAmount > 0)) {
-      return NextResponse.json({ error: 'priceAmount must be a positive number' }, { status: 400 });
-    }
-  }
-
-  if (inventory !== undefined) {
-    if (!(typeof inventory === 'number' && Number.isInteger(inventory) && inventory >= 0)) {
-      return NextResponse.json({ error: 'inventory must be a non-negative integer' }, { status: 400 });
-    }
-  }
-
-  if (lowStockThreshold !== undefined) {
-    if (!(typeof lowStockThreshold === 'number' && Number.isInteger(lowStockThreshold) && lowStockThreshold >= 0)) {
-      return NextResponse.json({ error: 'lowStockThreshold must be a non-negative integer' }, { status: 400 });
-    }
-  }
-
-  const data: Prisma.ProductUpdateInput = {};
-  if (name !== undefined) data.name = name;
-  if (description !== undefined) data.description = description;
-  if (priceAmount !== undefined) data.priceAmount = priceAmount;
-  if (priceAssetCode !== undefined) data.priceAssetCode = priceAssetCode;
-  if (imageUrl !== undefined) data.imageUrl = imageUrl;
-  if (inventory !== undefined) data.inventory = inventory;
-  if (lowStockThreshold !== undefined) data.lowStockThreshold = lowStockThreshold;
-
-  try {
-    const product = await prisma.product.update({
-      where: { id: params.id },
-      data,
-    });
-
-    return NextResponse.json({ product: toDTO(product) });
-  } catch (error) {
-    if (isNotFoundError(error)) {
-      return NextResponse.json({ error: 'Product not found' }, { status: 404 });
-    }
-    console.error('Persistence error:', error);
-    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
-  }
-}
-
-export async function DELETE(request: Request, { params }: { params: { id: string } }) {
-  try {
-    await prisma.product.delete({
-      where: { id: params.id },
-    });
-
-    return NextResponse.json({ success: true });
-  } catch (error) {
-    if (isNotFoundError(error)) {
-      return NextResponse.json({ error: 'Product not found' }, { status: 404 });
-    }
-    console.error('Persistence error:', error);
-    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
-  }
-}
+export const DELETE = apiRoute(async (request: Request, { params }: Context) => {
+  const publicKey = await requireStoreOwner(request);
+  const result = await prisma.product.deleteMany({ where: { id: params.id, store: { user: { publicKey } } } });
+  if (result.count !== 1) throw new ApiError(404, 'Product not found');
+  return NextResponse.json({ success: true });
+});

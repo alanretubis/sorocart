@@ -1,3 +1,5 @@
+import { apiRoute, readJson } from '@/lib/auth/http';
+import { requireStoreOwner } from '@/lib/auth/session';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { Prisma } from '@prisma/client';
@@ -5,7 +7,7 @@ import { normalizeNavigation, normalizePages } from '@/lib/storeContent';
 
 const EMPTY_DRAFT_MESSAGE = 'Add at least one block before publishing.';
 
-export async function GET(request: Request) {
+async function get(request: Request) {
   const { searchParams } = new URL(request.url);
   const publicKey = searchParams.get('publicKey');
 
@@ -34,17 +36,19 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
-  const body = await request.json();
+async function post(request: Request) {
+  const body = await readJson(request, 8192);
   const { publicKey } = body;
 
   if (!publicKey) {
     return NextResponse.json({ error: 'Public key required' }, { status: 400 });
   }
 
+  const owner = await requireStoreOwner(request, publicKey);
+
   try {
     const store = await prisma.store.findFirst({
-      where: { user: { publicKey } },
+      where: { user: { publicKey: owner } },
     });
 
     if (!store) {
@@ -76,3 +80,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }
+
+export const GET = apiRoute(get);
+
+export const POST = apiRoute(post);

@@ -1,10 +1,12 @@
 /** @jest-environment node */
+import { ownerRequest } from '@/lib/auth/__tests__/testRequest';
 import { GET, POST } from '@/app/api/store/published/route';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 
 jest.mock('@/lib/db/prisma', () => ({
   prisma: {
+    walletSession: { findFirst: jest.fn() },
     store: { findFirst: jest.fn(), update: jest.fn() },
   },
 }));
@@ -16,11 +18,15 @@ const hero = { id: 'h1', type: 'HERO', position: 0, props: { title: 'Hi' } };
 const page = { id: 'p1', title: 'About', slug: 'about', components: [] };
 const nav = { style: 'navbar', brand: 'B', links: [] };
 
-const get = () => GET(new Request('http://localhost/api/store/published?publicKey=GABC'));
+const get = () => GET(ownerRequest('http://localhost/api/store/published?publicKey=GABC'));
 const publish = () =>
-  POST(new Request('http://localhost/api/store/published', { method: 'POST', body: JSON.stringify({ publicKey: 'GABC' }) }));
+  POST(ownerRequest('http://localhost/api/store/published', { method: 'POST', body: JSON.stringify({ publicKey: 'GABC' }) }));
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  process.env.NEXTAUTH_URL = 'http://localhost';
+  (prisma.walletSession.findFirst as jest.Mock).mockResolvedValue({ publicKey: 'GABC', expiresAt: new Date(Date.now() + 60000) });
+});
 
 describe('POST /api/store/published', () => {
   test('copies layout, theme, pages and navigation in one update', async () => {

@@ -1,9 +1,11 @@
 /** @jest-environment node */
+import { ownerRequest } from '@/lib/auth/__tests__/testRequest';
 import { GET, POST } from '@/app/api/store/newsletter/route';
 import { prisma } from '@/lib/db/prisma';
 
 jest.mock('@/lib/db/prisma', () => ({
   prisma: {
+    walletSession: { findFirst: jest.fn() },
     user: { upsert: jest.fn(), create: jest.fn() },
     store: { findFirst: jest.fn(), upsert: jest.fn(), create: jest.fn() },
     newsletterSubscription: { upsert: jest.fn(), create: jest.fn(), count: jest.fn() },
@@ -22,7 +24,7 @@ const subCount = prisma.newsletterSubscription.count as jest.Mock;
 const URL_BASE = 'http://localhost/api/store/newsletter';
 const publishedStore = { id: 's1', publishedLayout: [{ id: 'h1', type: 'HERO', position: 0, props: {} }] };
 
-const post = (body: string) => POST(new Request(URL_BASE, { method: 'POST', body }));
+const post = (body: string) => POST(ownerRequest(URL_BASE, { method: 'POST', body }));
 const subscribe = (payload: unknown) => post(JSON.stringify(payload));
 
 // A tiny in-memory stand-in for the (storeId, email) unique pair.
@@ -52,7 +54,11 @@ function expectNoDatabase() {
   expect(findFirst).not.toHaveBeenCalled();
 }
 
-beforeEach(() => jest.resetAllMocks());
+beforeEach(() => {
+  jest.resetAllMocks();
+  process.env.NEXTAUTH_URL = 'http://localhost';
+  (prisma.walletSession.findFirst as jest.Mock).mockResolvedValue({ publicKey: 'GABC', expiresAt: new Date(Date.now() + 60000) });
+});
 
 describe('POST /api/store/newsletter', () => {
   test('201 and one stored row for a published store', async () => {
@@ -214,29 +220,30 @@ describe('GET /api/store/newsletter', () => {
   test('returns the count, and 0 for an unknown store', async () => {
     findFirst.mockResolvedValueOnce({ id: 's1' });
     subCount.mockResolvedValueOnce(3);
-    const res = await GET(new Request(`${URL_BASE}?publicKey=GABC`));
+    const res = await GET(ownerRequest(`${URL_BASE}?publicKey=GABC`));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ count: 3 });
     expect(subCount).toHaveBeenCalledWith({ where: { storeId: 's1' } });
     expect(findFirst).toHaveBeenCalledWith({ where: { user: { publicKey: 'GABC' } }, select: { id: true } });
 
     findFirst.mockResolvedValueOnce(null);
-    const unknown = await GET(new Request(`${URL_BASE}?publicKey=GUNKNOWN`));
+    (prisma.walletSession.findFirst as jest.Mock).mockResolvedValue({ publicKey: 'GUNKNOWN' });
+    const unknown = await GET(ownerRequest(`${URL_BASE}?publicKey=GUNKNOWN`));
     expect(await unknown.json()).toEqual({ count: 0 });
     expectNoWrites();
   });
 
   test('a missing publicKey returns 400', async () => {
-    const res = await GET(new Request(URL_BASE));
+    const res = await GET(ownerRequest(URL_BASE));
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: 'Public key required' });
   });
 
-  test('an over-long key or one with a control character counts 0 without a database lookup', async () => {
+  test('invalid targets are rejected without a private database lookup', async () => {
     for (const key of ['G'.repeat(129), 'GA\u0000BC', 'GABC\u007f']) {
-      const res = await GET(new Request(`${URL_BASE}?publicKey=${encodeURIComponent(key)}`));
-      expect(res.status).toBe(200);
-      expect(await res.json()).toEqual({ count: 0 });
+      const res = await GET(ownerRequest(`${URL_BASE}?publicKey=${encodeURIComponent(key)}`));
+      expect(res.status).toBe(403);
+      expect(await res.json()).toHaveProperty('error');
     }
     expect(findFirst).not.toHaveBeenCalled();
     expect(subCount).not.toHaveBeenCalled();
@@ -244,7 +251,7 @@ describe('GET /api/store/newsletter', () => {
 
   test('a database failure returns 500 without leaking the message', async () => {
     findFirst.mockRejectedValue(new Error('SECRET'));
-    const res = await GET(new Request(`${URL_BASE}?publicKey=GABC`));
+    const res = await GET(ownerRequest(`${URL_BASE}?publicKey=GABC`));
     expect(res.status).toBe(500);
     expect(await res.text()).not.toContain('SECRET');
   });

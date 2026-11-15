@@ -23,6 +23,8 @@ export async function disconnectDb(): Promise<void> {
 export async function deleteOwner(publicKey: string): Promise<void> {
   const prisma = db();
   await prisma.$transaction([
+    prisma.walletChallenge.deleteMany({ where: { publicKey } }),
+    prisma.walletSession.deleteMany({ where: { publicKey } }),
     prisma.contactSubmission.deleteMany({ where: { store: { user: { publicKey } } } }),
     // The subscription's store relation restricts deletes, so these go before the store.
     prisma.newsletterSubscription.deleteMany({ where: { store: { user: { publicKey } } } }),
@@ -53,4 +55,9 @@ export async function subscriberCount(publicKey: string): Promise<number> {
 /** Number of users whose key starts with GTEST (leak check). */
 export async function leakedTestUsers(): Promise<number> {
   return db().user.count({ where: { publicKey: { startsWith: 'GTEST' } } });
+}
+
+/** Simulate expiry only in the guarded browser-test database. */
+export async function expireOwnerSessions(publicKey: string): Promise<void> {
+  await db().walletSession.updateMany({ where: { publicKey }, data: { expiresAt: new Date(0) } });
 }

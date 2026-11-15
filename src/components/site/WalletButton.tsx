@@ -13,6 +13,7 @@ export interface WalletState {
   error: string | null;
   onConnect: () => void;
   onDisconnect: () => void;
+  needsVerification?: boolean;
 }
 
 // How long the copy result stays in the live region.
@@ -22,9 +23,9 @@ const itemClass =
   'block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none dark:text-slate-200 dark:hover:bg-slate-700 dark:focus-visible:bg-slate-700';
 
 // The wallet control: a Connect button, or, once connected, a chip with the
-// short address that opens a small menu (Copy address, Disconnect).
+// short address that opens copy, disconnect and verification/switch actions.
 export function WalletButton({ wallet }: { wallet: WalletState }) {
-  const { isConnected, publicKey, isLoading, error, onConnect, onDisconnect } = wallet;
+  const { isConnected, publicKey, isLoading, error, onConnect, onDisconnect, needsVerification } = wallet;
   const menuId = useId();
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState('');
@@ -136,6 +137,8 @@ export function WalletButton({ wallet }: { wallet: WalletState }) {
           <button
             ref={chipRef}
             type="button"
+            disabled={isLoading}
+            aria-busy={isLoading}
             aria-haspopup="menu"
             aria-expanded={open}
             aria-controls={open ? menuId : undefined}
@@ -180,6 +183,11 @@ export function WalletButton({ wallet }: { wallet: WalletState }) {
                   Disconnect
                 </button>
               </li>
+              <li role="none">
+                <button type="button" role="menuitem" disabled={isLoading} onClick={() => { close(true); onConnect(); }} className={itemClass}>
+                  {needsVerification ? 'Verify wallet' : 'Switch wallet'}
+                </button>
+              </li>
             </ul>
           )}
         </>
@@ -194,16 +202,10 @@ export function WalletButton({ wallet }: { wallet: WalletState }) {
           >
             {isLoading ? 'Connecting...' : 'Connect wallet'}
           </Button>
-          {error && (
-            <p
-              role="alert"
-              className="absolute right-0 top-full z-30 mt-2 w-max max-w-[16rem] rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 shadow dark:border-red-900 dark:bg-red-950 dark:text-red-300"
-            >
-              {error}
-            </p>
-          )}
+
         </>
       )}
+      {error && !open && <p role="alert" className="absolute right-0 top-full z-40 mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 shadow dark:border-red-900 dark:bg-red-950 dark:text-red-300">{error}</p>}
       <div role="status" className="sr-only">
         {status}
       </div>

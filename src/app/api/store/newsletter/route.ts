@@ -1,3 +1,5 @@
+import { apiRoute, readJson } from '@/lib/auth/http';
+import { requireOrigin, requireStoreOwner } from '@/lib/auth/session';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 
@@ -32,28 +34,9 @@ function normalizeEmail(value: unknown): string | null {
   return email;
 }
 
-export async function POST(request: Request) {
-  let raw: string;
-  try {
-    raw = await request.text();
-  } catch {
-    return badRequest('Invalid request');
-  }
-
-  if (Buffer.byteLength(raw, 'utf8') > MAX_BODY_BYTES) {
-    return NextResponse.json({ error: 'Request too large' }, { status: 413 });
-  }
-
-  let body: unknown;
-  try {
-    body = JSON.parse(raw);
-  } catch {
-    return badRequest('Invalid request');
-  }
-
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
-    return badRequest('Invalid request');
-  }
+async function post(request: Request) {
+  requireOrigin(request);
+  const body = await readJson(request, MAX_BODY_BYTES);
 
   const { publicKey: rawKey, email: rawEmail } = body as Record<string, unknown>;
 
@@ -92,13 +75,15 @@ export async function POST(request: Request) {
   }
 }
 
-export async function GET(request: Request) {
+async function get(request: Request) {
   const { searchParams } = new URL(request.url);
   const rawKey = searchParams.get('publicKey');
 
   if (!rawKey) {
     return badRequest('Public key required');
   }
+
+  await requireStoreOwner(request, rawKey);
 
   // A key that could never exist (too long, control characters) counts like an unknown store.
   const publicKey = readPublicKey(rawKey);
@@ -117,3 +102,7 @@ export async function GET(request: Request) {
     return serverError();
   }
 }
+
+export const GET = apiRoute(get);
+
+export const POST = apiRoute(post);

@@ -18,6 +18,7 @@ export function PreviewStorefront({ publicKey, slug, search }: { publicKey: stri
     navigation,
     isLoading: layoutLoading,
     loadError,
+    authError,
     retryLoad,
     refreshDraft,
   } = useStoreLayout(publicKey);
@@ -58,10 +59,10 @@ export function PreviewStorefront({ publicKey, slug, search }: { publicKey: stri
     );
   }
 
-  if (loadError) {
+  if (loadError || authError) {
     return (
       <div className="max-w-4xl mx-auto p-8 text-center" role="alert">
-        <p className="text-slate-700 mb-4">We couldn&apos;t load your draft, so there&apos;s nothing to preview right now.</p>
+        <p className="text-slate-700 mb-4">We couldn&apos;t load your private draft. Verify your wallet in the builder, then try again.</p>
         <button
           type="button"
           onClick={retryLoad}

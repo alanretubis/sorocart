@@ -30,7 +30,7 @@ jest.mock('@/store/authStore', () => {
 });
 const mockDisconnect = jest.fn();
 jest.mock('@/hooks/useStellarWallet', () => ({
-  useStellarWallet: () => ({ connectFreighter: jest.fn(), handleDisconnect: mockDisconnect, isLoading: false, error: null }),
+  useStellarWallet: () => ({ connectFreighter: jest.fn(), handleDisconnect: mockDisconnect, isLoading: false, error: null, sessionReady: true, needsVerification: false }),
 }));
 jest.mock('@/hooks/useProducts', () => ({
   useProducts: () => ({ products: [], isLoading: false, addProduct: jest.fn(), removeProduct: jest.fn() }),
@@ -59,6 +59,7 @@ jest.mock('@/hooks/useStoreLayout', () => ({
     refreshDraft: jest.fn(async () => 'unchanged' as const),
     isLoading: false,
     loadError: false,
+    authError: false,
     retryLoad: jest.fn(),
   }),
 }));

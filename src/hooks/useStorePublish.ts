@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 
 export interface UseStorePublishResult {
   publishedAt: string | null;
@@ -18,6 +18,8 @@ export function useStorePublish(
   publicKey: string | null,
   flushDraft?: () => Promise<boolean>,
 ): UseStorePublishResult {
+  const currentKey = useRef(publicKey);
+  currentKey.current = publicKey;
   const [publishedAt, setPublishedAt] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [statusError, setStatusError] = useState(false);
@@ -27,6 +29,7 @@ export function useStorePublish(
   useEffect(() => {
     // Clear the previous wallet's publish state whenever the key changes.
     setPublishedAt(null);
+    setIsPublishing(false);
     setStatusError(false);
     setError(null);
     if (!publicKey) {
@@ -58,21 +61,26 @@ export function useStorePublish(
   }, [publicKey]);
 
   const publish = async (): Promise<boolean> => {
-    if (!publicKey) return false;
+    if (!publicKey || currentKey.current !== publicKey) return false;
+    const owner = publicKey;
     setIsPublishing(true);
     setError(null);
     try {
       if (flushDraft && !(await flushDraft())) {
+        if (currentKey.current !== owner) return false;
         setError("Your latest changes couldn't be saved, so nothing was published. Please try again.");
         return false;
       }
+      if (currentKey.current !== owner) return false;
       const res = await fetch('/api/store/published', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ publicKey }),
       });
       const data = await res.json().catch(() => ({}));
+      if (currentKey.current !== owner) return false;
       if (!res.ok) {
+        if (res.status === 401) window.dispatchEvent(new Event('sorocart-session-expired'));
         setError(data.error || 'Failed to publish store');
         return false;
       }
@@ -80,10 +88,11 @@ export function useStorePublish(
       setStatusError(false);
       return true;
     } catch (e) {
+      if (currentKey.current !== owner) return false;
       setError(e instanceof Error ? e.message : 'Failed to publish store');
       return false;
     } finally {
-      setIsPublishing(false);
+      if (currentKey.current === owner) setIsPublishing(false);
     }
   };
 

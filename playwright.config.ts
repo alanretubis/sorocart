@@ -37,7 +37,7 @@ export default defineConfig({
   ],
   webServer: {
     command: `npx next build && npx next start -p ${PORT}`,
-    env: { NEXT_DIST_DIR: '.next-e2e', DATABASE_URL: TEST_DATABASE_URL },
+    env: { NEXT_DIST_DIR: '.next-e2e', DATABASE_URL: TEST_DATABASE_URL, NEXTAUTH_URL: `http://localhost:${PORT}` },
     url: `http://localhost:${PORT}`,
     // Opt-in: a server already on this port may have been built against another database.
     reuseExistingServer: process.env.E2E_REUSE_SERVER === '1' && !process.env.CI,
