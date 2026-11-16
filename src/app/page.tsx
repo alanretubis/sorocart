@@ -260,13 +260,7 @@ export default function Home() {
       {!layoutHook.isLoading && !layoutHook.loadError && (
         <ThemeEditor theme={layoutHook.theme} onChange={(theme) => layoutHook.updateDraft({ theme })} />
       )}
-      <ProductManager
-        products={productsHook.products}
-        isLoading={productsHook.isLoading}
-        addProduct={productsHook.addProduct}
-        updateProduct={productsHook.updateProduct}
-        removeProduct={productsHook.removeProduct}
-      />
+      <ProductManager products={productsHook.products} isLoading={productsHook.isLoading} />
     </>
   );
 

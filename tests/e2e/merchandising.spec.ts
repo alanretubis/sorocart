@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { openBuilder, ordered } from './helpers/blocks';
+import { openProductManager } from './helpers/builder';
 import { noHorizontalOverflow } from './helpers/layout';
 import type { ProductGridProps, ProductRowProps, StoreComponent } from '../../src/types/store';
 
@@ -101,6 +102,7 @@ test('the Product Manager edits an existing product and the values survive a rel
   const { page, api } = owner;
   await api.addProduct({ name: 'Teapot', priceAmount: 20 });
   await openBuilder(page, 0);
+  await openProductManager(page);
 
   await page.getByRole('button', { name: 'Edit Teapot' }).click();
   await page.getByRole('textbox', { name: 'Category' }).fill('Kitchen');
@@ -115,7 +117,7 @@ test('the Product Manager edits an existing product and the values survive a rel
   await expect(page.getByRole('button', { name: 'Add Product', exact: true })).toBeVisible();
 
   await page.reload();
-  await page.getByRole('heading', { name: /^Editing:/ }).waitFor();
+  await expect(page.getByRole('heading', { level: 1, name: 'Products' })).toBeVisible();
   await expect(page.getByText('Kitchen · Featured')).toBeVisible();
   await page.getByRole('button', { name: 'Edit Teapot' }).click();
   await expect(page.getByRole('textbox', { name: 'Category' })).toHaveValue('Kitchen');

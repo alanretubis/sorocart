@@ -5,13 +5,17 @@ import { toast } from 'sonner';
 import { ProductDTO } from '@/types/product';
 import { SAMPLE_PREFIX, isSampleProduct } from '@/lib/templates';
 import { UseProductsResult } from '@/hooks/useProducts';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Alert } from '@/components/ui/alert';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { CATEGORY_MAX } from '@/lib/productCollections';
+import { Textarea } from '@/components/ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import Link from 'next/link';
+import { CATEGORY_MAX, categoryOptions } from '@/lib/productCollections';
+import { NO_FILTERS, ProductFilters, StockFilter, UNCATEGORIZED, filterProducts, hasActiveFilters } from '@/lib/productFilters';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,9 +28,9 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 
-// Products state is owned by a single useProducts() call in src/app/page.tsx
-// and shared with the canvas ProductGridBlock, so adds/deletes here show up
-// in the live preview immediately.
+// The list and form live on their own page (src/app/products/page.tsx), which
+// owns its useProducts() call. The builder's side column only shows ProductManager,
+// a summary card that links there; the builder reloads products when you return.
 interface Props {
   products: ProductDTO[];
   isLoading: boolean;
@@ -35,6 +39,9 @@ interface Props {
   updateProduct?: UseProductsResult['updateProduct'];
   removeProduct: UseProductsResult['removeProduct'];
 }
+
+// Matches the server's limit in src/lib/productInput.ts.
+const DESCRIPTION_MAX = 5000;
 
 const fieldClass = 'bg-slate-50 text-slate-800';
 const labelClass = 'text-xs font-medium text-slate-500 block mb-1';
@@ -74,7 +81,7 @@ const validateCompareAt = (value: string, price: string): string | null => {
 
 const sampleCount = (n: number) => `${n} sample ${n === 1 ? 'product' : 'products'}`;
 
-export const ProductManager = ({ products, isLoading, addProduct, updateProduct, removeProduct }: Props) => {
+export const ProductManagerPanel = ({ products, isLoading, addProduct, updateProduct, removeProduct }: Props) => {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const removingSamples = useRef(false);
   // Shown state for the same run, so the trigger is disabled while it lasts.
@@ -82,6 +89,17 @@ export const ProductManager = ({ products, isLoading, addProduct, updateProduct,
   // Set when the dialog closes because the owner confirmed.
   const confirmedRemove = useRef(false);
   const samples = products.filter(isSampleProduct);
+
+  const [filters, setFilters] = useState<ProductFilters>(NO_FILTERS);
+  const categories = categoryOptions(products);
+  const hasUncategorized = products.some((p) => !p.category?.trim());
+  // A filter on a category that no longer exists (renamed or removed) would hide everything with no way to see why.
+  useEffect(() => {
+    if (filters.category === '' || filters.category === UNCATEGORIZED) return;
+    if (!categories.some((c) => c.key === filters.category)) setFilters((f) => ({ ...f, category: '' }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [products]);
+  const visibleProducts = filterProducts(products, filters);
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -242,10 +260,11 @@ export const ProductManager = ({ products, isLoading, addProduct, updateProduct,
   };
 
   return (
-    <Card className="p-6 h-fit">
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+    <section aria-label="Product list" className="min-w-0">
       {/* Takes focus after sample products are removed, since their button goes away. */}
       <h3 ref={headingRef} tabIndex={-1} className="font-bold text-slate-800 mb-4 focus:outline-none">
-        Manage Products
+        Product catalog
       </h3>
 
       {samples.length > 0 && (
@@ -291,18 +310,84 @@ export const ProductManager = ({ products, isLoading, addProduct, updateProduct,
 
       {deleteError && <Alert variant="destructive" className="mb-2 text-xs">{deleteError}</Alert>}
 
+      {!isLoading && products.length > 0 && (
+        <div role="search" aria-label="Search and filter products" className="mb-4 flex flex-col gap-3">
+          <div>
+            <Label htmlFor="product-search" className={labelClass}>Search products</Label>
+            <Input
+              id="product-search"
+              type="search"
+              placeholder="Name, description or category"
+              value={filters.query}
+              onChange={(e) => setFilters({ ...filters, query: e.target.value })}
+              className={fieldClass}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <Label htmlFor="filter-category" className={labelClass}>Category filter</Label>
+              <Select value={filters.category === '' ? 'all' : filters.category} onValueChange={(v) => setFilters({ ...filters, category: v === 'all' ? '' : v })}>
+                <SelectTrigger id="filter-category" className={fieldClass}><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All categories</SelectItem>
+                  {categories.map((c) => <SelectItem key={c.key} value={c.key}>{c.label}</SelectItem>)}
+                  {hasUncategorized && <SelectItem value={UNCATEGORIZED}>Uncategorized</SelectItem>}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="filter-stock" className={labelClass}>Stock filter</Label>
+              <Select value={filters.stock} onValueChange={(v) => setFilters({ ...filters, stock: v as StockFilter })}>
+                <SelectTrigger id="filter-stock" className={fieldClass}><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Any stock</SelectItem>
+                  <SelectItem value="in">In stock</SelectItem>
+                  <SelectItem value="low">Low stock</SelectItem>
+                  <SelectItem value="out">Out of stock</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <div className="flex items-center gap-2">
+              <Switch id="filter-featured" checked={filters.featuredOnly} onCheckedChange={(featuredOnly) => setFilters({ ...filters, featuredOnly })} />
+              <Label htmlFor="filter-featured" className="text-sm text-slate-700">Featured only</Label>
+            </div>
+            <div className="flex items-center gap-2">
+              <Switch id="filter-sale" checked={filters.onSaleOnly} onCheckedChange={(onSaleOnly) => setFilters({ ...filters, onSaleOnly })} />
+              <Label htmlFor="filter-sale" className="text-sm text-slate-700">On sale only</Label>
+            </div>
+            {hasActiveFilters(filters) && (
+              <Button type="button" variant="link" size="sm" onClick={() => setFilters(NO_FILTERS)} className="h-auto p-0 text-xs">
+                Clear filters
+              </Button>
+            )}
+          </div>
+          <p role="status" className="text-xs text-slate-500">
+            {hasActiveFilters(filters) ? `Showing ${visibleProducts.length} of ${products.length} products` : `${products.length} ${products.length === 1 ? 'product' : 'products'}`}
+          </p>
+        </div>
+      )}
+
       {isLoading ? (
         <p className="text-sm text-slate-500">Loading products...</p>
       ) : products.length === 0 ? (
         <p className="text-sm text-slate-500 mb-4">No products yet.</p>
+      ) : visibleProducts.length === 0 ? (
+        <div className="mb-4 rounded-lg border border-slate-200 bg-slate-50 p-6 text-center">
+          <p className="text-sm text-slate-600">No products match your search or filters.</p>
+          <Button type="button" variant="link" size="sm" onClick={() => setFilters(NO_FILTERS)} className="mt-1 h-auto p-0 text-xs">
+            Clear filters
+          </Button>
+        </div>
       ) : (
         <ul className="flex flex-col gap-3 mb-4">
-          {products.map((product) => (
+          {visibleProducts.map((product) => (
             <li key={product.id} className="flex items-center gap-3 p-2 bg-slate-50 rounded-lg border border-slate-200">
               {product.imageUrl ? (
                 <img src={product.imageUrl} alt={product.name} className="w-10 h-10 object-cover rounded" />
               ) : (
-                <div className="w-10 h-10 bg-slate-200 rounded flex items-center justify-center text-[10px] text-slate-400">
+                <div className="w-10 h-10 bg-slate-200 rounded flex items-center justify-center text-xs text-slate-600">
                   N/A
                 </div>
               )}
@@ -315,9 +400,9 @@ export const ProductManager = ({ products, isLoading, addProduct, updateProduct,
                   <p className="text-xs text-slate-500 truncate">{[product.category, product.featured ? 'Featured' : null].filter(Boolean).join(' · ')}</p>
                 )}
                 {product.inventory === 0 ? (
-                  <span className="text-xs text-red-600 font-medium">Out of stock</span>
+                  <span className="text-xs text-red-700 font-medium">Out of stock</span>
                 ) : product.inventory <= product.lowStockThreshold ? (
-                  <span className="text-xs text-amber-600 font-medium">Low stock</span>
+                  <span className="text-xs text-amber-700 font-medium">Low stock</span>
                 ) : null}
               </div>
               {updateProduct && (
@@ -327,7 +412,7 @@ export const ProductManager = ({ products, isLoading, addProduct, updateProduct,
               )}
               <AlertDialog>
                 <AlertDialogTrigger asChild>
-                  <Button type="button" variant="ghost" size="sm" className="text-xs text-red-500 hover:text-red-700 font-medium">
+                  <Button type="button" variant="ghost" size="sm" className="text-xs text-red-700 hover:text-red-800 font-medium">
                     Delete
                   </Button>
                 </AlertDialogTrigger>
@@ -349,7 +434,9 @@ export const ProductManager = ({ products, isLoading, addProduct, updateProduct,
         </ul>
       )}
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-3 border-t border-slate-200 pt-4">
+    </section>
+
+      <form onSubmit={handleSubmit} aria-label={editing ? `Edit ${editing.name}` : 'Add a product'} className="flex min-w-0 flex-col gap-3 border-t border-slate-200 pt-4 lg:sticky lg:top-4 lg:self-start lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
         <p className="text-xs text-slate-500">
           Product changes are live: edits to a price, category or stock appear on your published store without publishing. Publish only controls layout and collection settings.
         </p>
@@ -368,13 +455,18 @@ export const ProductManager = ({ products, isLoading, addProduct, updateProduct,
 
         <div>
           <Label htmlFor="product-description" className={labelClass}>Description</Label>
-          <Input
+          <Textarea
             id="product-description"
-            type="text"
+            rows={5}
+            maxLength={DESCRIPTION_MAX}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className={fieldClass}
+            aria-describedby="product-description-count"
+            className={`${fieldClass} resize-y`}
           />
+          <p id="product-description-count" className="mt-1 text-right text-xs text-slate-500">
+            {description.length} / {DESCRIPTION_MAX}
+          </p>
         </div>
 
         <div className="flex gap-2">
@@ -487,6 +579,20 @@ export const ProductManager = ({ products, isLoading, addProduct, updateProduct,
           </Button>
         )}
       </form>
+    </div>
+  );
+};
+
+// The side column holds only a summary and a way in. The list, search and form need room, so they have their own page.
+export const ProductManager = ({ products, isLoading }: Pick<Props, 'products' | 'isLoading'>) => {
+  const summary = isLoading ? 'Loading products...' : products.length === 0 ? 'No products yet' : `${products.length} ${products.length === 1 ? 'product' : 'products'}`;
+  return (
+    <Card className="p-6 h-fit">
+      <h3 className="font-bold text-slate-800 mb-1">Manage Products</h3>
+      <p className="text-sm text-slate-500 mb-4">{summary}</p>
+      <Link href="/products" className={buttonVariants({ className: 'w-full' })}>
+        Open product manager
+      </Link>
     </Card>
   );
 };

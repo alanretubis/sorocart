@@ -549,7 +549,7 @@ test.describe('stale exceptions', () => {
   });
 
   // The ids the probe tests below check; every exception must be in one of them.
-  const PROBED = ['A11Y-001', 'A11Y-004', 'A11Y-010', 'A11Y-007', 'A11Y-008', 'A11Y-009'];
+  const PROBED = ['A11Y-001', 'A11Y-004', 'A11Y-010', 'A11Y-009'];
 
   test('every exception id is unique and probed below', () => {
     const ids = KNOWN_EXCEPTIONS.map((e) => e.id);
@@ -569,17 +569,11 @@ test.describe('stale exceptions', () => {
     expect(await staleExceptions(page, byId('A11Y-004'))).toEqual([]);
   });
 
-  test('a builder with a product and block settings open still shows A11Y-007, 008 and 009', async ({ owner }) => {
+  test('a builder with a product and block settings open still shows A11Y-009', async ({ owner }) => {
     const { page, api } = owner;
     await seedMixedStore(api);
     await openBuilder(page, 5);
     await expect(canvasCell(page, PRODUCT_NAME)).toBeVisible();
-    // The floating settings pane scrolls independently; bring the product manager into view
-    // before checking its known element-level exceptions.
-    await page.getByRole('heading', { name: 'Manage Products' }).scrollIntoViewIfNeeded();
-    // At xl Manage Products shows in the right pane only while no block is selected, so its
-    // exceptions are probed before the settings open, and the settings' one after.
-    expect(await staleExceptions(page, byId('A11Y-007', 'A11Y-008'))).toEqual([]);
     await clickEdit(page, page.getByRole('button', { name: 'Edit hero block' }));
     await expect(page.getByRole('tab', { name: 'Layout' })).toBeVisible();
     expect(await staleExceptions(page, byId('A11Y-009'))).toEqual([]);

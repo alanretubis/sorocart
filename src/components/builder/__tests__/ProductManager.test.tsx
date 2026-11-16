@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'sonner';
-import { ProductManager } from '@/components/builder/ProductManager';
+import { ProductManagerPanel as ProductManager } from '@/components/builder/ProductManager';
 import { ProductDTO } from '@/types/product';
 
 jest.mock('sonner', () => ({ ...jest.requireActual('sonner'), toast: jest.fn() }));
@@ -133,7 +133,7 @@ test('confirming removes exactly the "Sample: " products, in order, keeps others
   for (const name of ['Mug', 'sample: x', 'Sampler', 'My Sample: x']) expect(screen.getByText(name)).toBeInTheDocument();
   expect(screen.queryByText(/^Sample: /)).not.toBeInTheDocument();
   expect(removeSamplesButton()).not.toBeInTheDocument();
-  expect(screen.getByRole('heading', { name: 'Manage Products' })).toHaveFocus();
+  expect(screen.getByRole('heading', { name: 'Product catalog' })).toHaveFocus();
 });
 
 test('a failing removal continues with the rest and reports the failures', async () => {
@@ -261,7 +261,7 @@ describe('merchandising and editing', () => {
   test('Cancel leaves edit mode without saving, and says product changes are live', async () => {
     const { updateProduct } = setupEdit();
     const user = userEvent.setup();
-    expect(screen.getByText(/Product changes are live/)).toBeInTheDocument();
+    expect(screen.getByText(/Publish only controls layout/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Edit Mug' }));
     await user.click(screen.getByRole('button', { name: 'Cancel editing' }));
     expect(updateProduct).not.toHaveBeenCalled();
@@ -277,5 +277,102 @@ describe('merchandising and editing', () => {
     expect(screen.getByText('Compare-at price must be greater than the price')).toBeInTheDocument();
     await user.type(screen.getByLabelText('Compare-at price'), '5');
     expect(screen.queryByText('Compare-at price must be greater than the price')).not.toBeInTheDocument();
+  });
+});
+
+describe('search, filters and long text', () => {
+  const catalog: ProductDTO[] = [
+    { ...product, id: 'a', name: 'Blue Mug', description: 'Holds hot tea', category: 'Kitchen', featured: true, compareAtPrice: 9, priceAmount: 5 },
+    { ...product, id: 'b', name: 'Frying pan', description: null, category: 'kitchen', inventory: 2, lowStockThreshold: 5 },
+    { ...product, id: 'c', name: 'Sun Hat', description: null, category: 'Clothing', inventory: 0 },
+    { ...product, id: 'd', name: 'Pen', description: null, category: null },
+  ];
+  const renderList = () => render(<ProductManager products={catalog} isLoading={false} addProduct={jest.fn()} updateProduct={jest.fn()} removeProduct={jest.fn()} />);
+  const names = () => screen.queryAllByRole('listitem').map((li) => li.querySelector('p.font-medium')?.textContent);
+
+  test('search filters by name, description and category as you type, and reports the count', async () => {
+    renderList();
+    expect(screen.getByText('4 products')).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Search products'), 'tea');
+    expect(names()).toEqual(['Blue Mug']);
+    expect(screen.getByText('Showing 1 of 4 products')).toBeInTheDocument();
+    await userEvent.clear(screen.getByLabelText('Search products'));
+    await userEvent.type(screen.getByLabelText('Search products'), 'CLOTHING');
+    expect(names()).toEqual(['Sun Hat']);
+  });
+
+  test('the switches narrow to featured and on-sale products', async () => {
+    renderList();
+    await userEvent.click(screen.getByRole('switch', { name: 'Featured only' }));
+    expect(names()).toEqual(['Blue Mug']);
+    await userEvent.click(screen.getByRole('switch', { name: 'Featured only' }));
+    await userEvent.click(screen.getByRole('switch', { name: 'On sale only' }));
+    expect(names()).toEqual(['Blue Mug']);
+  });
+
+  test('the category and stock filters work, and one category covers case variants', async () => {
+    renderList();
+    await userEvent.click(screen.getByLabelText('Category filter'));
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['All categories', 'Clothing', 'Kitchen', 'Uncategorized']);
+    await userEvent.click(screen.getByRole('option', { name: 'Kitchen' }));
+    expect(names()).toEqual(['Blue Mug', 'Frying pan']);
+    await userEvent.click(screen.getByLabelText('Stock filter'));
+    await userEvent.click(screen.getByRole('option', { name: 'Low stock' }));
+    expect(names()).toEqual(['Frying pan']);
+  });
+
+  test('no matches shows a message with a way back; Clear filters restores the list', async () => {
+    renderList();
+    await userEvent.type(screen.getByLabelText('Search products'), 'zzz');
+    expect(screen.getByText('No products match your search or filters.')).toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[0]);
+    expect(names()).toHaveLength(4);
+    expect(screen.getByLabelText('Search products')).toHaveValue('');
+  });
+
+  test('a filtered-out product can still be edited from the form that is already open', async () => {
+    const updateProduct = jest.fn().mockResolvedValue(undefined);
+    render(<ProductManager products={catalog} isLoading={false} addProduct={jest.fn()} updateProduct={updateProduct} removeProduct={jest.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Edit Pen' }));
+    await userEvent.type(screen.getByLabelText('Search products'), 'zzz');
+    expect(screen.getByLabelText('Name')).toHaveValue('Pen');
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(updateProduct).toHaveBeenCalledWith('d', expect.objectContaining({ name: 'Pen' }));
+  });
+
+  test('search and filters are hidden while loading or with no products', () => {
+    const { rerender } = render(<ProductManager products={[]} isLoading={false} addProduct={jest.fn()} removeProduct={jest.fn()} />);
+    expect(screen.queryByLabelText('Search products')).not.toBeInTheDocument();
+    rerender(<ProductManager products={catalog} isLoading addProduct={jest.fn()} removeProduct={jest.fn()} />);
+    expect(screen.queryByLabelText('Search products')).not.toBeInTheDocument();
+  });
+
+  test('a category filter whose products are gone resets instead of hiding everything', async () => {
+    const { rerender } = renderList();
+    await userEvent.click(screen.getByLabelText('Category filter'));
+    await userEvent.click(screen.getByRole('option', { name: 'Clothing' }));
+    expect(names()).toEqual(['Sun Hat']);
+    rerender(<ProductManager products={catalog.filter((p) => p.id !== 'c')} isLoading={false} addProduct={jest.fn()} removeProduct={jest.fn()} />);
+    expect(names()).toHaveLength(3);
+  });
+
+  test('the description is a multi-line text area with a character count and the server limit', async () => {
+    renderList();
+    const description = screen.getByLabelText('Description');
+    expect(description.tagName).toBe('TEXTAREA');
+    expect(description).toHaveAttribute('maxlength', '5000');
+    await userEvent.type(description, 'line one{enter}line two');
+    expect(description).toHaveValue('line one\nline two');
+    expect(screen.getByText('17 / 5000')).toBeInTheDocument();
+  });
+
+  test('the multi-line description is submitted as typed', async () => {
+    const addProduct = jest.fn().mockResolvedValue(undefined);
+    render(<ProductManager products={[]} isLoading={false} addProduct={addProduct} removeProduct={jest.fn()} />);
+    await userEvent.type(screen.getByLabelText('Name'), 'Tea');
+    await userEvent.type(screen.getByLabelText('Description'), 'Loose leaf{enter}Second line');
+    await userEvent.type(screen.getByLabelText('Price Amount'), '3');
+    await userEvent.click(screen.getByRole('button', { name: 'Add Product' }));
+    expect(addProduct).toHaveBeenCalledWith(expect.objectContaining({ description: 'Loose leaf\nSecond line' }));
   });
 });

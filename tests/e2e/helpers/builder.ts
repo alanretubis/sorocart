@@ -1,3 +1,4 @@
+import { expect } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import type { NavLink, StoreComponent, StoreNavigation, StorePage } from '../../../src/types/store';
 import { rectOf } from './layout';
@@ -70,3 +71,13 @@ export const isShifted = (item: Locator): Promise<boolean> =>
     const m = (el as HTMLElement).style.transform.match(/translate3d\(\s*(-?[\d.]+)px,\s*(-?[\d.]+)px/);
     return m !== null && (Number(m[1]) !== 0 || Number(m[2]) !== 0);
   });
+
+/** Follows the side-column link to the products page (as an owner would) and returns its main region. */
+export async function openProductManager(page: Page): Promise<Locator> {
+  const link = page.getByRole('link', { name: 'Open product manager' });
+  await link.scrollIntoViewIfNeeded();
+  await link.click();
+  await expect(page).toHaveURL(/\/products$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Products' })).toBeVisible();
+  return page.getByRole('main');
+}
