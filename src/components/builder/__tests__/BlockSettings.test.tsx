@@ -42,7 +42,7 @@ describe.each(['IMAGE', 'HERO'] as const)('%s starter image settings', (type) =>
     expect(onChange).toHaveBeenLastCalledWith({ ...component, props: { ...component.props, imageUrl: 'https://example.com/picture.png' } });
     // The saved component has a nonempty bundled address, so clearing exercises
     // Image's empty string and Hero's omitted optional property.
-    const { imageUrl: _imageUrl, ...withoutImage } = { ...component.props, imageUrl: '' };
+    const withoutImage = Object.fromEntries(Object.entries(component.props).filter(([key]) => key !== 'imageUrl'));
     // Image has a required string; Hero omits the optional property.
     fireEvent.change(address, { target: { value: ' ' } });
     expect(onChange).toHaveBeenLastCalledWith({ ...component, props: type === 'IMAGE' ? { ...component.props, imageUrl: '' } : withoutImage });

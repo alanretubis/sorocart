@@ -41,7 +41,7 @@ async function get(request: Request) {
     });
 
     return NextResponse.json({ products: products.map(toDTO) });
-  } catch (error) {
+  } catch {
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }

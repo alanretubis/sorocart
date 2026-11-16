@@ -33,7 +33,7 @@ async function get(request: Request) {
     }
     const count = await prisma.contactSubmission.count({ where: { storeId: store.id } });
     return NextResponse.json({ count });
-  } catch (error) {
+  } catch {
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }

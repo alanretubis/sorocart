@@ -30,7 +30,11 @@ docker compose exec -T app npx tsc --noEmit
 ```
 After changing dependencies or the Prisma schema, rebuild with `docker compose up --build -d -V app` (`-V` refreshes the anonymous `node_modules` volume, which holds the generated Prisma client; never use `down -v`, which wipes the database).
 
-CI (`.github/workflows/test.yml`) runs on pull requests to `develop` and `main`: the `test` job runs `npx tsc --noEmit`, `npm run test:ci` and `npm run test:hooks`; the `e2e` job runs the browser tests (see [UI check before every commit and in CI](#ui-check-before-every-commit-and-in-ci)).
+### Lint
+
+`npm run lint` runs `next lint --max-warnings 3` non-interactively (no prompt, because `.eslintrc.json` exists). The configuration extends `next/core-web-vitals` and `next/typescript` (which includes `@typescript-eslint/no-explicit-any` and `no-unused-vars`) from the exactly pinned `eslint@8.57.1` and `eslint-config-next@14.2.35`, matching the installed Next 14.2.35; ESLint 9 and Next 15 tooling are not used. Only `src/` is linted (Next's default directories). Baseline: 0 errors and three `@next/next/no-img-element` warnings (`ProductCard`, `ProductManager`, `StarterImagePicker`), which display owner-supplied image addresses that `next/image` could not optimize without configured hosts. The cap of 3 warnings makes any new warning fail the command; lower it when those are resolved. Do not add blanket `eslint-disable` comments. Run it on the host (`npm run lint`) or in Docker (`docker compose exec -T app npm run lint`).
+
+CI (`.github/workflows/test.yml`) runs on pull requests to `develop` and `main`: the `test` job runs `npx tsc --noEmit`, `npm run lint`, `npm run test:ci` and `npm run test:hooks`; the `e2e` job runs the browser tests (see [UI check before every commit and in CI](#ui-check-before-every-commit-and-in-ci)).
 
 ### Running the app against an existing database
 Use this when another checkout already runs Postgres on 5432. Copy the example, fill in the placeholders, then start only the app:
@@ -169,7 +173,7 @@ Both scripts are defined in `package.json`.
 - [ ] Added/updated unit tests for new components or hooks.
 - [ ] Added/updated integration tests for API routes.
 - [ ] If the branch changes what a user sees: added/updated a browser test in `tests/e2e/`, and `npm run test:ui` passed before each commit (screenshots are never committed).
-- [ ] All tests pass locally (`npm test`).
+- [ ] All tests pass locally (`npm test`) and `npm run lint` reports no errors.
 - [ ] CI pipeline runs the tests and reports success.
 - [ ] Documented test cases (both passing and intentionally failing examples) in this file.
 
