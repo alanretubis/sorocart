@@ -98,11 +98,11 @@ test('malformed protected bodies fail without leaking exceptions', async () => {
 });
 
 test('valid owner product changes succeed and preserve the ownership predicate', async () => {
-  const product = { id: 'owned', name: 'Updated', description: null, priceAmount: 2, priceAssetCode: 'XLM', imageUrl: null, inventory: 5, lowStockThreshold: 2 };
+  const product = { id: 'owned', name: 'Updated', description: null, priceAmount: 2, priceAssetCode: 'XLM', imageUrl: null, inventory: 5, lowStockThreshold: 2, category: null, featured: false, compareAtPrice: null, createdAt: new Date('2026-01-01T00:00:00Z') };
   (prisma.product.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
   (prisma.product.findFirst as jest.Mock).mockResolvedValue(product);
   const response = await PATCH(request('products/owned', 'PATCH', { name: 'Updated' }), { params: { id: 'owned' } });
-  expect(response.status).toBe(200); expect(await response.json()).toEqual({ product });
+  expect(response.status).toBe(200); expect(await response.json()).toEqual({ product: { ...product, createdAt: '2026-01-01T00:00:00.000Z' } });
   (prisma.product.deleteMany as jest.Mock).mockResolvedValue({ count: 1 });
   expect((await DELETE(request('products/owned', 'DELETE'), { params: { id: 'owned' } })).status).toBe(200);
   expect(prisma.product.deleteMany).toHaveBeenLastCalledWith({ where: { id: 'owned', store: { user: { publicKey: 'OWNER' } } } });

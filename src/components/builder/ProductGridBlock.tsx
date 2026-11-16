@@ -7,6 +7,7 @@ import { backgroundOf, cornersClass, paddingClass, readableTextOn } from '@/lib/
 import { ProductDTO } from '@/types/product';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { selectProducts, normalizeCollection } from '@/lib/productCollections';
 import { ProductCard } from '@/components/builder/ProductCard';
 
 // The storefront is themed by its owner, not by the shadcn tokens, so every
@@ -33,10 +34,12 @@ interface Props {
   heading: string;
   showSearch: boolean;
   columns?: GridColumns;
+  // Raw block props; normalized here so legacy or malformed values fall back safely.
+  collection?: unknown;
   layout?: BlockLayout;
 }
 
-export const ProductGridBlock = ({ products, isLoading, heading, showSearch, columns, layout }: Props) => {
+export const ProductGridBlock = ({ products, isLoading, heading, showSearch, columns, collection, layout }: Props) => {
   // A stored value that bypassed validation renders as the default grid.
   const validColumns = isGridColumns(columns) ? columns : undefined;
   const gridClass = `grid ${GRID_CLASSES[validColumns ?? 'default']} gap-4 my-4`;
@@ -47,7 +50,9 @@ export const ProductGridBlock = ({ products, isLoading, heading, showSearch, col
   const [query, setQuery] = useState('');
   // With the search box hidden, a query typed earlier must not keep filtering.
   const activeQuery = showSearch ? query.trim().toLowerCase() : '';
-  const filtered = products.filter((p) => p.name.toLowerCase().includes(activeQuery));
+  const settings = normalizeCollection(collection);
+  const hasCollection = settings.source !== undefined && settings.source !== 'all';
+  const filtered = selectProducts(products, { ...settings, query: activeQuery });
   const title = heading && <h2 className="text-xl font-bold mt-4 break-words md:text-2xl">{heading}</h2>;
 
   if (isLoading) {
@@ -94,15 +99,15 @@ export const ProductGridBlock = ({ products, isLoading, heading, showSearch, col
       )}
       {filtered.length === 0 ? (
         <div className="p-10 bg-slate-100 text-center rounded-lg my-4 border border-slate-200">
-          <p className="text-sm text-slate-500">No products match your search.</p>
-          <Button
+          <p className="text-sm text-slate-500">{activeQuery || !hasCollection ? 'No products match your search.' : 'No products in this collection.'}</p>
+          {activeQuery && <Button
             type="button"
             variant="link"
             onClick={() => setQuery('')}
             className={`inline-block h-auto p-0 mt-2 text-xs font-medium text-blue-600 hover:text-blue-700 hover:no-underline rounded-none ${FOCUS_RING}`}
           >
             Clear search
-          </Button>
+          </Button>}
         </div>
       ) : (
         <div className={gridClass}>

@@ -29,6 +29,7 @@ import {
   StorePage,
 } from '@/types/store';
 
+import { normalizeCollection } from '@/lib/productCollections';
 import { CORNERS, DEFAULT_LAYOUT, HEX_COLOR, MIN_HEIGHTS, PADDINGS, SPANS, isDefaultLayout } from '@/lib/blockLayout';
 
 export const HOME_PAGE_ID = 'home';
@@ -320,6 +321,7 @@ function normalizeBase(raw: unknown, index: number): StoreComponent | null {
           showSearch: typeof p.showSearch === 'boolean' ? p.showSearch : true,
           // Kept only when allowed; a missing or invalid count is left out, never defaulted.
           ...(isGridColumns(p.columns) ? { columns: p.columns } : {}),
+          ...normalizeCollection(p),
         },
       };
     case 'CONTACT_FORM':

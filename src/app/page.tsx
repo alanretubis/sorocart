@@ -264,6 +264,7 @@ export default function Home() {
         products={productsHook.products}
         isLoading={productsHook.isLoading}
         addProduct={productsHook.addProduct}
+        updateProduct={productsHook.updateProduct}
         removeProduct={productsHook.removeProduct}
       />
     </>

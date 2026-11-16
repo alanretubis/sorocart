@@ -42,7 +42,7 @@ export const BlockSettings = ({ component, pages, products = [], onChange }: Pro
       fields = <TextBlockSettings component={component} pages={pages} onChange={onChange} />;
       break;
     case 'PRODUCT_GRID':
-      fields = <ProductGridSettings component={component} pages={pages} onChange={onChange} />;
+      fields = <ProductGridSettings component={component} pages={pages} products={products} onChange={onChange} />;
       break;
     case 'IMAGE':
       fields = <ImageSettings component={component} pages={pages} onChange={onChange} />;

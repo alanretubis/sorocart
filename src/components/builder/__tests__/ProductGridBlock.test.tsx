@@ -66,3 +66,41 @@ describe('columns', () => {
     expect(gridClass(container).split(' ')).toContain('lg:grid-cols-4');
   });
 });
+
+describe('collections', () => {
+  const catalog: ProductDTO[] = [
+    { id: 'a', name: 'Alpha', description: null, priceAmount: 9, priceAssetCode: 'XLM', imageUrl: null, inventory: 4, lowStockThreshold: 2, featured: true, category: 'Mugs' },
+    { id: 'b', name: 'Beta', description: null, priceAmount: 3, priceAssetCode: 'XLM', imageUrl: null, inventory: 4, lowStockThreshold: 2, featured: false, category: 'mugs' },
+    { id: 'c', name: 'Gamma', description: null, priceAmount: 6, priceAssetCode: 'XLM', imageUrl: null, inventory: 4, lowStockThreshold: 2, featured: true, category: 'Hats' },
+  ];
+  const names = () => screen.getAllByTitle(/Alpha|Beta|Gamma/).map((e) => e.textContent);
+  const grid = (collection?: unknown) => render(<ProductGridBlock products={catalog} isLoading={false} heading="" showSearch collection={collection} />);
+
+  test('no settings shows everything in the original order', () => {
+    grid({ heading: '', showSearch: true });
+    expect(names()).toEqual(['Alpha', 'Beta', 'Gamma']);
+  });
+  test('featured, sorted and limited', () => {
+    grid({ source: 'featured', sort: 'price-asc', limit: 1 });
+    expect(names()).toEqual(['Gamma']);
+  });
+  test('a category matches case-insensitively', () => {
+    grid({ source: 'category', category: 'MUGS', sort: 'name' });
+    expect(names()).toEqual(['Alpha', 'Beta']);
+  });
+  test('a missing category shows an empty collection rather than all products', () => {
+    grid({ source: 'category', category: 'Gone' });
+    expect(screen.getByText('No products in this collection.')).toBeInTheDocument();
+    expect(screen.queryByText('Alpha')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Clear search' })).not.toBeInTheDocument();
+  });
+  test('search narrows within the collection', async () => {
+    grid({ source: 'featured' });
+    await userEvent.type(screen.getByLabelText('Search products'), 'gam');
+    expect(names()).toEqual(['Gamma']);
+  });
+  test('malformed settings fall back to the legacy behaviour', () => {
+    grid({ source: 'nope', sort: 3, limit: -1 });
+    expect(names()).toEqual(['Alpha', 'Beta', 'Gamma']);
+  });
+});

@@ -2,13 +2,13 @@ import { FaqItem, FeatureItem, FooterColumn, GalleryImage, LinkTarget, PromoCard
 import { HOME_PAGE_ID } from '@/lib/storeContent';
 import { DEFAULT_THEME } from '@/lib/themePresets';
 import { STARTER_MEDIA, TemplateId } from '@/lib/starterMedia';
-import { ProductDTO } from '@/types/product';
+import { ProductInput } from '@/types/product';
 
 // The picker's filter chips. Blank belongs to none and shows only under All.
 export type TemplateCategory = 'general' | 'fashion' | 'beauty' | 'sports';
 
 // A product a template can add to an empty store; the API gives it its id.
-export type SampleProduct = Omit<ProductDTO, 'id'>;
+export type SampleProduct = ProductInput;
 
 // The whole marking of a sample: its name starts with exactly this, so
 // "Remove sample products" can find them without a schema change.

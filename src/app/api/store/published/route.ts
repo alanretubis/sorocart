@@ -31,7 +31,7 @@ async function get(request: Request) {
       navigation: normalizeNavigation(store.publishedNavigation),
       publishedAt: store.publishedAt?.toISOString() ?? null,
     });
-  } catch (error) {
+  } catch {
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }

@@ -30,7 +30,11 @@ docker compose exec -T app npx tsc --noEmit
 ```
 After changing dependencies or the Prisma schema, rebuild with `docker compose up --build -d -V app` (`-V` refreshes the anonymous `node_modules` volume, which holds the generated Prisma client; never use `down -v`, which wipes the database).
 
-CI (`.github/workflows/test.yml`) runs on pull requests to `develop` and `main`: the `test` job runs `npx tsc --noEmit`, `npm run test:ci` and `npm run test:hooks`; the `e2e` job runs the browser tests (see [UI check before every commit and in CI](#ui-check-before-every-commit-and-in-ci)).
+### Lint
+
+`npm run lint` runs `next lint --max-warnings 3` non-interactively (no prompt, because `.eslintrc.json` exists). The configuration extends `next/core-web-vitals` and `next/typescript` (which includes `@typescript-eslint/no-explicit-any` and `no-unused-vars`) from the exactly pinned `eslint@8.57.1` and `eslint-config-next@14.2.35`, matching the installed Next 14.2.35; ESLint 9 and Next 15 tooling are not used. Only `src/` is linted (Next's default directories). Baseline: 0 errors and three `@next/next/no-img-element` warnings (`ProductCard`, `ProductManager`, `StarterImagePicker`), which display owner-supplied image addresses that `next/image` could not optimize without configured hosts. The cap of 3 warnings makes any new warning fail the command; lower it when those are resolved. Do not add blanket `eslint-disable` comments. Run it on the host (`npm run lint`) or in Docker (`docker compose exec -T app npm run lint`).
+
+CI (`.github/workflows/test.yml`) runs on pull requests to `develop` and `main`: the `test` job runs `npx tsc --noEmit`, `npm run lint`, `npm run test:ci` and `npm run test:hooks`; the `e2e` job runs the browser tests (see [UI check before every commit and in CI](#ui-check-before-every-commit-and-in-ci)).
 
 ### Running the app against an existing database
 Use this when another checkout already runs Postgres on 5432. Copy the example, fill in the placeholders, then start only the app:
@@ -39,6 +43,42 @@ cp docker-compose.override.example.yml docker-compose.override.yml
 docker compose up -d --no-deps app   # never plain `up`: it would start a second database and clash on 5432
 ```
 `docker-compose.override.yml` is git-ignored and local only; Compose loads it automatically, so while it exists it silently changes every `docker compose up`. Delete it to return to the default setup.
+
+---
+
+## Example: Product merchandising
+
+Coverage for `feature/product-merchandising` (category, featured, compare-at price, grid collections, sale display). Test files: `src/lib/__tests__/productInput.test.ts`, `productCollections.test.ts`, `src/app/api/store/__tests__/merchandising.test.ts`, `src/hooks/__tests__/useProducts.test.tsx`, the `ProductCard`, `ProductGridBlock`, `ProductGridSettings` and `ProductManager` component tests, and `tests/e2e/merchandising.spec.ts`.
+
+### Passing example
+A featured-only grid drops a product after a live product update, with no republish:
+```ts
+const star = await api.addProduct({ name: 'Star lamp', featured: true });
+await api.addProduct({ name: 'Plain chair' });
+await api.saveDraft({ components: ordered([grid({ source: 'featured' })]) });
+await api.publish();
+await page.goto(`/store/${publicKey}`);
+await expect.poll(() => gridNames(page)).toEqual(['Star lamp']);
+
+await api.patchProduct(star.id, { featured: false }); // product data is live
+await page.reload();
+await expect(page.getByText('No products in this collection.')).toBeVisible();
+```
+
+### Asserted rejection
+A compare-at amount at or below the selling price cannot be saved, including a price-only edit above a stored compare-at amount. The test asserts the rejection and that the stored product is unchanged; it does not break the suite:
+```ts
+const mug = await api.addProduct({ name: 'Mug', priceAmount: 10, compareAtPrice: 15 });
+for (const data of [{ compareAtPrice: 10 }, { compareAtPrice: 4 }, { priceAmount: 15 }, { priceAmount: 20 }]) {
+  expect((await api.patchProduct(mug.id, data)).status()).toBe(400);
+}
+```
+
+### Notes
+- Price-pair edits lock the product row (`SELECT … FOR UPDATE`) inside the update transaction so concurrent edits cannot jointly produce an invalid pair. Serializable isolation was tried and rejected: it raised spurious conflicts between unrelated merchants.
+- `GET /api/store/products` orders by creation time, so editing a product never moves it in the catalog.
+- Price sorting across different asset codes compares the numbers only; there is no currency conversion.
+- Browser tests that read client-rendered product lists must poll (`expect.poll`) rather than read once after navigation.
 
 ---
 
@@ -169,7 +209,7 @@ Both scripts are defined in `package.json`.
 - [ ] Added/updated unit tests for new components or hooks.
 - [ ] Added/updated integration tests for API routes.
 - [ ] If the branch changes what a user sees: added/updated a browser test in `tests/e2e/`, and `npm run test:ui` passed before each commit (screenshots are never committed).
-- [ ] All tests pass locally (`npm test`).
+- [ ] All tests pass locally (`npm test`) and `npm run lint` reports no errors.
 - [ ] CI pipeline runs the tests and reports success.
 - [ ] Documented test cases (both passing and intentionally failing examples) in this file.
 

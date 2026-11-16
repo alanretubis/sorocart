@@ -1,38 +1,34 @@
 import { NextResponse } from 'next/server';
-import { Product } from '@prisma/client';
-import { ProductDTO } from '@/types/product';
+import { toProductDTO } from '@/lib/productDto';
 import { prisma } from '@/lib/db/prisma';
 import { apiRoute, ApiError, readJson } from '@/lib/auth/http';
 import { requireStoreOwner } from '@/lib/auth/session';
-import { productInput } from '@/lib/productInput';
-
-function toDTO(product: Product): ProductDTO {
-  return {
-    id: product.id,
-    name: product.name,
-    description: product.description,
-    priceAmount: product.priceAmount,
-    priceAssetCode: product.priceAssetCode,
-    imageUrl: product.imageUrl,
-    inventory: product.inventory,
-    lowStockThreshold: product.lowStockThreshold,
-  };
-}
-
+import { assertCompareAtPair, productInput } from '@/lib/productInput';
 
 type Context = { params: { id: string } };
 export const PATCH = apiRoute(async (request: Request, { params }: Context) => {
   const publicKey = await requireStoreOwner(request);
   const data = productInput(await readJson(request, 16384));
   const where = { id: params.id, store: { user: { publicKey } } };
-  const product = await prisma.$transaction(async (tx) => {
+  const touchesPricePair = data.priceAmount !== undefined || data.compareAtPrice !== undefined;
+  const run = async (tx: Pick<typeof prisma, 'product' | '$queryRaw'>) => {
+    if (touchesPricePair) {
+      // Row lock, scoped to the owner so another wallet cannot hold it: a concurrent edit of this
+      // product waits here, so both see a consistent pair. A foreign id locks nothing.
+      await tx.$queryRaw`SELECT p.id FROM "Product" p JOIN "Store" s ON s.id = p."storeId" JOIN "User" u ON u.id = s."userId" WHERE p.id = ${params.id} AND u."publicKey" = ${publicKey} FOR UPDATE OF p`;
+      // Validate the resulting pair against the owner's stored values inside the same transaction.
+      const current = await tx.product.findFirst({ where });
+      if (!current) throw new ApiError(404, 'Product not found');
+      assertCompareAtPair(data.priceAmount ?? current.priceAmount, data.compareAtPrice === undefined ? current.compareAtPrice : data.compareAtPrice);
+    }
     const result = await tx.product.updateMany({ where, data });
     if (result.count !== 1) throw new ApiError(404, 'Product not found');
     const updated = await tx.product.findFirst({ where });
     if (!updated) throw new ApiError(404, 'Product not found');
     return updated;
-  });
-  return NextResponse.json({ product: toDTO(product) });
+  };
+  const product = await prisma.$transaction(run);
+  return NextResponse.json({ product: toProductDTO(product) });
 });
 
 export const DELETE = apiRoute(async (request: Request, { params }: Context) => {

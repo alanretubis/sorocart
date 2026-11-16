@@ -388,7 +388,7 @@ function hero(art: Art, id: MediaTemplateId): string {
   return svg(1200, 500, defs, body);
 }
 
-function thumb(art: Art, id: MediaTemplateId): string {
+function thumb(art: Art): string {
   const p = art.palette;
   const defs = linear('bg', mix(p.light, WHITE, 0.3), mix(p.light, p.extra, 0.35), 1, 0.6);
   let tiles = '';
@@ -423,7 +423,7 @@ export function renderStarterMedia(icons: Record<MediaTemplateId, readonly IconN
     out[`${dir}/hero.svg`] = hero(art, id);
     for (let k = 0; k < 4; k++) out[`${dir}/promo-${k + 1}.svg`] = promo(art, id, k);
     for (let k = 0; k < 8; k++) out[`${dir}/product-${k + 1}.svg`] = product(art, id, k);
-    out[`${dir}/thumb.svg`] = thumb(art, id);
+    out[`${dir}/thumb.svg`] = thumb(art);
   }
   return out;
 }

@@ -35,7 +35,7 @@ jest.mock('@/hooks/useStellarWallet', () => ({
 let mockHydrated = true;
 jest.mock('@/hooks/useAuthHydrated', () => ({ useAuthHydrated: () => mockHydrated }));
 // What useProducts returns; a test replaces it to control products and creates.
-let mockProducts: UseProductsResult = { products: [], isLoading: false, addProduct: jest.fn(), removeProduct: jest.fn() };
+let mockProducts: UseProductsResult = { products: [], isLoading: false, addProduct: jest.fn(), updateProduct: jest.fn(), removeProduct: jest.fn() };
 jest.mock('@/hooks/useProducts', () => ({
   useProducts: () => mockProducts,
 }));
@@ -84,7 +84,7 @@ const layout = (over: { components?: StoreComponent[]; pages?: StorePage[]; isLo
 beforeEach(() => {
   mockLayout.mockReset();
   mockToast.mockClear();
-  mockProducts = { products: [], isLoading: false, addProduct: jest.fn(), removeProduct: jest.fn() };
+  mockProducts = { products: [], isLoading: false, addProduct: jest.fn(), updateProduct: jest.fn(), removeProduct: jest.fn() };
   mockPublicKey = KEY;
   mockHydrated = true;
   mockConnectFreighter.mockReset();

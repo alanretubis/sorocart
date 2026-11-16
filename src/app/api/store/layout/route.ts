@@ -31,7 +31,7 @@ async function get(request: Request) {
       pages: normalizePages(store.pages),
       navigation: normalizeNavigation(store.navigation),
     });
-  } catch (error) {
+  } catch {
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }
