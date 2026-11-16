@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { ProductDTO } from '@/types/product';
 
 export interface UseProductsResult {
@@ -12,6 +12,8 @@ export interface UseProductsResult {
 // props; separate calls hold separate state and will not see each other's
 // adds/deletes.
 export function useProducts(publicKey: string | null): UseProductsResult {
+  const activeKey = useRef(publicKey);
+  activeKey.current = publicKey;
   const [products, setProducts] = useState<ProductDTO[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -45,29 +47,34 @@ export function useProducts(publicKey: string | null): UseProductsResult {
   }, [publicKey]);
 
   const addProduct = async (input: Omit<ProductDTO, 'id'>) => {
-    if (!publicKey) return;
+    if (!publicKey || activeKey.current !== publicKey) return;
+    const owner = publicKey;
     const res = await fetch('/api/store/products', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ publicKey, ...input }),
     });
     if (!res.ok) {
+      if (res.status === 401 && activeKey.current === owner) window.dispatchEvent(new Event('sorocart-session-expired'));
       const data = await res.json().catch(() => ({}));
       throw new Error(data.error || 'Failed to add product');
     }
     const data = await res.json();
-    if (data.product) {
+    if (data.product && activeKey.current === owner) {
       setProducts((prev) => [...prev, data.product]);
     }
   };
 
   const removeProduct = async (id: string) => {
+    if (!publicKey || activeKey.current !== publicKey) return;
+    const owner = publicKey;
     const res = await fetch(`/api/store/products/${id}`, { method: 'DELETE' });
     if (!res.ok) {
+      if (res.status === 401 && activeKey.current === owner) window.dispatchEvent(new Event('sorocart-session-expired'));
       const data = await res.json().catch(() => ({}));
       throw new Error(data.error || 'Failed to remove product');
     }
-    setProducts((prev) => prev.filter((p) => p.id !== id));
+    if (activeKey.current === owner) setProducts((prev) => prev.filter((p) => p.id !== id));
   };
 
   return { products, isLoading, addProduct, removeProduct };

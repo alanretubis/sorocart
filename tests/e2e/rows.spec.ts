@@ -98,7 +98,7 @@ test('deleting a picked product leaves the others and no error', async ({ owner 
   await page.goto(`/store/${publicKey}`);
   await expect(cards(page)).toHaveCount(3);
 
-  const res = await page.request.delete(`/api/store/products/${a.id}`);
+  const res = await page.request.delete(`/api/store/products/${a.id}`, { headers: { Origin: new URL(page.url()).origin } });
   expect(res.ok()).toBe(true);
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Featured products' })).toBeVisible();
@@ -108,7 +108,7 @@ test('deleting a picked product leaves the others and no error', async ({ owner 
   await expect(page.getByText(/unknown component|something went wrong|error/i)).toHaveCount(0);
 
   // With every pick gone the block, and its heading, disappear.
-  for (const p of [b, c]) expect((await page.request.delete(`/api/store/products/${p.id}`)).ok()).toBe(true);
+  for (const p of [b, c]) expect((await page.request.delete(`/api/store/products/${p.id}`, { headers: { Origin: new URL(page.url()).origin } })).ok()).toBe(true);
   await page.reload();
   // Wait for another block to render, so the row's absence is not just an unrendered page.
   await expect(page.getByRole('heading', { name: 'Welcome' })).toBeVisible();

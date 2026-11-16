@@ -26,3 +26,7 @@
 ## Maintenance & Scaling
 - **Monitoring:** Sentry for error tracking and Prometheus/Grafana for performance.
 - **Scaling:** Horizontal scaling of the API layer via Kubernetes.
+
+## Wallet session prerequisites
+
+Before using `feature/wallet-ownership`, review [wallet authentication](wallet-authentication.md), configure the exact HTTPS `NEXTAUTH_URL` origin (loopback HTTP only for local development), and explicitly authorize/apply its two authentication tables to the target database. Client generation alone does not synchronize schemas. Do not deploy a partially protected route set or treat architecture approval as deployment authorization. Authentication remains Testnet-only for this increment.

@@ -119,3 +119,7 @@ Every feature branch must meet the following before merging into `develop`:
 2. **Testnet Verification:** For blockchain features, a successful transaction on Stellar Testnet.
 3. **Docker Validation:** Ensure the feature doesn't break the  flow.
 4. **Peer Review:** Approved Pull Request with documented changes.
+
+## Wallet ownership follow-up (verification pending)
+
+`feature/wallet-ownership` implements the Phase 6 ownership follow-up with database-backed wallet proof and sessions, private drafts/preview/counts, and owner-scoped writes. See [implementation plan](superpowers/plans/2026-11-15-wallet-ownership.md) and [authentication behavior and rollout](wallet-authentication.md). Architecture and implementation were approved in conversation. The original public-deployment blocker remains until required browser/build evidence and review are complete; this note does not mark it resolved or authorize deployment.

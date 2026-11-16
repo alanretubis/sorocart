@@ -60,19 +60,19 @@ describe('connected', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
-  test('a stale error is not shown while connected', () => {
+  test('a session or logout error is visible while connected', () => {
     render(<WalletButton wallet={connected({ error: 'old error' })} />);
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('old error');
   });
 
-  test('clicking opens the menu with two items', async () => {
+  test('clicking opens copy, disconnect and wallet-switch actions', async () => {
     render(<WalletButton wallet={connected()} />);
     // aria-controls points at the menu only while it exists.
     expect(chip()).not.toHaveAttribute('aria-controls');
     await userEvent.click(chip());
     expect(chip()).toHaveAttribute('aria-expanded', 'true');
     expect(chip().getAttribute('aria-controls')).toBe(screen.getByRole('menu').id);
-    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Copy address', 'Disconnect']);
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Copy address', 'Disconnect', 'Switch wallet']);
   });
 
   test('opening with the keyboard focuses the first item', async () => {
@@ -122,23 +122,28 @@ describe('connected', () => {
     await userEvent.keyboard('{Enter}');
     await userEvent.tab();
     await userEvent.tab();
+    await userEvent.tab();
+    expect(screen.getByRole('button', { name: 'after' })).toHaveFocus();
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
   test('ArrowDown and ArrowUp wrap; Home and End jump', async () => {
     render(<WalletButton wallet={connected()} />);
-    chip().focus();
-    await userEvent.keyboard('{Enter}');
+    screen.getByRole('button').focus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(screen.getByRole('menuitem', { name: 'Copy address' })).toHaveFocus();
     await userEvent.keyboard('{ArrowDown}');
     expect(screen.getByRole('menuitem', { name: 'Disconnect' })).toHaveFocus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(screen.getByRole('menuitem', { name: 'Switch wallet' })).toHaveFocus();
     await userEvent.keyboard('{ArrowDown}');
     expect(screen.getByRole('menuitem', { name: 'Copy address' })).toHaveFocus();
     await userEvent.keyboard('{ArrowUp}');
-    expect(screen.getByRole('menuitem', { name: 'Disconnect' })).toHaveFocus();
+    expect(screen.getByRole('menuitem', { name: 'Switch wallet' })).toHaveFocus();
     await userEvent.keyboard('{Home}');
     expect(screen.getByRole('menuitem', { name: 'Copy address' })).toHaveFocus();
     await userEvent.keyboard('{End}');
-    expect(screen.getByRole('menuitem', { name: 'Disconnect' })).toHaveFocus();
+    expect(screen.getByRole('menuitem', { name: 'Switch wallet' })).toHaveFocus();
   });
 
   test('Disconnect calls onDisconnect and closes', async () => {

@@ -16,7 +16,7 @@
 
 ## Backend & Infrastructure
 - **Database:** PostgreSQL (via Prisma ORM) to store user profiles, store configurations (JSON layouts), and product metadata.
-- **Authentication:** NextAuth.js (integrating wallet-based authentication via Stellar public keys).
+- **Authentication:** Server-managed wallet sessions backed by Prisma, using Freighter/SEP-53 proof of classic address key possession. `NEXTAUTH_URL` remains the configured canonical origin; NextAuth is not installed. See [wallet authentication](wallet-authentication.md).
 - **File Storage:** AWS S3 or Cloudinary (for product images and store assets).
 - **API Layer:** Next.js API Routes (Serverless functions).
 

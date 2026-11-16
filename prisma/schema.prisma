@@ -70,3 +70,26 @@ model NewsletterSubscription {
 
   @@unique([storeId, email])
 }
+
+// Authentication records do not create a merchant or a store.
+model WalletChallenge {
+  id          String   @id @default(cuid())
+  publicKey   String
+  message     String
+  origin      String
+  network     String
+  browserHash String
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
+model WalletSession {
+  tokenHash String   @id
+  publicKey String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
+}

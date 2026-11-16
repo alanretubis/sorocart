@@ -1,19 +1,15 @@
-import { randomInt } from 'node:crypto';
+import { Keypair } from '@stellar/stellar-sdk';
+import { authenticate } from './helpers/auth';
 import { test as base, expect } from '@playwright/test';
 import type { APIRequestContext, BrowserContext, Page, PlaywrightWorkerArgs } from '@playwright/test';
 import { deleteOwner, disconnectDb } from './helpers/db';
 import { StoreApi } from './helpers/store';
 
-const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const AUTH_STORAGE_KEY = 'sorocart-auth-storage';
 const AUTO_SAVE_STORAGE_KEY = 'sorocart-autosave';
 
-/** `GTEST` + 51 random Stellar base32 characters (56 total). */
-export function generatePublicKey(): string {
-  let key = 'GTEST';
-  for (let i = 0; i < 51; i++) key += ALPHABET[randomInt(ALPHABET.length)];
-  return key;
-}
+/** A valid ephemeral classic Stellar address; no funding or network transaction. */
+export function generatePublicKey(): string { return Keypair.random().publicKey(); }
 
 export interface Owner {
   publicKey: string;
@@ -27,12 +23,14 @@ export interface Owner {
  */
 export async function withOwner<T>(
   env: { playwright: PlaywrightWorkerArgs['playwright']; baseURL: string },
-  fn: (owner: { publicKey: string; api: StoreApi }) => Promise<T>,
+  fn: (owner: { publicKey: string; api: StoreApi; cookies: Awaited<ReturnType<typeof authenticate>> }) => Promise<T>,
 ): Promise<T> {
-  const publicKey = generatePublicKey();
-  const request: APIRequestContext = await env.playwright.request.newContext({ baseURL: env.baseURL });
+  const keypair = Keypair.random();
+  const publicKey = keypair.publicKey();
+  const request: APIRequestContext = await env.playwright.request.newContext({ baseURL: env.baseURL, extraHTTPHeaders: { Origin: new URL(env.baseURL).origin } });
   try {
-    return await fn({ publicKey, api: new StoreApi(request, publicKey) });
+    const cookies = await authenticate(request, keypair, env.baseURL);
+    return await fn({ publicKey, api: new StoreApi(request, publicKey), cookies });
   } finally {
     await request.dispose();
     await deleteOwner(publicKey);
@@ -63,6 +61,10 @@ export async function seedAutoSave(context: BrowserContext, on: boolean): Promis
 }
 
 export const test = base.extend<{ owner: Owner; autoSave: boolean }, { dbLifecycle: void }>({
+  request: async ({ playwright, baseURL }, use) => {
+    const request = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { Origin: new URL(requireBaseUrl(baseURL)).origin } });
+    try { await use(request); } finally { await request.dispose(); }
+  },
   // The builder saves nothing by itself unless the owner switches auto-save on, so most specs
   // run with it on, as edits used to behave. A spec about the default sets `autoSave: false`.
   autoSave: [true, { option: true }],
@@ -76,7 +78,8 @@ export const test = base.extend<{ owner: Owner; autoSave: boolean }, { dbLifecyc
   ],
   // One code path: the fixture is `withOwner` plus a seeded page, so cleanup is shared.
   owner: async ({ context, page, baseURL, playwright, autoSave }, use) => {
-    await withOwner({ playwright, baseURL: requireBaseUrl(baseURL) }, async ({ publicKey, api }) => {
+    await withOwner({ playwright, baseURL: requireBaseUrl(baseURL) }, async ({ publicKey, api, cookies }) => {
+      await context.addCookies(cookies);
       await seedWallet(context, publicKey);
       await seedAutoSave(context, autoSave);
       await use({ publicKey, page, api });

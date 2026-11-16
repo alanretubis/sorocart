@@ -29,7 +29,7 @@ jest.mock('@/store/authStore', () => {
 const mockConnectFreighter = jest.fn();
 const mockHandleDisconnect = jest.fn();
 jest.mock('@/hooks/useStellarWallet', () => ({
-  useStellarWallet: () => ({ connectFreighter: mockConnectFreighter, handleDisconnect: mockHandleDisconnect, isLoading: false, error: null }),
+  useStellarWallet: () => ({ connectFreighter: mockConnectFreighter, handleDisconnect: mockHandleDisconnect, isLoading: false, error: null, sessionReady: true, needsVerification: false }),
 }));
 // Whether the stored session has been read; most tests start after it has.
 let mockHydrated = true;
@@ -76,6 +76,7 @@ const layout = (over: { components?: StoreComponent[]; pages?: StorePage[]; isLo
     refreshDraft: jest.fn(async () => 'unchanged' as const),
     isLoading: over.isLoading ?? false,
     loadError: over.loadError ?? false,
+    authError: false,
     retryLoad: jest.fn(),
   });
 };

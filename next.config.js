@@ -1,5 +1,27 @@
+const defaultCaching = require('next-pwa/cache');
 const withPWA = require('next-pwa')({
   dest: 'public',
+  cacheStartUrl: false,
+  // The app router does not serve this manifest, so precaching it would fail the worker's install.
+  buildExcludes: [/app-build-manifest\.json$/],
+  runtimeCaching: [
+    {
+      // Serialized into sw.js, so it must stay self-contained. Repeated and trailing slashes are collapsed
+      // (the server redirects those spellings to the canonical path, and Workbox would cache the redirect target).
+      urlPattern: ({ url, sameOrigin }) => {
+        if (!sameOrigin) return false;
+        let path = url.pathname;
+        try { path = decodeURIComponent(path); } catch { /* keep the raw path */ }
+        path = path.replace(/\/{2,}/g, '/').replace(/\/+$/, '') || '/';
+        return path === '/' || path === '/api/auth' || path.startsWith('/api/auth/') ||
+          ['/api/store/layout', '/api/store/contact', '/api/store/newsletter'].includes(path) ||
+          /^\/store\/[^/]+\/preview(?:\/|$)/.test(path);
+      },
+      handler: 'NetworkOnly',
+      method: 'GET',
+    },
+    ...defaultCaching,
+  ],
   disable: process.env.NODE_ENV === 'development',
   register: true,
   skipWaiting: true,
@@ -11,6 +33,11 @@ const withPWA = require('next-pwa')({
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  async headers() {
+    return ['/', '/store/:publicKey/preview/:path*', '/api/auth/:path*', '/api/store/layout', '/api/store/contact', '/api/store/newsletter'].map((source) => ({
+      source, headers: [{ key: 'Cache-Control', value: 'private, no-store' }],
+    }));
+  },
   distDir: process.env.NEXT_DIST_DIR || '.next',
 }
 

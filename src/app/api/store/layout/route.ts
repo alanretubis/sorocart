@@ -1,15 +1,19 @@
+import { apiRoute, readJson } from '@/lib/auth/http';
+import { requireStoreOwner } from '@/lib/auth/session';
 import { NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import { normalizeNavigation, normalizePages, validateContent } from '@/lib/storeContent';
 
-export async function GET(request: Request) {
+async function get(request: Request) {
   const { searchParams } = new URL(request.url);
   const publicKey = searchParams.get('publicKey');
 
   if (!publicKey) {
     return NextResponse.json({ error: 'Public key required' }, { status: 400 });
   }
+
+  await requireStoreOwner(request, publicKey);
 
   try {
     const store = await prisma.store.findFirst({
@@ -32,13 +36,15 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
-  const body = await request.json();
+async function post(request: Request) {
+  const body = await readJson(request);
   const { publicKey, theme } = body;
 
   if (!publicKey) {
     return NextResponse.json({ error: 'Public key required' }, { status: 400 });
   }
+
+  await requireStoreOwner(request, publicKey);
 
   const content = validateContent({ layout: body.layout, pages: body.pages, navigation: body.navigation });
   if (!content.ok) {
@@ -56,19 +62,19 @@ export async function POST(request: Request) {
   try {
     // Ensure user exists
     const user = await prisma.user.upsert({
-      where: { publicKey },
+      where: { publicKey: publicKey as string },
       update: {},
-      create: { publicKey },
+      create: { publicKey: publicKey as string },
     });
 
     // Update or create store
     const store = await prisma.store.upsert({
       where: { userId: user.id },
-      update: { layout, theme, ...extra },
+      update: { layout, theme: theme as Prisma.InputJsonValue, ...extra },
       create: {
         userId: user.id,
         layout,
-        theme,
+        theme: theme as Prisma.InputJsonValue,
         ...extra,
       },
     });
@@ -79,3 +85,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }
+
+export const GET = apiRoute(get);
+
+export const POST = apiRoute(post);

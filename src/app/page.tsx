@@ -49,9 +49,10 @@ export default function Home() {
   // False until the stored session has been read: until then neither the
   // landing page nor the builder shows, so a connected owner never sees the
   // landing page flash.
-  const hydrated = useAuthHydrated();
+  const storageReady = useAuthHydrated();
 
-  const { connectFreighter, handleDisconnect, isLoading, error } = useStellarWallet();
+  const { connectFreighter, handleDisconnect, isLoading, error, sessionReady, needsVerification } = useStellarWallet(storageReady);
+  const hydrated = storageReady && sessionReady;
   // One wallet state for the header and the landing page's calls to action, so
   // a loading state or an error shows in both.
   const wallet: WalletState = {
@@ -60,7 +61,8 @@ export default function Home() {
     isLoading,
     error,
     onConnect: () => { void connectFreighter(); },
-    onDisconnect: handleDisconnect,
+    onDisconnect: () => { void handleDisconnect(); },
+    needsVerification,
   };
 
   // After a disconnect the wallet chip (and its menu) is gone, so focus would be
@@ -86,12 +88,12 @@ export default function Home() {
   // The element in the right pane that the canvas renders block settings into.
   const [settingsSlot, setSettingsSlot] = useState<HTMLElement | null>(null);
   const settingsToggleRef = useRef<HTMLButtonElement>(null);
-  const layoutHook = useStoreLayout(isConnected ? publicKey : null, { autoSave });
+  const layoutHook = useStoreLayout(hydrated && isConnected ? publicKey : null, { autoSave });
   // Single owner of products state, shared by ProductManager (sidebar) and
   // every PRODUCT_GRID and PRODUCT_ROW block on the canvas and the product row's settings, so the preview stays in sync.
-  const productsHook = useProducts(isConnected ? publicKey : null);
-  const contactCountHook = useContactSubmissionCount(isConnected ? publicKey : null);
-  const newsletterCountHook = useNewsletterSubscriberCount(isConnected ? publicKey : null);
+  const productsHook = useProducts(hydrated && isConnected ? publicKey : null);
+  const contactCountHook = useContactSubmissionCount(hydrated && isConnected ? publicKey : null);
+  const newsletterCountHook = useNewsletterSubscriberCount(hydrated && isConnected ? publicKey : null);
 
   // The page being edited. A page that is gone (deleted, or missing after the
   // draft changed) falls back to Home, so nothing ever indexes a missing page.
