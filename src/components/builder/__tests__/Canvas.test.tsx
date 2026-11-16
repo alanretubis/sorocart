@@ -529,9 +529,9 @@ describe('palette slot', () => {
   });
 });
 
-// --- Selection and the settings slot ----------------------------------------
+// --- Selection --------------------------------------------------------------
 
-describe('selection and the settings slot', () => {
+describe('selection', () => {
   const mk = () => [createComponent('HERO', 'h', 0), createComponent('TEXT_BLOCK', 't', 1)];
   const props = (components: StoreComponent[], onChange = jest.fn()) => ({
     publicKey: 'GABC',
@@ -543,170 +543,71 @@ describe('selection and the settings slot', () => {
     products: [],
     productsLoading: false,
   });
-  const makeSlot = () => {
-    const slot = document.createElement('div');
-    slot.setAttribute('data-testid', 'slot');
-    document.body.appendChild(slot);
-    return slot;
-  };
-  const inSlot = (slot: HTMLElement) => ({ ...within(slot) });
+  const panel = (container: HTMLElement) => container.querySelector('[data-block-panel]');
 
-  afterEach(() => {
-    document.querySelectorAll('[data-testid="slot"]').forEach((el) => el.remove());
-  });
-
-  test("with a settings slot, the selected block's settings render in the slot and not under the block", async () => {
-    const slot = makeSlot();
-    const { container } = render(<Canvas {...props(mk())} settingsSlot={slot} />);
-    expect(slot).toBeEmptyDOMElement();
-    await userEvent.click(screen.getByRole('button', { name: 'Edit hero block' }));
-    expect(inSlot(slot).getByRole('heading', { name: 'Hero block settings' })).toBeInTheDocument();
-    expect(inSlot(slot).getByLabelText('Title')).toBeInTheDocument();
-    expect(container.querySelector('[data-block-panel]')).toBeNull();
-    expect(screen.getByRole('heading', { name: 'Hero block settings' })).toHaveFocus();
-  });
-
-  test('a null slot renders no settings at all, not inline', async () => {
-    const { container } = render(<Canvas {...props(mk())} settingsSlot={null} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Edit hero block' }));
-    expect(container.querySelector('[data-block-panel]')).toBeNull();
-    expect(screen.queryByLabelText('Title')).not.toBeInTheDocument();
-  });
-
-  test('without a slot, they stay inline in [data-block-panel] as before', async () => {
+  test("a block's settings open inline under it, and Edit keeps focus", async () => {
     const { container } = render(<Canvas {...props(mk())} />);
     const edit = screen.getByRole('button', { name: 'Edit hero block' });
     await userEvent.click(edit);
-    expect(container.querySelector('[data-block-panel]')).toContainElement(screen.getByLabelText('Title'));
-    expect(screen.queryByRole('heading', { name: /settings/ })).not.toBeInTheDocument();
+    expect(panel(container)).toContainElement(screen.getByLabelText('Title'));
     expect(edit).toHaveFocus();
   });
 
-  test('selecting another block switches the slot content', async () => {
-    const slot = makeSlot();
-    render(<Canvas {...props(mk())} settingsSlot={slot} />);
+  test('clicking a block itself does not select it', async () => {
+    const onSelect = jest.fn();
+    const { container } = render(<Canvas {...props(mk())} onSelect={onSelect} />);
+    const cell = screen.getByRole('button', { name: 'Edit hero block' }).closest('[data-block-cell]') as HTMLElement;
+    await userEvent.click(within(cell).getByRole('heading'));
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(panel(container)).toBeNull();
+  });
+
+  test('selecting another block moves the panel to it', async () => {
+    const { container } = render(<Canvas {...props(mk())} />);
     await userEvent.click(screen.getByRole('button', { name: 'Edit hero block' }));
     await userEvent.click(screen.getByRole('button', { name: 'Edit text block' }));
-    expect(inSlot(slot).getByRole('heading', { name: 'Text block settings' })).toBeInTheDocument();
-    expect(inSlot(slot).queryByRole('heading', { name: 'Hero block settings' })).not.toBeInTheDocument();
+    expect(container.querySelectorAll('[data-block-panel]')).toHaveLength(1);
+    expect(screen.getByLabelText('Heading')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Edit hero block' })).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByRole('button', { name: 'Edit text block' })).toHaveAttribute('aria-expanded', 'true');
   });
 
-  test("Close and Escape clear the selection and return focus to that block's Edit button", async () => {
-    const slot = makeSlot();
-    render(<Canvas {...props(mk())} settingsSlot={slot} />);
-    const edit = screen.getByRole('button', { name: 'Edit text block' });
+  test('Edit again closes the panel', async () => {
+    const { container } = render(<Canvas {...props(mk())} />);
+    const edit = screen.getByRole('button', { name: 'Edit hero block' });
     await userEvent.click(edit);
-    await userEvent.click(inSlot(slot).getByRole('button', { name: 'Close' }));
-    expect(slot).toBeEmptyDOMElement();
-    expect(edit).toHaveFocus();
+    await userEvent.click(edit);
+    expect(panel(container)).toBeNull();
     expect(edit).toHaveAttribute('aria-expanded', 'false');
-
-    await userEvent.click(edit);
-    await userEvent.type(inSlot(slot).getByLabelText('Heading'), '{Escape}');
-    expect(slot).toBeEmptyDOMElement();
-    expect(edit).toHaveFocus();
   });
 
-  test('removing the selected block clears the selection and empties the slot', async () => {
-    const slot = makeSlot();
+  test('removing the selected block closes its panel', async () => {
     const onChange = jest.fn();
-    render(<Canvas {...props(mk(), onChange)} settingsSlot={slot} />);
+    const { container } = render(<Canvas {...props(mk(), onChange)} />);
     await userEvent.click(screen.getByRole('button', { name: 'Edit hero block' }));
     const cell = screen.getByRole('button', { name: 'Edit hero block' }).closest('[data-block-cell]') as HTMLElement;
     await userEvent.click(within(cell).getByRole('button', { name: 'Remove component' }));
     expect(onChange).toHaveBeenCalledTimes(1);
-    expect(slot).toBeEmptyDOMElement();
+    expect(panel(container)).toBeNull();
   });
 
   test('a controlled canvas reports selection through onSelect and follows selectedId', async () => {
-    const slot = makeSlot();
     const onSelect = jest.fn();
-    const { rerender } = render(<Canvas {...props(mk())} settingsSlot={slot} selectedId="t" onSelect={onSelect} />);
-    expect(inSlot(slot).getByRole('heading', { name: 'Text block settings' })).toBeInTheDocument();
+    const { container, rerender } = render(<Canvas {...props(mk())} selectedId="t" onSelect={onSelect} />);
+    expect(screen.getByLabelText('Heading')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Edit hero block' }));
     expect(onSelect).toHaveBeenLastCalledWith('h', 'edit');
     // The owner has not changed selectedId, so the canvas still shows the text block.
-    expect(inSlot(slot).getByRole('heading', { name: 'Text block settings' })).toBeInTheDocument();
-    rerender(<Canvas {...props(mk())} settingsSlot={slot} selectedId={null} onSelect={onSelect} />);
-    expect(slot).toBeEmptyDOMElement();
-    await userEvent.click(inSlot(slot).queryByRole('button', { name: 'Close' }) ?? screen.getByRole('button', { name: 'Edit text block' }));
-    expect(onSelect).toHaveBeenLastCalledWith('t', 'edit');
+    expect(screen.getByLabelText('Heading')).toBeInTheDocument();
+    rerender(<Canvas {...props(mk())} selectedId={null} onSelect={onSelect} />);
+    expect(panel(container)).toBeNull();
   });
 
-  describe('click to select (settings slot only)', () => {
-    const heroCell = () => screen.getByRole('button', { name: 'Edit hero block' }).closest('[data-block-cell]') as HTMLElement;
-    const heroText = () => within(heroCell()).getByRole('heading');
-
-    test('clicking a block selects it with reason click, without moving focus, and does not toggle it off', async () => {
-      const slot = makeSlot();
-      const onSelect = jest.fn();
-      render(<Canvas {...props(mk())} settingsSlot={slot} onSelect={onSelect} />);
-      await userEvent.click(heroText());
-      expect(onSelect).toHaveBeenCalledTimes(1);
-      expect(onSelect).toHaveBeenLastCalledWith('h', 'click');
-      expect(inSlot(slot).getByRole('heading', { name: 'Hero block settings' })).toBeInTheDocument();
-      expect(inSlot(slot).getByRole('heading', { name: 'Hero block settings' })).not.toHaveFocus();
-      await userEvent.click(heroText());
-      expect(inSlot(slot).getByRole('heading', { name: 'Hero block settings' })).toBeInTheDocument();
-    });
-
-    test('Edit, Remove, the drag handle and the resize handle do not also select by click', async () => {
-      const slot = makeSlot();
-      const onSelect = jest.fn();
-      render(<Canvas {...props(mk())} settingsSlot={slot} onSelect={onSelect} />);
-      await userEvent.click(within(heroCell()).getByRole('button', { name: 'Edit hero block' }));
-      expect(onSelect.mock.calls).toEqual([['h', 'edit']]);
-      onSelect.mockClear();
-      await userEvent.click(within(heroCell()).getByRole('button', { name: /^Drag to reorder/ }));
-      await userEvent.click(within(heroCell()).getByRole('slider'));
-      expect(onSelect).not.toHaveBeenCalled();
-      await userEvent.click(within(heroCell()).getByRole('button', { name: 'Remove component' }));
-      expect(onSelect.mock.calls.every((c) => c[1] === 'clear')).toBe(true);
-    });
-
-    test('a click on an interactive element inside a block does not select it', async () => {
-      const slot = makeSlot();
-      const onSelect = jest.fn();
-      const grid = createComponent('PRODUCT_GRID', 'g', 0);
-      render(<Canvas {...props([grid])} settingsSlot={slot} onSelect={onSelect} />);
-      const cell = screen.getByRole('button', { name: /^Edit / }).closest('[data-block-cell]') as HTMLElement;
-      const input = document.createElement('input');
-      input.setAttribute('aria-label', 'inside');
-      cell.querySelector('.flex-1.min-w-0')!.appendChild(input);
-      await userEvent.click(input);
-      expect(onSelect).not.toHaveBeenCalled();
-    });
-
-    test('clicking an FAQ question toggles it and does not select the block', async () => {
-      const slot = makeSlot();
-      const onSelect = jest.fn();
-      const faq = createComponent('FAQ', 'f', 0);
-      render(<Canvas {...props([faq])} settingsSlot={slot} onSelect={onSelect} />);
-      const cell = screen.getByRole('button', { name: 'Edit faq block' }).closest('[data-block-cell]') as HTMLElement;
-      const summary = cell.querySelector('summary') as HTMLElement;
-      const details = summary.closest('details') as HTMLDetailsElement;
-      expect(details.open).toBe(false);
-      await userEvent.click(summary);
-      expect(details.open).toBe(true);
-      expect(onSelect).not.toHaveBeenCalled();
-    });
-
-    test('without a slot a click does not select', async () => {
-      const onSelect = jest.fn();
-      render(<Canvas {...props(mk())} onSelect={onSelect} />);
-      await userEvent.click(heroText());
-      expect(onSelect).not.toHaveBeenCalled();
-    });
-
-    test('the library Add reports reason add', async () => {
-      const slot = makeSlot();
-      const onSelect = jest.fn();
-      render(<Canvas {...props(mk())} settingsSlot={slot} onSelect={onSelect} />);
-      await userEvent.click(screen.getByRole('button', { name: 'Add Image' }));
-      expect(onSelect).toHaveBeenLastCalledWith('new-id', 'add');
-    });
+  test('the library Add reports reason add and opens the new block', async () => {
+    const onSelect = jest.fn();
+    render(<Canvas {...props(mk())} onSelect={onSelect} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Add Image' }));
+    expect(onSelect).toHaveBeenLastCalledWith('new-id', 'add');
   });
 
   test("the selected block's cell is marked", async () => {
@@ -719,65 +620,23 @@ describe('selection and the settings slot', () => {
     expect(cells()[1]).toHaveClass('ring-2');
   });
 
-  test('clicking empty canvas clears the selection', async () => {
-    const slot = makeSlot();
-    const { container } = render(<Canvas {...props(mk())} settingsSlot={slot} />);
+  test('the panel is indented past the floating library when insetPanelLeft is set', async () => {
+    const { container } = render(<Canvas {...props(mk())} insetPanelLeft />);
     await userEvent.click(screen.getByRole('button', { name: 'Edit hero block' }));
-    // A click on a block does not clear it.
-    await userEvent.click(container.querySelector('[data-block-cell]') as HTMLElement);
-    expect(slot).not.toBeEmptyDOMElement();
-    await userEvent.click(container.querySelector('[data-block-grid]') as HTMLElement);
-    expect(slot).toBeEmptyDOMElement();
-    await userEvent.click(screen.getByRole('button', { name: 'Edit hero block' }));
-    await userEvent.click(container.querySelector('[data-canvas-drop]') as HTMLElement);
-    expect(slot).toBeEmptyDOMElement();
+    expect(panel(container)).toHaveClass('pl-[19rem]');
   });
 
-  test('Escape closes an open dropdown first, then the panel', async () => {
-    const slot = makeSlot();
-    const onSelect = jest.fn();
-    render(<Canvas {...props(mk())} settingsSlot={slot} onSelect={onSelect} />);
-    const edit = screen.getByRole('button', { name: 'Edit hero block' });
-    await userEvent.click(edit);
-    onSelect.mockClear();
-    const align = inSlot(slot).getAllByRole('combobox')[0];
-    await userEvent.click(align);
-    expect(await screen.findByRole('listbox')).toBeInTheDocument();
-    await userEvent.keyboard('{Escape}');
-    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
-    expect(onSelect).not.toHaveBeenCalled();
-    expect(inSlot(slot).getByRole('heading', { name: 'Hero block settings' })).toBeInTheDocument();
-    await userEvent.keyboard('{Escape}');
-    expect(onSelect).toHaveBeenLastCalledWith(null, 'clear');
-    expect(slot).toBeEmptyDOMElement();
-    expect(edit).toHaveFocus();
-  });
-
-  test('a block added from the library is selected without moving focus', async () => {
-    const slot = makeSlot();
+  test('typing in a settings field keeps focus after the draft updates', async () => {
     function Harness() {
       const [components, setComponents] = useState(mk());
-      return <Canvas {...props(components)} onChange={setComponents} settingsSlot={slot} />;
-    }
-    render(<Harness />);
-    const add = screen.getByRole('button', { name: 'Add Hero' });
-    await userEvent.click(add);
-    expect(inSlot(slot).getByRole('heading', { name: /settings/ })).toBeInTheDocument();
-    expect(add).toHaveFocus();
-  });
-
-  test('typing in a settings field in the slot keeps focus after the draft updates', async () => {
-    const slot = makeSlot();
-    function Harness() {
-      const [components, setComponents] = useState(mk());
-      return <Canvas {...props(components)} onChange={setComponents} settingsSlot={slot} />;
+      return <Canvas {...props(components)} onChange={setComponents} />;
     }
     render(<Harness />);
     await userEvent.click(screen.getByRole('button', { name: 'Edit text block' }));
-    const input = inSlot(slot).getByLabelText('Heading');
+    const input = screen.getByLabelText('Heading');
     await userEvent.clear(input);
     await userEvent.type(input, 'abc');
-    expect(inSlot(slot).getByLabelText('Heading')).toBe(input);
+    expect(screen.getByLabelText('Heading')).toBe(input);
     expect(input).toHaveFocus();
     expect(input).toHaveValue('abc');
   });
