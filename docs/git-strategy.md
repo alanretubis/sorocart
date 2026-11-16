@@ -62,8 +62,28 @@ To ensure stability, features will be developed and merged in the following sequ
 
 ### Phase 8: Transactions
 - `feature/cart-checkout`: Cart state and checkout flow, with new `Order`/`OrderItem` models.
-- `feature/stellar-payment`: Stellar-asset payment at checkout via the existing Freighter wallet integration (depends on `cart-checkout`).
+- `feature/stellar-payment`: Stellar-asset payment at checkout via the existing Freighter wallet integration (depends on `cart-checkout`). Design below.
 - `feature/discount-codes`: Discount/coupon codes applied at checkout (depends on `cart-checkout`; inert without it).
+
+#### Stellar payment design (proposed, not built)
+
+Stellar cannot receive fiat directly, so "fiat" here means a fiat-pegged asset (USDC) priced from a fiat amount. Testnet first, per the project rules.
+
+- **Pricing:** products are priced in a fiat amount (USD to start; more currencies are a later decision). The accepted asset is USDC, with XLM optional. The amount to pay is computed when the order is created and stored on it.
+- **Receiving address:** the owner sets it in a payment settings tab (default: the wallet they sign in with). The store never holds funds: payment goes straight to the owner.
+- **Two ways to pay at checkout:**
+  - A wallet button using Freighter (desktop).
+  - A QR code carrying a SEP-7 `web+stellar:pay` link (destination, asset, amount, memo) for any SEP-7 wallet on mobile. Whether Varial supports SEP-7 is unverified; check before promising it.
+- **Matching a payment to an order:** every order gets a unique memo. The server watches the store's address on Horizon and marks the order paid when a payment with that memo, asset and amount arrives. An order that is not paid before an expiry time is cancelled.
+- **Order status:** `Order` carries a status (pending, paid, expired) and the payment method. The status is the same whichever method confirmed it, so later methods reuse it.
+- **Costs:** no custody and no fees beyond the network fee. Shoppers need USDC already.
+- **Checks to run before building:** the Phase 8 / Phase 3 reconciliation below, the SEP-7 wallet support above, and wallet ownership (payment settings and order status changes are owner-only writes, so they use the existing wallet session; see `docs/wallet-authentication.md`).
+
+Later methods build on the same `Order` and "paid" status (not scheduled):
+
+- `feature/payment-manual-qr`: the owner uploads a GCash, Maya or PayPal.me QR or link. The shopper pays and enters the reference number, and the owner marks the order paid. No fees and no integration, but it relies on trust.
+- `feature/payment-gateway`: a Philippines-focused gateway (for example PayMongo or Xendit, coverage and fees to verify) for GCash, Maya and cards, with automatic confirmation by webhook. Each owner brings their own gateway account and keys, stored encrypted, so SoroCart never handles buyer funds. SoroCart holding the merchant account is rejected: it would make SoroCart a payment handler with compliance burden.
+- `feature/payment-onramp`: a SEP-24 anchor flow so a shopper with only a bank or card can buy the asset, then pay as above. Needs a partner anchor.
 
 Note: this phase's cart/checkout work overlaps with Phase 3's `feature/checkout-flow` and escrow contracts. Phase 3 scopes a Soroban-escrow-based checkout; this phase scopes a simpler cart-and-pay flow. Reconcile the two before starting Phase 8 — they may turn out to be the same work, or Phase 8 may become the frontend half of Phase 3's `checkout-flow`.
 
