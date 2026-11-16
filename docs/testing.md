@@ -46,6 +46,42 @@ docker compose up -d --no-deps app   # never plain `up`: it would start a second
 
 ---
 
+## Example: Product merchandising
+
+Coverage for `feature/product-merchandising` (category, featured, compare-at price, grid collections, sale display). Test files: `src/lib/__tests__/productInput.test.ts`, `productCollections.test.ts`, `src/app/api/store/__tests__/merchandising.test.ts`, `src/hooks/__tests__/useProducts.test.tsx`, the `ProductCard`, `ProductGridBlock`, `ProductGridSettings` and `ProductManager` component tests, and `tests/e2e/merchandising.spec.ts`.
+
+### Passing example
+A featured-only grid drops a product after a live product update, with no republish:
+```ts
+const star = await api.addProduct({ name: 'Star lamp', featured: true });
+await api.addProduct({ name: 'Plain chair' });
+await api.saveDraft({ components: ordered([grid({ source: 'featured' })]) });
+await api.publish();
+await page.goto(`/store/${publicKey}`);
+await expect.poll(() => gridNames(page)).toEqual(['Star lamp']);
+
+await api.patchProduct(star.id, { featured: false }); // product data is live
+await page.reload();
+await expect(page.getByText('No products in this collection.')).toBeVisible();
+```
+
+### Asserted rejection
+A compare-at amount at or below the selling price cannot be saved, including a price-only edit above a stored compare-at amount. The test asserts the rejection and that the stored product is unchanged; it does not break the suite:
+```ts
+const mug = await api.addProduct({ name: 'Mug', priceAmount: 10, compareAtPrice: 15 });
+for (const data of [{ compareAtPrice: 10 }, { compareAtPrice: 4 }, { priceAmount: 15 }, { priceAmount: 20 }]) {
+  expect((await api.patchProduct(mug.id, data)).status()).toBe(400);
+}
+```
+
+### Notes
+- Price-pair edits lock the product row (`SELECT … FOR UPDATE`) inside the update transaction so concurrent edits cannot jointly produce an invalid pair. Serializable isolation was tried and rejected: it raised spurious conflicts between unrelated merchants.
+- `GET /api/store/products` orders by creation time, so editing a product never moves it in the catalog.
+- Price sorting across different asset codes compares the numbers only; there is no currency conversion.
+- Browser tests that read client-rendered product lists must poll (`expect.poll`) rather than read once after navigation.
+
+---
+
 ## Example: Testing the Drag-and-Drop Canvas
 `Canvas` is a controlled component. The page owns the layout state (via a single `useStoreLayout()` call) and passes it down, so tests pass props directly and mock nothing.
 

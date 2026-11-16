@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ProductDTO } from '@/types/product';
 import { SAMPLE_PREFIX, isSampleProduct } from '@/lib/templates';
@@ -10,6 +10,8 @@ import { Card } from '@/components/ui/card';
 import { Alert } from '@/components/ui/alert';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
+import { CATEGORY_MAX } from '@/lib/productCollections';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -29,6 +31,8 @@ interface Props {
   products: ProductDTO[];
   isLoading: boolean;
   addProduct: UseProductsResult['addProduct'];
+  // Optional so older callers keep an add-only manager.
+  updateProduct?: UseProductsResult['updateProduct'];
   removeProduct: UseProductsResult['removeProduct'];
 }
 
@@ -59,9 +63,18 @@ const validateLowStockThreshold = (value: string): string | null => {
   return null;
 };
 
+const validateCompareAt = (value: string, price: string): string | null => {
+  if (value.trim() === '') return null;
+  const compare = Number(value);
+  if (!(Number.isFinite(compare) && compare > 0)) return 'Compare-at price must be a number greater than 0';
+  const parsedPrice = Number(price);
+  if (Number.isFinite(parsedPrice) && price.trim() !== '' && !(compare > parsedPrice)) return 'Compare-at price must be greater than the price';
+  return null;
+};
+
 const sampleCount = (n: number) => `${n} sample ${n === 1 ? 'product' : 'products'}`;
 
-export const ProductManager = ({ products, isLoading, addProduct, removeProduct }: Props) => {
+export const ProductManager = ({ products, isLoading, addProduct, updateProduct, removeProduct }: Props) => {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const removingSamples = useRef(false);
   // Shown state for the same run, so the trigger is disabled while it lasts.
@@ -77,6 +90,14 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
   const [imageUrl, setImageUrl] = useState('');
   const [inventory, setInventory] = useState('0');
   const [lowStockThreshold, setLowStockThreshold] = useState('5');
+  const [category, setCategory] = useState('');
+  const [compareAt, setCompareAt] = useState('');
+  const [featured, setFeatured] = useState(false);
+  const [compareAtError, setCompareAtError] = useState<string | null>(null);
+  // The product being edited; null means the form adds a new product.
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [priceError, setPriceError] = useState<string | null>(null);
   const [inventoryError, setInventoryError] = useState<string | null>(null);
   const [lowStockThresholdError, setLowStockThresholdError] = useState<string | null>(null);
@@ -91,10 +112,37 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
     setImageUrl('');
     setInventory('0');
     setLowStockThreshold('5');
+    setCategory('');
+    setCompareAt('');
+    setFeatured(false);
+    setCompareAtError(null);
+    setEditingId(null);
     setPriceError(null);
     setInventoryError(null);
     setLowStockThresholdError(null);
     setSubmitError(null);
+  };
+
+  const editing = editingId === null ? undefined : products.find((p) => p.id === editingId);
+  // The product can vanish while it is being edited (deleted, or another wallet's catalog loaded).
+  useEffect(() => {
+    if (editingId !== null && !products.some((p) => p.id === editingId)) resetForm();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [products, editingId]);
+
+  const startEdit = (p: ProductDTO) => {
+    resetForm();
+    setEditingId(p.id);
+    setName(p.name);
+    setDescription(p.description ?? '');
+    setPriceAmount(String(p.priceAmount));
+    setPriceAssetCode(p.priceAssetCode);
+    setImageUrl(p.imageUrl ?? '');
+    setInventory(String(p.inventory));
+    setLowStockThreshold(String(p.lowStockThreshold));
+    setCategory(p.category ?? '');
+    setCompareAt(p.compareAtPrice == null ? '' : String(p.compareAtPrice));
+    setFeatured(p.featured === true);
   };
 
   const handleDelete = async (productId: string) => {
@@ -150,23 +198,46 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
     setLowStockThresholdError(lowStockThresholdValidationError);
     if (lowStockThresholdValidationError) return;
 
+    const compareAtValidationError = validateCompareAt(compareAt, priceAmount);
+    setCompareAtError(compareAtValidationError);
+    if (compareAtValidationError) return;
+
     const parsedPrice = Number(priceAmount);
     const parsedInventory = inventory.trim() === '' ? 0 : Number(inventory);
     const parsedLowStockThreshold = lowStockThreshold.trim() === '' ? 5 : Number(lowStockThreshold);
 
+    // A second submit while one is in flight would duplicate the write.
+    if (submittingRef.current) return;
+    const base = {
+      name,
+      description: description.trim() === '' ? null : description,
+      priceAmount: parsedPrice,
+      priceAssetCode: priceAssetCode.trim() === '' ? 'XLM' : priceAssetCode,
+      imageUrl: imageUrl.trim() === '' ? null : imageUrl,
+      inventory: parsedInventory,
+      lowStockThreshold: parsedLowStockThreshold,
+    };
+    const trimmedCategory = category.trim();
+    submittingRef.current = true;
+    setSubmitting(true);
     try {
-      await addProduct({
-        name,
-        description: description.trim() === '' ? null : description,
-        priceAmount: parsedPrice,
-        priceAssetCode: priceAssetCode.trim() === '' ? 'XLM' : priceAssetCode,
-        imageUrl: imageUrl.trim() === '' ? null : imageUrl,
-        inventory: parsedInventory,
-        lowStockThreshold: parsedLowStockThreshold,
-      });
+      if (editingId !== null && updateProduct) {
+        // Edits send explicit nulls so a blank field clears the stored value.
+        await updateProduct(editingId, { ...base, category: trimmedCategory === '' ? null : trimmedCategory, featured, compareAtPrice: compareAt.trim() === '' ? null : Number(compareAt) });
+      } else {
+        await addProduct({
+          ...base,
+          ...(trimmedCategory !== '' ? { category: trimmedCategory } : {}),
+          ...(featured ? { featured } : {}),
+          ...(compareAt.trim() !== '' ? { compareAtPrice: Number(compareAt) } : {}),
+        });
+      }
       resetForm();
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : 'Failed to add product');
+      setSubmitError(err instanceof Error ? err.message : editingId !== null ? 'Failed to update product' : 'Failed to add product');
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
     }
   };
 
@@ -240,12 +311,20 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
                 <p className="text-xs text-slate-500">
                   {product.priceAmount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 7 })} {product.priceAssetCode} · Inventory: {product.inventory}
                 </p>
+                {(product.category || product.featured) && (
+                  <p className="text-xs text-slate-500 truncate">{[product.category, product.featured ? 'Featured' : null].filter(Boolean).join(' · ')}</p>
+                )}
                 {product.inventory === 0 ? (
                   <span className="text-xs text-red-600 font-medium">Out of stock</span>
                 ) : product.inventory <= product.lowStockThreshold ? (
                   <span className="text-xs text-amber-600 font-medium">Low stock</span>
                 ) : null}
               </div>
+              {updateProduct && (
+                <Button type="button" variant="ghost" size="sm" aria-label={`Edit ${product.name}`} aria-pressed={editingId === product.id} onClick={() => startEdit(product)} className="text-xs font-medium">
+                  Edit
+                </Button>
+              )}
               <AlertDialog>
                 <AlertDialogTrigger asChild>
                   <Button type="button" variant="ghost" size="sm" className="text-xs text-red-500 hover:text-red-700 font-medium">
@@ -271,6 +350,10 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
       )}
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-3 border-t border-slate-200 pt-4">
+        <p className="text-xs text-slate-500">
+          Product changes are live: edits to a price, category or stock appear on your published store without publishing. Publish only controls layout and collection settings.
+        </p>
+        {editing && <p className="text-sm font-medium text-slate-800" role="status">Editing {editing.name}</p>}
         <div>
           <Label htmlFor="product-name" className={labelClass}>Name</Label>
           <Input
@@ -357,11 +440,52 @@ export const ProductManager = ({ products, isLoading, addProduct, removeProduct 
         </div>
         {lowStockThresholdError && <p className="text-xs text-red-500">{lowStockThresholdError}</p>}
 
-        {submitError && <p className="text-xs text-red-500">{submitError}</p>}
+        <div>
+          <Label htmlFor="product-category" className={labelClass}>Category</Label>
+          <Input
+            id="product-category"
+            type="text"
+            maxLength={CATEGORY_MAX}
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            className={fieldClass}
+          />
+        </div>
 
-        <Button type="submit" className="mt-1 w-full">
-          Add Product
+        <div>
+          <Label htmlFor="product-compare-at" className={labelClass}>Compare-at price</Label>
+          <Input
+            id="product-compare-at"
+            type="number"
+            value={compareAt}
+            aria-invalid={compareAtError ? true : undefined}
+            aria-describedby={compareAtError ? 'product-compare-at-error' : undefined}
+            onChange={(e) => {
+              setCompareAt(e.target.value);
+              // Clear a shown error while typing; clearing it on blur would shift the layout mid-click.
+              if (compareAtError) setCompareAtError(validateCompareAt(e.target.value, priceAmount));
+            }}
+            onBlur={() => setCompareAtError(validateCompareAt(compareAt, priceAmount))}
+            className={fieldClass}
+          />
+        </div>
+        {compareAtError && <p id="product-compare-at-error" className="text-xs text-red-500">{compareAtError}</p>}
+
+        <div className="flex items-center gap-2">
+          <Switch id="product-featured" checked={featured} onCheckedChange={setFeatured} aria-label="Featured product" />
+          <Label htmlFor="product-featured" className="text-sm text-slate-700">Featured product</Label>
+        </div>
+
+        {submitError && <p className="text-xs text-red-500" role="alert">{submitError}</p>}
+
+        <Button type="submit" disabled={submitting} className="mt-1 w-full">
+          {submitting ? 'Saving...' : editing ? 'Save changes' : 'Add Product'}
         </Button>
+        {editing && (
+          <Button type="button" variant="outline" disabled={submitting} onClick={resetForm} className="w-full">
+            Cancel editing
+          </Button>
+        )}
       </form>
     </Card>
   );

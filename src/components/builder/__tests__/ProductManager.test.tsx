@@ -185,3 +185,97 @@ test('the Remove sample products button is disabled while removal runs, and enab
   expect(removeSamplesButton()).toBeEnabled();
   expect(remove).toHaveBeenCalledTimes(3);
 });
+
+describe('merchandising and editing', () => {
+  const setupEdit = (updateProduct = jest.fn().mockResolvedValue(undefined), addProduct = jest.fn().mockResolvedValue(undefined)) => {
+    render(<ProductManager products={[{ ...product, category: 'Mugs', featured: false, compareAtPrice: null }]} isLoading={false} addProduct={addProduct} updateProduct={updateProduct} removeProduct={jest.fn()} />);
+    return { updateProduct, addProduct };
+  };
+
+  test('new products can carry a category, featured flag and compare-at price', async () => {
+    const { addProduct } = setupEdit();
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText('Name'), 'Hat');
+    await user.type(screen.getByLabelText('Price Amount'), '10');
+    await user.type(screen.getByLabelText('Category'), ' Hats ');
+    await user.type(screen.getByLabelText('Compare-at price'), '15');
+    await user.click(screen.getByRole('switch', { name: 'Featured product' }));
+    await user.click(screen.getByRole('button', { name: 'Add Product' }));
+    expect(addProduct).toHaveBeenCalledWith(expect.objectContaining({ name: 'Hat', category: 'Hats', compareAtPrice: 15, featured: true }));
+  });
+
+  test('a compare-at price at or below the price is rejected inline and nothing is sent', async () => {
+    const { addProduct } = setupEdit();
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText('Name'), 'Hat');
+    await user.type(screen.getByLabelText('Price Amount'), '10');
+    await user.type(screen.getByLabelText('Compare-at price'), '10');
+    await user.click(screen.getByRole('button', { name: 'Add Product' }));
+    expect(screen.getByText('Compare-at price must be greater than the price')).toBeInTheDocument();
+    expect(addProduct).not.toHaveBeenCalled();
+  });
+
+  test('Edit loads the product, saves changes through updateProduct and returns to add mode', async () => {
+    const { updateProduct, addProduct } = setupEdit();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Edit Mug' }));
+    expect(screen.getByLabelText('Name')).toHaveValue('Mug');
+    expect(screen.getByLabelText('Category')).toHaveValue('Mugs');
+    expect(screen.getByLabelText('Inventory')).toHaveValue(10);
+    await user.clear(screen.getByLabelText('Category'));
+    await user.type(screen.getByLabelText('Category'), 'Drinkware');
+    await user.type(screen.getByLabelText('Compare-at price'), '8');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(addProduct).not.toHaveBeenCalled();
+    expect(updateProduct).toHaveBeenCalledWith('p1', expect.objectContaining({ name: 'Mug', category: 'Drinkware', compareAtPrice: 8, priceAmount: 5, inventory: 10, featured: false }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add Product' })).toBeInTheDocument());
+    expect(screen.getByLabelText('Name')).toHaveValue('');
+  });
+
+  test('clearing compare-at sends null; a failed save keeps the entered values and shows the error', async () => {
+    const updateProduct = jest.fn().mockRejectedValue(new Error('Product not found'));
+    setupEdit(updateProduct);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Edit Mug' }));
+    await user.clear(screen.getByLabelText('Category'));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(updateProduct).toHaveBeenCalledWith('p1', expect.objectContaining({ category: null, compareAtPrice: null }));
+    expect(await screen.findByText('Product not found')).toBeInTheDocument();
+    expect(screen.getByLabelText('Name')).toHaveValue('Mug');
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled();
+  });
+
+  test('a save in flight cannot be submitted twice', async () => {
+    let finish!: () => void;
+    const updateProduct = jest.fn(() => new Promise<void>((r) => { finish = r; }));
+    setupEdit(updateProduct);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Edit Mug' }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(screen.getByRole('button', { name: /Saving/ })).toBeDisabled();
+    await user.keyboard('{Enter}');
+    expect(updateProduct).toHaveBeenCalledTimes(1);
+    finish();
+  });
+
+  test('Cancel leaves edit mode without saving, and says product changes are live', async () => {
+    const { updateProduct } = setupEdit();
+    const user = userEvent.setup();
+    expect(screen.getByText(/Product changes are live/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Edit Mug' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel editing' }));
+    expect(updateProduct).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Add Product' })).toBeInTheDocument();
+  });
+
+  test('a shown compare-at error clears while typing a valid value, before any blur', async () => {
+    setupEdit();
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText('Price Amount'), '10');
+    await user.type(screen.getByLabelText('Compare-at price'), '10');
+    await user.tab();
+    expect(screen.getByText('Compare-at price must be greater than the price')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Compare-at price'), '5');
+    expect(screen.queryByText('Compare-at price must be greater than the price')).not.toBeInTheDocument();
+  });
+});

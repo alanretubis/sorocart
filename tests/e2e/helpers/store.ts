@@ -74,6 +74,11 @@ export class StoreApi {
     return ((await res.json()) as { product: ProductDTO }).product;
   }
 
+  /** PATCHes a product and returns the raw response so a test can assert a rejection. */
+  async patchProduct(id: string, data: Record<string, unknown>): Promise<APIResponse> {
+    return this.request.patch(`/api/store/products/${id}`, { data });
+  }
+
   /** The published snapshot shoppers see (GET /api/store/published). */
   async readPublic(slug?: string): Promise<PublicSnapshot> {
     const res = await this.request.get('/api/store/published', { params: { publicKey: this.publicKey } });

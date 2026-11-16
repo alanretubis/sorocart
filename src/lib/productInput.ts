@@ -1,5 +1,6 @@
 import { ApiError } from '@/lib/auth/http';
 import { safeImageSrc } from '@/lib/storeContent';
+import { CATEGORY_MAX } from '@/lib/productCollections';
 
 interface ProductFields {
   name?: string; description?: string | null; priceAmount?: number; priceAssetCode?: string;
@@ -7,7 +8,6 @@ interface ProductFields {
   category?: string | null; featured?: boolean; compareAtPrice?: number | null;
 }
 
-export const CATEGORY_MAX = 80;
 
 // A compare-at amount is a display-only "was" price and must exceed the selling price.
 export function assertCompareAtPair(priceAmount: number, compareAtPrice: number | null | undefined): void {

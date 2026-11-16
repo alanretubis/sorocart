@@ -5,6 +5,7 @@ export interface UseProductsResult {
   products: ProductDTO[];
   isLoading: boolean;
   addProduct: (input: ProductInput) => Promise<void>;
+  updateProduct: (id: string, changes: Partial<ProductInput>) => Promise<void>;
   removeProduct: (id: string) => Promise<void>;
 }
 
@@ -65,6 +66,26 @@ export function useProducts(publicKey: string | null): UseProductsResult {
     }
   };
 
+  // Sends only the changed fields; the list changes only on confirmed success.
+  const updateProduct = async (id: string, changes: Partial<ProductInput>) => {
+    if (!publicKey || activeKey.current !== publicKey) return;
+    const owner = publicKey;
+    const res = await fetch(`/api/store/products/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(changes),
+    });
+    if (!res.ok) {
+      if (res.status === 401 && activeKey.current === owner) window.dispatchEvent(new Event('sorocart-session-expired'));
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || 'Failed to update product');
+    }
+    const data = await res.json();
+    if (data.product && activeKey.current === owner) {
+      setProducts((prev) => prev.map((p) => (p.id === id ? data.product : p)));
+    }
+  };
+
   const removeProduct = async (id: string) => {
     if (!publicKey || activeKey.current !== publicKey) return;
     const owner = publicKey;
@@ -77,5 +98,5 @@ export function useProducts(publicKey: string | null): UseProductsResult {
     if (activeKey.current === owner) setProducts((prev) => prev.filter((p) => p.id !== id));
   };
 
-  return { products, isLoading, addProduct, removeProduct };
+  return { products, isLoading, addProduct, updateProduct, removeProduct };
 }

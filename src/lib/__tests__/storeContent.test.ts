@@ -1242,3 +1242,17 @@ describe('bundled media folder', () => {
     expect(validateContent({ layout: [railWith(p)] })).toEqual({ ok: false, error: 'layout: promo card image address is unsafe' });
   });
 });
+
+describe('product grid collection settings', () => {
+  const grid = (props: Record<string, unknown>) => {
+    const [c] = normalizeComponents([{ id: 'g', position: 0, type: 'PRODUCT_GRID', props: { heading: '', showSearch: true, ...props } }]);
+    return c.type === 'PRODUCT_GRID' ? c.props : null;
+  };
+  test('legacy snapshots gain no keys', () => {
+    expect(grid({})).toEqual({ heading: '', showSearch: true });
+  });
+  test('valid settings round-trip and malformed ones are dropped', () => {
+    expect(grid({ source: 'category', category: ' Mugs ', sort: 'newest', limit: 24 })).toEqual({ heading: '', showSearch: true, source: 'category', category: 'Mugs', sort: 'newest', limit: 24 });
+    expect(grid({ source: 'x', sort: 'y', limit: 99, category: 5 })).toEqual({ heading: '', showSearch: true });
+  });
+});

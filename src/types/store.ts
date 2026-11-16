@@ -21,6 +21,11 @@ export interface ProductGridProps {
   heading: string;
   showSearch: boolean;
   columns?: GridColumns;
+  // Optional collection settings; absent means all products in their existing order.
+  source?: 'all' | 'featured' | 'category';
+  category?: string;
+  sort?: 'default' | 'price-asc' | 'price-desc' | 'name' | 'newest';
+  limit?: number;
 }
 export type ImageAspect = 'auto' | '1:1' | '4:3' | '16:9';
 export interface ImageProps {

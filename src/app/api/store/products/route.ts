@@ -24,6 +24,8 @@ async function get(request: Request) {
 
     const products = await prisma.product.findMany({
       where: { storeId: store.id },
+      // Creation order, so editing a product never moves it in the catalog.
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
 
     return NextResponse.json({ products: products.map(toProductDTO) });

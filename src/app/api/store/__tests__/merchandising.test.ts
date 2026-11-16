@@ -5,7 +5,7 @@ import { PATCH } from '@/app/api/store/products/[id]/route';
 
 jest.mock('@/lib/db/prisma', () => ({ prisma: {
   walletSession: { findFirst: jest.fn() }, user: { upsert: jest.fn() }, store: { upsert: jest.fn() },
-  product: { create: jest.fn(), updateMany: jest.fn(), findFirst: jest.fn() }, $transaction: jest.fn(),
+  product: { create: jest.fn(), updateMany: jest.fn(), findFirst: jest.fn() }, $transaction: jest.fn(), $queryRaw: jest.fn(),
 } }));
 const token = 'a'.repeat(64);
 const call = (method: string, body: unknown, path = 'products') => new Request(`http://localhost/api/store/${path}`, {
@@ -45,21 +45,18 @@ test('a compare-at-only PATCH is checked against the stored price; null clears i
   expect(prisma.product.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { compareAtPrice: null } }));
 });
 
-test('price pair validation is ownership scoped, serializable, and foreign ids stay a uniform 404', async () => {
+test('price pair validation locks the row first, is ownership scoped, and foreign ids stay a uniform 404', async () => {
   (prisma.product.findFirst as jest.Mock).mockResolvedValue(null);
   expect((await patch({ priceAmount: 5 })).status).toBe(404);
+  expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
   expect(prisma.product.findFirst).toHaveBeenCalledWith({ where: { id: 'p1', store: { user: { publicKey: 'OWNER' } } } });
-  expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: 'Serializable' });
+  expect((prisma.$queryRaw as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan((prisma.product.findFirst as jest.Mock).mock.invocationCallOrder[0]);
   expect(prisma.product.updateMany).not.toHaveBeenCalled();
 });
 
-test('a serialization conflict between concurrent edits becomes a retryable 409', async () => {
-  (prisma.$transaction as jest.Mock).mockRejectedValue(Object.assign(new Error('conflict'), { code: 'P2034' }));
-  expect((await patch({ priceAmount: 5 })).status).toBe(409);
-});
-
-test('PATCHes that leave the pair alone do not read first and preserve omitted fields', async () => {
+test('PATCHes that leave the pair alone do not lock or read first and preserve omitted fields', async () => {
   expect((await patch({ category: '  Home ', featured: true })).status).toBe(200);
+  expect(prisma.$queryRaw).not.toHaveBeenCalled();
   expect(prisma.product.updateMany).toHaveBeenCalledWith({ where: { id: 'p1', store: { user: { publicKey: 'OWNER' } } }, data: { category: 'Home', featured: true } });
 });
 
