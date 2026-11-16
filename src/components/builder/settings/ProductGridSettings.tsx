@@ -50,9 +50,11 @@ export const ProductGridSettings = ({ component, products = [], onChange }: Prop
     else if (value === 'category') update({ source: 'category', category: settings.category ?? options[0]?.label });
     else update({ source: undefined, category: undefined });
   };
+  // Blank removes the limit. An invalid value keeps the last saved one, so a typo never silently uncaps the grid.
   const setLimit = (value: string) => {
+    if (value.trim() === '') return update({ limit: undefined });
     const n = Number(value);
-    update({ limit: value.trim() === '' || !Number.isInteger(n) || n < GRID_LIMIT_MIN || n > GRID_LIMIT_MAX ? undefined : n });
+    if (Number.isInteger(n) && n >= GRID_LIMIT_MIN && n <= GRID_LIMIT_MAX) update({ limit: n });
   };
   const SORT_LABELS: Record<GridSort, string> = { default: 'Default order', 'price-asc': 'Price: low to high', 'price-desc': 'Price: high to low', name: 'Name', newest: 'Newest first' };
   const limitInvalid = limitText !== '' && (!Number.isInteger(Number(limitText)) || Number(limitText) < GRID_LIMIT_MIN || Number(limitText) > GRID_LIMIT_MAX);

@@ -13,8 +13,9 @@ export const PATCH = apiRoute(async (request: Request, { params }: Context) => {
   const touchesPricePair = data.priceAmount !== undefined || data.compareAtPrice !== undefined;
   const run = async (tx: Pick<typeof prisma, 'product' | '$queryRaw'>) => {
     if (touchesPricePair) {
-      // Row lock: a concurrent edit of this product waits here, so both see a consistent pair.
-      await tx.$queryRaw`SELECT id FROM "Product" WHERE id = ${params.id} FOR UPDATE`;
+      // Row lock, scoped to the owner so another wallet cannot hold it: a concurrent edit of this
+      // product waits here, so both see a consistent pair. A foreign id locks nothing.
+      await tx.$queryRaw`SELECT p.id FROM "Product" p JOIN "Store" s ON s.id = p."storeId" JOIN "User" u ON u.id = s."userId" WHERE p.id = ${params.id} AND u."publicKey" = ${publicKey} FOR UPDATE OF p`;
       // Validate the resulting pair against the owner's stored values inside the same transaction.
       const current = await tx.product.findFirst({ where });
       if (!current) throw new ApiError(404, 'Product not found');

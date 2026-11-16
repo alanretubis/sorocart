@@ -30,7 +30,7 @@ test('choosing featured stores source only', async () => {
   expect(lastProps(onChange)).toEqual({ heading: '', showSearch: true, source: 'featured' });
 });
 
-test('choosing a category selects the first available label and a limit is validated', async () => {
+test('choosing a category selects the first available label', async () => {
   const onChange = setup({}, [item('1', 'mugs'), item('2', 'Mugs'), item('3', 'Hats')]);
   await userEvent.click(screen.getByLabelText('Products shown'));
   await userEvent.click(await screen.findByRole('option', { name: 'One category' }));
@@ -42,13 +42,24 @@ test('a saved category with no products stays visible instead of being replaced'
   expect(screen.getByLabelText('Category')).toHaveTextContent('Gone (no products)');
 });
 
-test('an out-of-range limit shows an error and is not stored; a valid one is', async () => {
+test('an out-of-range limit shows an error; a valid one is stored', async () => {
   const onChange = setup();
   const limit = screen.getByLabelText('Maximum products (optional)');
   await userEvent.type(limit, '99');
   expect(screen.getByText(/Enter a whole number from 1 to 48/)).toBeInTheDocument();
-  expect(lastProps(onChange)).not.toHaveProperty('limit');
+  for (const [props] of onChange.mock.calls) expect(props.props.limit === undefined || props.props.limit <= 48).toBe(true);
   await userEvent.clear(limit);
   await userEvent.type(limit, '12');
   expect(lastProps(onChange)).toMatchObject({ limit: 12 });
+});
+
+test('typing past a saved limit into an invalid value keeps the saved limit; clearing removes it', async () => {
+  // Saved 8; typing "0" makes "80". The draft must not silently become uncapped.
+  const onChange = setup({ limit: 8 });
+  const limit = screen.getByLabelText('Maximum products (optional)');
+  await userEvent.type(limit, '0');
+  expect(screen.getByText(/Enter a whole number from 1 to 48/)).toBeInTheDocument();
+  for (const [next] of onChange.mock.calls) expect(next.props.limit).toBe(8);
+  await userEvent.clear(limit);
+  expect(lastProps(onChange)).not.toHaveProperty('limit');
 });

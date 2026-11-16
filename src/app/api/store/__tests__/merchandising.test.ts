@@ -54,6 +54,15 @@ test('price pair validation locks the row first, is ownership scoped, and foreig
   expect(prisma.product.updateMany).not.toHaveBeenCalled();
 });
 
+test('the row lock is scoped to the owner so another wallet cannot hold it', async () => {
+  await patch({ priceAmount: 5 });
+  const [strings, ...values] = (prisma.$queryRaw as jest.Mock).mock.calls[0];
+  const sql = (strings as string[]).join('?');
+  expect(sql).toMatch(/FOR UPDATE/);
+  expect(sql).toMatch(/publicKey/);
+  expect(values).toEqual(['p1', 'OWNER']);
+});
+
 test('PATCHes that leave the pair alone do not lock or read first and preserve omitted fields', async () => {
   expect((await patch({ category: '  Home ', featured: true })).status).toBe(200);
   expect(prisma.$queryRaw).not.toHaveBeenCalled();

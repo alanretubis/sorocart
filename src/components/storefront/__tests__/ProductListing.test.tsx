@@ -61,3 +61,12 @@ test('a query with quotes and percent sequences is shown as typed, and keeps the
   expect(screen.getByText(`No products match “${q}”.`)).toBeInTheDocument();
   expect(container.querySelector('input[name="q"]')).toHaveValue(q);
 });
+
+test('the generated results page shows sale pricing through the shared card, only for valid discounts', () => {
+  const sale = { id: 's', name: 'Teapot', description: null, priceAmount: 10, priceAssetCode: 'XLM', imageUrl: null, inventory: 5, lowStockThreshold: 1, compareAtPrice: 14 };
+  const bogus = { ...sale, id: 'b', name: 'Kettle', compareAtPrice: 10 };
+  render(<ProductListing products={[sale, bogus]} isLoading={false} query="" sort="default" basePath="/store/GABC" />);
+  expect(screen.getAllByText('Sale')).toHaveLength(1);
+  expect(screen.getByText('Was 14.00 XLM')).toBeInTheDocument();
+  expect(screen.getByText('Now 10.00 XLM')).toBeInTheDocument();
+});

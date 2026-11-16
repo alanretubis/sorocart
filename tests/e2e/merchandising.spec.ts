@@ -66,6 +66,10 @@ test('collection settings follow draft and publish, while product data is live',
   await api.publish();
   // Saved but unpublished: the draft changes, the public store does not.
   await api.saveDraft({ components: ordered([grid({ source: 'featured' })]) });
+  const draft = (await api.readDraft()).components[0];
+  expect(draft.type === 'PRODUCT_GRID' && draft.props.source).toBe('featured');
+  const published = (await api.readPublic()).layout[0];
+  expect(published.type === 'PRODUCT_GRID' && published.props.source).toBeUndefined();
   await page.goto(`/store/${publicKey}`);
   await expect.poll(() => gridNames(page)).toEqual(['Alpha', 'Beta']);
   // A product edit is live immediately.
@@ -77,7 +81,7 @@ test('collection settings follow draft and publish, while product data is live',
   await expect.poll(() => gridNames(page)).toEqual(['Beta renamed']);
 });
 
-test('sale pricing agrees on the grid and the row, and an invalid legacy value is not a sale', async ({ owner }) => {
+test('sale pricing agrees on the grid and the row, and a product without compare-at shows no sale', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   await api.addProduct({ name: 'Discounted', priceAmount: 10, compareAtPrice: 14 });
   await api.addProduct({ name: 'Regular', priceAmount: 10 });
