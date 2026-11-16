@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { hero, openBuilder, ordered } from './helpers/blocks';
+import { openStoreSettings } from './helpers/builder';
 import type { StoreApi } from './helpers/store';
 
 const HEADER_NAV = { style: 'header' as const, brand: 'Test brand', links: [] };
@@ -125,6 +126,7 @@ test('the builder warns when a "products" page takes over the header search', as
     navigation: HEADER_NAV,
   });
   await openBuilder(page, 1);
+  await openStoreSettings(page, 'Navigation');
   const note = page.getByRole('note').filter({ hasText: 'Our products' });
   await expect(note).toBeVisible();
   await expect(note).toContainText('opens that page instead of the search results');

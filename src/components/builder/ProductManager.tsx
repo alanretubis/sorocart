@@ -5,15 +5,13 @@ import { toast } from 'sonner';
 import { ProductDTO } from '@/types/product';
 import { SAMPLE_PREFIX, isSampleProduct } from '@/lib/templates';
 import { UseProductsResult } from '@/hooks/useProducts';
-import { Button, buttonVariants } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/alert';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import Link from 'next/link';
 import { CATEGORY_MAX, categoryOptions } from '@/lib/productCollections';
 import { NO_FILTERS, ProductFilters, StockFilter, UNCATEGORIZED, filterProducts, hasActiveFilters } from '@/lib/productFilters';
 import {
@@ -28,9 +26,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 
-// The list and form live on their own page (src/app/products/page.tsx), which
-// owns its useProducts() call. The builder's side column only shows ProductManager,
-// a summary card that links there; the builder reloads products when you return.
+// Rendered by the products page (src/app/products/page.tsx), which owns its useProducts() call.
 interface Props {
   products: ProductDTO[];
   isLoading: boolean;
@@ -580,19 +576,5 @@ export const ProductManagerPanel = ({ products, isLoading, addProduct, updatePro
         )}
       </form>
     </div>
-  );
-};
-
-// The side column holds only a summary and a way in. The list, search and form need room, so they have their own page.
-export const ProductManager = ({ products, isLoading }: Pick<Props, 'products' | 'isLoading'>) => {
-  const summary = isLoading ? 'Loading products...' : products.length === 0 ? 'No products yet' : `${products.length} ${products.length === 1 ? 'product' : 'products'}`;
-  return (
-    <Card className="p-6 h-fit">
-      <h3 className="font-bold text-slate-800 mb-1">Manage Products</h3>
-      <p className="text-sm text-slate-500 mb-4">{summary}</p>
-      <Link href="/products" className={buttonVariants({ className: 'w-full' })}>
-        Open product manager
-      </Link>
-    </Card>
   );
 };

@@ -15,11 +15,11 @@ async function seed(api: StoreApi): Promise<void> {
 }
 const rows = (page: import('@playwright/test').Page) => page.locator('ul > li p.font-medium');
 
-test('the builder side column links to a separate products page and back', async ({ owner }) => {
+test('the builder toolbar links to a separate products page and back', async ({ owner }) => {
   const { page, api } = owner;
   await seed(api);
   await openBuilder(page, 0);
-  await expect(page.getByText('4 products')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Products (4)' })).toBeVisible();
   await expect(page.getByLabel('Price Amount')).toHaveCount(0);
   await openProductManager(page);
   await expect(page).toHaveURL(/\/products$/);

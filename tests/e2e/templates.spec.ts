@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { canvasCell, canvasTitles, hero, hideSettingsPanel, openBuilder, ordered } from './helpers/blocks';
-import { navigationPanel, pageChips, pagesPanel, storeNav } from './helpers/builder';
+import { canvasCell, canvasTitles, hero, openBuilder, ordered } from './helpers/blocks';
+import { closeStoreSettings, navigationPanel, openStoreSettings, pageChips, pagesPanel, storeNav } from './helpers/builder';
 import { noHorizontalOverflow } from './helpers/layout';
 import type { StoreApi } from './helpers/store';
 
@@ -40,12 +40,13 @@ async function expectMarketplace(page: Page, api: StoreApi, publicKey: string): 
   await expect(editingHeading(page)).toHaveText('Editing: Home');
   await expect(editingHeading(page)).toBeFocused();
   await expect(page.getByText('Template applied')).toBeVisible();
-  const showSettings = page.getByRole('button', { name: 'Show settings panel', exact: true });
-  if (await showSettings.isVisible()) await showSettings.click();
+  await openStoreSettings(page, 'Pages');
   await expect(pagesPanel(page).getByRole('button', { name: 'Home', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(pageChips(page)).toHaveText(['Deals', 'Contact']);
   await expect(canvasTitles(page).first()).toHaveText(MARKETPLACE_HERO);
+  await openStoreSettings(page, 'Navigation');
   await expect(navigationPanel(page).getByRole('radio', { name: 'Header with search' })).toBeChecked();
+  await closeStoreSettings(page);
 
   await expect
     .poll(async () => {
@@ -71,7 +72,6 @@ async function expectMarketplace(page: Page, api: StoreApi, publicKey: string): 
 test('an empty store offers a starting point with Marketplace chosen, and applying it builds the store', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   await openBuilder(page, 0);
-  await hideSettingsPanel(page);
   const section = page.getByRole('region', { name: 'Choose a starting point' });
   await expect(section).toBeVisible();
   await expect(section.getByRole('radio', { name: /^Marketplace/ })).toBeChecked();
@@ -88,7 +88,6 @@ test('a store with content asks before a template replaces it', async ({ owner }
   const { page, api, publicKey } = owner;
   await api.saveDraft({ components: ordered([hero('h', 'My own hero')]) });
   await openBuilder(page, 1);
-  await hideSettingsPanel(page);
   await expect(page.getByRole('region', { name: 'Choose a starting point' })).toHaveCount(0);
 
   const trigger = page.getByRole('button', { name: 'Start from template' });
@@ -126,6 +125,7 @@ test('the navigation style options fit the editor without overflowing', async ({
   const { page, api } = owner;
   await api.saveDraft({ components: ordered([hero('h', 'My own hero')]) });
   await openBuilder(page, 1);
+  await openStoreSettings(page, 'Navigation');
   const group = navigationPanel(page).getByRole('radiogroup', { name: 'Navigation style' });
   await expect(group).toBeVisible();
   expect(await noHorizontalOverflow(page)).toBe(true);
@@ -147,7 +147,6 @@ test('the navigation style options fit the editor without overflowing', async ({
 test('category chips filter the template cards and the count is announced', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   await openBuilder(page, 0);
-  await hideSettingsPanel(page);
   const section = page.getByRole('region', { name: 'Choose a starting point' });
   const status = section.getByRole('status');
   await expect(categoryChips(section).getByRole('button')).toHaveText(['All', 'General', 'Fashion', 'Beauty', 'Sports']);

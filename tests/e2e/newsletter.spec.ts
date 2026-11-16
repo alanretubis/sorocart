@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, generatePublicKey, requireBaseUrl, test, withOwner } from './fixtures';
 import { canvasCell, clickEdit, hero, isDesktop, openBuilder, ordered } from './helpers/blocks';
+import { openStoreSettings } from './helpers/builder';
 import { deleteOwner, ownerRowCount, subscriberCount } from './helpers/db';
 import { noHorizontalOverflow } from './helpers/layout';
 import type { StoreApi } from './helpers/store';
@@ -156,6 +157,7 @@ test('the builder Dashboard shows the subscriber count after a reload', async ({
   const { page, api, publicKey } = owner;
   await publishNewsletterStore(api);
   await page.goto('/');
+  await openStoreSettings(page, 'Dashboard');
   const value = page.getByText('Newsletter subscribers', { exact: true }).locator('xpath=following-sibling::p');
   // A store with none shows 0.
   await expect(value).toHaveText('0');
@@ -165,6 +167,7 @@ test('the builder Dashboard shows the subscriber count after a reload', async ({
     expect(res.status()).toBe(201);
   }
   await page.reload();
+  await openStoreSettings(page, 'Dashboard');
   await expect(value).toHaveText('2');
   expect(await subscriberCount(publicKey)).toBe(2);
 });

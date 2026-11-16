@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { canvasCell, clickEdit, hideSettingsPanel, hero, isDesktop, openBuilder, ordered, textBlock } from './helpers/blocks';
-import { pagesPanel, storePage } from './helpers/builder';
+import { canvasCell, clickEdit, hero, isDesktop, openBuilder, ordered, textBlock } from './helpers/blocks';
+import { openStoreSettings, pagesPanel, storePage } from './helpers/builder';
 import { formatViolations, staleExceptions, unexpectedViolations } from './helpers/axe';
 import type { A11yException, ScanPage } from './helpers/axe';
 import { computedStyle, contrastRatio } from './helpers/layout';
@@ -209,6 +209,7 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
     const { page, api } = owner;
     await api.saveDraft({ components: ordered([hero('h', HERO_TITLE)]), pages: [storePage('p1', 'About', 'about', ordered([textBlock('a', 'About us')]))] });
     await openBuilder(page, 1);
+    await openStoreSettings(page, 'Pages');
     await pagesPanel(page).getByRole('button', { name: 'About', exact: true }).click();
     await pagesPanel(page).getByRole('button', { name: 'Delete page' }).click();
     await expect(page.getByRole('alertdialog', { name: 'Delete "About"?' })).toBeVisible();
@@ -481,7 +482,6 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
   test('the Marketplace storefront', async ({ owner }) => {
     const { page, api, publicKey } = owner;
     await openBuilder(page, 0);
-    await hideSettingsPanel(page);
     await page.getByRole('region', { name: 'Choose a starting point' }).getByRole('button', { name: 'Apply' }).click();
     await expect.poll(async () => (await api.readDraft()).components.length).toBe(7);
     await api.publish();
@@ -494,7 +494,6 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
   test('the Marketplace storefront header', async ({ owner }) => {
     const { page, api, publicKey } = owner;
     await openBuilder(page, 0);
-    await hideSettingsPanel(page);
     await page.getByRole('region', { name: 'Choose a starting point' }).getByRole('button', { name: 'Apply' }).click();
     await expect.poll(async () => (await api.readDraft()).navigation?.style).toBe('header');
     await api.publish();

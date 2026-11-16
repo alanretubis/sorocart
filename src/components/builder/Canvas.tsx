@@ -280,6 +280,8 @@ interface CanvasProps {
   // The selected settings editor is unmounted while its floating pane is hidden,
   // discarding any staged local picker state.
   settingsVisible?: boolean;
+  // True while a floating pane covers the left of the canvas: inline settings then start to its right, so their controls stay reachable.
+  insetPanelLeft?: boolean;
 }
 
 export const Canvas = ({
@@ -297,6 +299,7 @@ export const Canvas = ({
   onSettingsClose,
   settingsSlot,
   settingsVisible = true,
+  insetPanelLeft = false,
 }: CanvasProps) => {
   // Only one block's settings are open at a time. The block keeps its key, so
   // editing never remounts it and typing keeps focus and cursor position.
@@ -525,7 +528,7 @@ export const Canvas = ({
                 // narrow blocks still get a roomy editor. It is not a sortable cell,
                 // so it can never be dragged.
                 !inSlot && open && index === panelAfter ? (
-                  <div key={`settings-${open.id}`} data-block-panel="" className="col-span-12 pl-9">
+                  <div key={`settings-${open.id}`} data-block-panel="" className={`col-span-12 ${insetPanelLeft ? 'pl-[19rem]' : 'pl-9'}`}>
                     <BlockSettings component={open} pages={pages} products={products} onChange={handleUpdate} />
                   </div>
                 ) : null,
