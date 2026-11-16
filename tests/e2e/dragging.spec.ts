@@ -51,7 +51,6 @@ test('a mouse drag of the grip moves a block to a new position', async ({ owner 
   const { page, api } = owner;
   await api.saveDraft({ components: ordered([hero('a', 'Block Alpha'), hero('b', 'Block Beta'), hero('c', 'Block Gamma')]) });
   await openBuilder(page, 3);
-  if (isDesktop(info)) await page.getByRole('button', { name: 'Hide settings panel', exact: true }).click();
   await page.getByRole('button', { name: 'Hide sidebar', exact: true }).click();
   await scrollElementTo(canvasGrid(page), 170);
   const grip = page.getByRole('button', { name: 'Drag to reorder hero block 1' });
@@ -110,7 +109,6 @@ test('the resize handle shows from md up and is hidden on a phone', async ({ own
   const { page, api } = owner;
   await api.saveDraft({ components: ordered([hero('a', 'Resizable')]) });
   await openBuilder(page, 1);
-  if (isDesktop(info)) await page.getByRole('button', { name: 'Hide settings panel', exact: true }).click();
   const handle = page.getByRole('slider', { name: 'Resize hero block' });
   if (isDesktop(info)) await expect(handle).toBeVisible();
   else await expect(handle).toBeHidden();
@@ -121,7 +119,6 @@ test('dragging the resize handle changes the width and shows the span badge', as
   const { page, api } = owner;
   await api.saveDraft({ components: ordered([hero('a', 'Resizable')]) });
   await openBuilder(page, 1);
-  await page.getByRole('button', { name: 'Hide settings panel', exact: true }).click();
   const grid = canvasGrid(page);
   const handle = page.getByRole('slider', { name: 'Resize hero block' });
   await handle.scrollIntoViewIfNeeded();

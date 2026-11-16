@@ -5,11 +5,13 @@ import { hero, isDesktop, openBuilder, ordered } from './helpers/blocks';
 import {
   HOME_PAGE_ID,
   inMiddleBand,
+  closeStoreSettings,
   isShifted,
   navLabels,
   navRows,
   navbar,
   navigationPanel,
+  openStoreSettings,
   pageChips,
   pageLink,
   pagesPanel,
@@ -57,13 +59,16 @@ test('an added page and nav link show in the builder and on the published store'
   await api.saveDraft({ components: ordered([hero('h', 'Home hero')]) });
   await openBuilder(page, 1);
 
+  await openStoreSettings(page, 'Pages');
   const pages = pagesPanel(page);
   await pages.getByLabel('New page title', { exact: true }).fill('About us');
   await pages.getByRole('button', { name: 'Add page' }).click();
   // The new page is selected for editing.
   await expect(pages.getByRole('button', { name: 'About us', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await closeStoreSettings(page);
   await expect(page.getByRole('heading', { name: 'Editing: About us' })).toBeVisible();
 
+  await openStoreSettings(page, 'Navigation');
   const nav = navigationPanel(page);
   // The radio input is visually hidden; people click its visible label.
   await nav.getByText('Navbar', { exact: true }).click();
@@ -102,6 +107,7 @@ test('dragging a nav link grip reorders the links in the builder and on the publ
   const { page, api, publicKey } = owner;
   await seedPagesAndLinks(api);
   await openBuilder(page, 1);
+  await openStoreSettings(page, 'Navigation');
   await expect.poll(() => navLabels(page)).toEqual(['Alpha link', 'Beta link', 'Gamma link']);
 
   const grip = navigationPanel(page).getByRole('button', { name: 'Drag to reorder Beta link' });
@@ -118,6 +124,7 @@ test('dragging a page chip grip reorders the pages in the builder and on the pub
   const { page, api, publicKey } = owner;
   await seedPagesAndLinks(api);
   await openBuilder(page, 1);
+  await openStoreSettings(page, 'Pages');
   await expect(pageChips(page)).toHaveText(['Alpha page', 'Beta page', 'Gamma page']);
 
   const grip = pagesPanel(page).getByRole('button', { name: 'Drag to reorder Gamma page' });
@@ -137,6 +144,7 @@ test('the keyboard reorders nav links and pages (Space, arrow, Space)', async ({
   const { page, api, publicKey } = owner;
   await seedPagesAndLinks(api);
   await openBuilder(page, 1);
+  await openStoreSettings(page, 'Navigation');
 
   const linkGrip = navigationPanel(page).getByRole('button', { name: 'Drag to reorder Alpha link' });
   await linkGrip.focus();
@@ -148,6 +156,7 @@ test('the keyboard reorders nav links and pages (Space, arrow, Space)', async ({
   await expect.poll(() => navLabels(page)).toEqual(links);
   await expect.poll(() => draftLinkLabels(api)).toEqual(links);
 
+  await openStoreSettings(page, 'Pages');
   const pageGrip = pagesPanel(page).getByRole('button', { name: 'Drag to reorder Gamma page' });
   await pageGrip.focus();
   await page.keyboard.press('Space');
@@ -171,9 +180,10 @@ test('deleting a page asks first: Cancel and Escape keep it, Confirm removes it 
     navigation: navbar([pageLink('l-home', 'Home link', HOME_PAGE_ID), pageLink('l-about', 'About link', 'p-about'), pageLink('l-about-2', 'Our story', 'p-about'), pageLink('l-faq', 'FAQ link', 'p-faq')]),
   });
   await openBuilder(page, 1);
+  await openStoreSettings(page, 'Pages');
   const pages = pagesPanel(page);
   await pages.getByRole('button', { name: 'About', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Editing: About' })).toBeVisible();
+  await expect(pages.getByRole('button', { name: 'About', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
   const trigger = pages.getByRole('button', { name: 'Delete page' });
   const dialog = page.getByRole('alertdialog', { name: 'Delete "About"?' });
@@ -201,7 +211,8 @@ test('deleting a page asks first: Cancel and Escape keep it, Confirm removes it 
   await dialog.getByRole('button', { name: 'Confirm delete' }).click();
   await expect(dialog).toBeHidden();
   await expect(pageChips(page)).toHaveText(['FAQ']);
-  await expect(page.getByRole('heading', { name: 'Editing: Home' })).toBeVisible();
+  await expect(pages.getByRole('button', { name: 'Home', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await openStoreSettings(page, 'Navigation');
   await expect.poll(() => navLabels(page)).toEqual(['Home link', 'FAQ link']);
   await expect
     .poll(async () => {

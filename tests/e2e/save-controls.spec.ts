@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { clickEdit, hero, hideSettingsPanel, hideSidebar, openBuilder, ordered } from './helpers/blocks';
+import { clickEdit, hero, hideSidebar, openBuilder, ordered } from './helpers/blocks';
 import type { StoreApi } from './helpers/store';
 
 const heroTitle = async (api: StoreApi): Promise<string | undefined> => {
@@ -35,8 +35,6 @@ test.describe('auto-save off (the default)', () => {
     // Nothing reached the server while auto-save was off.
     await page.waitForTimeout(1500);
     expect(await heroTitle(api)).toBe(before);
-
-    await hideSettingsPanel(page);
     await save.click();
     await expect.poll(() => heroTitle(api)).toBe(after);
     await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
@@ -66,8 +64,6 @@ test.describe('auto-save off (the default)', () => {
     await api.saveDraft({ components: ordered([hero('h', before)]) });
     await openBuilder(page, 1);
     await typeHeroTitle(page, after);
-
-    await hideSettingsPanel(page);
     await hideSidebar(page);
     await page.getByRole('switch', { name: 'Auto-save' }).click();
     await expect.poll(() => heroTitle(api)).toBe(after);

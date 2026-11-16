@@ -1,22 +1,17 @@
 import { createHash } from 'node:crypto';
-import type { Page } from '@playwright/test';
 import { Keypair } from '@stellar/stellar-sdk';
 import { test, expect, requireBaseUrl, seedWallet, withOwner } from './fixtures';
 import { deleteOwner, expireOwnerSessions } from './helpers/db';
 import { installWallet } from './helpers/wallet';
-import { hero, hideSettingsPanel } from './helpers/blocks';
+import { hero } from './helpers/blocks';
+import { closeStoreSettings, openStoreSettings } from './helpers/builder';
 import { noHorizontalOverflow } from './helpers/layout';
 import { shortAddress } from '../../src/lib/shortAddress';
 import { DEFAULT_THEME } from '../../src/lib/themePresets';
 import { formatViolations, unexpectedViolations } from './helpers/axe';
 import { KNOWN_EXCEPTIONS } from './helpers/a11yExceptions';
 
-async function showSettingsPanel(page: Page): Promise<void> {
-  const show = page.getByRole('button', { name: 'Show settings panel', exact: true });
-  if (await show.isVisible()) await show.click();
-}
-
-test('forged localStorage does not unlock private requests or the builder', async ({ page, context, owner, baseURL }) => {
+test('forged localStorage does not unlock private requests or the builder', async ({ context, owner, baseURL }) => {
   // Use a fresh context: the owner fixture's page has real authenticated cookies.
   const fresh = await context.browser()!.newContext({ baseURL: requireBaseUrl(baseURL) });
   try {
@@ -122,18 +117,18 @@ test('expired saves preserve edits and verification requires an explicit save re
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Editing: Home' })).toBeVisible();
     await expireOwnerSessions(key.publicKey());
+    await openStoreSettings(page, 'Theme');
     await page.getByLabel('Primary Color', { exact: true }).fill('#123456');
-    await hideSettingsPanel(page);
+    await closeStoreSettings(page);
     await page.getByRole('button', { name: 'Save changes', exact: true }).click();
     await expect(page.getByRole('banner').getByRole('alert')).toContainText('session expired');
-    await expect(page.getByLabel('Primary Color', { exact: true })).toHaveValue('#123456');
     await page.getByRole('button', { name: shortAddress(key.publicKey()) }).click();
     const verify = page.getByRole('menuitem', { name: 'Verify wallet' });
     await verify.focus(); await page.keyboard.press('Enter');
     await expect(page.getByRole('banner').getByRole('alert')).toHaveCount(0);
-    await showSettingsPanel(page);
+    await openStoreSettings(page, 'Theme');
     await expect(page.getByLabel('Primary Color', { exact: true })).toHaveValue('#123456');
-    await hideSettingsPanel(page);
+    await closeStoreSettings(page);
     await page.getByRole('button', { name: 'Save changes', exact: true }).click();
     await expect.poll(async () => (await (await page.request.get(`/api/store/layout?publicKey=${key.publicKey()}`)).json()).theme.primaryColor).toBe('#123456');
     expect(await noHorizontalOverflow(page)).toBe(true);

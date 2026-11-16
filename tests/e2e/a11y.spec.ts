@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { canvasCell, clickEdit, hideSettingsPanel, hero, isDesktop, openBuilder, ordered, textBlock } from './helpers/blocks';
-import { pagesPanel, storePage } from './helpers/builder';
+import { canvasCell, clickEdit, hero, isDesktop, openBuilder, ordered, textBlock } from './helpers/blocks';
+import { openStoreSettings, pagesPanel, storePage } from './helpers/builder';
 import { formatViolations, staleExceptions, unexpectedViolations } from './helpers/axe';
 import type { A11yException, ScanPage } from './helpers/axe';
 import { computedStyle, contrastRatio } from './helpers/layout';
@@ -209,6 +209,7 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
     const { page, api } = owner;
     await api.saveDraft({ components: ordered([hero('h', HERO_TITLE)]), pages: [storePage('p1', 'About', 'about', ordered([textBlock('a', 'About us')]))] });
     await openBuilder(page, 1);
+    await openStoreSettings(page, 'Pages');
     await pagesPanel(page).getByRole('button', { name: 'About', exact: true }).click();
     await pagesPanel(page).getByRole('button', { name: 'Delete page' }).click();
     await expect(page.getByRole('alertdialog', { name: 'Delete "About"?' })).toBeVisible();
@@ -481,7 +482,6 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
   test('the Marketplace storefront', async ({ owner }) => {
     const { page, api, publicKey } = owner;
     await openBuilder(page, 0);
-    await hideSettingsPanel(page);
     await page.getByRole('region', { name: 'Choose a starting point' }).getByRole('button', { name: 'Apply' }).click();
     await expect.poll(async () => (await api.readDraft()).components.length).toBe(7);
     await api.publish();
@@ -494,7 +494,6 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
   test('the Marketplace storefront header', async ({ owner }) => {
     const { page, api, publicKey } = owner;
     await openBuilder(page, 0);
-    await hideSettingsPanel(page);
     await page.getByRole('region', { name: 'Choose a starting point' }).getByRole('button', { name: 'Apply' }).click();
     await expect.poll(async () => (await api.readDraft()).navigation?.style).toBe('header');
     await api.publish();
@@ -549,7 +548,7 @@ test.describe('stale exceptions', () => {
   });
 
   // The ids the probe tests below check; every exception must be in one of them.
-  const PROBED = ['A11Y-001', 'A11Y-004', 'A11Y-010', 'A11Y-007', 'A11Y-008', 'A11Y-009'];
+  const PROBED = ['A11Y-001', 'A11Y-004', 'A11Y-010', 'A11Y-009'];
 
   test('every exception id is unique and probed below', () => {
     const ids = KNOWN_EXCEPTIONS.map((e) => e.id);
@@ -569,17 +568,11 @@ test.describe('stale exceptions', () => {
     expect(await staleExceptions(page, byId('A11Y-004'))).toEqual([]);
   });
 
-  test('a builder with a product and block settings open still shows A11Y-007, 008 and 009', async ({ owner }) => {
+  test('a builder with a product and block settings open still shows A11Y-009', async ({ owner }) => {
     const { page, api } = owner;
     await seedMixedStore(api);
     await openBuilder(page, 5);
     await expect(canvasCell(page, PRODUCT_NAME)).toBeVisible();
-    // The floating settings pane scrolls independently; bring the product manager into view
-    // before checking its known element-level exceptions.
-    await page.getByRole('heading', { name: 'Manage Products' }).scrollIntoViewIfNeeded();
-    // At xl Manage Products shows in the right pane only while no block is selected, so its
-    // exceptions are probed before the settings open, and the settings' one after.
-    expect(await staleExceptions(page, byId('A11Y-007', 'A11Y-008'))).toEqual([]);
     await clickEdit(page, page.getByRole('button', { name: 'Edit hero block' }));
     await expect(page.getByRole('tab', { name: 'Layout' })).toBeVisible();
     expect(await staleExceptions(page, byId('A11Y-009'))).toEqual([]);

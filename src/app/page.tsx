@@ -11,7 +11,10 @@ import { LandingPage } from '@/components/site/LandingPage';
 import type { WalletState } from '@/components/site/WalletButton';
 import { Canvas } from '@/components/builder/Canvas';
 import { ThemeEditor } from '@/components/builder/ThemeEditor';
-import { ProductManager } from '@/components/builder/ProductManager';
+import { StoreSettingsDialog } from '@/components/builder/StoreSettingsDialog';
+import { PageSwitcher } from '@/components/builder/PageSwitcher';
+import Link from 'next/link';
+import { buttonVariants } from '@/components/ui/button';
 import { DashboardSummary } from '@/components/builder/DashboardSummary';
 import { SaveErrorBanner } from '@/components/builder/SaveErrorBanner';
 import { Alert } from '@/components/ui/alert';
@@ -30,9 +33,7 @@ import { useProducts } from '@/hooks/useProducts';
 import { useAutoSavePreference } from '@/hooks/useAutoSavePreference';
 import { SaveControls } from '@/components/builder/SaveControls';
 import { SidebarToggle } from '@/components/builder/SidebarToggle';
-import { PaneToggle } from '@/components/builder/PaneToggle';
 import { useSidebarCollapsedPreference } from '@/hooks/useSidebarCollapsedPreference';
-import { SETTINGS_COLLAPSED_STORAGE_KEY, useCollapsedPreference } from '@/hooks/useCollapsedPreference';
 import { useWideLayout } from '@/hooks/useWideLayout';
 import { useContactSubmissionCount } from '@/hooks/useContactSubmissionCount';
 import { useNewsletterSubscriberCount } from '@/hooks/useNewsletterSubscriberCount';
@@ -84,10 +85,6 @@ export default function Home() {
   const [paletteSlot, setPaletteSlot] = useState<HTMLElement | null>(null);
   // From xl, floating library and settings panels sit above the workspace.
   const wide = useWideLayout();
-  const [settingsCollapsed, setSettingsCollapsed] = useCollapsedPreference(SETTINGS_COLLAPSED_STORAGE_KEY);
-  // The element in the right pane that the canvas renders block settings into.
-  const [settingsSlot, setSettingsSlot] = useState<HTMLElement | null>(null);
-  const settingsToggleRef = useRef<HTMLButtonElement>(null);
   const layoutHook = useStoreLayout(hydrated && isConnected ? publicKey : null, { autoSave });
   // Single owner of products state, shared by ProductManager (sidebar) and
   // every PRODUCT_GRID and PRODUCT_ROW block on the canvas and the product row's settings, so the preview stays in sync.
@@ -221,9 +218,6 @@ export default function Home() {
     }
   };
 
-  // Built once and placed in the sidebar (narrow) or the right pane (wide), so
-  // the same hook results feed both. Publish is separate: wide screens pin it above
-  // the settings while the other sections swap with them.
   const publishPanel = (
     <PublishPanel
       publicKey={publicKey!}
@@ -232,43 +226,24 @@ export default function Home() {
       previewSlug={activePage?.slug}
     />
   );
-  const storeSections = (
-    <>
-      {!layoutHook.isLoading && !layoutHook.loadError && (
-        <PageManager
-          draft={draft}
-          activePageId={activePageId}
-          onSelect={setSelectedPageId}
-          onChange={layoutHook.updateDraft}
+  // Hidden until the saved layout has loaded: saving a theme or pages before
+  // then would persist the not-yet-loaded (empty) draft.
+  const settingsReady = !layoutHook.isLoading && !layoutHook.loadError;
+  const storeSettings = settingsReady ? (
+    <StoreSettingsDialog
+      pages={<PageManager draft={draft} activePageId={activePageId} onSelect={setSelectedPageId} onChange={layoutHook.updateDraft} />}
+      navigation={<NavigationEditor navigation={layoutHook.navigation} pages={layoutHook.pages} onChange={(navigation) => layoutHook.updateDraft({ navigation })} />}
+      theme={<ThemeEditor theme={layoutHook.theme} onChange={(theme) => layoutHook.updateDraft({ theme })} />}
+      dashboard={
+        <DashboardSummary
+          productCount={productsHook.products.length}
+          contactSubmissionCount={contactCountHook.count}
+          newsletterSubscriberCount={newsletterCountHook.count}
+          isLoading={contactCountHook.isLoading || newsletterCountHook.isLoading || productsHook.isLoading}
         />
-      )}
-      {!layoutHook.isLoading && !layoutHook.loadError && (
-        <NavigationEditor
-          navigation={layoutHook.navigation}
-          pages={layoutHook.pages}
-          onChange={(navigation) => layoutHook.updateDraft({ navigation })}
-        />
-      )}
-      <DashboardSummary
-        productCount={productsHook.products.length}
-        contactSubmissionCount={contactCountHook.count}
-        newsletterSubscriberCount={newsletterCountHook.count}
-        isLoading={contactCountHook.isLoading || newsletterCountHook.isLoading || productsHook.isLoading}
-      />
-      {/* Hidden until the saved layout has loaded: saving a theme before
-          then would persist the not-yet-loaded (empty) components. */}
-      {!layoutHook.isLoading && !layoutHook.loadError && (
-        <ThemeEditor theme={layoutHook.theme} onChange={(theme) => layoutHook.updateDraft({ theme })} />
-      )}
-      <ProductManager
-        products={productsHook.products}
-        isLoading={productsHook.isLoading}
-        addProduct={productsHook.addProduct}
-        updateProduct={productsHook.updateProduct}
-        removeProduct={productsHook.removeProduct}
-      />
-    </>
-  );
+      }
+    />
+  ) : null;
 
   const header = (
     <SiteHeader
@@ -317,18 +292,8 @@ export default function Home() {
         <h1 className="sr-only">SoroCart builder</h1>
         {layoutHook && (
           <div>
-          <div className={wide ? 'pointer-events-none fixed inset-x-6 top-[4.5rem] z-30 flex items-center justify-between gap-2 [&>button]:pointer-events-auto' : 'mb-4'}>
+          <div className={wide ? 'pointer-events-none fixed left-6 top-[4.5rem] z-30 [&>button]:pointer-events-auto' : 'mb-4'}>
             <SidebarToggle collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed(!sidebarCollapsed)} controls="builder-sidebar" />
-            {wide && (
-              <PaneToggle
-                ref={settingsToggleRef}
-                collapsed={settingsCollapsed}
-                onToggle={() => setSettingsCollapsed(!settingsCollapsed)}
-                controls="builder-settings"
-                label="settings panel"
-                side="right"
-              />
-            )}
           </div>
           <div data-builder-workspace className={wide ? 'relative' : 'grid grid-cols-1 lg:grid-cols-12 gap-8'}>
             {/* Hidden panels cannot be tabbed into. Desktop panels float above the
@@ -340,8 +305,6 @@ export default function Home() {
                 ? `${sidebarCollapsed ? 'hidden' : 'flex'} fixed bottom-4 left-6 top-[7.5rem] z-20 w-72 min-w-0 flex-col overflow-y-auto overscroll-y-contain rounded-xl bg-card shadow-xl shadow-slate-900/15 ring-1 ring-slate-900/10`
                 : `${sidebarCollapsed ? 'hidden' : 'flex'} lg:col-span-3 flex-col gap-8 lg:sticky lg:top-4 lg:self-start lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto`}
             >
-              {!wide && publishPanel}
-              {!wide && storeSections}
               <div ref={setPaletteSlot} />
             </div>
             <div className={wide ? 'min-w-0' : sidebarCollapsed ? 'lg:col-span-12' : 'lg:col-span-9'}>
@@ -369,10 +332,18 @@ export default function Home() {
                       <h3 ref={editingHeading} tabIndex={-1} className="text-lg font-semibold text-slate-800 dark:text-white focus:outline-none">
                         Editing: {activePage ? activePage.title : 'Home'}
                       </h3>
-                      {!storeIsEmpty && (
-                        <StartingPoint ready={draftReady} isEmpty={false} onApply={applyTemplate} canAddSamples={canAddSamples} focusAfterApply={editingHeading} />
-                      )}
+                      <div className="flex flex-wrap items-center gap-2">
+                        {!storeIsEmpty && (
+                          <StartingPoint ready={draftReady} isEmpty={false} onApply={applyTemplate} canAddSamples={canAddSamples} focusAfterApply={editingHeading} />
+                        )}
+                        {storeSettings}
+                        <Link href="/products" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+                          Products{!productsHook.isLoading ? ` (${productsHook.products.length})` : ''}
+                        </Link>
+                        {publishPanel}
+                      </div>
                     </div>
+                    <PageSwitcher pages={layoutHook.pages} activePageId={activePageId} onSelect={setSelectedPageId} />
                   </>
                 )}
                 <Canvas
@@ -387,45 +358,14 @@ export default function Home() {
                   productsLoading={productsHook.isLoading}
                   paletteSlot={paletteSlot}
                   selectedId={selection}
-                  onSelect={(id, reason) => {
-                    // Edit or a click on a block must show its settings, even in a pane the
-                    // owner collapsed; a block added from the library leaves it alone.
-                    if (wide && settingsCollapsed && id !== null && (reason === 'edit' || reason === 'click')) setSettingsCollapsed(false);
+                  insetPanelLeft={wide && !sidebarCollapsed}
+                  onSelect={(id) => {
                     setSelectedId(id);
                   }}
-                  onSettingsClose={() => settingsToggleRef.current?.focus()}
-                  settingsSlot={wide ? settingsSlot : undefined}
-                  settingsVisible={!settingsCollapsed}
                 />
                 </>
               )}
             </div>
-            {wide && (
-              // Hidden like the sidebar, so a collapsed pane cannot be tabbed into.
-              <div
-                id="builder-settings"
-                hidden={settingsCollapsed}
-                className={`${settingsCollapsed ? 'hidden' : 'flex'} fixed bottom-4 right-6 top-[7.5rem] z-20 w-[22rem] min-w-0 flex-col gap-4 overflow-y-auto overscroll-y-contain rounded-xl bg-card p-3 shadow-xl shadow-slate-900/15 ring-1 ring-slate-900/10`}
-              >
-                {/* Pinned above the settings so it is visible with or without a selection. */}
-                {publishPanel}
-                {/* Always rendered, so it exists before the first selection and the
-                    canvas can move focus to the panel header when Edit opens it. */}
-                <div
-                  ref={setSettingsSlot}
-                  data-settings-slot=""
-                  hidden={selection === null}
-                  className={selection === null ? 'hidden' : 'block'}
-                />
-                {/* Hidden rather than unmounted, so the sections keep their state. */}
-                <div
-                  hidden={selection !== null}
-                  className={`${selection !== null ? 'hidden' : 'flex'} flex-col gap-4`}
-                >
-                  {storeSections}
-                </div>
-              </div>
-            )}
           </div>
           </div>
         )}

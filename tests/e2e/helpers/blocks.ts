@@ -51,22 +51,14 @@ export const canvasCell = (page: Page, title: string): Locator => canvasCells(pa
 /** Block titles on the canvas, in DOM order (the drag overlay is not a cell, so it never counts). */
 export const canvasTitles = (page: Page): Locator => canvasCells(page).locator(':is(h1, h2)');
 
-/** Closes the floating settings pane through its visible toggle before canvas pointer input. */
-export async function hideSettingsPanel(page: Page): Promise<void> {
-  const hideSettings = page.getByRole('button', { name: 'Hide settings panel', exact: true });
-  if (await hideSettings.isVisible()) await hideSettings.click();
-}
-
 /** Closes the floating library sidebar through its visible toggle before pointer input. */
 export async function hideSidebar(page: Page): Promise<void> {
   const hide = page.getByRole('button', { name: 'Hide sidebar', exact: true });
   if (await hide.isVisible()) await hide.click();
 }
 
-/** A floating pane can cover canvas controls; close it through its visible toggle before pointer interaction. */
+/** Clicks a block's Edit button, which toggles its inline settings. */
 export async function clickEdit(page: Page, button: Locator): Promise<void> {
-  const isOpen = await button.getAttribute('aria-expanded') === 'true';
-  if (!isOpen) await hideSettingsPanel(page);
   await button.click();
 }
 

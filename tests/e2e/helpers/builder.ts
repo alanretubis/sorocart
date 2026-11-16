@@ -1,3 +1,4 @@
+import { expect } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import type { NavLink, StoreComponent, StoreNavigation, StorePage } from '../../../src/types/store';
 import { rectOf } from './layout';
@@ -22,7 +23,26 @@ export const pageLink = (id: string, label: string, pageId: string): NavLink => 
 
 export const navbar = (links: NavLink[], brand = 'Test brand'): StoreNavigation => ({ style: 'navbar', brand, links });
 
-// ---- Builder sidebar panels (each is the card under its h3) ----
+// ---- Store settings dialog: each tab holds one card under its h3 ----
+
+type SettingsTab = 'Pages' | 'Navigation' | 'Theme' | 'Dashboard';
+
+/** Opens Store settings (if closed) on the given tab and returns the dialog. The page behind it is hidden from the accessibility tree while it is open. */
+export async function openStoreSettings(page: Page, tab: SettingsTab): Promise<Locator> {
+  const dialog = page.getByRole('dialog', { name: 'Store settings' });
+  if (!(await dialog.isVisible())) await page.getByRole('button', { name: 'Store settings', exact: true }).click();
+  await dialog.getByRole('tab', { name: tab, exact: true }).click();
+  return dialog;
+}
+
+/** Closes Store settings with Escape, so the builder behind it can be read and used again. */
+export async function closeStoreSettings(page: Page): Promise<void> {
+  const dialog = page.getByRole('dialog', { name: 'Store settings' });
+  if (await dialog.isVisible()) {
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+  }
+}
 
 const panel = (page: Page, heading: string): Locator =>
   page.getByRole('heading', { name: heading, exact: true, level: 3 }).locator('..');
@@ -30,7 +50,7 @@ const panel = (page: Page, heading: string): Locator =>
 export const pagesPanel = (page: Page): Locator => panel(page, 'Pages');
 export const navigationPanel = (page: Page): Locator => panel(page, 'Navigation');
 
-/** The extra page chips (Home is fixed and not in the list), in DOM order. */
+/** The extra page chips in the Pages tab (Home is fixed and not in the list), in DOM order. */
 export const pageChips = (page: Page): Locator => pagesPanel(page).locator('[data-sortable-item]');
 
 /** The rows of the navigation editor, in DOM order. */
@@ -70,3 +90,13 @@ export const isShifted = (item: Locator): Promise<boolean> =>
     const m = (el as HTMLElement).style.transform.match(/translate3d\(\s*(-?[\d.]+)px,\s*(-?[\d.]+)px/);
     return m !== null && (Number(m[1]) !== 0 || Number(m[2]) !== 0);
   });
+
+/** Follows the toolbar Products link to the products page (as an owner would) and returns its main region. */
+export async function openProductManager(page: Page): Promise<Locator> {
+  const link = page.getByRole('link', { name: /^Products/ });
+  await link.scrollIntoViewIfNeeded();
+  await link.click();
+  await expect(page).toHaveURL(/\/products$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Products' })).toBeVisible();
+  return page.getByRole('main');
+}

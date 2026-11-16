@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { openBuilder } from './helpers/blocks';
+import { openProductManager } from './helpers/builder';
 import { formatViolations, WCAG_TAGS } from './helpers/axe';
 import { noHorizontalOverflow } from './helpers/layout';
 
@@ -10,10 +11,6 @@ import { noHorizontalOverflow } from './helpers/layout';
 
 const SAMPLES = ['Sample: Shirt', 'Sample: Socks', 'Sample: Hat'];
 const OWNERS = ['Sampler kit', 'sample: lower-case mug'];
-
-/** The Manage Products card, wherever the layout puts it. */
-const productsSection = (page: Page): Locator =>
-  page.locator('div', { has: page.getByRole('heading', { name: 'Manage Products', level: 3 }) }).filter({ has: page.getByRole('button', { name: 'Add Product' }) }).last();
 
 // The products API lists in no set order, so names are compared sorted.
 const productNames = async (section: Locator): Promise<string[]> => (await section.locator('ul > li p.font-medium').allTextContents()).sort();
@@ -34,7 +31,7 @@ test('the Remove sample products button deletes only "Sample: " products and kee
   const { page, api } = owner;
   for (const name of [SAMPLES[0], OWNERS[0], SAMPLES[1], OWNERS[1], SAMPLES[2]]) await api.addProduct({ name });
   await openBuilder(page, 0);
-  const section = productsSection(page);
+  const section = await openProductManager(page);
   await expect(section.getByText(SAMPLES[2])).toBeVisible();
 
   const remove = section.getByRole('button', { name: 'Remove sample products' });
@@ -51,10 +48,10 @@ test('the Remove sample products button deletes only "Sample: " products and kee
   await expect(page.getByText('Removed 3 sample products')).toBeVisible();
   await expect.poll(() => productNames(section)).toEqual(OWNERS);
   await expect(remove).toHaveCount(0);
-  await expect(section.getByRole('heading', { name: 'Manage Products' })).toBeFocused();
+  await expect(section.getByRole('heading', { name: 'Product catalog' })).toBeFocused();
 
   // The server agrees: only the owner's products are left.
   await page.reload();
-  await page.getByRole('heading', { name: /^Editing:/ }).waitFor();
-  await expect.poll(() => productNames(productsSection(page))).toEqual(OWNERS);
+  await expect(page.getByRole('heading', { level: 1, name: 'Products' })).toBeVisible();
+  await expect.poll(() => productNames(page.getByRole('main'))).toEqual(OWNERS);
 });
