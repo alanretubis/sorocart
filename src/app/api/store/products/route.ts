@@ -3,21 +3,7 @@ import { requireStoreOwner } from '@/lib/auth/session';
 import { productInput } from '@/lib/productInput';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
-import { ProductDTO } from '@/types/product';
-import { Product } from '@prisma/client';
-
-function toDTO(product: Product): ProductDTO {
-  return {
-    id: product.id,
-    name: product.name,
-    description: product.description,
-    priceAmount: product.priceAmount,
-    priceAssetCode: product.priceAssetCode,
-    imageUrl: product.imageUrl,
-    inventory: product.inventory,
-    lowStockThreshold: product.lowStockThreshold,
-  };
-}
+import { toProductDTO } from '@/lib/productDto';
 
 async function get(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -40,7 +26,7 @@ async function get(request: Request) {
       where: { storeId: store.id },
     });
 
-    return NextResponse.json({ products: products.map(toDTO) });
+    return NextResponse.json({ products: products.map(toProductDTO) });
   } catch {
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
@@ -56,5 +42,5 @@ export const POST = apiRoute(async (request: Request) => {
   const user = await prisma.user.upsert({ where: { publicKey }, update: {}, create: { publicKey } });
   const store = await prisma.store.upsert({ where: { userId: user.id }, update: {}, create: { userId: user.id, layout: [], theme: {} } });
   const product = await prisma.product.create({ data: { ...data, name: data.name!, priceAmount: data.priceAmount!, storeId: store.id } });
-  return NextResponse.json({ product: toDTO(product) }, { status: 201 });
+  return NextResponse.json({ product: toProductDTO(product) }, { status: 201 });
 });

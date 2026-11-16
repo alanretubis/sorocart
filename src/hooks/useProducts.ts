@@ -1,10 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
-import { ProductDTO } from '@/types/product';
+import { ProductDTO, ProductInput } from '@/types/product';
 
 export interface UseProductsResult {
   products: ProductDTO[];
   isLoading: boolean;
-  addProduct: (input: Omit<ProductDTO, 'id'>) => Promise<void>;
+  addProduct: (input: ProductInput) => Promise<void>;
   removeProduct: (id: string) => Promise<void>;
 }
 
@@ -46,7 +46,7 @@ export function useProducts(publicKey: string | null): UseProductsResult {
     };
   }, [publicKey]);
 
-  const addProduct = async (input: Omit<ProductDTO, 'id'>) => {
+  const addProduct = async (input: ProductInput) => {
     if (!publicKey || activeKey.current !== publicKey) return;
     const owner = publicKey;
     const res = await fetch('/api/store/products', {
