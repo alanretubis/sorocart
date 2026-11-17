@@ -10,6 +10,10 @@ A shopper on a published store can sign in with Google, stay signed in across re
 - **Email linking.** If an account with the same email already exists on the store (for example from a future email sign-in), Google sign-in attaches to it instead of creating a second one.
 - **Owners and shoppers are separate.** Different cookies, tables and routes. A shopper session never grants access to a draft, and a wallet session never signs a shopper in.
 
+## What the shopper sees
+
+At the top of every live store page: a **Cart** button (with a count badge), and either a **Sign in with Google** button with the line "Sign in to check out and track your order", or, once signed in, an initial avatar, "Signed in as {name}" and **Sign out**. Pressing Sign in shows "Redirecting to Google…" until Google opens; Sign out shows "Signing out…". A failed sign-in shows a message with **Try again**; a failed sign-out shows its own message and keeps Sign out available. The checkout and order pages use the same Google button. Design notes: [shopper sign-in controls](superpowers/specs/2026-11-17-shopper-signin-ui-design.md).
+
 ## Flow
 
 1. The shopper clicks **Sign in with Google** on the public store. The browser POSTs `/api/shopper/auth/google/start` with the store and the current path.

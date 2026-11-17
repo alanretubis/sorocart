@@ -10,6 +10,7 @@ import { useCart } from '@/hooks/useCart';
 import { useShopper } from '@/hooks/useShopper';
 import { goTo } from '@/lib/navigate';
 import { shopperCard } from '@/components/storefront/CartPanel';
+import { GoogleSignInButton } from '@/components/storefront/GoogleSignInButton';
 import type { CartIssue } from '@/lib/shopper/cartPricing';
 
 type Fields = { name: string; email: string; phone: string; address: string };
@@ -44,7 +45,8 @@ export function CheckoutForm({ publicKey }: { publicKey: string }) {
       <section className={shopperCard} aria-labelledby="checkout-heading">
         <h1 id="checkout-heading" className="text-2xl font-semibold">Checkout</h1>
         <p className="mt-3">Sign in to check out.</p>
-        <Button type="button" className="mt-4" onClick={() => { void shopper.signIn(); }}>Sign in with Google</Button>
+        <p className="mt-1 text-sm text-slate-600">We use your Google account so your cart follows you to any device.</p>
+        <GoogleSignInButton busy={shopper.isSigningIn} onClick={() => { void shopper.signIn(); }} className="mt-4 w-full sm:w-auto" />
         {shopper.error && <p role="alert" className="mt-3 text-sm font-medium text-red-700">{shopper.error}</p>}
       </section>
     );

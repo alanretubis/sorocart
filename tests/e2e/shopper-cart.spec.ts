@@ -102,3 +102,16 @@ test('a product deleted after adding is flagged and blocks checkout', async ({ o
   await expect(page.getByRole('link', { name: 'Proceed to checkout' })).toHaveCount(0);
   await expect(shopperGroup(page)).toBeVisible();
 });
+
+test('the Cart button shows a count badge once something is in the cart, and keeps its name', async ({ owner }) => {
+  const { page, api, publicKey } = owner;
+  await publishShop(api, [MUG]);
+  await page.goto(`/store/${publicKey}`);
+  await expect(cartLink(page, 0)).toBeVisible();
+  await expect(page.getByTestId('cart-badge')).toHaveCount(0);
+  await addToCartButton(page, 'Mug').click();
+  await addToCartButton(page, 'Mug').click();
+  await expect(cartLink(page, 2)).toBeVisible();
+  await expect(page.getByTestId('cart-badge')).toHaveText('2');
+  await expect(page.getByTestId('cart-badge')).toBeVisible();
+});

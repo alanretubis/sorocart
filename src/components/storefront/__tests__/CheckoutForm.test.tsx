@@ -33,6 +33,7 @@ test('a signed-out shopper is asked to sign in and no form is shown', async () =
   render(<CheckoutForm publicKey="GABC" />);
   expect(screen.getByText('Sign in to check out.')).toBeInTheDocument();
   expect(screen.queryByLabelText('Delivery address')).not.toBeInTheDocument();
+  expect(screen.getByText('We use your Google account so your cart follows you to any device.')).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Sign in with Google' }));
   expect(signIn).toHaveBeenCalled();
 });
@@ -98,4 +99,10 @@ test('a server 400 shows its message and the button is usable again', async () =
   await userEvent.click(screen.getByRole('button', { name: 'Place order' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Enter a valid email address.');
   expect(screen.getByRole('button', { name: 'Place order' })).toBeEnabled();
+});
+
+test('while the redirect to Google is under way the sign-in button is busy', () => {
+  setup({ shopper: { status: 'signedOut', account: null, isSigningIn: true } });
+  render(<CheckoutForm publicKey="GABC" />);
+  expect(screen.getByRole('button', { name: 'Redirecting to Google…' })).toBeDisabled();
 });
