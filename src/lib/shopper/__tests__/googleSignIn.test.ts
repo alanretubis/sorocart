@@ -82,6 +82,15 @@ describe('completeGoogleSignIn', () => {
     expect(db.accounts).toHaveLength(1);
     expect(db.accounts[0]).toMatchObject({ id: 'pre', googleSub: 'g-1', name: 'Ann' });
   });
+  test('does not hand an account linked to one Google user to a different Google user with the same email', async () => {
+    // Workspace addresses can be reassigned: a new person can hold an old person's email with a different Google id.
+    db.accounts.push({ id: 'pre', storeId: 'st-a', googleSub: 'old-sub', email: 'ann@example.com', name: 'Old Ann' });
+    const s = await begin(); respondWith(claimsFor(s.nonce, { sub: 'new-sub' }));
+    await expect(completeGoogleSignIn({ code: 'c', state: s.state, error: null }, s.browserToken)).rejects.toThrow('Google sign-in failed');
+    expect(db.accounts).toHaveLength(1);
+    expect(db.accounts[0]).toMatchObject({ googleSub: 'old-sub', name: 'Old Ann' });
+    expect(db.sessions.size).toBe(0);
+  });
   test('the same Google user on two stores gets two accounts', async () => {
     for (const key of ['GA', 'GB']) {
       const s = await begin(key, `/store/${key}`); respondWith(claimsFor(s.nonce));

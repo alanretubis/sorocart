@@ -87,6 +87,9 @@ export async function completeGoogleSignIn(params: CallbackParams, browserToken:
     let account = await prisma.shopperAccount.findUnique({ where: { storeId_googleSub: { storeId: row.storeId, googleSub: identity.sub } } });
     if (!account) {
       const byEmail = await prisma.shopperAccount.findUnique({ where: { storeId_email: { storeId: row.storeId, email: identity.email } } });
+      // Only an account with no Google id yet (made another way) is linked by email. One already
+      // tied to a different Google user is never reassigned, even to the same address.
+      if (byEmail?.googleSub) throw new SignInFailure(publicKey);
       account = byEmail
         ? await prisma.shopperAccount.update({ where: { id: byEmail.id }, data: { googleSub: identity.sub, name: byEmail.name ?? identity.name } })
         : await prisma.shopperAccount.create({ data: { storeId: row.storeId, googleSub: identity.sub, email: identity.email, name: identity.name } });
