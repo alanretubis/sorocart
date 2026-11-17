@@ -177,9 +177,111 @@ test('cart, checkout and confirmation pages have no axe violations in light and 
   await signInShopper(page, newIdentity());
   await expect(page.getByLabel('Delivery address')).toBeVisible();
   await scan('checkout form');
+  await page.getByRole('button', { name: 'Add a map pin (optional)' }).click();
+  await expect(page.getByRole('application', { name: 'Map: tap to place your delivery pin' })).toBeVisible();
+  await scan('checkout with the map open');
+  await page.getByRole('button', { name: 'Cancel' }).click();
   await fillDetails(page);
   await page.getByRole('button', { name: 'Place order' }).click();
   await expect(page.getByRole('heading', { name: 'Order #1 placed' })).toBeVisible();
   await scan('order');
   await expect(shopperGroup(page)).toBeVisible();
+});
+
+const TILE_HOST = 'localhost:3103';
+// Counts map-tile requests this page makes (per page, so parallel tests never share a count).
+function countTiles(page: Page) {
+  const counter = { count: 0 };
+  page.on('request', (r) => { if (new URL(r.url()).host === TILE_HOST) counter.count++; });
+  return counter;
+}
+async function storedLocation(page: Page, publicKey: string, number = 1) {
+  const res = await page.request.get(`/api/shopper/orders/${number}?store=${publicKey}`);
+  return ((await res.json()) as { order: { location: { lat: number; lng: number } | null } }).order.location;
+}
+async function toCheckout(owner: { page: Page; api: Parameters<typeof publishShop>[0]; publicKey: string }) {
+  const { page, api, publicKey } = owner;
+  await publishShop(api, [MUG]);
+  await page.goto(`/store/${publicKey}`);
+  await addToCartButton(page, 'Mug').click();
+  await expect(cartLink(page, 1)).toBeVisible();
+  await signInShopper(page, newIdentity());
+  await page.goto(`/store/${publicKey}/checkout`);
+  await expect(page.getByLabel('Delivery address')).toBeVisible();
+}
+
+test('a shopper drops a pin by tapping the map and it is saved with the order', async ({ owner }) => {
+  const { page, publicKey } = owner;
+  const tiles = countTiles(page);
+  await toCheckout(owner);
+  await page.getByRole('button', { name: 'Add a map pin (optional)' }).click();
+  const map = page.getByRole('application', { name: 'Map: tap to place your delivery pin' });
+  await expect(map).toBeVisible();
+  await expect.poll(() => tiles.count).toBeGreaterThan(0);
+  await map.click({ position: { x: 120, y: 100 } });
+  await expect(page.getByText('✓ Pin added')).toBeVisible();
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(map).toBeHidden();
+  await fillDetails(page);
+  await page.getByRole('button', { name: 'Place order' }).click();
+  await expect(page.getByRole('heading', { name: 'Order #1 placed' })).toBeVisible();
+  const saved = await storedLocation(page, publicKey);
+  // The map starts on the whole of the Philippines, so a tap lands somewhere around it.
+  expect(saved).not.toBeNull();
+  expect(saved!.lat).toBeGreaterThan(-10); expect(saved!.lat).toBeLessThan(35);
+  expect(saved!.lng).toBeGreaterThan(100); expect(saved!.lng).toBeLessThan(145);
+});
+
+test('Use my location places the pin where the browser says; refused, it says so and the order still goes through without one', async ({ owner }) => {
+  const { page, publicKey } = owner;
+  await toCheckout(owner);
+  const context = page.context();
+  await context.clearPermissions();
+  await page.getByRole('button', { name: 'Add a map pin (optional)' }).click();
+  await page.getByRole('button', { name: 'Use my location' }).click();
+  await expect(page.getByText("Couldn't get your location. Tap the map instead.")).toBeVisible();
+  await expect(page.getByText('✓ Pin added')).toBeHidden();
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 10.3157, longitude: 123.8854 });
+  await page.getByRole('button', { name: 'Use my location' }).click();
+  await expect(page.getByText('✓ Pin added')).toBeVisible();
+  await page.getByRole('button', { name: 'Remove' }).click();
+  await fillDetails(page);
+  await page.getByRole('button', { name: 'Place order' }).click();
+  await expect(page.getByRole('heading', { name: 'Order #1 placed' })).toBeVisible();
+  expect(await storedLocation(page, publicKey)).toBeNull();
+});
+
+test('with permission, Use my location saves exactly that spot', async ({ owner }) => {
+  const { page, publicKey } = owner;
+  await toCheckout(owner);
+  await page.context().grantPermissions(['geolocation']);
+  await page.context().setGeolocation({ latitude: 10.3157, longitude: 123.8854 });
+  await page.getByRole('button', { name: 'Add a map pin (optional)' }).click();
+  await page.getByRole('button', { name: 'Use my location' }).click();
+  await expect(page.getByText('✓ Pin added')).toBeVisible();
+  await fillDetails(page);
+  await page.getByRole('button', { name: 'Place order' }).click();
+  await expect(page.getByRole('heading', { name: 'Order #1 placed' })).toBeVisible();
+  expect(await storedLocation(page, publicKey)).toEqual({ lat: 10.3157, lng: 123.8854 });
+});
+
+test('a shopper who never opens the map loads no map tiles', async ({ owner }) => {
+  const { page } = owner;
+  const tiles = countTiles(page);
+  await toCheckout(owner);
+  await fillDetails(page);
+  await page.getByRole('button', { name: 'Place order' }).click();
+  await expect(page.getByRole('heading', { name: 'Order #1 placed' })).toBeVisible();
+  expect(tiles.count).toBe(0);
+});
+
+test('checkout shows the summary beside the form on a wide screen and above it on a phone', async ({ owner }) => {
+  const { page } = owner;
+  await toCheckout(owner);
+  const summary = await page.getByRole('complementary', { name: 'Your order' }).boundingBox();
+  const address = await page.getByLabel('Delivery address').boundingBox();
+  expect(summary && address).toBeTruthy();
+  if (page.viewportSize()!.width >= 768) expect(summary!.x).toBeGreaterThanOrEqual(address!.x + address!.width);
+  else expect(summary!.y + summary!.height).toBeLessThanOrEqual(address!.y);
 });

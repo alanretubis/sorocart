@@ -8,6 +8,10 @@ import { goTo } from '@/lib/navigate';
 jest.mock('@/hooks/useCart');
 jest.mock('@/hooks/useShopper');
 jest.mock('@/lib/navigate', () => ({ goTo: jest.fn() }));
+// The real map needs Leaflet and a browser; this stand-in drops a pin at a known spot.
+jest.mock('@/components/map/LocationPicker', () => ({
+  LocationPicker: ({ onChange }: { onChange: (p: { lat: number; lng: number }) => void }) => <button type="button" onClick={() => onChange({ lat: 1, lng: 2 })}>fake pick</button>,
+}));
 const cart = (over: Record<string, unknown> = {}) => ({
   lines: [{ productId: 'p1', name: 'Mug', imageUrl: null, unitPrice: '2.50', assetCode: 'XLM', quantity: 2, available: 5, lineTotal: '5.00' }],
   total: '5.00', assetCode: 'XLM', itemCount: 2, issues: [], ...over,
@@ -74,7 +78,7 @@ test('a valid form posts the details and goes to the order page', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Place order' }));
   expect(fetchMock).toHaveBeenCalledWith('/api/shopper/checkout', expect.objectContaining({ method: 'POST' }));
   expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
-    store: 'GABC', name: 'Ann', email: 'ann@example.com', phone: '+63 917 123 4567', address: '12 Mango St, Cebu City',
+    store: 'GABC', name: 'Ann', email: 'ann@example.com', phone: '+63 917 123 4567', address: '12 Mango St, Cebu City', location: null,
   });
   expect(goTo).toHaveBeenCalledWith('/store/GABC/order/7');
 });
@@ -105,4 +109,83 @@ test('while the redirect to Google is under way the sign-in button is busy', () 
   setup({ shopper: { status: 'signedOut', account: null, isSigningIn: true } });
   render(<CheckoutForm publicKey="GABC" />);
   expect(screen.getByRole('button', { name: 'Redirecting to Google…' })).toBeDisabled();
+});
+
+describe('delivery pin', () => {
+  const pick = () => userEvent.click(screen.getByRole('button', { name: 'fake pick' }));
+  test('starts closed: an optional Add a map pin button with its hint, and no map loaded', () => {
+    setup();
+    render(<CheckoutForm publicKey="GABC" />);
+    expect(screen.getByRole('button', { name: 'Add a map pin (optional)' })).toHaveTextContent('📍 Add a map pin (optional)');
+    expect(screen.getByText('Helps the store find you.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'fake pick' })).not.toBeInTheDocument();
+  });
+
+  test('opening shows the map; a pin shows Pin added; Done closes it with Change and Remove', async () => {
+    setup();
+    render(<CheckoutForm publicKey="GABC" />);
+    await userEvent.click(screen.getByRole('button', { name: 'Add a map pin (optional)' }));
+    await pick();
+    expect(screen.getByText('✓ Pin added')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.queryByRole('button', { name: 'fake pick' })).not.toBeInTheDocument();
+    expect(screen.getByText('✓ Pin added')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Change' }));
+    expect(screen.getByRole('button', { name: 'fake pick' })).toBeInTheDocument();
+  });
+
+  test('Remove clears the pin and closes the map', async () => {
+    setup();
+    render(<CheckoutForm publicKey="GABC" />);
+    await userEvent.click(screen.getByRole('button', { name: 'Add a map pin (optional)' }));
+    await pick();
+    await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(screen.queryByText('✓ Pin added')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'fake pick' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add a map pin (optional)' })).toBeInTheDocument();
+  });
+
+  test('closing the map without a pin (Cancel) sends no pin', async () => {
+    setup();
+    fetchMock.mockImplementationOnce(() => json(201, { number: 7 }));
+    render(<CheckoutForm publicKey="GABC" />);
+    await userEvent.click(screen.getByRole('button', { name: 'Add a map pin (optional)' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await fill();
+    await userEvent.click(screen.getByRole('button', { name: 'Place order' }));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).location).toBeNull();
+  });
+
+  test('the pin is sent with the order', async () => {
+    setup();
+    fetchMock.mockImplementationOnce(() => json(201, { number: 7 }));
+    render(<CheckoutForm publicKey="GABC" />);
+    await userEvent.click(screen.getByRole('button', { name: 'Add a map pin (optional)' }));
+    await pick();
+    await fill();
+    await userEvent.click(screen.getByRole('button', { name: 'Place order' }));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).location).toEqual({ lat: 1, lng: 2 });
+  });
+
+  test.each([[400, { error: 'Enter a valid email address.' }], [409, { error: 'Some items in your cart changed. Review your cart and try again.', issues: [] }]])(
+    'a %s reply keeps the pin, and the retry sends it again', async (status, body) => {
+      setup();
+      fetchMock.mockImplementationOnce(() => json(status, body)).mockImplementationOnce(() => json(201, { number: 8 }));
+      render(<CheckoutForm publicKey="GABC" />);
+      await userEvent.click(screen.getByRole('button', { name: 'Add a map pin (optional)' }));
+      await pick();
+      await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+      await fill();
+      await userEvent.click(screen.getByRole('button', { name: 'Place order' }));
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+      expect(screen.getByText('✓ Pin added')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Place order' }));
+      expect(JSON.parse(fetchMock.mock.calls[1][1].body).location).toEqual({ lat: 1, lng: 2 });
+    });
+});
+
+test('the order summary is its own labelled region beside the form', () => {
+  setup();
+  render(<CheckoutForm publicKey="GABC" />);
+  expect(screen.getByRole('complementary', { name: 'Your order' })).toHaveTextContent('Total: 5.00 XLM');
 });
