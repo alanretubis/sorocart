@@ -76,7 +76,7 @@ Each ships and is tested on its own. Slice 2 depends on 1, slice 3 on 2.
 - Authorization-code flow with PKCE, `state` and `nonce`. The shopper clicks "Sign in with Google" in the cart or checkout (not on every page).
 - One fixed SoroCart callback address (`/api/shopper/auth/google/callback`). Google only redirects to pre-registered addresses, so per-store handles and subdomains cannot be callbacks. The store and a return path are carried in `OAuthState`; the return path must be a relative `/store/{publicKey}...` path and is validated against that rule.
 - The server exchanges the code at Google's token endpoint over TLS and validates the ID token claims (issuer, audience, expiry, nonce, verified email). Because the token comes straight from the token endpoint over TLS, signature verification can be skipped per OpenID Connect Core 3.1.3.7, so no new dependency is needed. (Builder's call; revisit if a library is preferred.)
-- `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` come from environment files only. Provider endpoint URLs are configurable for tests and rejected outside non-production.
+- `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` come from environment files only. Provider endpoint URLs are configurable for tests and honoured only when the app runs on a loopback address (the browser tests run a production build, so NODE_ENV cannot be the test).
 - Owner sessions and shopper sessions are separate cookies and tables. A shopper session never grants owner access.
 
 ### Cart and checkout

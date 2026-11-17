@@ -14,6 +14,7 @@ const withPWA = require('next-pwa')({
         try { path = decodeURIComponent(path); } catch { /* keep the raw path */ }
         path = path.replace(/\/{2,}/g, '/').replace(/\/+$/, '') || '/';
         return path === '/' || path === '/api/auth' || path.startsWith('/api/auth/') ||
+          path === '/api/shopper' || path.startsWith('/api/shopper/') ||
           ['/api/store/layout', '/api/store/contact', '/api/store/newsletter'].includes(path) ||
           /^\/store\/[^/]+\/preview(?:\/|$)/.test(path);
       },
@@ -34,7 +35,7 @@ const withPWA = require('next-pwa')({
 const nextConfig = {
   reactStrictMode: true,
   async headers() {
-    return ['/', '/store/:publicKey/preview/:path*', '/api/auth/:path*', '/api/store/layout', '/api/store/contact', '/api/store/newsletter'].map((source) => ({
+    return ['/', '/store/:publicKey/preview/:path*', '/api/auth/:path*', '/api/shopper/:path*', '/api/store/layout', '/api/store/contact', '/api/store/newsletter'].map((source) => ({
       source, headers: [{ key: 'Cache-Control', value: 'private, no-store' }],
     }));
   },

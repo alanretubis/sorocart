@@ -9,6 +9,7 @@ import { fontStack } from '@/lib/themePresets';
 import { ProductListing } from '@/components/storefront/ProductListing';
 import { ListingSort } from '@/lib/productListing';
 import { StoreNavigation } from '@/components/storefront/StoreNavigation';
+import { ShopperSignIn } from '@/components/storefront/ShopperSignIn';
 
 interface Props {
   components: StoreComponent[];
@@ -39,6 +40,7 @@ export function StorefrontView({ components, theme, publicKey, products, product
       <StoreNavigation navigation={navigation} pages={pages} basePath={basePath} activeSlug={activeSlug} theme={theme} />
       <div className="flex w-full min-w-0 flex-col" style={{ fontFamily: fontStack(theme) }}>
       <div className="mx-auto w-full max-w-7xl min-w-0 flex-1 break-words p-3 md:p-6">
+        {!preview && <ShopperSignIn publicKey={publicKey} />}
         {listing ? (
           <ProductListing products={products} isLoading={productsLoading} query={listing.query} sort={listing.sort} basePath={basePath} />
         ) : pageNotFound ? (

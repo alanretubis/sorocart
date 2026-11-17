@@ -224,6 +224,8 @@ describe('the preview flag', () => {
     expect(emailField()).toBeEnabled();
     expect(screen.queryByText(PREVIEW_NOTE)).not.toBeInTheDocument();
     live.unmount();
+    // The live page reads the shopper session; the preview must make no request at all.
+    fetchMock.mockClear();
     const previewed = view(true);
     expect(emailField()).toBeDisabled();
     expect(screen.getByText(PREVIEW_NOTE)).toBeInTheDocument();
