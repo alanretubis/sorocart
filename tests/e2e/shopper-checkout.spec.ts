@@ -150,7 +150,8 @@ test('contact details with markup render as text on the confirmation page', asyn
   await expect(page.getByRole('heading', { name: 'Order #1 placed' })).toBeVisible();
   await expect(page.getByText('<img src=x onerror=alert(1)>')).toBeVisible();
   await expect(page.getByText('<b>1 Main St</b>')).toBeVisible();
-  await expect(page.locator('section img, section b')).toHaveCount(0);
+  // The contact details are the only part under test; the payment panel legitimately holds a QR image.
+  await expect(page.locator('section dl img, section dl b')).toHaveCount(0);
 });
 
 test('cart, checkout and confirmation pages have no axe violations in light and dark and never overflow', async ({ owner }) => {

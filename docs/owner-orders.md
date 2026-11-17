@@ -33,7 +33,7 @@ Unit tests cover the library (list, transitions, stock, 404/409 rules), the rout
 
 ## Known gaps
 
-- No payment is collected, so there is no "Paid" status yet, and no email or other notification when an order arrives.
+- Payment is read from the Stellar network (see [Stellar payment](stellar-payment.md)); other payment methods have no Paid status yet. There is no email or other notification when an order arrives.
 - No search, date filter or export; the list is the newest 200.
 - No reopening a cancelled or fulfilled order, and no partial fulfilment or refunds.
 - Shopper personal data deletion and a shared rate limiter are still to do.

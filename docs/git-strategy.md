@@ -64,7 +64,7 @@ To ensure stability, features will be developed and merged in the following sequ
 - `feature/shopper-sign-in` (built, in review): Google sign-in for shoppers, scoped per store (first slice; see `docs/shopper-authentication.md`; design: `docs/superpowers/specs/2026-11-17-shopper-sign-in-cart-orders-design.md`).
 - `feature/cart-checkout` (built, in review): Server-side cart tied to the signed-in shopper, checkout and new `Order`/`OrderItem` models (depends on `shopper-sign-in`; see `docs/shopper-cart-and-orders.md`).
 - `feature/owner-orders` (built, in review): Owner Orders list in the builder with Mark fulfilled and Cancel (depends on `cart-checkout`; see `docs/owner-orders.md`).
-- `feature/stellar-payment`: Stellar-asset payment at checkout via the existing Freighter wallet integration (depends on `cart-checkout`). Design below.
+- `feature/stellar-payment` (slice 1 built, in review): Stellar payment at checkout for XLM and USDC on Testnet, detected by checking the network when an order is looked at (QR code and copyable address and memo; see `docs/stellar-payment.md`). `feature/stellar-freighter-pay` (slice 2, not built) adds the Pay with Freighter button. Design below and in `docs/superpowers/specs/2026-11-17-stellar-payment-design.md`.
 - `feature/discount-codes`: Discount/coupon codes applied at checkout (depends on `cart-checkout`; inert without it).
 
 #### Stellar payment design (proposed, not built)

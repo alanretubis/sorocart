@@ -1,5 +1,6 @@
 import { defineConfig } from '@playwright/test';
 import { resolveTestDatabaseUrl } from './tests/e2e/helpers/test-db-url';
+import { TEST_USDC_ISSUER } from './tests/e2e/helpers/test-stellar';
 
 const PORT = 3100;
 // Throws at load time unless the URL targets exactly `sorocart_test`.
@@ -45,11 +46,20 @@ export default defineConfig({
       stdout: 'ignore',
     },
     {
+      // Stands in for Horizon (Stellar payment checking); never started outside the browser tests.
+      command: 'node tests/e2e/helpers/fakeHorizonServer.mjs',
+      url: 'http://localhost:3102/__health',
+      reuseExistingServer: false,
+      timeout: 30_000,
+      stdout: 'ignore',
+    },
+    {
       command: `npx next build && npx next start -p ${PORT}`,
       env: {
         NEXT_DIST_DIR: '.next-e2e', DATABASE_URL: TEST_DATABASE_URL, NEXTAUTH_URL: `http://localhost:${PORT}`,
         GOOGLE_CLIENT_ID: 'test-client', GOOGLE_CLIENT_SECRET: 'test-secret',
         GOOGLE_AUTH_URL: 'http://localhost:3101/authorize', GOOGLE_TOKEN_URL: 'http://localhost:3101/token', GOOGLE_ISSUER: 'http://localhost:3101',
+        STELLAR_HORIZON_URL: 'http://localhost:3102', STELLAR_USDC_ISSUER: TEST_USDC_ISSUER,
       },
       url: `http://localhost:${PORT}`,
       // Opt-in: a server already on this port may have been built against another database.

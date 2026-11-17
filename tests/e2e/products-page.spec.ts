@@ -4,7 +4,7 @@ import { expect, test } from './fixtures';
 import { openBuilder } from './helpers/blocks';
 import { openProductManager } from './helpers/builder';
 import { formatViolations, WCAG_TAGS } from './helpers/axe';
-import { noHorizontalOverflow } from './helpers/layout';
+import { noHorizontalOverflow, setColorScheme } from './helpers/layout';
 import type { StoreApi } from './helpers/store';
 
 async function seed(api: StoreApi): Promise<void> {
@@ -86,8 +86,7 @@ test('the page has no accessibility violations in light and dark, with the edit 
   await page.getByRole('button', { name: 'Edit Blue Mug' }).click();
   await expect(page.getByRole('button', { name: 'Save changes' })).toBeVisible();
   for (const scheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    await page.evaluate((s) => document.documentElement.classList.toggle('dark', s === 'dark'), scheme);
+    await setColorScheme(page, scheme);
     const results = await new AxeBuilder({ page }).include('main').withTags(WCAG_TAGS).analyze();
     expect(formatViolations(results.violations), `axe (${scheme})`).toEqual([]);
   }

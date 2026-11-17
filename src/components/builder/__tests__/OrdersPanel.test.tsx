@@ -8,7 +8,8 @@ jest.mock('sonner', () => ({ toast: Object.assign(jest.fn(), { success: jest.fn(
 
 const order = (number: number, status: OwnerOrderView['status'] = 'PENDING', over: Partial<OwnerOrderView> = {}): OwnerOrderView => ({
   number, status, createdAt: '2026-11-17T01:00:00.000Z', assetCode: 'XLM', total: '5.00', name: `Shopper ${number}`, email: `s${number}@example.com`,
-  phone: '+63 917 123 4567', address: '12 Mango St\nCebu City', items: [{ name: 'Mug', quantity: 2, unitPrice: '2.50', lineTotal: '5.00' }], ...over,
+  phone: '+63 917 123 4567', address: '12 Mango St\nCebu City',
+  payable: false, paymentStatus: 'UNPAID', paidAt: null, paidTxHash: null, items: [{ name: 'Mug', quantity: 2, unitPrice: '2.50', lineTotal: '5.00' }], ...over,
 });
 const setup = (orders: OwnerOrderView[], over: Record<string, unknown> = {}) => {
   const props = { orders, isLoading: false, truncated: false, onFulfill: jest.fn().mockResolvedValue(undefined), onCancel: jest.fn().mockResolvedValue(undefined), ...over };
@@ -95,4 +96,31 @@ test('empty, loading, filtered-empty and truncated states', async () => {
   expect(screen.getByText('Showing the newest 200 orders.')).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Fulfilled (0)' }));
   expect(screen.getByText('No fulfilled orders.')).toBeInTheDocument();
+});
+
+describe('payment on the owner list', () => {
+  test('a payable unpaid order shows Unpaid, and a paid one shows Paid with the hash and time', () => {
+    setup([
+      order(2, 'PENDING', { payable: true, paymentStatus: 'PAID', paidAt: '2026-11-17T02:00:00.000Z', paidTxHash: 'abc123hash' }),
+      order(1, 'PENDING', { payable: true }),
+    ]);
+    const [paid, unpaid] = screen.getAllByRole('article');
+    expect(within(paid).getByText('Paid')).toBeInTheDocument();
+    expect(within(paid).getByText(/abc123hash/)).toBeInTheDocument();
+    expect(within(unpaid).getByText('Unpaid')).toBeInTheDocument();
+  });
+  test('an order that cannot be paid on the network shows no payment badge', () => {
+    setup([order(1, 'PENDING', { payable: false })]);
+    expect(screen.queryByText('Paid')).not.toBeInTheDocument();
+    expect(screen.queryByText('Unpaid')).not.toBeInTheDocument();
+    expect(screen.getByText('Payment arranged with the store.')).toBeInTheDocument();
+  });
+  test('a cancelled order that is paid shows the refund warning', () => {
+    setup([order(1, 'CANCELLED', { payable: true, paymentStatus: 'PAID', paidAt: '2026-11-17T02:00:00.000Z', paidTxHash: 'abc123hash' })]);
+    expect(screen.getByText('Cancelled but paid. Refund the shopper.')).toBeInTheDocument();
+  });
+  test('a cancelled unpaid order shows no refund warning', () => {
+    setup([order(1, 'CANCELLED', { payable: true })]);
+    expect(screen.queryByText(/Refund the shopper/)).not.toBeInTheDocument();
+  });
 });

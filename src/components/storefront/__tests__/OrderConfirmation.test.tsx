@@ -3,6 +3,7 @@ import { OrderConfirmation } from '@/components/storefront/OrderConfirmation';
 import { useShopper } from '@/hooks/useShopper';
 
 jest.mock('@/hooks/useShopper');
+jest.mock('@/components/storefront/PaymentPanel', () => ({ PaymentPanel: ({ number, orderStatus }: { number: string; orderStatus: string }) => <div>{`Payment panel for #${number} (${orderStatus})`}</div> }));
 const shopper = (over: Record<string, unknown> = {}) => (useShopper as jest.Mock).mockReturnValue({ status: 'signedIn', account: { name: 'Ann', email: 'a@b.co' }, error: null, signIn: jest.fn(), signOut: jest.fn(), ...over });
 const json = (status: number, body: unknown) => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) } as Response);
 const order = (over = {}) => ({
@@ -12,14 +13,15 @@ const order = (over = {}) => ({
 let fetchMock: jest.Mock;
 beforeEach(() => { fetchMock = jest.fn(); global.fetch = fetchMock; shopper(); });
 
-test('shows the order number, Pending status, lines, total, details and the no-payment note', async () => {
+test('shows the order number, Pending status, lines, total, details and the payment panel', async () => {
   fetchMock.mockImplementationOnce(() => json(200, { order: order() }));
   render(<OrderConfirmation publicKey="GABC" number="3" />);
   expect(await screen.findByRole('heading', { name: 'Order #3 placed' })).toBeInTheDocument();
   expect(fetchMock).toHaveBeenCalledWith('/api/shopper/orders/3?store=GABC');
   expect(screen.getByText('Status: Pending')).toBeInTheDocument();
   expect(screen.getByText('Total: 5.00 XLM')).toBeInTheDocument();
-  expect(screen.getByText(/Payment is not collected yet/)).toBeInTheDocument();
+  expect(screen.getByText('Payment panel for #3 (PENDING)')).toBeInTheDocument();
+  expect(screen.queryByText(/Payment is not collected yet/)).not.toBeInTheDocument();
   expect(screen.getByText('12 Mango St')).toBeInTheDocument();
 });
 

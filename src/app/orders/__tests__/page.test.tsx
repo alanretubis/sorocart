@@ -13,10 +13,12 @@ jest.mock('@/hooks/useStellarWallet', () => ({
 let mockHydrated = true;
 jest.mock('@/hooks/useAuthHydrated', () => ({ useAuthHydrated: () => mockHydrated }));
 const mockUseOrders = jest.fn();
+const mockUsePaymentSettings = jest.fn();
+jest.mock('@/hooks/usePaymentSettings', () => ({ usePaymentSettings: (key: string | null) => mockUsePaymentSettings(key) }));
 jest.mock('@/hooks/useOrders', () => ({ useOrders: (key: string | null) => mockUseOrders(key) }));
 
 const hook = (over: Partial<UseOrdersResult> = {}): UseOrdersResult => ({
-  orders: [{ number: 4, status: 'PENDING', createdAt: '2026-11-17T01:00:00.000Z', assetCode: 'XLM', total: '5.00', name: 'Ann', email: 'a@b.co', phone: '+63 917 123 4567', address: '1 St', items: [{ name: 'Mug', quantity: 2, unitPrice: '2.50', lineTotal: '5.00' }] }],
+  orders: [{ number: 4, status: 'PENDING', createdAt: '2026-11-17T01:00:00.000Z', assetCode: 'XLM', total: '5.00', name: 'Ann', email: 'a@b.co', phone: '+63 917 123 4567', address: '1 St', payable: false, paymentStatus: 'UNPAID', paidAt: null, paidTxHash: null, items: [{ name: 'Mug', quantity: 2, unitPrice: '2.50', lineTotal: '5.00' }] }],
   pendingCount: 1, truncated: false, isLoading: false, error: null, fulfill: jest.fn(), cancel: jest.fn(), ...over,
 });
 
@@ -24,6 +26,7 @@ beforeEach(() => {
   mockPublicKey = 'GORDERSPAGE' + 'A'.repeat(45);
   mockHydrated = true;
   mockUseOrders.mockReset().mockReturnValue(hook());
+  mockUsePaymentSettings.mockReset().mockReturnValue({ settings: { address: 'GADDR', isDefault: true, warnings: [] }, isLoading: false, error: null, save: jest.fn() });
 });
 
 test('a connected owner sees the heading, the back link and their orders, loaded for their wallet only', () => {
@@ -53,4 +56,17 @@ test('a load error is shown in an alert', () => {
   mockUseOrders.mockReturnValue(hook({ orders: [], error: "Couldn't load your orders." }));
   render(<OrdersPage />);
   expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load your orders.");
+});
+
+test('the payment settings card shows above the orders for a connected owner, loaded for their wallet only', () => {
+  render(<OrdersPage />);
+  expect(screen.getByRole('heading', { name: 'Payment settings' })).toBeInTheDocument();
+  expect(mockUsePaymentSettings).toHaveBeenLastCalledWith('GORDERSPAGE' + 'A'.repeat(45));
+});
+
+test('signed out, no payment settings are shown or loaded', () => {
+  mockPublicKey = null;
+  render(<OrdersPage />);
+  expect(screen.queryByRole('heading', { name: 'Payment settings' })).not.toBeInTheDocument();
+  expect(mockUsePaymentSettings).toHaveBeenLastCalledWith(null);
 });

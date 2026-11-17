@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useShopper } from '@/hooks/useShopper';
 import { shopperCard } from '@/components/storefront/CartPanel';
+import { PaymentPanel } from '@/components/storefront/PaymentPanel';
 import type { OrderView } from '@/lib/shopper/checkout';
 
 export function OrderConfirmation({ publicKey, number }: { publicKey: string; number: string }) {
@@ -62,7 +63,7 @@ export function OrderConfirmation({ publicKey, number }: { publicKey: string; nu
         <dt className="font-medium">Phone</dt><dd className="break-words">{order.phone}</dd>
         <dt className="font-medium">Delivery address</dt><dd className="whitespace-pre-line break-words">{order.address}</dd>
       </dl>
-      <p className="mt-4 text-sm text-slate-700">Payment is not collected yet. The store will contact you about payment and delivery.</p>
+      <PaymentPanel publicKey={publicKey} number={String(order.number)} orderStatus={order.status} />
       <a href={base} className="mt-4 inline-block underline">Back to the store</a>
     </section>
   );

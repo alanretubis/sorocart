@@ -108,6 +108,48 @@ describe('placeOrder', () => {
   });
 });
 
+describe('payment memo', () => {
+  const placeWith = async (assetCode: string) => {
+    db.products.push(product('x', { priceAssetCode: assetCode }));
+    await addToCart(acct(), 'st-a', 'x', 1);
+    await placeOrder('acc-1', 'st-a', contact);
+    return db.orders[db.orders.length - 1];
+  };
+  beforeEach(() => { process.env.NEXT_PUBLIC_STELLAR_NETWORK = 'testnet'; process.env.NEXTAUTH_URL = 'http://localhost:3000'; });
+  test.each([['XLM'], ['USDC'], ['usdc']])('an order in %s gets a unique text memo', async (code) => {
+    expect((await placeWith(code)).paymentMemo).toMatch(/^SC-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$/);
+  });
+  test('an order in any other asset code gets no memo (the store arranges payment)', async () => {
+    expect((await placeWith('EURC')).paymentMemo).toBeUndefined();
+  });
+  test('no memo is issued when payments are disabled (not on testnet)', async () => {
+    process.env.NEXT_PUBLIC_STELLAR_NETWORK = 'mainnet';
+    expect((await placeWith('XLM')).paymentMemo).toBeUndefined();
+  });
+  test('a memo collision retries the whole order with a new memo', async () => {
+    db.products.push(product('x'));
+    await addToCart(acct(), 'st-a', 'x', 1);
+    const real = db.prisma.order.create;
+    let calls = 0;
+    db.prisma.order.create = async (args: unknown) => {
+      if (++calls === 1) throw Object.assign(new Error('Unique constraint failed'), { code: 'P2002', meta: { target: ['paymentMemo'] } });
+      return real(args as never);
+    };
+    const { number } = await placeOrder('acc-1', 'st-a', contact);
+    expect(calls).toBe(2);
+    expect(number).toBe(1);
+    expect(db.orders).toHaveLength(1);
+    expect(stock('x')).toBe(4);
+  });
+  test('other database errors are not retried', async () => {
+    db.products.push(product('x'));
+    await addToCart(acct(), 'st-a', 'x', 1);
+    db.prisma.order.create = async () => { throw new Error('boom'); };
+    await expect(placeOrder('acc-1', 'st-a', contact)).rejects.toThrow('boom');
+    expect(stock('x')).toBe(5);
+  });
+});
+
 describe('getOrderView', () => {
   test('returns the order with formatted amounts and plain contact details', async () => {
     await addToCart(acct(), 'st-a', 'p1', 2);

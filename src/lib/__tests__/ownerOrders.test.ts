@@ -2,7 +2,9 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import { changeOrderStatus, listOwnerOrders } from '@/lib/ownerOrders';
+import { settleStoreOrders } from '@/lib/stellar/settle';
 
+jest.mock('@/lib/stellar/settle', () => ({ settleStoreOrders: jest.fn() }));
 jest.mock('@/lib/db/prisma', () => ({ prisma: {
   store: { findFirst: jest.fn() },
   order: { findMany: jest.fn(), count: jest.fn(), findFirst: jest.fn(), updateMany: jest.fn() },
@@ -14,12 +16,14 @@ const dec = (v: string) => new Prisma.Decimal(v);
 const orderRow = (over: Record<string, unknown> = {}) => ({
   id: 'o1', storeId: 'st', number: 1, status: 'PENDING', assetCode: 'XLM', total: dec('5'), createdAt: new Date('2026-11-17T01:00:00Z'),
   name: '<b>Ann</b>', email: 'ann@example.com', phone: '+63 917 123 4567', address: '12 Mango St',
+  paymentMemo: 'SC-ABC234DEFG', paymentStatus: 'UNPAID', paidAt: null, paidTxHash: null,
   items: [{ productId: 'p1', name: 'Mug', quantity: 2, unitPrice: dec('2.5') }, { productId: null, name: 'Gone', quantity: 1, unitPrice: dec('0') }],
   ...over,
 });
 
 beforeEach(() => {
   jest.resetAllMocks();
+  Object.assign(process.env, { NEXTAUTH_URL: 'http://localhost:3000', NEXT_PUBLIC_STELLAR_NETWORK: 'testnet' });
   (prisma.$transaction as jest.Mock).mockImplementation((fn) => fn(prisma));
   (prisma.store.findFirst as jest.Mock).mockResolvedValue({ id: 'st' });
 });
@@ -52,6 +56,44 @@ describe('listOwnerOrders', () => {
     (prisma.store.findFirst as jest.Mock).mockResolvedValue(null);
     expect(await listOwnerOrders('NEW')).toEqual({ orders: [], pendingCount: 0, truncated: false });
     expect(prisma.order.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('payment fields in the owner list', () => {
+  beforeEach(() => { (prisma.order.count as jest.Mock).mockResolvedValue(0); });
+  test('includes the payment status, paid time and transaction hash, and whether it is payable', async () => {
+    (prisma.order.findMany as jest.Mock).mockResolvedValue([
+      orderRow({ number: 2, paymentStatus: 'PAID', paidAt: new Date('2026-11-17T02:00:00Z'), paidTxHash: 'abc123' }),
+      orderRow({ number: 1 }),
+    ]);
+    const r = await listOwnerOrders('OWNER');
+    expect(r.orders[0]).toMatchObject({ paymentStatus: 'PAID', paidAt: '2026-11-17T02:00:00.000Z', paidTxHash: 'abc123', payable: true });
+    expect(r.orders[1]).toMatchObject({ paymentStatus: 'UNPAID', paidAt: null, paidTxHash: null, payable: true });
+  });
+  test('an order with no memo, another asset code, or paid before payments were disabled reads as expected', async () => {
+    (prisma.order.findMany as jest.Mock).mockResolvedValue([
+      orderRow({ number: 3, paymentMemo: null }), orderRow({ number: 2, assetCode: 'EURC' }), orderRow({ number: 1, assetCode: 'USDC' }),
+    ]);
+    const r = await listOwnerOrders('OWNER');
+    expect(r.orders.map((o) => o.payable)).toEqual([false, false, false]); // USDC has no configured issuer in this test
+  });
+  test('settles the store before the orders are read', async () => {
+    const calls: string[] = [];
+    (settleStoreOrders as jest.Mock).mockImplementation(async () => { calls.push('settle'); });
+    (prisma.order.findMany as jest.Mock).mockImplementation(async () => { calls.push('read'); return []; });
+    await listOwnerOrders('OWNER');
+    expect(calls).toEqual(['settle', 'read']);
+    expect(settleStoreOrders).toHaveBeenCalledWith('st');
+  });
+  test('a settle failure still returns the list', async () => {
+    (settleStoreOrders as jest.Mock).mockRejectedValue(new Error('boom'));
+    (prisma.order.findMany as jest.Mock).mockResolvedValue([orderRow()]);
+    expect((await listOwnerOrders('OWNER')).orders).toHaveLength(1);
+  });
+  test('no settle for a wallet without a store', async () => {
+    (prisma.store.findFirst as jest.Mock).mockResolvedValue(null);
+    await listOwnerOrders('NEW');
+    expect(settleStoreOrders).not.toHaveBeenCalled();
   });
 });
 
