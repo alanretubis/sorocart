@@ -41,7 +41,7 @@ All `/api/shopper/*` responses send `Cache-Control: private, no-store`, are netw
 | `NEXTAUTH_URL` | The canonical origin. The authorized redirect URI to register with Google is `{NEXTAUTH_URL}/api/shopper/auth/google/callback`. |
 | `GOOGLE_AUTH_URL`, `GOOGLE_TOKEN_URL`, `GOOGLE_ISSUER` | Test overrides only. They are honoured **only when the app origin is a loopback address** (the browser tests run a production build on `localhost`) and ignored on any deployed origin, which must be HTTPS. |
 
-Before launch, check Google's current consent-screen and verification requirements for the app, and whether the app can be used by shoppers who are not listed test users.
+Step-by-step console instructions (consent screen, OAuth client, redirect URIs, local and production setup, troubleshooting) are in the [deployment guide](deployment.md#google-sign-in-for-shoppers-oauth-client). Before launch, check Google's current consent-screen and verification requirements for the app, and whether the app can be used by shoppers who are not listed test users.
 
 ## Database
 
