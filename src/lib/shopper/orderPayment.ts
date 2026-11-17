@@ -2,8 +2,9 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import { formatMoney } from '@/lib/money';
 import { buildPaymentUri, payableAsset } from '@/lib/stellar/payment';
-import { NETWORK_PASSPHRASE, paymentsEnabled, usdcIssuer } from '@/lib/stellar/paymentConfig';
+import { horizonBaseUrl, NETWORK_PASSPHRASE, paymentsEnabled, usdcIssuer } from '@/lib/stellar/paymentConfig';
 import { settleStoreOrders } from '@/lib/stellar/settle';
+import { settleOrderWithTransaction } from '@/lib/stellar/verifyTransaction';
 
 export interface OrderPaymentView {
   payable: boolean;
@@ -18,6 +19,8 @@ export interface OrderPaymentView {
   paidAt: string | null;
   txHash: string | null;
   uri: string | null;
+  // Where the browser builds and sends a Freighter payment; the server's own choice, never the client's.
+  horizonUrl: string | null;
 }
 
 const SELECT = { number: true, assetCode: true, total: true, paymentMemo: true, paymentStatus: true, paidAt: true, paidTxHash: true } as const;
@@ -56,6 +59,17 @@ export async function getOrderPayment(accountId: string, storeId: string, number
     usdcIssuer: ready && asset === 'USDC' ? issuer : null,
     paidAt: order.paidAt ? order.paidAt.toISOString() : null,
     txHash: order.paidTxHash,
+    horizonUrl: ready ? horizonBaseUrl() : null,
     uri: ready ? buildPaymentUri({ destination: destination as string, amount: formatMoney(total), memo: order.paymentMemo as string, asset: asset as 'XLM' | 'USDC', usdcIssuer: issuer }) : null,
   };
+}
+
+// The Freighter shortcut: check a reported transaction against this shopper's own order, then answer with
+// the order's payment as it now stands. Null for anyone but the placing shopper.
+export async function confirmOrderPayment(accountId: string, storeId: string, number: number, txHash: string): Promise<OrderPaymentView | null> {
+  if (!Number.isInteger(number) || number < 1) return null;
+  const order = await prisma.order.findFirst({ where: { storeId, accountId, number }, select: { id: true } });
+  if (!order) return null;
+  await settleOrderWithTransaction(order.id, storeId, txHash);
+  return getOrderPayment(accountId, storeId, number);
 }

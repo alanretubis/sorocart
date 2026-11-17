@@ -1,6 +1,6 @@
 # Stellar payment (XLM and USDC, Testnet)
 
-Implementation: `feature/stellar-payment` (slice 1 of 2). Design: [Stellar payment design](superpowers/specs/2026-11-17-stellar-payment-design.md). Plan: [Stellar payment plan](superpowers/plans/2026-11-17-stellar-payment.md). The Pay with Freighter button is slice 2. Orders are described in [shopper cart and orders](shopper-cart-and-orders.md) and [owner orders](owner-orders.md).
+Implementation: `feature/stellar-payment` (slice 1: QR code, address and memo, settle on read) and `feature/stellar-freighter-pay` (slice 2: the Pay with Freighter button). Design: [Stellar payment design](superpowers/specs/2026-11-17-stellar-payment-design.md). Plans: [slice 1](superpowers/plans/2026-11-17-stellar-payment.md), [slice 2](superpowers/plans/2026-11-18-stellar-freighter-pay.md). Orders are described in [shopper cart and orders](shopper-cart-and-orders.md) and [owner orders](owner-orders.md).
 
 ## What shoppers and owners see
 
@@ -18,6 +18,32 @@ Every order priced in XLM or USDC gets a unique text memo at checkout: `SC-` plu
 - the transaction hash is not already recorded on another order (`Order.paidTxHash` is unique).
 
 Settling is a conditional update on "still unpaid", so two checks racing record it once. A payment that arrives for an order the owner has since **cancelled** still settles it (the money arrived), and the owner sees the refund warning; refunds happen outside SoroCart. Paid status is separate from the order's Pending, Fulfilled or Cancelled status.
+
+## Pay with Freighter
+
+The unpaid panel also has a **Pay with Freighter** button ("Or scan the QR code below with any Stellar wallet." under it). Pressing it, in the shopper's browser:
+
+1. asks Freighter for access and its network, and refuses unless Freighter is on Testnet;
+2. loads the shopper's account from Horizon (the URL the server returns as `horizonUrl`, so the plain-http rule above still applies) and, for USDC, checks the shopper holds a trustline to the configured issuer;
+3. builds one `payment` of exactly the order's amount and asset to the receiving address with the order's text memo, has Freighter sign it for Testnet, refuses a signature from another account or a different transaction, and submits it;
+4. posts the hash to `POST /api/shopper/orders/{number}/payment` (`{ store, txHash }`, exact app origin, placing shopper only, 404 otherwise, 400 for a hash that is not 64 hex characters).
+
+The server treats the hash only as a lookup key: it reads that transaction and its payment operations from Horizon (`/transactions/{hash}` and `/transactions/{hash}/payments`) and settles **only the order named**, with exactly the matching rules above, the same conditional update, and a quick refusal when the hash is already recorded on another order. The answer is the order's payment view, so the panel shows "Payment received. Thank you!" at once. If Horizon has not indexed the transaction yet, or the report fails, the panel says "Payment sent. Waiting for the network to confirm it…" and the normal polling settles it.
+
+The Stellar SDK and the Freighter API are loaded only when the button is pressed. Each failure has a plain message, and none sends anything except a timeout, whose outcome is unknown:
+
+| Situation | Message |
+|---|---|
+| Freighter missing | Freighter isn't installed. Install it, or scan the QR code with another wallet. |
+| Access or signature declined | You cancelled the payment in Freighter. Nothing was sent. |
+| Freighter not on Testnet | Freighter is on another network. Switch it to Testnet, then try again. |
+| Signed by another account, or a different transaction returned | Freighter signed with a different account. Nothing was sent. Try again. |
+| Shopper account not on the network | Your Freighter account isn't funded on Testnet yet. |
+| No USDC trustline | Your Freighter account can't hold USDC yet. Add a USDC trustline, then try again. |
+| Balance too low (`op_underfunded`, `tx_insufficient_balance`) | Your Freighter account doesn't have enough {asset} for this payment and the network fee. |
+| Receiving account missing (`op_no_destination`) | The store's receiving account isn't active yet. Please contact the store. |
+| Submission timed out (504) | The network didn't confirm the payment in time. Don't pay again yet: this page updates once it arrives. (The button is hidden; polling continues.) |
+| Anything else | The payment didn't go through. Nothing was sent. Try again, or scan the QR code. |
 
 ## Limits and failure behaviour
 
@@ -37,7 +63,7 @@ The receiving address must exist on the network, and for USDC must hold a USDC t
 
 ## Data
 
-`Order` gains `paymentMemo` (unique, null for orders in other assets and for orders placed before this feature), `paymentStatus` (`UNPAID` or `PAID`), `paidAt`, `paidTxHash` (unique) and `paidAmount`. `Store` gains `paymentAddress` (null means the owner's wallet) and `lastPaymentCheckAt`. Apply them with an explicitly authorized `prisma db push` per database. The QR code is produced in the browser by the `qrcode` library (pinned), loaded only when the panel has something to show; the Stellar SDK is not loaded in the browser in this slice. In the local Docker setup the app container keeps its own `node_modules`, so install the new dependency there (`npm ci`) or rebuild the image before opening the panel.
+`Order` gains `paymentMemo` (unique, null for orders in other assets and for orders placed before this feature), `paymentStatus` (`UNPAID` or `PAID`), `paidAt`, `paidTxHash` (unique) and `paidAmount`. `Store` gains `paymentAddress` (null means the owner's wallet) and `lastPaymentCheckAt`. Apply them with an explicitly authorized `prisma db push` per database. The QR code is produced in the browser by the `qrcode` library (pinned), loaded only when the panel has something to show; the Stellar SDK and Freighter API load in the browser only when Pay with Freighter is pressed. In the local Docker setup the app container keeps its own `node_modules`, so install the new dependency there (`npm ci`) or rebuild the image before opening the panel.
 
 ## Testnet checks made
 
@@ -49,7 +75,10 @@ The receiving address must exist on the network, and for USDC must hold a USDC t
 
 Unit tests cover the config rules, memo and asset helpers, the SEP-7 link, every matching rule, the Horizon client, settling (throttle, caps, ordering, errors), checkout memos and collision retry, the shopper payment view and route, the owner's settings and routes, the hooks and the components. Browser tests (`tests/e2e/stellar-payment.spec.ts`) use a fake Horizon (`tests/e2e/helpers/fakeHorizonServer.mjs`, port 3102, state kept per receiving address because the app's server calls it without a test cookie) and cover the owner's settings and warnings, the panel and its links, matching XLM and USDC payments (and the shopper's panel updating without a reload), all the non-matching cases, one transaction not settling two orders, a cancelled order that is then paid, Horizon failing, other shoppers, owners and signed-out callers, other asset codes and older orders, accessibility in light and dark, phone-width overflow and the service-worker cache.
 
+Pay with Freighter adds unit tests for the transaction lookup, the one-order settle, the POST route, the browser payment (every error kind, on real built transactions) and the button's states, and browser tests (`tests/e2e/stellar-freighter-pay.spec.ts`) that run the real app code against the fake Horizon, which now accepts signed transactions (`POST /transactions`, checking signature, sequence, trustlines, balance and destination like Horizon), serves them by hash, and answers browsers with CORS. Only Freighter's message bridge is stubbed (`tests/e2e/helpers/wallet.ts`); the shopper's key stays in Node. They cover XLM and USDC payments turning Paid at once and for the owner, a declined signature then a retry, an unfunded wallet, no trustline, too little balance, the wrong network, a switched account, a submission timeout settled later by polling, a hash reported for the wrong order, a made-up hash, another shopper and a foreign origin, and accessibility and overflow with the button and with an error.
+
 ## Known gaps
 
-- No Pay with Freighter button yet (slice 2), no automatic expiry or refunds, no partial payments, and an order is noticed only when someone looks (up to a few seconds after the shopper's panel or the owner's list is open).
-- Mainnet, shopper-data deletion tooling, order notifications and a shared rate limiter remain separate work.
+- No automatic expiry or refunds, no partial payments, and an order is noticed only when someone looks (up to a few seconds after the shopper's panel or the owner's list is open).
+- Mainnet, shopper-data deletion tooling, order notifications and a shared rate limiter remain separate work. The Pay with Freighter report costs at most two Horizon requests and only for the placing shopper's own unpaid order, but it is not rate limited beyond that.
+- Pay with Freighter is desktop Freighter only; phone wallets use the QR code.
