@@ -114,6 +114,7 @@ export function PaymentPanel({ publicKey, number, orderStatus }: { publicKey: st
         <dd className="flex flex-wrap items-center gap-2"><code className="text-sm font-semibold">{payment.memo}</code><CopyButton label="Copy memo" text={payment.memo ?? ''} /></dd>
       </dl>
       <p className="mt-2 text-sm font-medium text-amber-800">Include the memo exactly, or the store cannot match your payment.</p>
+      {/* eslint-disable-next-line @next/next/no-img-element -- a generated data: URL, which next/image cannot optimise */}
       {qr && <img src={qr} alt={`QR code to pay order #${number}`} width={220} height={220} className="mt-3 h-[220px] w-[220px]" />}
       {gaveUp ? (
         <p className="mt-3 text-sm">Still waiting? Reload this page to keep checking.</p>
