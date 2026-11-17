@@ -1,0 +1,39 @@
+# Owner orders
+
+Implementation: `feature/owner-orders` (slice 3 of 3). Design: [shopper sign-in, cart and orders](superpowers/specs/2026-11-17-shopper-sign-in-cart-orders-design.md). Plan: [owner orders plan](superpowers/plans/2026-11-17-owner-orders.md). Orders are created by shoppers at checkout; see [shopper cart and orders](shopper-cart-and-orders.md).
+
+## What the owner can do
+
+- Open **Orders** from the builder toolbar. The link shows the number of **pending** orders, for example `Orders (2)`, and plain `Orders` when none are pending or while loading.
+- On `/orders`, see the store's orders newest first: order number, date, status, items, total, and the shopper's name, email, phone and address as plain text. A filter narrows the list by status (All, Pending, Fulfilled, Cancelled, each with a count). At most the newest 200 orders are listed, and the page says so when more exist.
+- **Mark fulfilled** moves a pending order to Fulfilled.
+- **Cancel order** (after a confirmation) moves a pending order to Cancelled and returns its items to stock.
+- Fulfilled and cancelled orders cannot be changed back.
+
+## API
+
+| Route | Purpose |
+|---|---|
+| `GET /api/store/orders` | `{ orders, pendingCount, truncated }` for the wallet signed in on the request |
+| `PATCH /api/store/orders/{number}` | body `{ "action": "fulfill" \| "cancel" }` → `{ order }` |
+
+Both need a verified wallet session (401 otherwise). `PATCH` also needs the exact app origin. Only `action` is read from the body; a `status` or `total` sent with it is ignored, and an unknown or missing action is a 400. An order of another store, an unknown number, and a number that is not a whole number from 1 up are all 404, so another owner learns nothing about this store's orders. A shopper's session cookie is not a wallet session.
+
+## Status changes and stock
+
+The change is a conditional update ("still pending"), in the same database transaction as the stock return. Of two requests racing for one order, exactly one changes a row; the other gets 409 "Only pending orders can be changed." and returns no stock. A cancel returns each item's quantity to its product; an item whose product was deleted since the order is skipped. The shopper's confirmation page shows the new status on its next load.
+
+## Privacy and caching
+
+Contact details are returned only by these owner routes and to the shopper who placed the order, and are shown as plain text. All responses are `private, no-store`. `/api/store/orders` is network-only in the service worker and `no-store` in `next.config.js`.
+
+## Tests
+
+Unit tests cover the library (list, transitions, stock, 404/409 rules), the routes, the hook, the panel, the page and the toolbar link. Browser tests (`tests/e2e/owner-orders.spec.ts`) place real orders as shoppers through the fake Google server and cover the list and contact details, fulfil, cancel with confirmation and stock, two cancels (and a fulfil and a cancel) at once, a cancelled order with a deleted product, other owners and shoppers being refused, tampered bodies, the shopper's confirmation reflecting the status, markup and long text at phone width, accessibility in light and dark, the toolbar count, the filter, the signed-out page and the service-worker cache.
+
+## Known gaps
+
+- No payment is collected, so there is no "Paid" status yet, and no email or other notification when an order arrives.
+- No search, date filter or export; the list is the newest 200.
+- No reopening a cancelled or fulfilled order, and no partial fulfilment or refunds.
+- Shopper personal data deletion and a shared rate limiter are still to do.

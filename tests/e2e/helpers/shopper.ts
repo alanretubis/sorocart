@@ -38,3 +38,43 @@ export async function newShopperContext(browser: import('@playwright/test').Brow
 
 export const addToCartButton = (page: Page, name: string) => page.getByRole('button', { name: `Add to cart: ${name}` });
 export const cartLink = (page: Page, count: number) => page.getByRole('link', { name: `Cart (${count})` });
+
+export interface PlacedOrder { number: number; page: Page; context: BrowserContext; close: () => Promise<void> }
+export interface Contact { name: string; email: string; phone: string; address: string }
+export const DEFAULT_CONTACT: Contact = { name: 'Order Shopper', email: 'order@example.com', phone: '+63 917 123 4567', address: '12 Mango St, Cebu City' };
+
+/**
+ * Signs a new shopper in (through the fake Google), adds a product and checks out, all by request.
+ * The shopper's browser context stays open (so a test can look at their pages) until `close()`.
+ */
+export async function placeShopperOrderKeepingSession(
+  browser: import('@playwright/test').Browser, baseURL: string, use: { viewport?: { width: number; height: number } | null; hasTouch?: boolean; isMobile?: boolean },
+  publicKey: string, productId: string, quantity: number, contact: Partial<Contact> = {},
+): Promise<PlacedOrder> {
+  const context = await newShopperContext(browser, baseURL, use);
+  const page = await context.newPage();
+  try {
+    await page.goto(`/store/${publicKey}`);
+    await signInShopper(page, newIdentity());
+    const headers = { Origin: new URL(baseURL).origin };
+    const add = await page.request.post('/api/shopper/cart/items', { headers, data: { store: publicKey, productId, quantity } });
+    expect(add.status()).toBe(200);
+    const placed = await page.request.post('/api/shopper/checkout', { headers, data: { store: publicKey, ...DEFAULT_CONTACT, ...contact } });
+    expect(placed.status()).toBe(201);
+    const { number } = await placed.json();
+    return { number, page, context, close: () => context.close() };
+  } catch (error) {
+    await context.close();
+    throw error;
+  }
+}
+
+/** The same, for tests that only need the order to exist. */
+export async function placeShopperOrder(
+  browser: import('@playwright/test').Browser, baseURL: string, use: { viewport?: { width: number; height: number } | null; hasTouch?: boolean; isMobile?: boolean },
+  publicKey: string, productId: string, quantity: number, contact: Partial<Contact> = {},
+): Promise<number> {
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL, use, publicKey, productId, quantity, contact);
+  await placed.close();
+  return placed.number;
+}
