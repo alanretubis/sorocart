@@ -1,0 +1,98 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { toast } from 'sonner';
+import { OrdersPanel } from '@/components/builder/OrdersPanel';
+import type { OwnerOrderView } from '@/lib/ownerOrders';
+
+jest.mock('sonner', () => ({ toast: Object.assign(jest.fn(), { success: jest.fn(), error: jest.fn() }) }));
+
+const order = (number: number, status: OwnerOrderView['status'] = 'PENDING', over: Partial<OwnerOrderView> = {}): OwnerOrderView => ({
+  number, status, createdAt: '2026-11-17T01:00:00.000Z', assetCode: 'XLM', total: '5.00', name: `Shopper ${number}`, email: `s${number}@example.com`,
+  phone: '+63 917 123 4567', address: '12 Mango St\nCebu City', items: [{ name: 'Mug', quantity: 2, unitPrice: '2.50', lineTotal: '5.00' }], ...over,
+});
+const setup = (orders: OwnerOrderView[], over: Record<string, unknown> = {}) => {
+  const props = { orders, isLoading: false, truncated: false, onFulfill: jest.fn().mockResolvedValue(undefined), onCancel: jest.fn().mockResolvedValue(undefined), ...over };
+  render(<OrdersPanel {...props} />);
+  return props;
+};
+beforeEach(() => jest.clearAllMocks());
+
+test('lists orders in the order given with items, total, status and contact details as text', () => {
+  setup([order(2), order(1, 'FULFILLED')]);
+  const cards = screen.getAllByRole('article');
+  expect(cards).toHaveLength(2);
+  expect(within(cards[0]).getByRole('heading', { name: 'Order #2' })).toBeInTheDocument();
+  expect(within(cards[0]).getByText('Pending')).toBeInTheDocument();
+  expect(within(cards[1]).getByText('Fulfilled')).toBeInTheDocument();
+  expect(within(cards[0]).getByText('2 × Mug — 5.00 XLM')).toBeInTheDocument();
+  expect(within(cards[0]).getByText('Total: 5.00 XLM')).toBeInTheDocument();
+  expect(within(cards[0]).getByText('s2@example.com')).toBeInTheDocument();
+  expect(within(cards[0]).getByText('+63 917 123 4567')).toBeInTheDocument();
+  expect(within(cards[0]).getByText(/12 Mango St/)).toBeInTheDocument();
+});
+
+test('markup in contact details renders literally', () => {
+  const { container } = render(<OrdersPanel orders={[order(1, 'PENDING', { name: '<img src=x onerror=alert(1)>', address: '<b>1 St</b>' })]} isLoading={false} truncated={false} onFulfill={jest.fn()} onCancel={jest.fn()} />);
+  expect(screen.getByText('<img src=x onerror=alert(1)>')).toBeInTheDocument();
+  expect(screen.getByText('<b>1 St</b>')).toBeInTheDocument();
+  expect(container.querySelector('img, b')).toBeNull();
+});
+
+test('the filter narrows the list and shows counts', async () => {
+  setup([order(3), order(2, 'FULFILLED'), order(1, 'CANCELLED')]);
+  expect(screen.getByRole('button', { name: 'All (3)' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'Pending (1)' })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Fulfilled (1)' }));
+  expect(screen.getAllByRole('article')).toHaveLength(1);
+  expect(screen.getByRole('heading', { name: 'Order #2' })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Cancelled (1)' }));
+  expect(screen.getByRole('heading', { name: 'Order #1' })).toBeInTheDocument();
+});
+
+test('only pending orders have actions', () => {
+  setup([order(2), order(1, 'FULFILLED'), order(3, 'CANCELLED')]);
+  expect(screen.getAllByRole('button', { name: /^Mark fulfilled: order #\d+$/ })).toHaveLength(1);
+  expect(screen.getAllByRole('button', { name: /^Cancel order #\d+$/ })).toHaveLength(1);
+});
+
+test('Mark fulfilled calls onFulfill and shows a toast', async () => {
+  const props = setup([order(2)]);
+  await userEvent.click(screen.getByRole('button', { name: 'Mark fulfilled: order #2' }));
+  expect(props.onFulfill).toHaveBeenCalledWith(2);
+  expect(toast.success).toHaveBeenCalledWith('Order #2 fulfilled');
+});
+
+test('Cancel asks first; confirming cancels and keeping does nothing', async () => {
+  const props = setup([order(2)]);
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel order #2' }));
+  const dialog = screen.getByRole('alertdialog', { name: 'Cancel order #2?' });
+  expect(dialog).toHaveTextContent('The items go back into stock.');
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Keep order' }));
+  expect(props.onCancel).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel order #2' }));
+  await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel order' }));
+  expect(props.onCancel).toHaveBeenCalledWith(2);
+  expect(toast.success).toHaveBeenCalledWith('Order #2 cancelled');
+});
+
+test('a failed action shows the message in an alert and keeps the order', async () => {
+  const props = setup([order(2)], { onFulfill: jest.fn().mockRejectedValue(new Error('Only pending orders can be changed.')) });
+  await userEvent.click(screen.getByRole('button', { name: 'Mark fulfilled: order #2' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Only pending orders can be changed.');
+  expect(props.onFulfill).toHaveBeenCalled();
+  expect(toast.success).not.toHaveBeenCalled();
+  expect(screen.getByRole('heading', { name: 'Order #2' })).toBeInTheDocument();
+});
+
+test('empty, loading, filtered-empty and truncated states', async () => {
+  const { unmount } = render(<OrdersPanel orders={[]} isLoading={false} truncated={false} onFulfill={jest.fn()} onCancel={jest.fn()} />);
+  expect(screen.getByText('No orders yet.')).toBeInTheDocument();
+  unmount();
+  const loading = render(<OrdersPanel orders={[]} isLoading truncated={false} onFulfill={jest.fn()} onCancel={jest.fn()} />);
+  expect(screen.getByRole('status')).toHaveTextContent('Loading orders');
+  loading.unmount();
+  render(<OrdersPanel orders={[order(1)]} isLoading={false} truncated onFulfill={jest.fn()} onCancel={jest.fn()} />);
+  expect(screen.getByText('Showing the newest 200 orders.')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Fulfilled (0)' }));
+  expect(screen.getByText('No fulfilled orders.')).toBeInTheDocument();
+});

@@ -1,0 +1,126 @@
+'use client';
+
+import React, { useState } from 'react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
+import type { OwnerOrderView, OrderStatusName } from '@/lib/ownerOrders';
+
+interface Props {
+  orders: OwnerOrderView[];
+  isLoading: boolean;
+  truncated: boolean;
+  onFulfill: (number: number) => Promise<void>;
+  onCancel: (number: number) => Promise<void>;
+}
+
+type Filter = 'ALL' | OrderStatusName;
+const FILTERS: { value: Filter; label: string }[] = [
+  { value: 'ALL', label: 'All' }, { value: 'PENDING', label: 'Pending' }, { value: 'FULFILLED', label: 'Fulfilled' }, { value: 'CANCELLED', label: 'Cancelled' },
+];
+const STATUS_LABEL: Record<OrderStatusName, string> = { PENDING: 'Pending', FULFILLED: 'Fulfilled', CANCELLED: 'Cancelled' };
+// Text always names the status; the colour is only a second cue.
+const STATUS_CLASS: Record<OrderStatusName, string> = {
+  PENDING: 'bg-amber-100 text-amber-900',
+  FULFILLED: 'bg-green-100 text-green-900',
+  CANCELLED: 'bg-slate-200 text-slate-800',
+};
+
+export function OrdersPanel({ orders, isLoading, truncated, onFulfill, onCancel }: Props) {
+  const [filter, setFilter] = useState<Filter>('ALL');
+  const [busy, setBusy] = useState<number | null>(null);
+  const [problem, setProblem] = useState<{ number: number; message: string } | null>(null);
+
+  if (isLoading) return <div role="status" className="text-sm text-slate-600 dark:text-slate-400">Loading orders...</div>;
+
+  const count = (f: Filter) => (f === 'ALL' ? orders.length : orders.filter((o) => o.status === f).length);
+  const shown = filter === 'ALL' ? orders : orders.filter((o) => o.status === filter);
+
+  const run = async (number: number, action: () => Promise<void>, done: string) => {
+    setBusy(number);
+    setProblem(null);
+    try {
+      await action();
+      toast.success(done);
+    } catch (error) {
+      setProblem({ number, message: error instanceof Error ? error.message : 'Failed to update the order' });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div role="group" aria-label="Filter orders" className="flex flex-wrap gap-2">
+        {FILTERS.map((f) => (
+          <Button key={f.value} type="button" size="sm" variant={filter === f.value ? 'default' : 'outline'} aria-pressed={filter === f.value} onClick={() => setFilter(f.value)}>
+            {`${f.label} (${count(f.value)})`}
+          </Button>
+        ))}
+      </div>
+      {truncated && <p className="text-sm text-slate-600 dark:text-slate-400">Showing the newest 200 orders.</p>}
+      {orders.length === 0 ? (
+        <p className="text-sm text-slate-600 dark:text-slate-400">No orders yet.</p>
+      ) : shown.length === 0 ? (
+        <p className="text-sm text-slate-600 dark:text-slate-400">{`No ${filter.toLowerCase()} orders.`}</p>
+      ) : (
+        <ul className="flex flex-col gap-4">
+          {shown.map((order) => (
+            <li key={order.number}>
+             <article aria-labelledby={`order-${order.number}`} className="rounded-lg border border-slate-200 bg-white p-4 text-slate-900 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 id={`order-${order.number}`} className="text-lg font-semibold">{`Order #${order.number}`}</h2>
+                <span className={`rounded px-2 py-0.5 text-xs font-semibold ${STATUS_CLASS[order.status]}`}>{STATUS_LABEL[order.status]}</span>
+              </div>
+              <p className="text-xs text-slate-600">{new Date(order.createdAt).toLocaleString()}</p>
+              <ul className="mt-2 text-sm">
+                {order.items.map((i, n) => <li key={n} className="break-words">{`${i.quantity} × ${i.name} — ${i.lineTotal} ${order.assetCode}`}</li>)}
+              </ul>
+              <p className="mt-1 font-semibold">{`Total: ${order.total} ${order.assetCode}`}</p>
+              <dl className="mt-3 grid gap-x-3 gap-y-1 text-sm sm:grid-cols-[max-content_1fr]">
+                <dt className="font-medium">Name</dt><dd className="break-words">{order.name}</dd>
+                <dt className="font-medium">Email</dt><dd className="break-words">{order.email}</dd>
+                <dt className="font-medium">Phone</dt><dd className="break-words">{order.phone}</dd>
+                <dt className="font-medium">Address</dt><dd className="whitespace-pre-line break-words">{order.address}</dd>
+              </dl>
+              {order.status === 'PENDING' && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button type="button" size="sm" disabled={busy === order.number} aria-label={`Mark fulfilled: order #${order.number}`}
+                    onClick={() => { void run(order.number, () => onFulfill(order.number), `Order #${order.number} fulfilled`); }}>
+                    Mark fulfilled
+                  </Button>
+                  <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                      <Button type="button" size="sm" variant="outline" disabled={busy === order.number} aria-label={`Cancel order #${order.number}`}
+                        className="border-red-200 text-red-700 hover:bg-red-50 hover:text-red-700">
+                        Cancel order
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>{`Cancel order #${order.number}?`}</AlertDialogTitle>
+                        <AlertDialogDescription>The items go back into stock.</AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>Keep order</AlertDialogCancel>
+                        <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                          onClick={() => { void run(order.number, () => onCancel(order.number), `Order #${order.number} cancelled`); }}>
+                          Cancel order
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                </div>
+              )}
+              {problem?.number === order.number && <p role="alert" className="mt-2 text-sm font-medium text-red-700">{problem.message}</p>}
+             </article>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

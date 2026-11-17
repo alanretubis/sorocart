@@ -30,6 +30,7 @@ import { HOME_PAGE_ID } from '@/lib/storeContent';
 import { StoreComponent, StoreDraft } from '@/types/store';
 import { useStoreLayout } from '@/hooks/useStoreLayout';
 import { useProducts } from '@/hooks/useProducts';
+import { useOrders } from '@/hooks/useOrders';
 import { useAutoSavePreference } from '@/hooks/useAutoSavePreference';
 import { SaveControls } from '@/components/builder/SaveControls';
 import { SidebarToggle } from '@/components/builder/SidebarToggle';
@@ -89,6 +90,7 @@ export default function Home() {
   // Single owner of products state, shared by ProductManager (sidebar) and
   // every PRODUCT_GRID and PRODUCT_ROW block on the canvas and the product row's settings, so the preview stays in sync.
   const productsHook = useProducts(hydrated && isConnected ? publicKey : null);
+  const ordersHook = useOrders(hydrated && isConnected ? publicKey : null);
   const contactCountHook = useContactSubmissionCount(hydrated && isConnected ? publicKey : null);
   const newsletterCountHook = useNewsletterSubscriberCount(hydrated && isConnected ? publicKey : null);
 
@@ -339,6 +341,9 @@ export default function Home() {
                         {storeSettings}
                         <Link href="/products" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
                           Products{!productsHook.isLoading ? ` (${productsHook.products.length})` : ''}
+                        </Link>
+                        <Link href="/orders" title="Pending orders" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+                          Orders{!ordersHook.isLoading && ordersHook.pendingCount > 0 ? ` (${ordersHook.pendingCount})` : ''}
                         </Link>
                         {publishPanel}
                       </div>

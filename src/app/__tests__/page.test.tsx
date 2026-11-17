@@ -7,6 +7,7 @@ import { createComponent } from '@/lib/storeContent';
 import { DEFAULT_THEME } from '@/lib/themePresets';
 import { StoreComponent, StoreDraft, StorePage } from '@/types/store';
 import type { UseProductsResult } from '@/hooks/useProducts';
+import type { UseOrdersResult } from '@/hooks/useOrders';
 import { STORE_TEMPLATES } from '@/lib/templates';
 import type { SampleProduct } from '@/lib/templates';
 import { ProductDTO } from '@/types/product';
@@ -36,6 +37,13 @@ jest.mock('@/hooks/useAuthHydrated', () => ({ useAuthHydrated: () => mockHydrate
 let mockProducts: UseProductsResult = { products: [], isLoading: false, addProduct: jest.fn(), updateProduct: jest.fn(), removeProduct: jest.fn() };
 jest.mock('@/hooks/useProducts', () => ({
   useProducts: () => mockProducts,
+}));
+// What useOrders returns, and the wallet it was asked about.
+const noOrders: UseOrdersResult = { orders: [], pendingCount: 0, truncated: false, isLoading: false, error: null, fulfill: jest.fn(), cancel: jest.fn() };
+let mockOrders: UseOrdersResult = noOrders;
+const mockUseOrders = jest.fn();
+jest.mock('@/hooks/useOrders', () => ({
+  useOrders: (key: string | null) => { mockUseOrders(key); return mockOrders; },
 }));
 jest.mock('@/hooks/useContactSubmissionCount', () => ({
   useContactSubmissionCount: () => ({ count: 0, isLoading: false }),
@@ -83,6 +91,8 @@ beforeEach(() => {
   mockLayout.mockReset();
   mockToast.mockClear();
   mockProducts = { products: [], isLoading: false, addProduct: jest.fn(), updateProduct: jest.fn(), removeProduct: jest.fn() };
+  mockOrders = noOrders;
+  mockUseOrders.mockClear();
   mockPublicKey = KEY;
   mockHydrated = true;
   mockConnectFreighter.mockReset();
@@ -250,6 +260,33 @@ describe.each([['narrow', false], ['wide', true]])('%s layout', (_name, isWide) 
     expect(within(row).getByRole('link', { name: 'Preview' })).toHaveAttribute('href', `/store/${KEY}/preview`);
     expect(within(row).getByRole('link', { name: /^Products/ })).toHaveAttribute('href', '/products');
     expect(within(row).getByText(/Not published yet/)).toBeInTheDocument();
+  });
+});
+
+describe('the Orders link in the toolbar', () => {
+  const row = async () => (await screen.findByRole('heading', { name: 'Editing: Home' })).parentElement!;
+  test('shows the pending count and links to /orders', async () => {
+    mockOrders = { ...noOrders, pendingCount: 2 };
+    layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)] });
+    render(<Home />);
+    const link = within(await row()).getByRole('link', { name: 'Orders (2)' });
+    expect(link).toHaveAttribute('href', '/orders');
+    expect(link).toHaveAttribute('title', 'Pending orders');
+  });
+  test('shows "Orders" alone when none are pending, and no count while loading', async () => {
+    layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)] });
+    const { unmount } = render(<Home />);
+    expect(within(await row()).getByRole('link', { name: 'Orders' })).toBeInTheDocument();
+    unmount();
+    mockOrders = { ...noOrders, isLoading: true, pendingCount: 0 };
+    render(<Home />);
+    expect(within(await row()).getByRole('link', { name: 'Orders' })).toBeInTheDocument();
+  });
+  test('asks for orders only with a connected wallet', async () => {
+    layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)] });
+    render(<Home />);
+    await row();
+    expect(mockUseOrders).toHaveBeenLastCalledWith(KEY);
   });
 });
 

@@ -30,9 +30,9 @@ It runs in one database transaction: re-price the cart; refuse an empty cart (40
 
 ## Orders and privacy
 
-- Order status is `PENDING`, `FULFILLED` or `CANCELLED`; only `PENDING` is created in this slice. Pending orders hold their stock until the owner's Cancel arrives in slice 3.
+- Order status is `PENDING`, `FULFILLED` or `CANCELLED`; orders are created `PENDING`, and the owner moves them to `FULFILLED` or `CANCELLED`. Pending orders hold their stock until the owner cancels them (which returns it) or fulfils them.
 - `GET /api/shopper/orders/{number}` returns an order only to the account that placed it, on the store it was placed on. Another shopper's order, another store's order and an unknown number all return 404.
-- Name, email, phone and address appear only in that response and the confirmation page, as plain text, and never in URLs, logs or published snapshots. They are not yet shown to the store's owner (slice 3).
+- Name, email, phone and address appear only in that response and the confirmation page, as plain text, and never in URLs, logs or published snapshots. They are shown to the store's signed-in owner on the Orders page (see [owner orders](owner-orders.md)).
 - All `/api/shopper/*` responses are `private, no-store` and network-only in the service worker; the cart, checkout and order pages are too.
 - The page addresses `cart`, `checkout` and `order` are reserved slugs: a new page cannot take them, and a stored page with one of those slugs fails validation until renamed.
 
@@ -48,4 +48,4 @@ Unit tests cover money and pricing, cart storage and merge, checkout and order v
 
 - No payment is collected; "Pending" means placed.
 - Personal data deletion and a privacy notice are still to do, and no shared rate limiter protects cart and checkout writes.
-- Owners cannot yet see or manage orders (slice 3).
+- Owners see and manage orders on the Orders page; see [owner orders](owner-orders.md).
