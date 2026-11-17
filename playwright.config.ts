@@ -54,12 +54,21 @@ export default defineConfig({
       stdout: 'ignore',
     },
     {
+      // Stands in for the OpenStreetMap tile server (map pictures); never started outside the browser tests.
+      command: 'node tests/e2e/helpers/fakeTileServer.mjs',
+      url: 'http://localhost:3103/__health',
+      reuseExistingServer: false,
+      timeout: 30_000,
+      stdout: 'ignore',
+    },
+    {
       command: `npx next build && npx next start -p ${PORT}`,
       env: {
         NEXT_DIST_DIR: '.next-e2e', DATABASE_URL: TEST_DATABASE_URL, NEXTAUTH_URL: `http://localhost:${PORT}`,
         GOOGLE_CLIENT_ID: 'test-client', GOOGLE_CLIENT_SECRET: 'test-secret',
         GOOGLE_AUTH_URL: 'http://localhost:3101/authorize', GOOGLE_TOKEN_URL: 'http://localhost:3101/token', GOOGLE_ISSUER: 'http://localhost:3101',
         STELLAR_HORIZON_URL: 'http://localhost:3102', STELLAR_USDC_ISSUER: TEST_USDC_ISSUER,
+        NEXT_PUBLIC_MAP_TILE_URL: 'http://localhost:3103/{z}/{x}/{y}.png',
       },
       url: `http://localhost:${PORT}`,
       // Opt-in: a server already on this port may have been built against another database.

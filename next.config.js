@@ -23,6 +23,13 @@ const withPWA = require('next-pwa')({
       handler: 'NetworkOnly',
       method: 'GET',
     },
+    {
+      // Map tiles (the shopper's location, and the provider's terms) are never kept offline. Serialized into
+      // sw.js like the rule above: OpenStreetMap's tile host, and the browser tests' stand-in on port 3103.
+      urlPattern: ({ url }) => /(^|\.)tile\.openstreetmap\.org$/.test(url.hostname) || (url.hostname === 'localhost' && url.port === '3103'),
+      handler: 'NetworkOnly',
+      method: 'GET',
+    },
     ...defaultCaching,
   ],
   disable: process.env.NODE_ENV === 'development',
