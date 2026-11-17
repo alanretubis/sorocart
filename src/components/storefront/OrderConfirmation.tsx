@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useShopper } from '@/hooks/useShopper';
 import { shopperCard } from '@/components/storefront/CartPanel';
 import { PaymentPanel } from '@/components/storefront/PaymentPanel';
+import { GoogleSignInButton } from '@/components/storefront/GoogleSignInButton';
 import type { OrderView } from '@/lib/shopper/checkout';
 
 export function OrderConfirmation({ publicKey, number }: { publicKey: string; number: string }) {
@@ -34,7 +35,7 @@ export function OrderConfirmation({ publicKey, number }: { publicKey: string; nu
       <section className={shopperCard}>
         <h1 className="text-2xl font-semibold">Your order</h1>
         <p className="mt-3">Sign in to see your order.</p>
-        <button type="button" className="mt-4 underline" onClick={() => { void shopper.signIn(); }}>Sign in with Google</button>
+        <GoogleSignInButton busy={shopper.isSigningIn} onClick={() => { void shopper.signIn(); }} className="mt-4 w-full sm:w-auto" />
       </section>
     );
   }

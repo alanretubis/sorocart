@@ -1,30 +1,61 @@
 'use client';
 
 import React from 'react';
-import { Button } from '@/components/ui/button';
+import { ArrowRightOnRectangleIcon, ShoppingCartIcon } from '@heroicons/react/24/outline';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { GoogleSignInButton } from '@/components/storefront/GoogleSignInButton';
+import { cn } from '@/lib/utils';
 import { useShopper } from '@/hooks/useShopper';
 import { useCart } from '@/hooks/useCart';
 
-// Fixed colours: the page's theme text colour can be light while the button's own background is not.
-const BUTTON_CLASS = 'border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900';
+// Fixed colours, like the Google button: the page's theme text colour can be light while these backgrounds are not.
+const LIGHT = 'border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900';
 
-// Sign in or out as a shopper on this store. The name is Google's, shown as plain text.
+// Sign in or out as a shopper on this store, with a link to the cart. The name is Google's, shown as plain text.
 export function ShopperSignIn({ publicKey }: { publicKey: string }) {
-  const { status, account, error, signIn, signOut } = useShopper(publicKey);
+  const { status, account, error, errorAction, isSigningIn, isSigningOut, signIn, signOut } = useShopper(publicKey);
   const cart = useCart();
   if (status === 'loading') return null;
+  const label = account ? account.name ?? account.email : '';
+  const initial = Array.from(label)[0]?.toUpperCase() ?? '';
   return (
-    <div role="group" aria-label="Shopper account" className="mb-3 flex flex-wrap items-center justify-end gap-2 text-sm">
-      {cart && <a href={`/store/${publicKey}/cart`} className="font-medium underline">{`Cart (${cart.itemCount})`}</a>}
-      {status === 'signedIn' && account ? (
-        <>
-          <span className="min-w-0 max-w-full truncate">{`Signed in as ${account.name ?? account.email}`}</span>
-          <Button type="button" variant="outline" size="sm" className={BUTTON_CLASS} onClick={() => { void signOut(); }}>Sign out</Button>
-        </>
-      ) : (
-        <Button type="button" variant="outline" size="sm" className={BUTTON_CLASS} onClick={() => { void signIn(); }}>Sign in with Google</Button>
+    <div role="group" aria-label="Shopper account" className="mb-3 flex flex-col items-end gap-2 text-sm">
+      <div className="flex w-full flex-wrap items-center justify-end gap-2">
+        {cart && (
+          <a href={`/store/${publicKey}/cart`} className={cn(buttonVariants({ variant: 'outline' }), LIGHT, 'gap-2 font-medium')}>
+            <ShoppingCartIcon aria-hidden="true" className="h-4 w-4" />
+            Cart
+            {/* The badge is for the eye; the count is read as "(n)" so the name stays "Cart (n)". */}
+            {cart.itemCount > 0 && (
+              <span data-testid="cart-badge" aria-hidden="true" className="min-w-[1.25rem] rounded-full bg-slate-800 px-1.5 py-0.5 text-center text-xs font-semibold leading-none text-white">{cart.itemCount}</span>
+            )}
+            <span className="sr-only">{` (${cart.itemCount})`}</span>
+          </a>
+        )}
+        {status === 'signedIn' && account ? (
+          <>
+            <span className="flex min-w-0 max-w-full items-center gap-2">
+              <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-800 text-xs font-semibold text-white">{initial}</span>
+              <span className="min-w-0 truncate">{`Signed in as ${label}`}</span>
+            </span>
+            <Button type="button" variant="outline" className={cn(LIGHT, 'gap-2 font-medium disabled:opacity-100 disabled:text-slate-700')} disabled={isSigningOut} aria-busy={isSigningOut || undefined} onClick={() => { void signOut(); }}>
+              <ArrowRightOnRectangleIcon aria-hidden="true" className="h-4 w-4" />
+              {isSigningOut ? 'Signing out…' : 'Sign out'}
+            </Button>
+          </>
+        ) : (
+          <GoogleSignInButton busy={isSigningIn} onClick={() => { void signIn(); }} className="w-full sm:w-auto" />
+        )}
+      </div>
+      {status !== 'signedIn' && <p className="text-xs">Sign in to check out and track your order.</p>}
+      {error && (
+        <div role="alert" className="flex w-full flex-wrap items-center justify-end gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+          <span>{error}</span>
+          {errorAction !== 'signOut' && (
+            <Button type="button" size="sm" variant="outline" className="border-red-300 bg-white text-red-700 hover:bg-red-50 hover:text-red-700" disabled={isSigningIn} onClick={() => { void signIn(); }}>Try again</Button>
+          )}
+        </div>
       )}
-      {error && <p role="alert" className="w-full text-right text-xs font-medium">{error}</p>}
     </div>
   );
 }

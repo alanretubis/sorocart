@@ -83,3 +83,71 @@ test('?signin=failed sets the error and removes the parameter from the address',
   expect(result.current.error).toBe("Google sign-in didn't work. Please try again.");
   expect(window.location.search).toBe('?keep=1');
 });
+
+test('isSigningIn is true while the sign-in request is out and stays true once Google is being opened', async () => {
+  fetchMock.mockImplementationOnce(() => json(200, { account: null }));
+  const { result } = renderHook(() => useShopper('GABC'));
+  await waitFor(() => expect(result.current.status).toBe('signedOut'));
+  expect(result.current.isSigningIn).toBe(false);
+  let release!: (r: Response) => void;
+  fetchMock.mockImplementationOnce(() => new Promise((r) => { release = r; }));
+  let pending!: Promise<void>;
+  act(() => { pending = result.current.signIn(); });
+  expect(result.current.isSigningIn).toBe(true);
+  await act(async () => { release({ ok: true, status: 200, json: () => Promise.resolve({ authorizeUrl: 'https://accounts.google.com/x' }) } as Response); await pending; });
+  expect(goTo).toHaveBeenCalledWith('https://accounts.google.com/x');
+  expect(result.current.isSigningIn).toBe(true); // the page is leaving; the button stays busy
+});
+
+test('isSigningIn goes back to false when sign-in cannot start, so the shopper can try again', async () => {
+  fetchMock.mockImplementationOnce(() => json(200, { account: null }));
+  const { result } = renderHook(() => useShopper('GABC'));
+  await waitFor(() => expect(result.current.status).toBe('signedOut'));
+  fetchMock.mockImplementationOnce(() => json(503, { error: "Shopper sign-in isn't set up for this site." }));
+  await act(() => result.current.signIn());
+  expect(result.current.isSigningIn).toBe(false);
+  fetchMock.mockImplementationOnce(() => Promise.reject(new Error('offline')));
+  await act(() => result.current.signIn());
+  expect(result.current.isSigningIn).toBe(false);
+  expect(result.current.error).toBe("Google sign-in didn't work. Please try again.");
+});
+
+test('trying again clears the earlier error', async () => {
+  window.history.replaceState(null, '', '/store/GABC?signin=failed');
+  fetchMock.mockImplementationOnce(() => json(200, { account: null }));
+  const { result } = renderHook(() => useShopper('GABC'));
+  await waitFor(() => expect(result.current.error).not.toBeNull());
+  fetchMock.mockImplementationOnce(() => json(200, { authorizeUrl: 'https://accounts.google.com/y' }));
+  await act(() => result.current.signIn());
+  expect(result.current.error).toBeNull();
+});
+
+test('isSigningOut is true while the sign-out request is out, and errors say which action failed', async () => {
+  fetchMock.mockImplementationOnce(() => json(200, { account: { name: 'Ann', email: 'a@b.co' } }));
+  const { result } = renderHook(() => useShopper('GABC'));
+  await waitFor(() => expect(result.current.status).toBe('signedIn'));
+  expect(result.current.isSigningOut).toBe(false);
+  let release!: (r: Response) => void;
+  fetchMock.mockImplementationOnce(() => new Promise((r) => { release = r; }));
+  let pending!: Promise<void>;
+  act(() => { pending = result.current.signOut(); });
+  expect(result.current.isSigningOut).toBe(true);
+  await act(async () => { release({ ok: false, status: 500, json: () => Promise.resolve({}) } as Response); await pending; });
+  expect(result.current.isSigningOut).toBe(false);
+  expect(result.current.error).toBe("Couldn't sign you out. Please try again.");
+  expect(result.current.errorAction).toBe('signOut');
+  fetchMock.mockImplementationOnce(() => json(200, { success: true }));
+  await act(() => result.current.signOut());
+  expect(result.current.error).toBeNull();
+  expect(result.current.errorAction).toBeNull();
+  expect(result.current.isSigningOut).toBe(false);
+});
+
+test('a failed sign-in reports errorAction signIn', async () => {
+  fetchMock.mockImplementationOnce(() => json(200, { account: null }));
+  const { result } = renderHook(() => useShopper('GABC'));
+  await waitFor(() => expect(result.current.status).toBe('signedOut'));
+  fetchMock.mockImplementationOnce(() => json(503, { error: 'Not set up.' }));
+  await act(() => result.current.signIn());
+  expect(result.current.errorAction).toBe('signIn');
+});

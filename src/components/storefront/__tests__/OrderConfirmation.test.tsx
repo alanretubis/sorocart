@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { OrderConfirmation } from '@/components/storefront/OrderConfirmation';
 import { useShopper } from '@/hooks/useShopper';
 
@@ -44,4 +45,12 @@ test('a signed-out shopper is asked to sign in and no order request is made', as
   render(<OrderConfirmation publicKey="GABC" number="3" />);
   expect(screen.getByText('Sign in to see your order.')).toBeInTheDocument();
   await waitFor(() => expect(fetchMock).not.toHaveBeenCalled());
+});
+
+test('a signed-out shopper gets the Google button, which signs in when pressed', async () => {
+  const signIn = jest.fn();
+  shopper({ status: 'signedOut', account: null, signIn });
+  render(<OrderConfirmation publicKey="GABC" number="3" />);
+  await userEvent.click(screen.getByRole('button', { name: 'Sign in with Google' }));
+  expect(signIn).toHaveBeenCalled();
 });
