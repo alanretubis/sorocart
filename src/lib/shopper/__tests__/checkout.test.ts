@@ -1,0 +1,127 @@
+/** @jest-environment node */
+import { CheckoutConflict, getOrderView, parseContact, placeOrder } from '@/lib/shopper/checkout';
+import { addToCart, type CartOwner } from '@/lib/shopper/cart';
+import { createFakeShopperDb, FakeShopperDb } from './fakeShopperDb';
+
+let db: FakeShopperDb;
+jest.mock('@/lib/db/prisma', () => ({ get prisma() { return (globalThis as any).__fakeShopperDb.prisma; } })); // eslint-disable-line @typescript-eslint/no-explicit-any
+
+const contact = { name: 'Ann Shopper', email: 'ann@example.com', phone: '+63 917 123 4567', address: '12 Mango St, Cebu City' };
+const acct = (id = 'acc-1'): CartOwner => ({ kind: 'account', accountId: id });
+const product = (id: string, over: Record<string, unknown> = {}) => ({ id, storeId: 'st-a', name: `P-${id}`, imageUrl: null, priceAmount: 2.5, priceAssetCode: 'XLM', inventory: 5, ...over });
+const stock = (id: string) => db.products.find((p) => p.id === id)!.inventory;
+
+beforeEach(() => {
+  db = createFakeShopperDb();
+  (globalThis as any).__fakeShopperDb = db; // eslint-disable-line @typescript-eslint/no-explicit-any
+  db.products.push(product('p1'), product('p2', { priceAmount: 0.1, inventory: 3 }));
+});
+
+describe('parseContact', () => {
+  test('accepts valid input, trims it, and keeps only the four contact fields', () => {
+    expect(parseContact({ ...contact, name: '  Ann Shopper ', total: '0.01', status: 'FULFILLED' })).toEqual(contact);
+  });
+  test.each([
+    ['name', '', 'Enter your name.'],
+    ['name', 'x'.repeat(101), 'Name is too long (100 characters at most).'],
+    ['email', 'nope', 'Enter a valid email address.'],
+    ['email', `${'a'.repeat(250)}@b.co`, 'Enter a valid email address.'],
+    ['phone', '12345', 'Enter a valid phone number.'],
+    ['phone', 'call me maybe', 'Enter a valid phone number.'],
+    ['phone', '1'.repeat(21), 'Enter a valid phone number.'],
+    ['address', 'abc', 'Enter your delivery address.'],
+    ['address', 'x'.repeat(501), 'Address is too long (500 characters at most).'],
+  ])('rejects a bad %s (%p)', (field, value, message) => {
+    expect(() => parseContact({ ...contact, [field]: value })).toThrow(message);
+  });
+  test('an error never echoes the value', () => {
+    try { parseContact({ ...contact, email: 'secret-not-an-email' }); } catch (e) { expect((e as Error).message).not.toContain('secret'); }
+  });
+  test('non-string fields are rejected', () => {
+    expect(() => parseContact({ ...contact, name: 5 })).toThrow();
+    expect(() => parseContact(null)).toThrow();
+  });
+});
+
+describe('placeOrder', () => {
+  test('creates a Pending order with server prices, subtracts stock, numbers per store and empties the cart', async () => {
+    await addToCart(acct(), 'st-a', 'p1', 2);
+    await addToCart(acct(), 'st-a', 'p2', 3);
+    const { number } = await placeOrder('acc-1', 'st-a', contact);
+    expect(number).toBe(1);
+    expect(db.orders).toEqual([expect.objectContaining({ storeId: 'st-a', accountId: 'acc-1', number: 1, status: 'PENDING', assetCode: 'XLM', ...contact })]);
+    expect(db.orders[0].total.toString()).toBe('5.3');
+    expect(db.orderItems.map((i) => [i.name, i.unitPrice.toString(), i.quantity])).toEqual([['P-p1', '2.5', 2], ['P-p2', '0.1', 3]]);
+    expect([stock('p1'), stock('p2')]).toEqual([3, 0]);
+    expect(db.carts).toHaveLength(0);
+  });
+  test('order numbers continue per store', async () => {
+    await addToCart(acct(), 'st-a', 'p1', 1);
+    await placeOrder('acc-1', 'st-a', contact);
+    await addToCart(acct(), 'st-a', 'p1', 1);
+    expect((await placeOrder('acc-1', 'st-a', contact)).number).toBe(2);
+    expect(db.stores.find((s) => s.id === 'st-b')!.orderCounter).toBe(0);
+  });
+  test('an empty cart is a 400 and creates nothing', async () => {
+    await expect(placeOrder('acc-1', 'st-a', contact)).rejects.toMatchObject({ status: 400 });
+    expect(db.orders).toHaveLength(0);
+  });
+  test('a mixed-asset cart is a 409', async () => {
+    await addToCart(acct(), 'st-a', 'p1', 1);
+    db.products.push(product('usd', { priceAssetCode: 'USDC' }));
+    db.cartItems.push({ id: 'x', cartId: db.carts[0].id, productId: 'usd', quantity: 1 });
+    await expect(placeOrder('acc-1', 'st-a', contact)).rejects.toMatchObject({ status: 409 });
+    expect(db.orders).toHaveLength(0);
+    expect(stock('p1')).toBe(5);
+  });
+  test('stock that fell since adding is a 409 with an issue, and stock is unchanged', async () => {
+    await addToCart(acct(), 'st-a', 'p1', 4);
+    db.products.find((p) => p.id === 'p1')!.inventory = 2;
+    const error = await placeOrder('acc-1', 'st-a', contact).catch((e) => e);
+    expect(error).toBeInstanceOf(CheckoutConflict);
+    expect(error.status).toBe(409);
+    expect(error.issues).toEqual([expect.objectContaining({ productId: 'p1', code: 'insufficient-stock' })]);
+    expect(stock('p1')).toBe(2);
+    expect(db.orders).toHaveLength(0);
+    expect(db.carts).toHaveLength(1);
+  });
+  test('a deleted product is a 409', async () => {
+    await addToCart(acct(), 'st-a', 'p1', 1);
+    db.products.splice(db.products.findIndex((p) => p.id === 'p1'), 1);
+    await expect(placeOrder('acc-1', 'st-a', contact)).rejects.toMatchObject({ status: 409 });
+    expect(db.orders).toHaveLength(0);
+  });
+  test('when a later line loses a stock race, earlier lines stock changes roll back', async () => {
+    await addToCart(acct(), 'st-a', 'p1', 2);
+    await addToCart(acct(), 'st-a', 'p2', 2);
+    // Simulate a rival taking p2 between pricing and the stock update.
+    const real = db.prisma.product.updateMany;
+    db.prisma.product.updateMany = async (args: unknown) => {
+      const w = (args as { where: { id: string } }).where;
+      if (w.id === 'p2') return { count: 0 };
+      return real(args as never);
+    };
+    await expect(placeOrder('acc-1', 'st-a', contact)).rejects.toMatchObject({ status: 409 });
+    expect([stock('p1'), stock('p2')]).toEqual([5, 3]);
+    expect(db.orders).toHaveLength(0);
+    expect(db.stores.find((s) => s.id === 'st-a')!.orderCounter).toBe(0);
+  });
+});
+
+describe('getOrderView', () => {
+  test('returns the order with formatted amounts and plain contact details', async () => {
+    await addToCart(acct(), 'st-a', 'p1', 2);
+    const { number } = await placeOrder('acc-1', 'st-a', { ...contact, name: '<b>Ann</b>' });
+    expect(await getOrderView('acc-1', 'st-a', number)).toMatchObject({
+      number: 1, status: 'PENDING', assetCode: 'XLM', total: '5.00', name: '<b>Ann</b>', email: contact.email,
+      items: [{ name: 'P-p1', unitPrice: '2.50', quantity: 2, lineTotal: '5.00' }],
+    });
+  });
+  test('is null for another account, another store or an unknown number', async () => {
+    await addToCart(acct(), 'st-a', 'p1', 1);
+    await placeOrder('acc-1', 'st-a', contact);
+    expect(await getOrderView('acc-2', 'st-a', 1)).toBeNull();
+    expect(await getOrderView('acc-1', 'st-b', 1)).toBeNull();
+    expect(await getOrderView('acc-1', 'st-a', 99)).toBeNull();
+  });
+});

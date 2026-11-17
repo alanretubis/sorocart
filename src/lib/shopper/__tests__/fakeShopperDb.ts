@@ -4,17 +4,83 @@ type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-exp
 
 export function createFakeShopperDb() {
   const stores: Row[] = [
-    { id: 'st-a', publicKey: 'GA', publishedAt: new Date() },
-    { id: 'st-b', publicKey: 'GB', publishedAt: new Date() },
-    { id: 'st-draft', publicKey: 'GD', publishedAt: null },
+    { id: 'st-a', publicKey: 'GA', publishedAt: new Date(), orderCounter: 0 },
+    { id: 'st-b', publicKey: 'GB', publishedAt: new Date(), orderCounter: 0 },
+    { id: 'st-draft', publicKey: 'GD', publishedAt: null, orderCounter: 0 },
   ];
   const states = new Map<string, Row>();
   const accounts: Row[] = [];
   const sessions = new Map<string, Row>();
+  const products: Row[] = [];
+  const carts: Row[] = [];
+  const cartItems: Row[] = [];
+  const orders: Row[] = [];
+  const orderItems: Row[] = [];
   let n = 0;
   const pick = (row: Row | undefined, select?: Row) => (row && select ? Object.fromEntries(Object.keys(select).map((k) => [k, row[k]])) : row ?? null);
 
+  const withItems = (cart: Row | undefined, include?: Row) => (cart && include?.items ? { ...cart, items: cartItems.filter((i) => i.cartId === cart.id) } : cart ?? null);
+  const matches = (c: Row, where: Row) =>
+    (where.accountId === undefined || c.accountId === where.accountId) && (where.guestHash === undefined || c.guestHash === where.guestHash);
+
   const prisma = {
+    // Rolls the data back if the callback throws, like a real transaction.
+    $transaction: async (fn: (tx: unknown) => unknown) => {
+      const snap = { products: products.map((r) => ({ ...r })), carts: carts.map((r) => ({ ...r })), cartItems: cartItems.map((r) => ({ ...r })), orders: orders.map((r) => ({ ...r })), orderItems: orderItems.map((r) => ({ ...r })), stores: stores.map((r) => ({ ...r })) };
+      try { return await fn(prisma); } catch (error) {
+        const restore = (target: Row[], rows: Row[]) => { target.length = 0; target.push(...rows); };
+        restore(products, snap.products); restore(carts, snap.carts); restore(cartItems, snap.cartItems);
+        restore(orders, snap.orders); restore(orderItems, snap.orderItems); restore(stores, snap.stores);
+        throw error;
+      }
+    },
+    product: {
+      findMany: async ({ where }: Row) => products.filter((p) => p.storeId === where.storeId && (!where.id?.in || where.id.in.includes(p.id))),
+      findFirst: async ({ where }: Row) => products.find((p) => p.id === where.id && p.storeId === where.storeId) ?? null,
+      updateMany: async ({ where, data }: Row) => {
+        const row = products.find((p) => p.id === where.id && p.storeId === where.storeId && (where.inventory?.gte === undefined || p.inventory >= where.inventory.gte));
+        if (!row) return { count: 0 };
+        row.inventory -= data.inventory.decrement;
+        return { count: 1 };
+      },
+    },
+    order: {
+      create: async ({ data }: Row) => {
+        const { items, ...rest } = data;
+        const row = { id: `ord-${++n}`, status: 'PENDING', createdAt: new Date(), ...rest };
+        orders.push(row);
+        for (const item of items.create) orderItems.push({ id: `oi-${++n}`, orderId: row.id, ...item });
+        return row;
+      },
+      findFirst: async ({ where, include }: Row) => {
+        const row = orders.find((o) => o.storeId === where.storeId && o.accountId === where.accountId && o.number === where.number);
+        return row ? { ...row, items: include?.items ? orderItems.filter((i) => i.orderId === row.id) : undefined } : null;
+      },
+    },
+    cart: {
+      findUnique: async ({ where, include }: Row) => withItems(carts.find((c) => matches(c, where)), include),
+      create: async ({ data, include }: Row) => { const row = { id: `cart-${++n}`, updatedAt: new Date(), ...data }; carts.push(row); return withItems(row, include); },
+      update: async ({ where, data }: Row) => { const row = carts.find((c) => c.id === where.id)!; Object.assign(row, { updatedAt: new Date() }, data); return row; },
+      findMany: async ({ where, take }: Row) => carts.filter((c) => c.updatedAt < where.updatedAt.lt).slice(0, take ?? 1000).map((c) => ({ id: c.id })),
+      deleteMany: async ({ where }: Row) => {
+        const ids: string[] = where.id?.in ?? [where.id];
+        let count = 0;
+        for (const id of ids) {
+          const at = carts.findIndex((c) => c.id === id);
+          if (at === -1) continue;
+          carts.splice(at, 1); count++;
+          for (let i = cartItems.length - 1; i >= 0; i--) if (cartItems[i].cartId === id) cartItems.splice(i, 1);
+        }
+        return { count };
+      },
+      delete: async ({ where }: Row) => { await prisma.cart.deleteMany({ where: { id: where.id } }); return {}; },
+    },
+    cartItem: {
+      findUnique: async ({ where }: Row) => cartItems.find((i) => i.cartId === where.cartId_productId.cartId && i.productId === where.cartId_productId.productId) ?? null,
+      create: async ({ data }: Row) => { const row = { id: `ci-${++n}`, ...data }; cartItems.push(row); return row; },
+      update: async ({ where, data }: Row) => { const row = cartItems.find((i) => i.id === where.id)!; Object.assign(row, data); return row; },
+      delete: async ({ where }: Row) => { const at = cartItems.findIndex((i) => i.id === where.id); if (at !== -1) cartItems.splice(at, 1); return {}; },
+    },
     store: {
       findFirst: async ({ where }: Row) => {
         const hit = stores.find((s) => s.publicKey === where.user.publicKey && (!where.publishedAt || s.publishedAt !== null));
@@ -23,6 +89,11 @@ export function createFakeShopperDb() {
       findUnique: async ({ where }: Row) => {
         const hit = stores.find((s) => s.id === where.id);
         return hit ? { user: { publicKey: hit.publicKey } } : null;
+      },
+      update: async ({ where, data }: Row) => {
+        const hit = stores.find((s) => s.id === where.id)!;
+        hit.orderCounter += data.orderCounter.increment;
+        return { orderCounter: hit.orderCounter };
       },
     },
     oAuthState: {
@@ -61,7 +132,7 @@ export function createFakeShopperDb() {
       deleteMany: async ({ where }: Row) => ({ count: sessions.delete(where.tokenHash) ? 1 : 0 }),
     },
   };
-  return { prisma, stores, states, accounts, sessions };
+  return { prisma, stores, states, accounts, sessions, products, carts, cartItems, orders, orderItems };
 }
 
 export type FakeShopperDb = ReturnType<typeof createFakeShopperDb>;

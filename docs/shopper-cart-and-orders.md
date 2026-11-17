@@ -1,0 +1,51 @@
+# Shopper cart and checkout
+
+Implementation: `feature/cart-checkout` (slice 2 of 3). Design: [shopper sign-in, cart and orders](superpowers/specs/2026-11-17-shopper-sign-in-cart-orders-design.md). Plan: [cart and checkout plan](superpowers/plans/2026-11-17-cart-and-checkout.md). Sign-in is described in [shopper authentication](shopper-authentication.md). The owner's Orders list is slice 3; payment is a later phase.
+
+## What shoppers can do
+
+- Add products to a cart on a live store page ("Add to cart" on product cards), as a guest or signed in. The header shows "Cart (n)".
+- View and edit the cart at `/store/{publicKey}/cart`, and check out at `/store/{publicKey}/checkout`, which needs Google sign-in and asks for name, email, phone and delivery address.
+- See the order at `/store/{publicKey}/order/{number}`: "Order #N placed", status Pending, the lines, the total and the details they gave. Payment is not collected: the page says so.
+- None of these controls appear in the builder canvas or the owner preview.
+
+## Cart storage
+
+- A **guest cart** is found by an opaque `sorocart-cart` cookie (HttpOnly, SameSite Lax, 30 days, `__Host-` prefix on HTTPS). Only the token's SHA-256 is stored. A cookie that matches no cart is ignored and a fresh cart gets a fresh token.
+- A **signed-in shopper** has one cart per account. The next time the cart is read or changed with a guest cookie present, the guest cart merges into the account cart (quantities add and cap at stock; a second merge does nothing) and the cookie is cleared. Because the cart is on the server, it follows the shopper to another device after Google sign-in.
+- A shopper signed in to another store counts as a guest here.
+- Limits: 1–99 per line, never above stock when adding; at most 50 lines; one asset (`priceAssetCode`) per cart. Lowering a quantity is always allowed, so a shopper can step down to what is left. Carts untouched for 30 days are removed by bounded cleanup on cart writes.
+
+## Prices and money
+
+The server prices every cart from current product rows. Anything price-like in a request body is ignored. Each product's float price is converted once (rounded half up to 7 decimal places, Stellar's precision) to an exact decimal, and lines and totals are summed as decimals. Order and line amounts are `Decimal(20,7)`; amounts reach the browser as strings with at least two decimals. Moving `Product.priceAmount` itself from float to decimal is a separate follow-up migration that needs the owner's approval.
+
+The cart view flags problems: a product no longer available (`missing`), `out-of-stock`, `insufficient-stock` and `mixed-assets`. Checkout is withheld while any exists.
+
+## Checkout
+
+`POST /api/shopper/checkout` needs a shopper session for that store. Only `store`, `name`, `email`, `phone` and `address` are read. Limits: name 1–100, email valid and at most 254, phone 7–20 characters of digits, spaces and `+-()`, address 5–500. Error messages name the field and never repeat what was typed.
+
+It runs in one database transaction: re-price the cart; refuse an empty cart (400), mixed assets or any flagged line (409 with the issues); for each line subtract stock with a conditional update (`inventory >= quantity`), so two shoppers racing for the last unit cannot both succeed; take the next number for the store (`Store.orderCounter`, so numbers run 1, 2, 3 per store); create the `Order` (status `PENDING`) and `OrderItem` snapshots (name, unit price, asset, quantity); delete the cart. Any failure rolls everything back.
+
+## Orders and privacy
+
+- Order status is `PENDING`, `FULFILLED` or `CANCELLED`; only `PENDING` is created in this slice. Pending orders hold their stock until the owner's Cancel arrives in slice 3.
+- `GET /api/shopper/orders/{number}` returns an order only to the account that placed it, on the store it was placed on. Another shopper's order, another store's order and an unknown number all return 404.
+- Name, email, phone and address appear only in that response and the confirmation page, as plain text, and never in URLs, logs or published snapshots. They are not yet shown to the store's owner (slice 3).
+- All `/api/shopper/*` responses are `private, no-store` and network-only in the service worker; the cart, checkout and order pages are too.
+- The page addresses `cart`, `checkout` and `order` are reserved slugs: a new page cannot take them, and a stored page with one of those slugs fails validation until renamed.
+
+## Database
+
+The slice adds `Cart`, `CartItem`, `Order`, `OrderItem`, the `OrderStatus` enum and `Store.orderCounter`. Apply them with an explicitly authorized `prisma db push` per target database (the test database is synced by `scripts/test-db.sh`). Do not push to the development or production database without the owner's approval.
+
+## Tests
+
+Unit tests cover money and pricing, cart storage and merge, checkout and order views, the routes, the cart hook, the product card, the pages and the sign-in control. Browser tests (`shopper-cart.spec.ts`, `shopper-checkout.spec.ts`, plus cases in `shopper-caching.spec.ts`) use the fake Google server and cover guest and signed-in carts, the cross-device cart, stock limits, price and stock changes and deleted products after adding, checkout and its validation, a real two-shopper race for the last unit against Postgres, order isolation between shoppers and stores, tampered request bodies, markup in contact details, accessibility in light and dark, overflow at phone width and service-worker caching.
+
+## Known gaps
+
+- No payment is collected; "Pending" means placed.
+- Personal data deletion and a privacy notice are still to do, and no shared rate limiter protects cart and checkout writes.
+- Owners cannot yet see or manage orders (slice 3).

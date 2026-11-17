@@ -26,6 +26,10 @@ export async function deleteOwner(publicKey: string): Promise<void> {
   await prisma.$transaction([
     // Shopper rows go first: the account's store relation restricts store deletes.
     prisma.oAuthState.deleteMany({ where: { storeId: store?.id ?? '' } }),
+    prisma.orderItem.deleteMany({ where: { order: { store: { user: { publicKey } } } } }),
+    prisma.order.deleteMany({ where: { store: { user: { publicKey } } } }),
+    prisma.cartItem.deleteMany({ where: { cart: { store: { user: { publicKey } } } } }),
+    prisma.cart.deleteMany({ where: { store: { user: { publicKey } } } }),
     prisma.shopperSession.deleteMany({ where: { account: { store: { user: { publicKey } } } } }),
     prisma.shopperAccount.deleteMany({ where: { store: { user: { publicKey } } } }),
     prisma.walletChallenge.deleteMany({ where: { publicKey } }),
@@ -42,15 +46,17 @@ export async function deleteOwner(publicKey: string): Promise<void> {
 /** Number of rows (user, store, products, submissions, subscriptions) that still belong to the owner. */
 export async function ownerRowCount(publicKey: string): Promise<number> {
   const prisma = db();
-  const [users, stores, products, submissions, subscriptions, shoppers] = await Promise.all([
+  const [users, stores, products, submissions, subscriptions, shoppers, orders, carts] = await Promise.all([
     prisma.user.count({ where: { publicKey } }),
     prisma.store.count({ where: { user: { publicKey } } }),
     prisma.product.count({ where: { store: { user: { publicKey } } } }),
     prisma.contactSubmission.count({ where: { store: { user: { publicKey } } } }),
     prisma.newsletterSubscription.count({ where: { store: { user: { publicKey } } } }),
     prisma.shopperAccount.count({ where: { store: { user: { publicKey } } } }),
+    prisma.order.count({ where: { store: { user: { publicKey } } } }),
+    prisma.cart.count({ where: { store: { user: { publicKey } } } }),
   ]);
-  return users + stores + products + submissions + subscriptions + shoppers;
+  return users + stores + products + submissions + subscriptions + shoppers + orders + carts;
 }
 
 /** Number of newsletter subscriptions stored for the owner's store. */
@@ -66,6 +72,16 @@ export async function leakedTestUsers(): Promise<number> {
 /** Number of shopper accounts on the owner's store. */
 export async function shopperAccountCount(publicKey: string): Promise<number> {
   return db().shopperAccount.count({ where: { store: { user: { publicKey } } } });
+}
+
+/** Stock left on a product, read straight from the database. */
+export async function productInventory(productId: string): Promise<number> {
+  return (await db().product.findUniqueOrThrow({ where: { id: productId }, select: { inventory: true } })).inventory;
+}
+
+/** Number of orders on the owner's store. */
+export async function orderCount(publicKey: string): Promise<number> {
+  return db().order.count({ where: { store: { user: { publicKey } } } });
 }
 
 /** Simulate expiry only in the guarded browser-test database. */

@@ -35,6 +35,10 @@ model Store {
   contactSubmissions ContactSubmission[]
   newsletterSubscriptions NewsletterSubscription[]
   shopperAccounts ShopperAccount[]
+  carts           Cart[]
+  orders          Order[]
+  // Last order number issued on this store; orders are numbered 1, 2, 3 per store.
+  orderCounter    Int      @default(0)
 }
 
 model Product {
@@ -109,6 +113,8 @@ model ShopperAccount {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   sessions  ShopperSession[]
+  cart      Cart?
+  orders    Order[]
 
   @@unique([storeId, googleSub])
   @@unique([storeId, email])
@@ -137,4 +143,70 @@ model OAuthState {
   createdAt    DateTime @default(now())
 
   @@index([expiresAt])
+}
+
+// A shopper's cart. A guest cart is found by a hashed cookie token; a signed-in shopper's
+// cart belongs to the account (and a guest cart merges into it).
+model Cart {
+  id        String          @id @default(cuid())
+  storeId   String
+  store     Store           @relation(fields: [storeId], references: [id])
+  accountId String?         @unique
+  account   ShopperAccount? @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  guestHash String?         @unique
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  items     CartItem[]
+
+  @@index([updatedAt])
+}
+
+model CartItem {
+  id        String @id @default(cuid())
+  cartId    String
+  cart      Cart   @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  productId String
+  quantity  Int
+
+  @@unique([cartId, productId])
+}
+
+enum OrderStatus {
+  PENDING
+  FULFILLED
+  CANCELLED
+}
+
+model Order {
+  id        String         @id @default(cuid())
+  storeId   String
+  store     Store          @relation(fields: [storeId], references: [id])
+  accountId String
+  account   ShopperAccount @relation(fields: [accountId], references: [id])
+  number    Int
+  status    OrderStatus    @default(PENDING)
+  assetCode String
+  total     Decimal        @db.Decimal(20, 7)
+  name      String
+  email     String
+  phone     String
+  address   String
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  items     OrderItem[]
+
+  @@unique([storeId, number])
+  @@index([accountId])
+}
+
+// A snapshot of what was bought, so later product edits or deletes never change an order.
+model OrderItem {
+  id        String  @id @default(cuid())
+  orderId   String
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId String?
+  name      String
+  unitPrice Decimal @db.Decimal(20, 7)
+  assetCode String
+  quantity  Int
 }

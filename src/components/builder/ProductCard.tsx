@@ -1,10 +1,16 @@
+'use client';
+
 import React from 'react';
 import { ProductDTO } from '@/types/product';
 import { validSalePrice } from '@/lib/productCollections';
+import { useCart } from '@/hooks/useCart';
+import { Button } from '@/components/ui/button';
 
 const amount = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 7, useGrouping: false });
 
 export const ProductCard = ({ product }: { product: ProductDTO }) => {
+  // Only on a live store page: the builder canvas and the owner preview have no cart.
+  const cart = useCart();
   const [whole, fraction = '00'] = amount(product.priceAmount).split('.');
   // Guards legacy or hand-edited rows: only a finite amount above the price is a sale.
   const was = validSalePrice(product);
@@ -42,6 +48,21 @@ export const ProductCard = ({ product }: { product: ProductDTO }) => {
         <span className="mt-1 text-sm text-[#b12704]">Only {product.inventory} left in stock</span>
       ) : (
         <span className="mt-1 text-sm text-[#007600]">In stock</span>
+      )}
+      {cart && product.inventory > 0 && (
+        <Button
+          type="button"
+          size="sm"
+          className="mt-3 self-start"
+          aria-label={`Add to cart: ${product.name}`}
+          disabled={cart.busyId === product.id}
+          onClick={() => { void cart.add(product.id); }}
+        >
+          Add to cart
+        </Button>
+      )}
+      {cart?.error && cart.errorProductId === product.id && (
+        <p role="alert" className="mt-1 text-xs text-[#b12704]">{cart.error}</p>
       )}
     </div>
   );

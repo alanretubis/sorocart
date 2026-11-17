@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from './fixtures';
 import { fakeGoogle } from './helpers/fakeGoogle';
 import { hero, ordered } from './helpers/blocks';
+import { addToCartButton, newIdentity, publishShop, signInShopper } from './helpers/shopper';
 
 // Shopper data (who is signed in, their email) must never be answered from a service-worker cache,
 // under any spelling of the address. Same approach as the owner checks in wallet-ownership.spec.ts.
@@ -37,6 +38,48 @@ test('shopper session responses are never cached by the service worker', async (
     const cached = await page.evaluate(async () => {
       const keys = await Promise.all((await caches.keys()).map(async (name) => (await (await caches.open(name)).keys()).map((r) => new URL(r.url).pathname)));
       return keys.flat().filter((p) => /^\/*api\/shopper/.test(p));
+    });
+    expect(cached).toEqual([]);
+  } finally { await context.setOffline(false); await context.close(); }
+});
+
+// Cart contents and orders carry personal details (names, addresses), so neither the API nor the
+// cart, checkout and order pages may be served from a service-worker cache.
+test('cart and order responses and pages are never cached by the service worker', async ({ owner, browser, baseURL }) => {
+  const { api, publicKey } = owner;
+  await publishShop(api, [{ name: 'Probe Mug', priceAmount: 2.5, inventory: 5 }]);
+  const context = await browser.newContext({ baseURL, serviceWorkers: 'allow' });
+  try {
+    const page = await context.newPage();
+    await page.goto(`/store/${publicKey}`);
+    await addToCartButton(page, 'Probe Mug').click();
+    await expect(page.getByRole('link', { name: 'Cart (1)' })).toBeVisible();
+    await signInShopper(page, newIdentity('Cache Probe'));
+    const origin = new URL(page.url()).origin;
+    const placed = await page.request.post('/api/shopper/checkout', {
+      headers: { Origin: origin }, data: { store: publicKey, name: 'Cache Probe', email: 'c@example.com', phone: '+63 917 123 4567', address: '1 Secret Lane, Cebu' },
+    });
+    expect(placed.status()).toBe(201);
+    await page.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; });
+    for (const path of ['cart', 'checkout', 'order/1']) {
+      await page.goto(`/store/${publicKey}/${path}`);
+      await expect(page.getByRole('group', { name: 'Shopper account' })).toBeVisible();
+    }
+    await expect(page.getByText('1 Secret Lane, Cebu')).toBeVisible();
+
+    const urls = [`/api/shopper/cart?store=${publicKey}`, `/api/shopper/cart/?store=${publicKey}`, `/api/shopper/orders/1?store=${publicKey}`, `/api/shopper/orders/1/?store=${publicKey}`];
+    const online = await page.evaluate(async (list) => Promise.all(list.map(async (url) => { const r = await fetch(url); return [r.status, r.headers.get('cache-control')]; })), urls);
+    expect(online.map(([s]) => s)).toEqual([200, 200, 200, 200]);
+    expect(online.map(([, c]) => c)).toEqual(Array(4).fill('private, no-store'));
+
+    await context.setOffline(true);
+    const offline = await page.evaluate(async (list) => Promise.all(list.map(async (url) => {
+      try { const r = await fetch(url); return { status: r.status, body: (await r.text()).includes('Secret Lane') }; } catch { return { status: 0, body: false }; }
+    })), urls);
+    expect(offline.filter((r) => r.status !== 0 || r.body)).toEqual([]);
+    const cached = await page.evaluate(async () => {
+      const keys = await Promise.all((await caches.keys()).map(async (name) => (await (await caches.open(name)).keys()).map((r) => new URL(r.url).pathname)));
+      return keys.flat().filter((p) => /^\/*api\/shopper/.test(p) || /^\/store\/[^/]+\/(cart|checkout|order)(\/|$)/.test(p));
     });
     expect(cached).toEqual([]);
   } finally { await context.setOffline(false); await context.close(); }

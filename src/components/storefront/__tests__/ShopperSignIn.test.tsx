@@ -2,8 +2,11 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ShopperSignIn } from '@/components/storefront/ShopperSignIn';
 import { useShopper } from '@/hooks/useShopper';
+import { useCart } from '@/hooks/useCart';
 
 jest.mock('@/hooks/useShopper');
+jest.mock('@/hooks/useCart');
+beforeEach(() => { (useCart as jest.Mock).mockReturnValue(null); });
 const hook = (over: Partial<ReturnType<typeof useShopper>>) =>
   (useShopper as jest.Mock).mockReturnValue({ status: 'signedOut', account: null, error: null, signIn: jest.fn(), signOut: jest.fn(), ...over });
 
@@ -47,4 +50,14 @@ test('an error shows in an alert', () => {
   hook({ error: "Google sign-in didn't work. Please try again." });
   render(<ShopperSignIn publicKey="GABC" />);
   expect(screen.getByRole('alert')).toHaveTextContent("Google sign-in didn't work. Please try again.");
+});
+
+test('inside a cart provider it links to the cart with the item count, and without one it shows no cart link', () => {
+  hook({});
+  const { unmount } = render(<ShopperSignIn publicKey="GABC" />);
+  expect(screen.queryByRole('link', { name: /Cart/ })).not.toBeInTheDocument();
+  unmount();
+  (useCart as jest.Mock).mockReturnValue({ itemCount: 3 });
+  render(<ShopperSignIn publicKey="GABC" />);
+  expect(screen.getByRole('link', { name: 'Cart (3)' })).toHaveAttribute('href', '/store/GABC/cart');
 });

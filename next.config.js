@@ -16,7 +16,7 @@ const withPWA = require('next-pwa')({
         return path === '/' || path === '/api/auth' || path.startsWith('/api/auth/') ||
           path === '/api/shopper' || path.startsWith('/api/shopper/') ||
           ['/api/store/layout', '/api/store/contact', '/api/store/newsletter'].includes(path) ||
-          /^\/store\/[^/]+\/preview(?:\/|$)/.test(path);
+          /^\/store\/[^/]+\/(?:preview|cart|checkout|order)(?:\/|$)/.test(path);
       },
       handler: 'NetworkOnly',
       method: 'GET',
@@ -35,7 +35,7 @@ const withPWA = require('next-pwa')({
 const nextConfig = {
   reactStrictMode: true,
   async headers() {
-    return ['/', '/store/:publicKey/preview/:path*', '/api/auth/:path*', '/api/shopper/:path*', '/api/store/layout', '/api/store/contact', '/api/store/newsletter'].map((source) => ({
+    return ['/', '/store/:publicKey/preview/:path*', '/store/:publicKey/cart', '/store/:publicKey/checkout', '/store/:publicKey/order/:number', '/api/auth/:path*', '/api/shopper/:path*', '/api/store/layout', '/api/store/contact', '/api/store/newsletter'].map((source) => ({
       source, headers: [{ key: 'Cache-Control', value: 'private, no-store' }],
     }));
   },

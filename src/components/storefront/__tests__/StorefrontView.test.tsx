@@ -150,7 +150,19 @@ test('the public page offers shopper sign-in, and the owner preview does not', a
   const { unmount } = renderView({});
   expect(await screen.findByRole('button', { name: 'Sign in with Google' })).toBeInTheDocument();
   unmount();
+  (global.fetch as jest.Mock).mockClear(); // the live page reads the session and the cart
   renderView({ preview: true });
   expect(screen.queryByRole('button', { name: 'Sign in with Google' })).not.toBeInTheDocument();
-  expect(global.fetch).toHaveBeenCalledTimes(1);
+  expect(global.fetch).not.toHaveBeenCalled();
+});
+
+test('custom content replaces the page content and the empty-store message', () => {
+  render(
+    <StorefrontView
+      components={[]} theme={DEFAULT_THEME} publicKey="GABC" products={[]} productsLoading={false} pages={[]} basePath="/store/GABC"
+      pageNotFound={false} activeSlug={null} navigation={null} custom={<p>Custom body</p>}
+    />,
+  );
+  expect(screen.getByText('Custom body')).toBeInTheDocument();
+  expect(screen.queryByText("This store hasn't been set up yet.")).not.toBeInTheDocument();
 });
