@@ -61,7 +61,9 @@ To ensure stability, features will be developed and merged in the following sequ
 - `feature/bulk-product-editing`: Bulk price/stock updates across multiple products at once in the Product Manager.
 
 ### Phase 8: Transactions
-- `feature/cart-checkout`: Cart state and checkout flow, with new `Order`/`OrderItem` models.
+- `feature/shopper-sign-in`: Google sign-in for shoppers, scoped per store (first slice; design: `docs/superpowers/specs/2026-11-17-shopper-sign-in-cart-orders-design.md`).
+- `feature/cart-checkout`: Server-side cart tied to the signed-in shopper, checkout and new `Order`/`OrderItem` models (depends on `shopper-sign-in`).
+- `feature/owner-orders`: Owner Orders list in the builder with Mark fulfilled and Cancel (depends on `cart-checkout`).
 - `feature/stellar-payment`: Stellar-asset payment at checkout via the existing Freighter wallet integration (depends on `cart-checkout`). Design below.
 - `feature/discount-codes`: Discount/coupon codes applied at checkout (depends on `cart-checkout`; inert without it).
 
