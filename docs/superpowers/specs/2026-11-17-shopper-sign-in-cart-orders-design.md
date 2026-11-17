@@ -1,6 +1,6 @@
 # Shopper sign-in, server cart and orders: design
 
-Status: proposed, awaiting owner approval. Nothing is built. Roadmap home: Phase 8 in [git-strategy.md](../../git-strategy.md). Payment is a separate later design (see "Stellar payment design" in the same file).
+Status: approved by the owner on 2026-11-17. Nothing is built yet. Roadmap home: Phase 8 in [git-strategy.md](../../git-strategy.md). Payment is a separate later design (see "Stellar payment design" in the same file).
 
 ## Intent
 
@@ -69,7 +69,7 @@ Each ships and is tested on its own. Slice 2 depends on 1, slice 3 on 2.
 - `Cart`: `id`, `storeId`, optional `accountId`, optional guest token hash, `updatedAt`. `CartItem`: `cartId`, `productId`, `quantity`; unique on `(cartId, productId)`.
 - `Order`: `id`, `storeId`, `accountId`, per-store sequential `number`, `status` (PENDING, FULFILLED, CANCELLED), `assetCode`, `total`, shopper `name`, `email`, `phone`, `address`, timestamps.
 - `OrderItem`: `orderId`, nullable `productId` (set null if the product is later deleted), copied `name`, `unitPrice`, `assetCode`, `quantity`. The copy keeps old orders correct after product edits.
-- Amounts: order totals and line prices use a fixed-precision decimal (Stellar has 7 decimal places), not floating point. Product prices stay as they are; the server converts when it prices a cart. (Builder's call.)
+- Amounts: `Product.priceAmount` and `compareAtPrice` are currently floating-point (`Float`), which cannot hold many decimal amounts exactly. Orders therefore use exact decimals: order totals and line prices are `Decimal(20,7)` (Stellar has 7 decimal places). When the server prices a cart it converts each product's float price once, rounding to 7 places, then sums in decimals, never in floats. The order copies that unit price, so later product edits never change it. Amounts reach the browser as strings. Moving `Product.priceAmount` itself to `Decimal` is a separate follow-up migration on existing data and needs the owner's explicit approval; it is not part of this phase.
 
 ### Shopper sign-in (Google)
 
@@ -117,4 +117,4 @@ Each ships and is tested on its own. Slice 2 depends on 1, slice 3 on 2.
 
 ## Left to the builder
 
-Exact table and column names, indexes, error wording, the decimal type and rounding rule, how the fake Google server is run, UI layout of cart and checkout, and whether to relax the status-transition rule. Each should be noted in the plan.
+Exact table and column names, indexes, error wording, the rounding rule detail (round half up to 7 places unless a reason is found), how the fake Google server is run, UI layout of cart and checkout, and whether to relax the status-transition rule. Each should be noted in the plan.
