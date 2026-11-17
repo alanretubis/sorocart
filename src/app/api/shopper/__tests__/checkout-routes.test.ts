@@ -63,6 +63,30 @@ test('a valid checkout is a 201 with the number, ignores a tampered price and st
   expect((await view.json()).order).toMatchObject({ number: 1, total: '5.00', status: 'PENDING', name: 'Ann Shopper' });
 });
 
+test('a delivery pin is saved with the order and read back', async () => {
+  const cookie = signIn('acc-1', 'st-a', 'a'.repeat(64));
+  await addToCart({ kind: 'account', accountId: 'acc-1' }, 'st-a', 'p1', 1);
+  const res = await checkout(post({ store: 'GA', ...contact, location: { lat: 10.31234567, lng: 123.8854 } }, cookie));
+  expect(res.status).toBe(201);
+  expect((await (await read('1', 'GA', cookie)).json()).order.location).toEqual({ lat: 10.312346, lng: 123.8854 });
+});
+
+test.each([[{ lat: 91, lng: 0 }], ['here'], [{ lat: 'x', lng: 1 }]])('a bad pin (%p) is a 400 with the spec copy and nothing is created', async (location) => {
+  const cookie = signIn('acc-1', 'st-a', 'a'.repeat(64));
+  await addToCart({ kind: 'account', accountId: 'acc-1' }, 'st-a', 'p1', 1);
+  const res = await checkout(post({ store: 'GA', ...contact, location }, cookie));
+  expect(res.status).toBe(400);
+  expect(await res.json()).toEqual({ error: 'Choose a location on the map again.' });
+  expect(db.orders).toHaveLength(0);
+});
+
+test('no pin (absent or null) is fine', async () => {
+  const cookie = signIn('acc-1', 'st-a', 'a'.repeat(64));
+  await addToCart({ kind: 'account', accountId: 'acc-1' }, 'st-a', 'p1', 1);
+  expect((await checkout(post({ store: 'GA', ...contact, location: null }, cookie))).status).toBe(201);
+  expect((await (await read('1', 'GA', cookie)).json()).order.location).toBeNull();
+});
+
 test('an empty cart is a 400 and a changed cart is a 409 with its issues', async () => {
   const cookie = signIn('acc-1', 'st-a', 'a'.repeat(64));
   expect((await checkout(post({ store: 'GA', ...contact }, cookie))).status).toBe(400);

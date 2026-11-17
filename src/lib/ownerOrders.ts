@@ -5,6 +5,7 @@ import { formatMoney } from '@/lib/money';
 import { payableAsset } from '@/lib/stellar/payment';
 import { paymentsEnabled, usdcIssuer } from '@/lib/stellar/paymentConfig';
 import { settleStoreOrders } from '@/lib/stellar/settle';
+import { type GeoPoint, storedLocation } from '@/lib/shopper/location';
 
 export const MAX_OWNER_ORDERS = 200;
 const MAX_ORDER_NUMBER = 2_147_483_647;
@@ -21,6 +22,7 @@ export interface OwnerOrderView {
   email: string;
   phone: string;
   address: string;
+  location: GeoPoint | null;
   // Payment on the Stellar network: whether this order can be paid there, and how it was settled.
   payable: boolean;
   paymentStatus: 'UNPAID' | 'PAID';
@@ -32,6 +34,7 @@ export interface OwnerOrderView {
 interface OrderRow {
   number: number; status: string; createdAt: Date; assetCode: string; total: Prisma.Decimal | string;
   name: string; email: string; phone: string; address: string;
+  deliveryLat?: Prisma.Decimal | string | null; deliveryLng?: Prisma.Decimal | string | null;
   paymentMemo: string | null; paymentStatus: string; paidAt: Date | null; paidTxHash: string | null;
   items: { name: string; quantity: number; unitPrice: Prisma.Decimal | string }[];
 }
@@ -52,6 +55,7 @@ function toView(order: OrderRow): OwnerOrderView {
     assetCode: order.assetCode,
     total: money(order.total),
     name: order.name, email: order.email, phone: order.phone, address: order.address,
+    location: storedLocation(order.deliveryLat, order.deliveryLng),
     payable: isPayable(order),
     paymentStatus: order.paymentStatus === 'PAID' ? 'PAID' : 'UNPAID',
     paidAt: order.paidAt ? order.paidAt.toISOString() : null,

@@ -209,6 +209,11 @@ model Order {
   paidAt        DateTime?
   paidTxHash    String?        @unique
   paidAmount    Decimal?       @db.Decimal(20, 7)
+  // Further payments of an order already paid (reported through Pay with Freighter); the store refunds them.
+  extraTxHashes String[]       @default([])
+  // An optional delivery pin the shopper dropped at checkout; both set or both null.
+  deliveryLat   Decimal?       @db.Decimal(9, 6)
+  deliveryLng   Decimal?       @db.Decimal(9, 6)
 
   @@unique([storeId, number])
   @@index([accountId])
