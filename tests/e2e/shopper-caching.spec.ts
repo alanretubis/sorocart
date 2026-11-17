@@ -1,0 +1,43 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test } from './fixtures';
+import { fakeGoogle } from './helpers/fakeGoogle';
+import { hero, ordered } from './helpers/blocks';
+
+// Shopper data (who is signed in, their email) must never be answered from a service-worker cache,
+// under any spelling of the address. Same approach as the owner checks in wallet-ownership.spec.ts.
+test('shopper session responses are never cached by the service worker', async ({ owner, browser, baseURL }) => {
+  const { api, publicKey } = owner;
+  await api.saveDraft({ components: ordered([hero('h', 'Shop front')]) });
+  await api.publish();
+  const context = await browser.newContext({ baseURL, serviceWorkers: 'allow' });
+  try {
+    await fakeGoogle.setIdentity(context.request, { sub: `sub-${randomUUID()}`, email: `${randomUUID()}@example.com`, name: 'Cache Probe' });
+    const page = await context.newPage();
+    await page.goto(`/store/${publicKey}`);
+    await page.getByRole('button', { name: 'Sign in with Google' }).click();
+    await expect(page.getByText('Signed in as Cache Probe')).toBeVisible();
+    await page.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; });
+    await page.reload();
+    await expect(page.getByText('Signed in as Cache Probe')).toBeVisible();
+
+    const urls = [`/api/shopper/session?store=${publicKey}`, `/api/shopper/session/?store=${publicKey}`, `/api/shopper/session//?store=${publicKey}`];
+    const online = await page.evaluate(async (list) => Promise.all(list.map(async (url) => {
+      const r = await fetch(url);
+      return { url, status: r.status, cache: r.headers.get('cache-control'), body: (await r.text()).includes('Cache Probe') };
+    })), urls);
+    expect(online.map((r) => [r.status, r.body])).toEqual([[200, true], [200, true], [200, true]]);
+    expect(online[0].cache).toBe('private, no-store');
+
+    await context.setOffline(true);
+    const offline = await page.evaluate(async (list) => Promise.all(list.map(async (url) => {
+      try { const r = await fetch(url); return { url, status: r.status, body: (await r.text()).includes('Cache Probe') }; }
+      catch { return { url, status: 0, body: false }; }
+    })), urls);
+    expect(offline.filter((r) => r.status !== 0 || r.body)).toEqual([]);
+    const cached = await page.evaluate(async () => {
+      const keys = await Promise.all((await caches.keys()).map(async (name) => (await (await caches.open(name)).keys()).map((r) => new URL(r.url).pathname)));
+      return keys.flat().filter((p) => /^\/*api\/shopper/.test(p));
+    });
+    expect(cached).toEqual([]);
+  } finally { await context.setOffline(false); await context.close(); }
+});

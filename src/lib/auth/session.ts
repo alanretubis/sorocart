@@ -27,11 +27,13 @@ export function requireOrigin(request: Request): void {
   if (site && site !== 'same-origin' && site !== 'none') throw new ApiError(403, 'Request origin is not allowed');
 }
 
-export function cookieName(kind: 'session' | 'challenge'): string {
+export type CookieKind = 'session' | 'challenge' | 'shopper' | 'oauth';
+
+export function cookieName(kind: CookieKind): string {
   return `${appOrigin().startsWith('https:') ? '__Host-' : ''}sorocart-${kind}`;
 }
 
-export function readCookie(request: Request, kind: 'session' | 'challenge'): string | null {
+export function readCookie(request: Request, kind: CookieKind): string | null {
   const name = cookieName(kind);
   const parts = (request.headers.get('cookie') ?? '').split(';').map((s) => s.trim());
   const matches = parts.filter((s) => s.startsWith(`${name}=`));
@@ -40,9 +42,10 @@ export function readCookie(request: Request, kind: 'session' | 'challenge'): str
   return /^[a-f0-9]{64}$/.test(value) ? value : null;
 }
 
-export function setAuthCookie(response: NextResponse, kind: 'session' | 'challenge', value: string, maxAge: number) {
+// Shopper cookies use 'lax': the return from Google is a top-level navigation, which 'strict' would drop.
+export function setAuthCookie(response: NextResponse, kind: CookieKind, value: string, maxAge: number, sameSite: 'strict' | 'lax' = 'strict') {
   response.cookies.set(cookieName(kind), value, {
-    httpOnly: true, secure: appOrigin().startsWith('https:'), sameSite: 'strict', path: '/', maxAge,
+    httpOnly: true, secure: appOrigin().startsWith('https:'), sameSite, path: '/', maxAge,
   });
 }
 

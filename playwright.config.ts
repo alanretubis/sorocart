@@ -35,12 +35,26 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
-    command: `npx next build && npx next start -p ${PORT}`,
-    env: { NEXT_DIST_DIR: '.next-e2e', DATABASE_URL: TEST_DATABASE_URL, NEXTAUTH_URL: `http://localhost:${PORT}` },
-    url: `http://localhost:${PORT}`,
-    // Opt-in: a server already on this port may have been built against another database.
-    reuseExistingServer: process.env.E2E_REUSE_SERVER === '1' && !process.env.CI,
-    timeout: 300_000,
-  },
+  webServer: [
+    {
+      // Stands in for Google's OAuth endpoints (shopper sign-in); never started outside the browser tests.
+      command: 'node tests/e2e/helpers/fakeGoogleServer.mjs',
+      url: 'http://localhost:3101/__health',
+      reuseExistingServer: false,
+      timeout: 30_000,
+      stdout: 'ignore',
+    },
+    {
+      command: `npx next build && npx next start -p ${PORT}`,
+      env: {
+        NEXT_DIST_DIR: '.next-e2e', DATABASE_URL: TEST_DATABASE_URL, NEXTAUTH_URL: `http://localhost:${PORT}`,
+        GOOGLE_CLIENT_ID: 'test-client', GOOGLE_CLIENT_SECRET: 'test-secret',
+        GOOGLE_AUTH_URL: 'http://localhost:3101/authorize', GOOGLE_TOKEN_URL: 'http://localhost:3101/token', GOOGLE_ISSUER: 'http://localhost:3101',
+      },
+      url: `http://localhost:${PORT}`,
+      // Opt-in: a server already on this port may have been built against another database.
+      reuseExistingServer: process.env.E2E_REUSE_SERVER === '1' && !process.env.CI,
+      timeout: 300_000,
+    },
+  ],
 });

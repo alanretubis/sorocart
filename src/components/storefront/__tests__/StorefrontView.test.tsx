@@ -4,7 +4,11 @@ import { DEFAULT_THEME } from '@/lib/themePresets';
 import { createComponent } from '@/lib/storeContent';
 import { StoreComponent, StoreNavigation } from '@/types/store';
 
-const renderView = (props: { components?: StoreComponent[]; pageNotFound?: boolean; activeSlug?: string | null }) =>
+beforeEach(() => {
+  global.fetch = jest.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ account: null }) } as Response));
+});
+
+const renderView = (props: { components?: StoreComponent[]; pageNotFound?: boolean; activeSlug?: string | null; preview?: boolean }) =>
   render(
     <StorefrontView
       components={props.components ?? []}
@@ -17,6 +21,7 @@ const renderView = (props: { components?: StoreComponent[]; pageNotFound?: boole
       pageNotFound={props.pageNotFound ?? false}
       activeSlug={props.activeSlug === undefined ? null : props.activeSlug}
       navigation={null}
+      preview={props.preview}
     />,
   );
 
@@ -139,4 +144,13 @@ describe('listing', () => {
     expect(screen.queryByText('Edit this text...')).not.toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Store navigation' })).toBeInTheDocument();
   });
+});
+
+test('the public page offers shopper sign-in, and the owner preview does not', async () => {
+  const { unmount } = renderView({});
+  expect(await screen.findByRole('button', { name: 'Sign in with Google' })).toBeInTheDocument();
+  unmount();
+  renderView({ preview: true });
+  expect(screen.queryByRole('button', { name: 'Sign in with Google' })).not.toBeInTheDocument();
+  expect(global.fetch).toHaveBeenCalledTimes(1);
 });

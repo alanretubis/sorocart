@@ -34,6 +34,7 @@ model Store {
   products    Product[]
   contactSubmissions ContactSubmission[]
   newsletterSubscriptions NewsletterSubscription[]
+  shopperAccounts ShopperAccount[]
 }
 
 model Product {
@@ -93,6 +94,47 @@ model WalletSession {
   publicKey String
   expiresAt DateTime
   createdAt DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
+// A shopper's sign-in identity on one store. The same Google user on two stores has two accounts.
+model ShopperAccount {
+  id        String   @id @default(cuid())
+  storeId   String
+  store     Store    @relation(fields: [storeId], references: [id])
+  googleSub String?
+  email     String
+  name      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  sessions  ShopperSession[]
+
+  @@unique([storeId, googleSub])
+  @@unique([storeId, email])
+}
+
+model ShopperSession {
+  tokenHash String         @id
+  accountId String
+  account   ShopperAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime       @default(now())
+
+  @@index([expiresAt])
+}
+
+// One in-flight Google sign-in; consumed (deleted) when the callback arrives.
+model OAuthState {
+  id           String   @id @default(cuid())
+  storeId      String
+  stateHash    String   @unique
+  nonce        String
+  codeVerifier String
+  returnPath   String
+  browserHash  String
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
 
   @@index([expiresAt])
 }
