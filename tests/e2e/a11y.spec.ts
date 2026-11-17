@@ -4,7 +4,7 @@ import { canvasCell, clickEdit, hero, isDesktop, openBuilder, ordered, textBlock
 import { openStoreSettings, pagesPanel, storePage } from './helpers/builder';
 import { formatViolations, staleExceptions, unexpectedViolations } from './helpers/axe';
 import type { A11yException, ScanPage } from './helpers/axe';
-import { computedStyle, contrastRatio } from './helpers/layout';
+import { computedStyle, contrastRatio, waitForTransitions } from './helpers/layout';
 import { reviewShot } from './helpers/review-shots';
 import { KNOWN_EXCEPTIONS } from './helpers/a11yExceptions';
 import type { StoreApi } from './helpers/store';
@@ -615,7 +615,11 @@ for (const scheme of ['light', 'dark'] as const) {
   test(`landing page in ${scheme} mode`, async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    if (scheme === 'dark') await page.getByRole('button', { name: 'Toggle dark mode' }).click();
+    if (scheme === 'dark') {
+      await page.getByRole('button', { name: 'Toggle dark mode' }).click();
+      // The template cards fade their colours; scanning mid-fade measures light text on a still-light card.
+      await waitForTransitions(page);
+    }
     // Only the existing document-wide viewport exception applies to the landing page.
     const violations = await unexpectedViolations(page, 'builder', KNOWN_EXCEPTIONS.filter((e) => e.scope === 'document'));
     expect(formatViolations(violations)).toEqual([]);

@@ -100,5 +100,10 @@ export function contrastRatio(fg: string, bg: string): number {
 export async function setColorScheme(page: Page, scheme: 'light' | 'dark'): Promise<void> {
   await page.emulateMedia({ colorScheme: scheme });
   await page.evaluate((s) => document.documentElement.classList.toggle('dark', s === 'dark'), scheme);
+  await waitForTransitions(page);
+}
+
+/** Waits for running colour transitions (e.g. after the theme toggle) to finish, so a scan measures final colours. */
+export async function waitForTransitions(page: Page): Promise<void> {
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
 }
