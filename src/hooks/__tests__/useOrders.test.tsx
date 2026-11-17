@@ -4,6 +4,7 @@ import type { OwnerOrderView } from '@/lib/ownerOrders';
 
 const order = (number: number, status: OwnerOrderView['status'] = 'PENDING'): OwnerOrderView => ({
   number, status, createdAt: '2026-11-17T00:00:00.000Z', assetCode: 'XLM', total: '5.00', name: 'Ann', email: 'a@b.co', phone: '+63 917 123 4567', address: '1 St',
+  payable: false, paymentStatus: 'UNPAID', paidAt: null, paidTxHash: null,
   items: [{ name: 'Mug', quantity: 2, unitPrice: '2.50', lineTotal: '5.00' }],
 });
 const json = (status: number, body: unknown) => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) } as Response);

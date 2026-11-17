@@ -39,6 +39,10 @@ model Store {
   orders          Order[]
   // Last order number issued on this store; orders are numbered 1, 2, 3 per store.
   orderCounter    Int      @default(0)
+  // Where payments go; null means the owner's sign-in wallet.
+  paymentAddress     String?
+  // Throttles payment checks against Horizon to one per few seconds per store.
+  lastPaymentCheckAt DateTime?
 }
 
 model Product {
@@ -171,6 +175,11 @@ model CartItem {
   @@unique([cartId, productId])
 }
 
+enum PaymentStatus {
+  UNPAID
+  PAID
+}
+
 enum OrderStatus {
   PENDING
   FULFILLED
@@ -194,6 +203,12 @@ model Order {
   createdAt DateTime       @default(now())
   updatedAt DateTime       @updatedAt
   items     OrderItem[]
+  // Stellar payment: a unique memo the shopper includes, and how the order was settled.
+  paymentMemo   String?        @unique
+  paymentStatus PaymentStatus  @default(UNPAID)
+  paidAt        DateTime?
+  paidTxHash    String?        @unique
+  paidAmount    Decimal?       @db.Decimal(20, 7)
 
   @@unique([storeId, number])
   @@index([accountId])

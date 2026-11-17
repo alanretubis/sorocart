@@ -7,6 +7,8 @@ import { useAuthStore } from '@/store/authStore';
 import { useStellarWallet } from '@/hooks/useStellarWallet';
 import { useAuthHydrated } from '@/hooks/useAuthHydrated';
 import { useOrders } from '@/hooks/useOrders';
+import { usePaymentSettings } from '@/hooks/usePaymentSettings';
+import { PaymentSettingsCard } from '@/components/builder/PaymentSettingsCard';
 import { SiteHeader } from '@/components/site/SiteHeader';
 import type { WalletState } from '@/components/site/WalletButton';
 import { OrdersPanel } from '@/components/builder/OrdersPanel';
@@ -35,6 +37,7 @@ export default function OrdersPage() {
   };
 
   const orders = useOrders(hydrated && isConnected ? publicKey : null);
+  const paymentSettings = usePaymentSettings(hydrated && isConnected ? publicKey : null);
   const header = (
     <SiteHeader wallet={wallet} ready={hydrated} darkMode={darkMode} onToggleDarkMode={() => setDarkMode((d) => !d)} />
   );
@@ -72,10 +75,11 @@ export default function OrdersPage() {
           <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
             <div>
               <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Orders</h1>
-              <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Orders placed in your store. Payment is not collected yet.</p>
+              <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Orders placed in your store.</p>
             </div>
             <Link href="/" className={buttonVariants({ variant: 'outline' })}>Back to builder</Link>
           </div>
+          <PaymentSettingsCard settings={paymentSettings.settings} isLoading={paymentSettings.isLoading} error={paymentSettings.error} onSave={paymentSettings.save} />
           {orders.error && <p role="alert" className="mb-4 text-sm font-medium text-red-700 dark:text-red-400">{orders.error}</p>}
           <OrdersPanel orders={orders.orders} isLoading={orders.isLoading} truncated={orders.truncated} onFulfill={orders.fulfill} onCancel={orders.cancel} />
         </div>

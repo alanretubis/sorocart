@@ -84,6 +84,11 @@ export async function orderCount(publicKey: string): Promise<number> {
   return db().order.count({ where: { store: { user: { publicKey } } } });
 }
 
+/** Removes the payment memo from the owner's orders, as for orders placed before Stellar payments existed. */
+export async function clearPaymentMemos(publicKey: string): Promise<void> {
+  await db().order.updateMany({ where: { store: { user: { publicKey } } }, data: { paymentMemo: null } });
+}
+
 /** Simulate expiry only in the guarded browser-test database. */
 export async function expireOwnerSessions(publicKey: string): Promise<void> {
   await db().walletSession.updateMany({ where: { publicKey }, data: { expiresAt: new Date(0) } });

@@ -46,6 +46,6 @@ Unit tests cover money and pricing, cart storage and merge, checkout and order v
 
 ## Known gaps
 
-- No payment is collected; "Pending" means placed.
+- Orders in XLM or USDC are paid on the Stellar Testnet (see [Stellar payment](stellar-payment.md)); other payment methods are not built yet. "Pending" still means placed, whether or not it is paid.
 - Personal data deletion and a privacy notice are still to do, and no shared rate limiter protects cart and checkout writes.
 - Owners see and manage orders on the Orders page; see [owner orders](owner-orders.md).

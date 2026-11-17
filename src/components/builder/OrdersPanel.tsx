@@ -76,6 +76,19 @@ export function OrdersPanel({ orders, isLoading, truncated, onFulfill, onCancel 
                 <span className={`rounded px-2 py-0.5 text-xs font-semibold ${STATUS_CLASS[order.status]}`}>{STATUS_LABEL[order.status]}</span>
               </div>
               <p className="text-xs text-slate-600">{new Date(order.createdAt).toLocaleString()}</p>
+              <p className="mt-1 text-sm">
+                {order.paymentStatus === 'PAID' ? (
+                  <><span className="rounded bg-green-100 px-2 py-0.5 text-xs font-semibold text-green-900">Paid</span>
+                    {order.paidTxHash && <span className="ml-2 break-all text-xs text-slate-600">{`Transaction ${order.paidTxHash}${order.paidAt ? ` · ${new Date(order.paidAt).toLocaleString()}` : ''}`}</span>}</>
+                ) : order.payable ? (
+                  <span className="rounded bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-800">Unpaid</span>
+                ) : (
+                  <span className="text-xs text-slate-600">Payment arranged with the store.</span>
+                )}
+              </p>
+              {order.status === 'CANCELLED' && order.paymentStatus === 'PAID' && (
+                <p className="mt-1 text-sm font-semibold text-red-700">Cancelled but paid. Refund the shopper.</p>
+              )}
               <ul className="mt-2 text-sm">
                 {order.items.map((i, n) => <li key={n} className="break-words">{`${i.quantity} × ${i.name} — ${i.lineTotal} ${order.assetCode}`}</li>)}
               </ul>
