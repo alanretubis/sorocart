@@ -10,6 +10,7 @@ import { ProductListing } from '@/components/storefront/ProductListing';
 import { ListingSort } from '@/lib/productListing';
 import { StoreNavigation } from '@/components/storefront/StoreNavigation';
 import { ShopperSignIn } from '@/components/storefront/ShopperSignIn';
+import { CartProvider } from '@/hooks/useCart';
 
 interface Props {
   components: StoreComponent[];
@@ -29,9 +30,11 @@ interface Props {
   listing?: { query: string; sort: ListingSort };
   // True in the owner's draft preview: forms show but store nothing.
   preview?: boolean;
+  // Replaces the page content (used by the cart, checkout and order pages).
+  custom?: React.ReactNode;
 }
 
-export function StorefrontView({ components, theme, publicKey, products, productsLoading, pages, basePath, pageNotFound, activeSlug, navigation, listing, preview = false }: Props) {
+function StorefrontFrame({ components, theme, publicKey, products, productsLoading, pages, basePath, pageNotFound, activeSlug, navigation, listing, preview = false, custom }: Props) {
   return (
     <div
       className={`min-h-screen w-full transition-colors duration-300 ${navigation?.style === 'sidebar' ? 'flex flex-col md:flex-row' : ''}`}
@@ -41,7 +44,9 @@ export function StorefrontView({ components, theme, publicKey, products, product
       <div className="flex w-full min-w-0 flex-col" style={{ fontFamily: fontStack(theme) }}>
       <div className="mx-auto w-full max-w-7xl min-w-0 flex-1 break-words p-3 md:p-6">
         {!preview && <ShopperSignIn publicKey={publicKey} />}
-        {listing ? (
+        {custom ? (
+          custom
+        ) : listing ? (
           <ProductListing products={products} isLoading={productsLoading} query={listing.query} sort={listing.sort} basePath={basePath} />
         ) : pageNotFound ? (
           <div className="text-center p-10 text-slate-500">
@@ -78,4 +83,10 @@ export function StorefrontView({ components, theme, publicKey, products, product
       </div>
     </div>
   );
+}
+
+// The cart belongs to the live store only: the owner's preview has no cart and makes no cart request.
+export function StorefrontView(props: Props) {
+  const frame = <StorefrontFrame {...props} />;
+  return props.preview ? frame : <CartProvider publicKey={props.publicKey}>{frame}</CartProvider>;
 }

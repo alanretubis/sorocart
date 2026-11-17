@@ -1,0 +1,81 @@
+import React from 'react';
+import { render, screen, waitFor, act } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { CartProvider, useCart } from '@/hooks/useCart';
+
+const json = (status: number, body: unknown) => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) } as Response);
+const view = (n: number) => ({ lines: n ? [{ productId: 'p1', name: 'Mug', imageUrl: null, unitPrice: '2.50', assetCode: 'XLM', quantity: n, available: 5, lineTotal: '5.00' }] : [], total: n ? '5.00' : null, assetCode: n ? 'XLM' : null, itemCount: n, issues: [] });
+let fetchMock: jest.Mock;
+beforeEach(() => { fetchMock = jest.fn(); global.fetch = fetchMock; });
+
+function Probe() {
+  const cart = useCart();
+  if (!cart) return <p>no provider</p>;
+  return (
+    <div>
+      <p data-testid="count">{cart.itemCount}</p>
+      <p data-testid="busy">{cart.busyId ?? 'none'}</p>
+      {cart.error && <p role="alert">{cart.error}</p>}
+      <button onClick={() => { void cart.add('p1'); }}>add</button>
+      <button onClick={() => { void cart.setQuantity('p1', 0); }}>remove</button>
+    </div>
+  );
+}
+const renderProbe = () => render(<CartProvider publicKey="GABC"><Probe /></CartProvider>);
+
+test('useCart is null outside a provider', () => {
+  render(<Probe />);
+  expect(screen.getByText('no provider')).toBeInTheDocument();
+});
+
+test('the provider loads the cart on mount', async () => {
+  fetchMock.mockImplementationOnce(() => json(200, { cart: view(2) }));
+  renderProbe();
+  await waitFor(() => expect(screen.getByTestId('count')).toHaveTextContent('2'));
+  expect(fetchMock).toHaveBeenCalledWith('/api/shopper/cart?store=GABC');
+});
+
+test('add posts the product with quantity 1 and replaces the cart', async () => {
+  fetchMock.mockImplementationOnce(() => json(200, { cart: view(0) }));
+  renderProbe();
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  fetchMock.mockImplementationOnce(() => json(200, { cart: view(1) }));
+  await userEvent.click(screen.getByText('add'));
+  expect(fetchMock).toHaveBeenLastCalledWith('/api/shopper/cart/items', expect.objectContaining({
+    method: 'POST', body: JSON.stringify({ store: 'GABC', productId: 'p1', quantity: 1 }),
+  }));
+  await waitFor(() => expect(screen.getByTestId('count')).toHaveTextContent('1'));
+});
+
+test('busyId marks the product being changed and clears afterwards', async () => {
+  fetchMock.mockImplementationOnce(() => json(200, { cart: view(0) }));
+  renderProbe();
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  let release!: (r: Response) => void;
+  fetchMock.mockImplementationOnce(() => new Promise((r) => { release = r; }));
+  await userEvent.click(screen.getByText('add'));
+  expect(screen.getByTestId('busy')).toHaveTextContent('p1');
+  await act(async () => { release({ ok: true, status: 200, json: () => Promise.resolve({ cart: view(1) }) } as Response); });
+  await waitFor(() => expect(screen.getByTestId('busy')).toHaveTextContent('none'));
+});
+
+test('a rejected add keeps the cart and shows the server message', async () => {
+  fetchMock.mockImplementationOnce(() => json(200, { cart: view(1) }));
+  renderProbe();
+  await waitFor(() => expect(screen.getByTestId('count')).toHaveTextContent('1'));
+  fetchMock.mockImplementationOnce(() => json(409, { error: 'Only 5 left.' }));
+  await userEvent.click(screen.getByText('add'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Only 5 left.');
+  expect(screen.getByTestId('count')).toHaveTextContent('1');
+});
+
+test('setQuantity PATCHes and a failed load leaves an empty cart', async () => {
+  fetchMock.mockImplementationOnce(() => Promise.reject(new Error('offline')));
+  renderProbe();
+  await waitFor(() => expect(screen.getByTestId('count')).toHaveTextContent('0'));
+  fetchMock.mockImplementationOnce(() => json(200, { cart: view(0) }));
+  await userEvent.click(screen.getByText('remove'));
+  expect(fetchMock).toHaveBeenLastCalledWith('/api/shopper/cart/items', expect.objectContaining({
+    method: 'PATCH', body: JSON.stringify({ store: 'GABC', productId: 'p1', quantity: 0 }),
+  }));
+});

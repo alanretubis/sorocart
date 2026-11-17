@@ -4,7 +4,7 @@ Implementation: `feature/shopper-sign-in`. Design: [shopper sign-in, cart and or
 
 ## What it does
 
-A shopper on a published store can sign in with Google, stay signed in across reloads and visits (30 days), and sign out. This slice only identifies the shopper. The cart and orders build on it in later slices.
+A shopper on a published store can sign in with Google, stay signed in across reloads and visits (30 days), and sign out. This slice only identifies the shopper. The cart and checkout build on it (see [shopper cart and orders](shopper-cart-and-orders.md)); the owner's Orders list comes next.
 
 - **One account per store.** An account is keyed by `(store, Google user)` and `(store, email)`. The same person on two stores has two accounts, and a session for one store reads as signed out on another.
 - **Email linking.** If an account with the same email already exists on the store (for example from a future email sign-in), Google sign-in attaches to it instead of creating a second one.

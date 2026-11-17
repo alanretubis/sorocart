@@ -1,0 +1,74 @@
+'use client';
+
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import type { CartView } from '@/lib/shopper/cart';
+
+export interface CartApi {
+  cart: CartView | null;
+  itemCount: number;
+  add: (productId: string) => Promise<void>;
+  setQuantity: (productId: string, quantity: number) => Promise<void>;
+  refresh: () => Promise<void>;
+  // The last failed change, and the product it was for, so a card shows only its own error.
+  error: string | null;
+  errorProductId: string | null;
+  // The product being changed right now.
+  busyId: string | null;
+}
+
+const CartContext = createContext<CartApi | null>(null);
+
+// Null outside a provider: the builder canvas and the owner preview have no cart controls.
+export const useCart = (): CartApi | null => useContext(CartContext);
+
+const FAILED = "Couldn't update your cart. Please try again.";
+
+export function CartProvider({ publicKey, children }: { publicKey: string; children: React.ReactNode }) {
+  const [cart, setCart] = useState<CartView | null>(null);
+  const [error, setError] = useState<{ message: string; productId: string | null } | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/shopper/cart?store=${encodeURIComponent(publicKey)}`);
+      const data = await res.json();
+      if (data?.cart) setCart(data.cart);
+    } catch {
+      /* the cart stays as it was; the next action retries */
+    }
+  }, [publicKey]);
+
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  const change = useCallback(async (method: 'POST' | 'PATCH', productId: string, quantity: number) => {
+    setBusyId(productId);
+    setError(null);
+    try {
+      const res = await fetch('/api/shopper/cart/items', {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ store: publicKey, productId, quantity }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.cart) setError({ message: typeof data.error === 'string' ? data.error : FAILED, productId });
+      else setCart(data.cart);
+    } catch {
+      setError({ message: FAILED, productId });
+    } finally {
+      setBusyId(null);
+    }
+  }, [publicKey]);
+
+  const value = useMemo<CartApi>(() => ({
+    cart,
+    itemCount: cart?.itemCount ?? 0,
+    add: (productId) => change('POST', productId, 1),
+    setQuantity: (productId, quantity) => change('PATCH', productId, quantity),
+    refresh,
+    error: error?.message ?? null,
+    errorProductId: error?.productId ?? null,
+    busyId,
+  }), [cart, error, busyId, change, refresh]);
+
+  return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
+}
