@@ -26,8 +26,12 @@ const pay = (over: Partial<HorizonPayment> = {}): HorizonPayment => ({
 });
 const findFirst = prisma.order.findFirst as jest.Mock;
 
+// The per-order throttle remembers when each order was last checked; move the clock well past it per test.
+let clock = Date.parse('2026-11-18T00:00:00Z');
 beforeEach(() => {
   jest.resetAllMocks();
+  clock += 60_000;
+  jest.spyOn(Date, 'now').mockImplementation(() => clock);
   Object.assign(process.env, { NEXTAUTH_URL: 'http://localhost:3000', NEXT_PUBLIC_STELLAR_NETWORK: 'testnet', STELLAR_USDC_ISSUER: ISSUER });
   // First lookup: the order by id. Second: another order already holding this hash.
   findFirst.mockImplementation(async (args: { where: Record<string, unknown> }) => ('paidTxHash' in args.where ? null : order()));
@@ -121,4 +125,26 @@ test('payments disabled settles nothing', async () => {
 test('a database failure is reported as not settled, never thrown', async () => {
   findFirst.mockRejectedValue(new Error('db down'));
   await expect(settleOrderWithTransaction('o1', 'st', HASH)).resolves.toBe(false);
+});
+
+test('at most one Horizon check per order every 5 seconds; a throttled call changes nothing', async () => {
+  (fetchTransactionPayments as jest.Mock).mockResolvedValue(null);
+  expect(await settleOrderWithTransaction('o1', 'st', HASH)).toBe(false);
+  expect(await settleOrderWithTransaction('o1', 'st', 'ee'.repeat(32))).toBe(false);
+  expect(fetchTransactionPayments).toHaveBeenCalledTimes(1);
+  clock += 4_999;
+  await settleOrderWithTransaction('o1', 'st', HASH);
+  expect(fetchTransactionPayments).toHaveBeenCalledTimes(1);
+  clock += 1;
+  (fetchTransactionPayments as jest.Mock).mockResolvedValue([pay()]);
+  expect(await settleOrderWithTransaction('o1', 'st', HASH)).toBe(true);
+  expect(fetchTransactionPayments).toHaveBeenCalledTimes(2);
+});
+
+test('the throttle is per order: another order is checked at once', async () => {
+  findFirst.mockImplementation(async (args: { where: Record<string, unknown> }) => ('paidTxHash' in args.where ? null : order({ id: args.where.id })));
+  (fetchTransactionPayments as jest.Mock).mockResolvedValue(null);
+  await settleOrderWithTransaction('o1', 'st', HASH);
+  await settleOrderWithTransaction('o2', 'st', HASH);
+  expect(fetchTransactionPayments).toHaveBeenCalledTimes(2);
 });

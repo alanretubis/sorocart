@@ -155,9 +155,22 @@ test('a submission timeout says not to pay again yet', async () => {
   await fails(view(), 'timeout', "The network didn't confirm the payment in time. Don't pay again yet: this page updates once it arrives.");
 });
 
-test('any other failure is a generic failure', async () => {
-  submitTransaction.mockRejectedValue(new Error('socket hang up'));
+test('a submission whose outcome is unknown (dropped connection, client timeout, 5xx without result codes) is treated as a timeout, never as "nothing was sent"', async () => {
+  for (const error of [new Error('socket hang up'), Object.assign(new Error('timeout of 60000ms exceeded'), { code: 'ECONNABORTED' }), httpError(502), httpError(503), httpError(500)]) {
+    submitTransaction.mockRejectedValueOnce(error);
+    await fails(view(), 'timeout');
+  }
+});
+
+test('a definite rejection without operation codes (a 4xx) is a failure with nothing sent', async () => {
+  submitTransaction.mockRejectedValue(httpError(400, []));
   await fails(view(), 'failed');
+  submitTransaction.mockRejectedValue(Object.assign(httpError(400), { response: { status: 400, data: { extras: { result_codes: { transaction: 'tx_bad_seq' } } } } }));
+  await fails(view(), 'failed');
+});
+
+test('a failure before submitting is a generic failure', async () => {
   (isConnected as jest.Mock).mockRejectedValue(new Error('boom'));
   await fails(view(), 'failed');
+  expect(submitTransaction).not.toHaveBeenCalled();
 });

@@ -30,11 +30,15 @@ const TX_TIMEOUT_SECONDS = 180;
 
 interface HorizonFailure { response?: { status?: number; data?: { extras?: { result_codes?: { transaction?: string; operations?: string[] } } } } }
 
-// Horizon's refusal codes, mapped to what the shopper can do about them.
+// Horizon's refusal codes, mapped to what the shopper can do about them. Only a definite refusal (result
+// codes, or a 4xx) means nothing was sent; anything else (a 5xx, a dropped connection, a client timeout)
+// may have reached the network, so it is treated like a timeout: no second payment is offered.
 function submissionFailure(error: unknown, assetCode: string): FreighterPayError {
   const response = (error as HorizonFailure)?.response;
-  if (response?.status === 504) return fail('timeout');
   const codes = response?.data?.extras?.result_codes;
+  const status = response?.status;
+  const definite = !!codes || (typeof status === 'number' && status >= 400 && status < 500);
+  if (!definite) return fail('timeout');
   const ops = codes?.operations ?? [];
   if (ops.includes('op_underfunded') || codes?.transaction === 'tx_insufficient_balance') return fail('underfunded', assetCode);
   if (ops.includes('op_no_destination')) return fail('no-destination');

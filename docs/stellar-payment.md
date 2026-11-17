@@ -30,7 +30,7 @@ The unpaid panel also has a **Pay with Freighter** button ("Or scan the QR code 
 
 The server treats the hash only as a lookup key: it reads that transaction and its payment operations from Horizon (`/transactions/{hash}` and `/transactions/{hash}/payments`) and settles **only the order named**, with exactly the matching rules above, the same conditional update, and a quick refusal when the hash is already recorded on another order. The answer is the order's payment view, so the panel shows "Payment received. Thank you!" at once. If Horizon has not indexed the transaction yet, or the report fails, the panel says "Payment sent. Waiting for the network to confirm it…" and the normal polling settles it.
 
-The Stellar SDK and the Freighter API are loaded only when the button is pressed. Each failure has a plain message, and none sends anything except a timeout, whose outcome is unknown:
+The Stellar SDK and the Freighter API are loaded only when the button is pressed. Each failure has a plain message. Only a definite refusal says nothing was sent; when the outcome is unknown the shopper is told not to pay again:
 
 | Situation | Message |
 |---|---|
@@ -42,7 +42,7 @@ The Stellar SDK and the Freighter API are loaded only when the button is pressed
 | No USDC trustline | Your Freighter account can't hold USDC yet. Add a USDC trustline, then try again. |
 | Balance too low (`op_underfunded`, `tx_insufficient_balance`) | Your Freighter account doesn't have enough {asset} for this payment and the network fee. |
 | Receiving account missing (`op_no_destination`) | The store's receiving account isn't active yet. Please contact the store. |
-| Submission timed out (504) | The network didn't confirm the payment in time. Don't pay again yet: this page updates once it arrives. (The button is hidden; polling continues.) |
+| Outcome unknown after submitting (a timeout, any 5xx, a dropped connection) | The network didn't confirm the payment in time. Don't pay again yet: this page updates once it arrives. (The button is hidden; polling continues.) |
 | Anything else | The payment didn't go through. Nothing was sent. Try again, or scan the QR code. |
 
 ## Limits and failure behaviour
@@ -80,5 +80,5 @@ Pay with Freighter adds unit tests for the transaction lookup, the one-order set
 ## Known gaps
 
 - No automatic expiry or refunds, no partial payments, and an order is noticed only when someone looks (up to a few seconds after the shopper's panel or the owner's list is open).
-- Mainnet, shopper-data deletion tooling, order notifications and a shared rate limiter remain separate work. The Pay with Freighter report costs at most two Horizon requests and only for the placing shopper's own unpaid order, but it is not rate limited beyond that.
+- Mainnet, shopper-data deletion tooling, order notifications and a shared rate limiter remain separate work. The Pay with Freighter report costs at most two Horizon requests, only for the placing shopper's own unpaid order, and at most once per order every 5 seconds (an in-memory limit per server instance; a throttled report changes nothing and polling still settles the order).
 - Pay with Freighter is desktop Freighter only; phone wallets use the QR code.

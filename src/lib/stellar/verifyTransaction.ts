@@ -4,6 +4,19 @@ import { fetchTransactionPayments } from './horizon';
 import { payableAsset, paymentSettles } from './payment';
 import { paymentsEnabled, usdcIssuer } from './paymentConfig';
 
+const THROTTLE_MS = 5_000;
+// When each order was last checked on Horizon. In memory, so per server instance: it bounds what one
+// shopper can make this server ask Horizon for, but it is not the shared rate limiter (still outstanding).
+const lastCheck = new Map<string, number>();
+function claimCheck(orderId: string): boolean {
+  const now = Date.now();
+  const last = lastCheck.get(orderId);
+  if (last !== undefined && now - last < THROTTLE_MS) return false;
+  if (lastCheck.size > 1000) lastCheck.forEach((t, id) => { if (now - t >= THROTTLE_MS) lastCheck.delete(id); });
+  lastCheck.set(orderId, now);
+  return true;
+}
+
 // The Freighter shortcut: a shopper reports the hash of the transaction they just sent. The hash is only a
 // lookup key; the transaction is read from Horizon and must pass every rule in `paymentSettles` for this
 // one order. Returns true only when this call recorded the order paid. Never throws.
@@ -21,6 +34,8 @@ export async function settleOrderWithTransaction(orderId: string, storeId: strin
 
     const store = await prisma.store.findUnique({ where: { id: storeId }, select: { paymentAddress: true, user: { select: { publicKey: true } } } });
     if (!store) return false;
+    // A throttled call changes nothing; the panel's polling still settles the order.
+    if (!claimCheck(order.id)) return false;
     const payments = await fetchTransactionPayments(txHash);
     if (!payments) return false;
     const ctx = { destination: store.paymentAddress ?? store.user.publicKey, usdcIssuer: usdcIssuer() };
