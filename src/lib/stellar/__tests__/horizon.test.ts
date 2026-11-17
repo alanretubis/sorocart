@@ -1,6 +1,6 @@
 /** @jest-environment node */
 import { Keypair } from '@stellar/stellar-sdk';
-import { fetchAccountStatus, fetchRecentPayments } from '@/lib/stellar/horizon';
+import { fetchAccountStatus, fetchRecentPayments, fetchTransactionPayments } from '@/lib/stellar/horizon';
 
 const ADDR = Keypair.random().publicKey();
 const ISSUER = Keypair.random().publicKey();
@@ -121,5 +121,47 @@ describe('fetchAccountStatus', () => {
     expect(await fetchAccountStatus(ADDR)).toBeNull();
     fetchMock.mockRejectedValueOnce(new Error('down'));
     expect(await fetchAccountStatus(ADDR)).toBeNull();
+  });
+});
+
+describe('fetchTransactionPayments', () => {
+  const HASH = 'ab'.repeat(32);
+  const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body } as Response);
+  const tx = (over: Record<string, unknown> = {}) => ok({ hash: HASH, successful: true, memo_type: 'text', memo: 'SC-ABC234DEFG', created_at: '2026-11-18T00:00:00Z', ...over });
+  const op = (over: Record<string, unknown> = {}) => ({
+    id: '1', type: 'payment', created_at: '2026-11-18T00:00:00Z', transaction_hash: HASH, transaction_successful: true,
+    to: ADDR, asset_type: 'native', amount: '12.5000000', ...over,
+  });
+  const ops = (records: unknown[]) => ok({ _embedded: { records } });
+
+  test("requests the transaction and its payments, and joins the transaction's memo and outcome", async () => {
+    fetchMock.mockResolvedValueOnce(tx()).mockResolvedValueOnce(ops([op()]));
+    const out = await fetchTransactionPayments(HASH);
+    expect(String(fetchMock.mock.calls[0][0])).toBe(`${BASE}/transactions/${HASH}`);
+    expect(url(1).origin + url(1).pathname).toBe(`${BASE}/transactions/${HASH}/payments`);
+    expect(url(1).searchParams.get('limit')).toBe('200');
+    expect(out).toEqual([{
+      transactionHash: HASH, transactionSuccessful: true, createdAt: '2026-11-18T00:00:00Z', type: 'payment', to: ADDR,
+      asset: { native: true }, amount: '12.5000000', memoType: 'text', memo: 'SC-ABC234DEFG',
+    }]);
+  });
+  test('a failed transaction is reported as unsuccessful even if the operation says otherwise', async () => {
+    fetchMock.mockResolvedValueOnce(tx({ successful: false })).mockResolvedValueOnce(ops([op()]));
+    expect((await fetchTransactionPayments(HASH))?.[0].transactionSuccessful).toBe(false);
+  });
+  test('ignores create_account and other operations', async () => {
+    fetchMock.mockResolvedValueOnce(tx()).mockResolvedValueOnce(ops([op({ type: 'create_account' }), op({ type: 'manage_data' })]));
+    expect(await fetchTransactionPayments(HASH)).toEqual([]);
+  });
+  test.each([
+    ['the transaction is unknown (404)', () => { fetchMock.mockResolvedValueOnce({ ok: false, status: 404, json: async () => ({}) } as Response); }],
+    ['Horizon fails', () => { fetchMock.mockResolvedValueOnce({ ok: false, status: 500, json: async () => ({}) } as Response); }],
+    ['the request throws (timeout)', () => { fetchMock.mockRejectedValueOnce(new Error('timeout')); }],
+    ['the payments request fails', () => { fetchMock.mockResolvedValueOnce(tx()).mockResolvedValueOnce({ ok: false, status: 500, json: async () => ({}) } as Response); }],
+    ['the transaction body is malformed', () => { fetchMock.mockResolvedValueOnce(ok('nope')).mockResolvedValueOnce(ops([op()])); }],
+    ['the payments body is malformed', () => { fetchMock.mockResolvedValueOnce(tx()).mockResolvedValueOnce(ok({ _embedded: 'x' })); }],
+  ])('returns null when %s', async (_n, arrange) => {
+    arrange();
+    expect(await fetchTransactionPayments(HASH)).toBeNull();
   });
 });

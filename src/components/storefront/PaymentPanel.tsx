@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { shopperCard } from '@/components/storefront/CartPanel';
+import { FREIGHTER_FAILED_MESSAGE, FreighterPayError, payWithFreighter } from '@/lib/stellar/freighterPay';
 import type { OrderPaymentView } from '@/lib/shopper/orderPayment';
 
 const POLL_MS = 5_000;
@@ -26,7 +27,12 @@ export function PaymentPanel({ publicKey, number, orderStatus }: { publicKey: st
   const [failed, setFailed] = useState(false);
   const [gaveUp, setGaveUp] = useState(false);
   const [qr, setQr] = useState<string | null>(null);
+  const [paying, setPaying] = useState(false);
+  const [payError, setPayError] = useState<string | null>(null);
+  // Set once a payment left the wallet (or may have): no second payment is offered, polling settles it.
+  const [sent, setSent] = useState(false);
   const loaded = useRef(false);
+  const inFlight = useRef(false);
 
   const load = useCallback(async () => {
     try {
@@ -43,6 +49,33 @@ export function PaymentPanel({ publicKey, number, orderStatus }: { publicKey: st
   }, [publicKey, number]);
 
   useEffect(() => { void load(); }, [load]);
+
+  const payNow = async () => {
+    if (inFlight.current || !payment) return;
+    inFlight.current = true;
+    setPaying(true);
+    setPayError(null);
+    try {
+      const { txHash } = await payWithFreighter(payment);
+      setSent(true);
+      // The server checks the transaction on Horizon; if it cannot yet, the regular polling will.
+      try {
+        const res = await fetch(`/api/shopper/orders/${encodeURIComponent(number)}/payment`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ store: publicKey, txHash }),
+        });
+        const data = await res.json();
+        if (res.ok && data.payment) setPayment(data.payment);
+      } catch { /* polling picks it up */ }
+    } catch (error) {
+      if (error instanceof FreighterPayError) {
+        if (error.kind === 'timeout') setSent(true);
+        setPayError(error.message);
+      } else setPayError(FREIGHTER_FAILED_MESSAGE);
+    } finally {
+      inFlight.current = false;
+      setPaying(false);
+    }
+  };
 
   const waiting = payment !== null && payment.payable && payment.paymentStatus === 'UNPAID' && orderStatus !== 'CANCELLED';
   useEffect(() => {
@@ -105,6 +138,15 @@ export function PaymentPanel({ publicKey, number, orderStatus }: { publicKey: st
     <section className={`${shopperCard} mt-4`} aria-labelledby="pay-heading">
       {heading}
       <p className="mt-1 text-sm text-slate-600">Stellar Testnet. Pay from a wallet that holds {payment.assetCode}.</p>
+      {!sent && (
+        <div className="mt-3">
+          <Button type="button" className="w-full sm:w-auto" disabled={paying} aria-busy={paying} onClick={() => { void payNow(); }}>
+            {paying ? 'Waiting for Freighter…' : 'Pay with Freighter'}
+          </Button>
+          <p className="mt-2 text-sm text-slate-600">Or scan the QR code below with any Stellar wallet.</p>
+        </div>
+      )}
+      {payError && <p role="alert" className="mt-2 text-sm font-medium text-red-700">{payError}</p>}
       <dl className="mt-3 grid gap-x-3 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
         <dt className="font-medium">Amount</dt><dd className="font-semibold">{`${payment.amount} ${payment.assetCode}`}</dd>
         {payment.usdcIssuer && (<><dt className="font-medium">Asset issuer</dt><dd className="break-all font-mono text-xs">{`Issuer ${payment.usdcIssuer}`}</dd></>)}
@@ -119,7 +161,7 @@ export function PaymentPanel({ publicKey, number, orderStatus }: { publicKey: st
       {gaveUp ? (
         <p className="mt-3 text-sm">Still waiting? Reload this page to keep checking.</p>
       ) : (
-        <p role="status" className="mt-3 text-sm">Waiting for payment…</p>
+        <p role="status" className="mt-3 text-sm">{sent ? 'Payment sent. Waiting for the network to confirm it…' : 'Waiting for payment…'}</p>
       )}
     </section>
   );

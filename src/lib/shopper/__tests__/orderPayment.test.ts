@@ -3,10 +3,12 @@ import { Keypair } from '@stellar/stellar-sdk';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import { settleStoreOrders } from '@/lib/stellar/settle';
-import { getOrderPayment } from '@/lib/shopper/orderPayment';
+import { confirmOrderPayment, getOrderPayment } from '@/lib/shopper/orderPayment';
+import { settleOrderWithTransaction } from '@/lib/stellar/verifyTransaction';
 
 jest.mock('@/lib/db/prisma', () => ({ prisma: { order: { findFirst: jest.fn() }, store: { findUnique: jest.fn() } } }));
 jest.mock('@/lib/stellar/settle', () => ({ settleStoreOrders: jest.fn() }));
+jest.mock('@/lib/stellar/verifyTransaction', () => ({ settleOrderWithTransaction: jest.fn() }));
 
 const OWNER = Keypair.random().publicKey();
 const CUSTOM = Keypair.random().publicKey();
@@ -20,6 +22,7 @@ beforeEach(() => {
   Object.assign(process.env, { NEXTAUTH_URL: 'http://localhost:3000', NEXT_PUBLIC_STELLAR_NETWORK: 'testnet', STELLAR_USDC_ISSUER: ISSUER });
   (prisma.order.findFirst as jest.Mock).mockResolvedValue(row());
   (prisma.store.findUnique as jest.Mock).mockResolvedValue({ paymentAddress: null, user: { publicKey: OWNER } });
+  delete process.env.STELLAR_HORIZON_URL;
 });
 const parse = (uri: string) => Object.fromEntries(new URL(uri.replace('web+stellar:', 'https://x/')).searchParams);
 
@@ -77,4 +80,31 @@ test('null for another account, another store or an unknown number, without sett
   expect(await getOrderPayment('acc', 'st', 0)).toBeNull();
   expect(await getOrderPayment('acc', 'st', 1.5)).toBeNull();
   expect(settleStoreOrders).not.toHaveBeenCalled();
+});
+
+test('a payable order tells the browser which Horizon to use; an unpayable one does not', async () => {
+  expect((await getOrderPayment('acc', 'st', 3))?.horizonUrl).toBe('https://horizon-testnet.stellar.org');
+  process.env.STELLAR_HORIZON_URL = 'http://localhost:3102';
+  expect((await getOrderPayment('acc', 'st', 3))?.horizonUrl).toBe('http://localhost:3102');
+  (prisma.order.findFirst as jest.Mock).mockResolvedValue(row({ assetCode: 'EURC' }));
+  expect((await getOrderPayment('acc', 'st', 3))?.horizonUrl).toBeNull();
+});
+
+describe('confirmOrderPayment', () => {
+  const HASH = 'ef'.repeat(32);
+  test("checks the transaction against the shopper's own order, then returns the fresh view", async () => {
+    (prisma.order.findFirst as jest.Mock)
+      .mockResolvedValueOnce({ id: 'o1' })
+      .mockResolvedValue(row({ paymentStatus: 'PAID', paidAt: new Date('2026-11-18T02:00:00Z'), paidTxHash: HASH }));
+    const p = await confirmOrderPayment('acc', 'st', 3, HASH);
+    expect((prisma.order.findFirst as jest.Mock).mock.calls[0][0]).toMatchObject({ where: { storeId: 'st', accountId: 'acc', number: 3 } });
+    expect(settleOrderWithTransaction).toHaveBeenCalledWith('o1', 'st', HASH);
+    expect(p).toMatchObject({ paymentStatus: 'PAID', txHash: HASH });
+  });
+  test("another shopper's order (or an unknown one) is null and nothing is checked", async () => {
+    (prisma.order.findFirst as jest.Mock).mockResolvedValue(null);
+    expect(await confirmOrderPayment('acc', 'st', 3, HASH)).toBeNull();
+    expect(await confirmOrderPayment('acc', 'st', 0, HASH)).toBeNull();
+    expect(settleOrderWithTransaction).not.toHaveBeenCalled();
+  });
 });

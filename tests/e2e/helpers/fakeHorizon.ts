@@ -23,8 +23,10 @@ async function post(request: APIRequestContext, path: string, data: unknown): Pr
 
 export const fakeHorizon = {
   addPayment: (request: APIRequestContext, payment: FakePayment) => post(request, '/__payment', payment),
-  /** `exists: false` makes the account a 404; `usdcIssuer` adds a USDC trustline for that issuer. */
-  setAccount: (request: APIRequestContext, address: string, opts: { exists: boolean; usdcIssuer?: string }) => post(request, '/__account', { address, ...opts }),
+  /** `exists: false` makes the account a 404; `usdcIssuer` adds a USDC trustline for that issuer; `balance` (default 100) is its XLM and USDC balance. */
+  setAccount: (request: APIRequestContext, address: string, opts: { exists: boolean; usdcIssuer?: string; balance?: string }) => post(request, '/__account', { address, ...opts }),
+  /** While on, submitting a transaction from this source answers 504, as Horizon does when the network is slow. */
+  submitTimeout: (request: APIRequestContext, address: string, on: boolean) => post(request, '/__submit-timeout', { address, on }),
   /** While on, every Horizon request for this address answers 500. */
   fail: (request: APIRequestContext, address: string, on: boolean) => post(request, '/__fail', { address, on }),
 };

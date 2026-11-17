@@ -10,11 +10,12 @@ type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null);
 
-// One payment operation joined with its transaction, or null if it is not one we can use.
-function normalize(raw: unknown): HorizonPayment | null {
+// One payment operation joined with its transaction, or null if it is not one we can use. The transaction
+// comes from Horizon's join, or is passed in when it was fetched on its own.
+function normalize(raw: unknown, joined?: Json): HorizonPayment | null {
   if (!isObject(raw)) return null;
   const type = PAYMENT_TYPES.find((t) => t === raw.type);
-  const tx = raw.transaction;
+  const tx = joined ?? raw.transaction;
   const to = str(raw.to);
   const amount = str(raw.amount);
   const hash = str(raw.transaction_hash);
@@ -30,7 +31,7 @@ function normalize(raw: unknown): HorizonPayment | null {
   }
   return {
     transactionHash: hash,
-    transactionSuccessful: raw.transaction_successful === true && tx.successful !== false,
+    transactionSuccessful: joined ? tx.successful === true : raw.transaction_successful === true && tx.successful !== false,
     createdAt,
     type,
     to,
@@ -63,7 +64,7 @@ export async function fetchRecentPayments(address: string, opts: { sinceMs: numb
     const embedded = result.body._embedded;
     const records = isObject(embedded) && Array.isArray(embedded.records) ? embedded.records : null;
     if (!records || records.length === 0) break;
-    const payments = records.map(normalize).filter((p): p is HorizonPayment => p !== null);
+    const payments = records.map((r) => normalize(r)).filter((p): p is HorizonPayment => p !== null);
     out.push(...payments);
     const oldest = records.map((r) => (isObject(r) ? Date.parse(String(r.created_at)) : NaN)).filter((t) => !Number.isNaN(t)).pop();
     if (oldest !== undefined && oldest < opts.sinceMs) break;
@@ -74,6 +75,20 @@ export async function fetchRecentPayments(address: string, opts: { sinceMs: numb
     try { const n = new URL(next); url = `${origin}${n.pathname}${n.search}`; } catch { break; }
   }
   return out;
+}
+
+// The payment operations of one transaction, each joined with that transaction's memo and outcome. Null
+// when Horizon failed or does not know the hash (yet); the caller then leaves the order as it is.
+export async function fetchTransactionPayments(hash: string): Promise<HorizonPayment[] | null> {
+  const base = `${horizonBaseUrl()}/transactions/${encodeURIComponent(hash)}`;
+  const tx = await getJson(base);
+  if (!tx || tx.status !== 200 || !isObject(tx.body)) return null;
+  const ops = await getJson(`${base}/payments?limit=${PAGE_SIZE}`);
+  if (!ops || ops.status !== 200 || !isObject(ops.body)) return null;
+  const embedded = ops.body._embedded;
+  if (!isObject(embedded) || !Array.isArray(embedded.records)) return null;
+  const joined = tx.body;
+  return embedded.records.map((r) => normalize(r, joined)).filter((p): p is HorizonPayment => p !== null);
 }
 
 // Whether the receiving account exists and can hold USDC. Advisory: null means Horizon could not say.
