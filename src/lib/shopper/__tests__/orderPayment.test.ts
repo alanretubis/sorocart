@@ -37,6 +37,13 @@ test('an unpaid XLM order is payable, with the owner wallet as destination and a
   expect(parse(p!.uri!).asset_code).toBeUndefined();
 });
 
+test('carries the extra payments of a paid order (none by default), and reads them from the row', async () => {
+  expect((await getOrderPayment('acc', 'st', 3))!.extraTxHashes).toEqual([]);
+  expect(prisma.order.findFirst).toHaveBeenCalledWith(expect.objectContaining({ select: expect.objectContaining({ extraTxHashes: true }) }));
+  (prisma.order.findFirst as jest.Mock).mockResolvedValue(row({ paymentStatus: 'PAID', paidAt: new Date(), paidTxHash: 'h', extraTxHashes: ['e1', 'e2'] }));
+  expect((await getOrderPayment('acc', 'st', 3))!.extraTxHashes).toEqual(['e1', 'e2']);
+});
+
 test('a USDC order carries the configured issuer, and the store payment address wins', async () => {
   (prisma.order.findFirst as jest.Mock).mockResolvedValue(row({ assetCode: 'USDC' }));
   (prisma.store.findUnique as jest.Mock).mockResolvedValue({ paymentAddress: CUSTOM, user: { publicKey: OWNER } });

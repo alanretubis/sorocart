@@ -28,6 +28,8 @@ export interface OwnerOrderView {
   paymentStatus: 'UNPAID' | 'PAID';
   paidAt: string | null;
   paidTxHash: string | null;
+  // Payments after the first: the shopper paid more than once and is owed a refund.
+  extraTxHashes: string[];
   items: { name: string; quantity: number; unitPrice: string; lineTotal: string }[];
 }
 
@@ -35,7 +37,7 @@ interface OrderRow {
   number: number; status: string; createdAt: Date; assetCode: string; total: Prisma.Decimal | string;
   name: string; email: string; phone: string; address: string;
   deliveryLat?: Prisma.Decimal | string | null; deliveryLng?: Prisma.Decimal | string | null;
-  paymentMemo: string | null; paymentStatus: string; paidAt: Date | null; paidTxHash: string | null;
+  paymentMemo: string | null; paymentStatus: string; paidAt: Date | null; paidTxHash: string | null; extraTxHashes?: string[];
   items: { name: string; quantity: number; unitPrice: Prisma.Decimal | string }[];
 }
 
@@ -60,6 +62,7 @@ function toView(order: OrderRow): OwnerOrderView {
     paymentStatus: order.paymentStatus === 'PAID' ? 'PAID' : 'UNPAID',
     paidAt: order.paidAt ? order.paidAt.toISOString() : null,
     paidTxHash: order.paidTxHash,
+    extraTxHashes: order.extraTxHashes ?? [],
     items: order.items.map((i) => ({
       name: i.name, quantity: i.quantity, unitPrice: money(i.unitPrice), lineTotal: money(new Prisma.Decimal(i.unitPrice).times(i.quantity)),
     })),

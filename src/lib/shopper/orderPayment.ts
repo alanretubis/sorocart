@@ -18,12 +18,14 @@ export interface OrderPaymentView {
   usdcIssuer: string | null;
   paidAt: string | null;
   txHash: string | null;
+  // Further payments after the order was paid (the shopper is told to ask the store for a refund).
+  extraTxHashes: string[];
   uri: string | null;
   // Where the browser builds and sends a Freighter payment; the server's own choice, never the client's.
   horizonUrl: string | null;
 }
 
-const SELECT = { number: true, assetCode: true, total: true, paymentMemo: true, paymentStatus: true, paidAt: true, paidTxHash: true } as const;
+const SELECT = { number: true, assetCode: true, total: true, paymentMemo: true, paymentStatus: true, paidAt: true, paidTxHash: true, extraTxHashes: true } as const;
 
 // What the shopper needs to pay an order, only for the shopper who placed it. Looking at an unpaid
 // order also checks the network for its payment first.
@@ -59,6 +61,7 @@ export async function getOrderPayment(accountId: string, storeId: string, number
     usdcIssuer: ready && asset === 'USDC' ? issuer : null,
     paidAt: order.paidAt ? order.paidAt.toISOString() : null,
     txHash: order.paidTxHash,
+    extraTxHashes: order.extraTxHashes ?? [],
     horizonUrl: ready ? horizonBaseUrl() : null,
     uri: ready ? buildPaymentUri({ destination: destination as string, amount: formatMoney(total), memo: order.paymentMemo as string, asset: asset as 'XLM' | 'USDC', usdcIssuer: issuer }) : null,
   };

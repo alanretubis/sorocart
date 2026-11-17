@@ -16,7 +16,7 @@ const store = Keypair.random().publicKey();
 const ISSUER = Keypair.random().publicKey();
 const view = (over: Partial<OrderPaymentView> = {}): OrderPaymentView => ({
   payable: true, paymentStatus: 'UNPAID', assetCode: 'XLM', amount: '12.50', destination: store, memo: 'SC-ABC234DEFG', network: 'testnet',
-  networkPassphrase: PASSPHRASE, usdcIssuer: null, paidAt: null, txHash: null, uri: 'web+stellar:pay?x', horizonUrl: 'https://horizon-testnet.stellar.org', ...over,
+  networkPassphrase: PASSPHRASE, usdcIssuer: null, paidAt: null, txHash: null, extraTxHashes: [], uri: 'web+stellar:pay?x', horizonUrl: 'https://horizon-testnet.stellar.org', ...over,
 });
 
 let loadAccount: jest.Mock;

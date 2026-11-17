@@ -3,7 +3,7 @@ import { Keypair } from '@stellar/stellar-sdk';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import { fetchTransactionPayments } from '@/lib/stellar/horizon';
-import { settleOrderWithTransaction } from '@/lib/stellar/verifyTransaction';
+import { MAX_EXTRA_PAYMENTS, settleOrderWithTransaction } from '@/lib/stellar/verifyTransaction';
 import type { HorizonPayment } from '@/lib/stellar/payment';
 
 jest.mock('@/lib/db/prisma', () => ({ prisma: {
@@ -33,15 +33,15 @@ beforeEach(() => {
   clock += 60_000;
   jest.spyOn(Date, 'now').mockImplementation(() => clock);
   Object.assign(process.env, { NEXTAUTH_URL: 'http://localhost:3000', NEXT_PUBLIC_STELLAR_NETWORK: 'testnet', STELLAR_USDC_ISSUER: ISSUER });
-  // First lookup: the order by id. Second: another order already holding this hash.
-  findFirst.mockImplementation(async (args: { where: Record<string, unknown> }) => ('paidTxHash' in args.where ? null : order()));
+  // First lookup: the order by id. Second: any order already holding this hash (paid or extra).
+  findFirst.mockImplementation(async (args: { where: Record<string, unknown> }) => ('OR' in args.where ? null : order()));
   (prisma.store.findUnique as jest.Mock).mockResolvedValue({ paymentAddress: null, user: { publicKey: OWNER } });
   (prisma.order.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
   (fetchTransactionPayments as jest.Mock).mockResolvedValue([pay()]);
 });
 
 test('a matching XLM payment marks the order paid with a conditional update', async () => {
-  expect(await settleOrderWithTransaction('o1', 'st', HASH)).toBe(true);
+  expect(await settleOrderWithTransaction('o1', 'st', HASH)).toBe('settled');
   expect(fetchTransactionPayments).toHaveBeenCalledWith(HASH);
   expect(prisma.order.updateMany).toHaveBeenCalledWith({
     where: { id: 'o1', storeId: 'st', paymentStatus: 'UNPAID' },
@@ -50,14 +50,14 @@ test('a matching XLM payment marks the order paid with a conditional update', as
 });
 
 test('a matching USDC payment with the configured issuer settles', async () => {
-  findFirst.mockImplementation(async (args: { where: Record<string, unknown> }) => ('paidTxHash' in args.where ? null : order({ assetCode: 'USDC' })));
+  findFirst.mockImplementation(async (args: { where: Record<string, unknown> }) => ('OR' in args.where ? null : order({ assetCode: 'USDC' })));
   (fetchTransactionPayments as jest.Mock).mockResolvedValue([pay({ asset: { native: false, code: 'USDC', issuer: ISSUER } })]);
-  expect(await settleOrderWithTransaction('o1', 'st', HASH)).toBe(true);
+  expect(await settleOrderWithTransaction('o1', 'st', HASH)).toBe('settled');
 });
 
 test('a cancelled order that the transaction pays still settles (the money arrived)', async () => {
-  findFirst.mockImplementation(async (args: { where: Record<string, unknown> }) => ('paidTxHash' in args.where ? null : order({ status: 'CANCELLED' })));
-  expect(await settleOrderWithTransaction('o1', 'st', HASH)).toBe(true);
+  findFirst.mockImplementation(async (args: { where: Record<string, unknown> }) => ('OR' in args.where ? null : order({ status: 'CANCELLED' })));
+  expect(await settleOrderWithTransaction('o1', 'st', HASH)).toBe('settled');
 });
 
 test.each([
@@ -73,7 +73,7 @@ test.each([
 });
 
 test('a USDC payment from the wrong issuer does not settle', async () => {
-  findFirst.mockImplementation(async (args: { where: Record<string, unknown> }) => ('paidTxHash' in args.where ? null : order({ assetCode: 'USDC' })));
+  findFirst.mockImplementation(async (args: { where: Record<string, unknown> }) => ('OR' in args.where ? null : order({ assetCode: 'USDC' })));
   (fetchTransactionPayments as jest.Mock).mockResolvedValue([pay({ asset: { native: false, code: 'USDC', issuer: Keypair.random().publicKey() } })]);
   expect(await settleOrderWithTransaction('o1', 'st', HASH)).toBe(false);
 });
@@ -85,7 +85,7 @@ test('Horizon not knowing the transaction yet (or failing) changes nothing', asy
 });
 
 test('a hash already recorded on another order is refused before asking Horizon', async () => {
-  findFirst.mockImplementation(async (args: { where: Record<string, unknown> }) => ('paidTxHash' in args.where ? { id: 'o2' } : order()));
+  findFirst.mockImplementation(async (args: { where: Record<string, unknown> }) => ('OR' in args.where ? { id: 'o2' } : order()));
   expect(await settleOrderWithTransaction('o1', 'st', HASH)).toBe(false);
   expect(fetchTransactionPayments).not.toHaveBeenCalled();
 });
@@ -101,11 +101,11 @@ test('losing the race to another check (count 0) is not settled by this call', a
 });
 
 test.each([
-  ['already paid', { paymentStatus: 'PAID' }],
+  ['already paid by this very transaction', { paymentStatus: 'PAID', paidTxHash: HASH }],
   ['without a memo', { paymentMemo: null }],
   ['in a non-payable asset', { assetCode: 'EURC' }],
 ])('an order %s is left alone without asking Horizon', async (_n, over) => {
-  findFirst.mockImplementation(async (args: { where: Record<string, unknown> }) => ('paidTxHash' in args.where ? null : order(over)));
+  findFirst.mockImplementation(async (args: { where: Record<string, unknown> }) => ('OR' in args.where ? null : order(over)));
   expect(await settleOrderWithTransaction('o1', 'st', HASH)).toBe(false);
   expect(fetchTransactionPayments).not.toHaveBeenCalled();
 });
@@ -137,14 +137,74 @@ test('at most one Horizon check per order every 5 seconds; a throttled call chan
   expect(fetchTransactionPayments).toHaveBeenCalledTimes(1);
   clock += 1;
   (fetchTransactionPayments as jest.Mock).mockResolvedValue([pay()]);
-  expect(await settleOrderWithTransaction('o1', 'st', HASH)).toBe(true);
+  expect(await settleOrderWithTransaction('o1', 'st', HASH)).toBe('settled');
   expect(fetchTransactionPayments).toHaveBeenCalledTimes(2);
 });
 
 test('the throttle is per order: another order is checked at once', async () => {
-  findFirst.mockImplementation(async (args: { where: Record<string, unknown> }) => ('paidTxHash' in args.where ? null : order({ id: args.where.id })));
+  findFirst.mockImplementation(async (args: { where: Record<string, unknown> }) => ('OR' in args.where ? null : order({ id: args.where.id })));
   (fetchTransactionPayments as jest.Mock).mockResolvedValue(null);
   await settleOrderWithTransaction('o1', 'st', HASH);
   await settleOrderWithTransaction('o2', 'st', HASH);
   expect(fetchTransactionPayments).toHaveBeenCalledTimes(2);
+});
+
+describe('a second payment of an order already paid', () => {
+  const FIRST = 'ab'.repeat(32);
+  const paid = (over: Record<string, unknown> = {}) => order({ paymentStatus: 'PAID', paidTxHash: FIRST, extraTxHashes: [], ...over });
+  beforeEach(() => {
+    findFirst.mockImplementation(async (args: { where: Record<string, unknown> }) => ('OR' in args.where ? null : paid()));
+  });
+
+  test('a matching payment is recorded as an extra, never touching the original payment', async () => {
+    expect(await settleOrderWithTransaction('o1', 'st', HASH)).toBe('extra');
+    expect(fetchTransactionPayments).toHaveBeenCalledWith(HASH);
+    expect(prisma.order.updateMany).toHaveBeenCalledWith({
+      where: { id: 'o1', storeId: 'st', paymentStatus: 'PAID', NOT: { extraTxHashes: { has: HASH } } },
+      data: { extraTxHashes: { push: HASH } },
+    });
+  });
+
+  test('the hash lookup covers paid and extra hashes on every order', async () => {
+    await settleOrderWithTransaction('o1', 'st', HASH);
+    expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { OR: [{ paidTxHash: HASH }, { extraTxHashes: { has: HASH } }] } }));
+  });
+
+  test('re-sending the order\'s own payment is not an extra, and Horizon is not asked', async () => {
+    expect(await settleOrderWithTransaction('o1', 'st', FIRST)).toBe(false);
+    expect(fetchTransactionPayments).not.toHaveBeenCalled();
+    expect(prisma.order.updateMany).not.toHaveBeenCalled();
+  });
+
+  test('a hash another order (or this one) already holds is refused before asking Horizon', async () => {
+    findFirst.mockImplementation(async (args: { where: Record<string, unknown> }) => ('OR' in args.where ? { id: 'o2' } : paid()));
+    expect(await settleOrderWithTransaction('o1', 'st', HASH)).toBe(false);
+    expect(fetchTransactionPayments).not.toHaveBeenCalled();
+  });
+
+  test('an order already holding 10 extras records no more', async () => {
+    findFirst.mockImplementation(async (args: { where: Record<string, unknown> }) => ('OR' in args.where ? null : paid({ extraTxHashes: Array.from({ length: 10 }, (_, i) => String(i).repeat(64)) })));
+    expect(MAX_EXTRA_PAYMENTS).toBe(10);
+    expect(await settleOrderWithTransaction('o1', 'st', HASH)).toBe(false);
+    expect(fetchTransactionPayments).not.toHaveBeenCalled();
+  });
+
+  test.each([['a short amount', { amount: '12.4' }], ['a wrong memo', { memo: 'SC-ZZZZZZZZZZ' }], ['a failed transaction', { transactionSuccessful: false }]])(
+    '%s is not recorded', async (_n, over) => {
+      (fetchTransactionPayments as jest.Mock).mockResolvedValue([pay(over)]);
+      expect(await settleOrderWithTransaction('o1', 'st', HASH)).toBe(false);
+      expect(prisma.order.updateMany).not.toHaveBeenCalled();
+    });
+
+  test('losing a race (count 0) is not recorded by this call', async () => {
+    (prisma.order.updateMany as jest.Mock).mockResolvedValue({ count: 0 });
+    expect(await settleOrderWithTransaction('o1', 'st', HASH)).toBe(false);
+  });
+
+  test('the per-order throttle applies here too', async () => {
+    (fetchTransactionPayments as jest.Mock).mockResolvedValue(null);
+    await settleOrderWithTransaction('o1', 'st', HASH);
+    await settleOrderWithTransaction('o1', 'st', HASH);
+    expect(fetchTransactionPayments).toHaveBeenCalledTimes(1);
+  });
 });
