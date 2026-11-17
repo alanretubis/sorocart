@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, requireBaseUrl, seedWallet, test, withOwner } from './fixtures';
 import { productInventory } from './helpers/db';
 import { formatViolations, WCAG_TAGS } from './helpers/axe';
-import { noHorizontalOverflow } from './helpers/layout';
+import { noHorizontalOverflow, setColorScheme } from './helpers/layout';
 import { openBuilder } from './helpers/blocks';
 import { placeShopperOrder, placeShopperOrderKeepingSession, publishShop } from './helpers/shopper';
 import type { Page } from '@playwright/test';
@@ -185,8 +185,7 @@ test('the page has no axe violations in light and dark with pending, fulfilled a
   await page.goto('/orders');
   await expect(page.getByRole('article')).toHaveCount(3);
   for (const scheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme: scheme });
-    if (scheme === 'dark') await page.evaluate(() => document.documentElement.classList.add('dark'));
+    await setColorScheme(page, scheme);
     const results = await new AxeBuilder({ page }).include('main').withTags(WCAG_TAGS).analyze();
     expect(formatViolations(results.violations), `axe (${scheme})`).toEqual([]);
   }

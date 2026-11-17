@@ -92,3 +92,13 @@ export function contrastRatio(fg: string, bg: string): number {
   const [hi, lo] = l1 >= l2 ? [l1, l2] : [l2, l1];
   return (hi + 0.05) / (lo + 0.05);
 }
+
+/**
+ * Switches the page to the light or dark scheme (the media setting and the `dark` class the app uses) and waits for
+ * the colour transitions the pages run to finish, so an accessibility scan never measures half-faded colours.
+ */
+export async function setColorScheme(page: Page, scheme: 'light' | 'dark'): Promise<void> {
+  await page.emulateMedia({ colorScheme: scheme });
+  await page.evaluate((s) => document.documentElement.classList.toggle('dark', s === 'dark'), scheme);
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
+}
