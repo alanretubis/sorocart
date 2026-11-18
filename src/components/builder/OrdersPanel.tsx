@@ -125,7 +125,7 @@ export function OrdersPanel({ orders, isLoading, truncated, onFulfill, onCancel 
               {order.discount && (
                 <div className="mt-1 text-sm">
                   <p className="break-words">{`Subtotal ${order.subtotal} ${order.assetCode}`}</p>
-                  <p className="flex flex-wrap justify-between gap-x-3"><span className="min-w-0 break-all">{`Discount (${order.discount.code})`}</span><span className="break-words">{`−${order.discount.amount} ${order.assetCode}`}</span></p>
+                  <p className="flex flex-wrap justify-between gap-x-3"><span className="min-w-0 [overflow-wrap:anywhere]">{`Discount (${order.discount.code})`}</span><span className="break-words">{`−${order.discount.amount} ${order.assetCode}`}</span></p>
                 </div>
               )}
               <p className="mt-1 break-words font-semibold">{`Total: ${order.total} ${order.assetCode}`}</p>

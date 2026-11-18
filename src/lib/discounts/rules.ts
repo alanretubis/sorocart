@@ -19,6 +19,10 @@ export type DiscountRefusal = {
   message: string;
 };
 
+// Refusals that read the same wherever they are reported (the rules, the checkout lock, the routes).
+export const INVALID_CODE: DiscountRefusal = { code: 'invalid', message: "That code isn't valid." };
+export const USED_UP: DiscountRefusal = { code: 'used-up', message: 'That code has been used up.' };
+
 const CODE_PATTERN = /^[A-Z0-9-]{4,32}$/;
 const ASSET_PATTERN = /^[a-zA-Z0-9]{1,12}$/;
 // Decimal(20,7) leaves 13 digits before the point; Int columns stop at 2147483647.
@@ -105,9 +109,9 @@ export function applyDiscount(
   now: Date,
   usedByShopper: boolean,
 ): { discount: Prisma.Decimal; total: Prisma.Decimal } | DiscountRefusal {
-  if (!terms.active) return { code: 'invalid', message: "That code isn't valid." };
+  if (!terms.active) return INVALID_CODE;
   if (terms.expiresAt && terms.expiresAt.getTime() <= now.getTime()) return { code: 'expired', message: 'That code has expired.' };
-  if (terms.maxUses !== null && terms.usedCount >= terms.maxUses) return { code: 'used-up', message: 'That code has been used up.' };
+  if (terms.maxUses !== null && terms.usedCount >= terms.maxUses) return USED_UP;
   if (usedByShopper && terms.oncePerShopper) return { code: 'already-used', message: "You've already used that code." };
   if (terms.assetCode && terms.assetCode.toUpperCase() !== cart.assetCode.toUpperCase()) {
     return { code: 'other-asset', message: `That code is for orders in ${terms.assetCode.toUpperCase()}.` };

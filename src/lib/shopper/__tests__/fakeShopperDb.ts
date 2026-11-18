@@ -26,9 +26,11 @@ export function createFakeShopperDb() {
   const matches = (c: Row, where: Row) =>
     (where.accountId === undefined || c.accountId === where.accountId) && (where.guestHash === undefined || c.guestHash === where.guestHash);
 
+  const transactionOptions: (Row | undefined)[] = [];
   const prisma = {
     // Rolls the data back if the callback throws, like a real transaction.
-    $transaction: async (fn: (tx: unknown) => unknown) => {
+    $transaction: async (fn: (tx: unknown) => unknown, options?: Row) => {
+      transactionOptions.push(options);
       const snap = { products: products.map((r) => ({ ...r })), carts: carts.map((r) => ({ ...r })), cartItems: cartItems.map((r) => ({ ...r })), orders: orders.map((r) => ({ ...r })), orderItems: orderItems.map((r) => ({ ...r })), stores: stores.map((r) => ({ ...r })), discountCodes: discountCodes.map((r) => ({ ...r })) };
       try { return await fn(prisma); } catch (error) {
         const restore = (target: Row[], rows: Row[]) => { target.length = 0; target.push(...rows); };
@@ -159,7 +161,7 @@ export function createFakeShopperDb() {
       deleteMany: async ({ where }: Row) => ({ count: sessions.delete(where.tokenHash) ? 1 : 0 }),
     },
   };
-  return { prisma, stores, states, accounts, sessions, products, carts, cartItems, orders, orderItems, discountCodes, calls };
+  return { prisma, stores, states, accounts, sessions, products, carts, cartItems, orders, orderItems, discountCodes, calls, transactionOptions };
 }
 
 export type FakeShopperDb = ReturnType<typeof createFakeShopperDb>;

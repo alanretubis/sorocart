@@ -1,13 +1,13 @@
 import { Prisma } from '@prisma/client';
 import { ApiError } from '@/lib/auth/http';
-import { type DiscountRefusal, type DiscountTerms, applyDiscount } from '@/lib/discounts/rules';
+import { type DiscountRefusal, type DiscountTerms, INVALID_CODE, USED_UP, applyDiscount } from '@/lib/discounts/rules';
 
 // A code that does not apply to this order. Thrown inside the checkout transaction, so the whole order rolls back.
 export class DiscountConflict extends ApiError {
   constructor(public readonly refusal: DiscountRefusal) { super(409, refusal.message); }
 }
 
-export const INVALID_CODE: DiscountRefusal = { code: 'invalid', message: "That code isn't valid." };
+export { INVALID_CODE };
 
 export interface DiscountRow {
   id: string; code: string; kind: string; percent: number | null; amount: Prisma.Decimal | null; assetCode: string | null;
@@ -62,7 +62,7 @@ export async function redeemInTransaction(
     const result = applyDiscount(termsOf(current), cart, now, false);
     const reasons: DiscountRefusal['code'][] = ['invalid', 'expired', 'used-up'];
     // A use given back between the update and this read leaves the cap as the reason the update missed.
-    throw new DiscountConflict('code' in result && reasons.includes(result.code) ? result : { code: 'used-up', message: 'That code has been used up.' });
+    throw new DiscountConflict('code' in result && reasons.includes(result.code) ? result : USED_UP);
   }
 
   const used = await usedByShopper(tx, row, accountId);

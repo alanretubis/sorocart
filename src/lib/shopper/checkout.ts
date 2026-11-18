@@ -7,6 +7,7 @@ import { newPaymentMemo, payableAsset } from '@/lib/stellar/payment';
 import { paymentsEnabled } from '@/lib/stellar/paymentConfig';
 import { type GeoPoint, storedLocation } from './location';
 import { applyDiscount, normalizeCode } from '@/lib/discounts/rules';
+import { orderDiscountView } from '@/lib/discounts/orderDiscount';
 import { DiscountConflict, INVALID_CODE, redeemInTransaction, termsOf, usedByShopper } from '@/lib/discounts/redeem';
 
 export interface Contact { name: string; email: string; phone: string; address: string }
@@ -93,6 +94,10 @@ export async function placeOrder(
   }
 }
 
+// Every checkout in a store queues on the store's order counter (and a busy discount code adds a row lock), so the
+// transaction may wait longer than Prisma's 2 s / 5 s defaults before a shopper is told the order could not be placed.
+const CHECKOUT_TRANSACTION = { maxWait: 10_000, timeout: 15_000 };
+
 async function placeOrderOnce(
   accountId: string, storeId: string, contact: Contact, location: GeoPoint | null, discountCode: string | null,
 ): Promise<{ number: number }> {
@@ -127,7 +132,7 @@ async function placeOrderOnce(
     });
     await tx.cart.deleteMany({ where: { id: { in: [priced.cartId] } } });
     return { number: orderCounter };
-  });
+  }, CHECKOUT_TRANSACTION);
 }
 
 export interface OrderView {
@@ -147,8 +152,7 @@ export async function getOrderView(accountId: string, storeId: string, number: n
   const money = (v: Prisma.Decimal | string | number) => formatMoney(new Prisma.Decimal(v));
   return {
     number: order.number, status: order.status, assetCode: order.assetCode, total: money(order.total), createdAt: order.createdAt.toISOString(),
-    subtotal: money(order.subtotal ?? order.total),
-    discount: order.discountCode && order.discountAmount !== null ? { code: order.discountCode, amount: money(order.discountAmount) } : null,
+    ...orderDiscountView(order),
     name: order.name, email: order.email, phone: order.phone, address: order.address,
     location: storedLocation(order.deliveryLat, order.deliveryLng),
     items: order.items.map((i) => ({ name: i.name, unitPrice: money(i.unitPrice), quantity: i.quantity, lineTotal: money(new Prisma.Decimal(i.unitPrice).times(i.quantity)) })),
