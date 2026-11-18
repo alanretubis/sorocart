@@ -29,7 +29,8 @@ function Spinner() {
 }
 
 // "Sign in with Google". While the shopper is being sent to Google it says so and cannot be pressed again.
-export function GoogleSignInButton({ onClick, busy = false, className }: { onClick: () => void; busy?: boolean; className?: string }) {
+// `compact` (the store header) says just "Sign in" below lg; the full words stay as the button's name.
+export function GoogleSignInButton({ onClick, busy = false, className, compact = false }: { onClick: () => void; busy?: boolean; className?: string; compact?: boolean }) {
   return (
     <Button
       type="button"
@@ -40,7 +41,9 @@ export function GoogleSignInButton({ onClick, busy = false, className }: { onCli
       onClick={onClick}
     >
       {busy ? <Spinner /> : <GoogleLogo />}
-      {busy ? 'Redirecting to Google…' : 'Sign in with Google'}
+      {!compact ? (busy ? 'Redirecting to Google…' : 'Sign in with Google')
+        : busy ? <span className="sr-only lg:not-sr-only">Redirecting to Google…</span>
+        : <span>Sign in<span className="sr-only lg:not-sr-only"> with Google</span></span>}
     </Button>
   );
 }

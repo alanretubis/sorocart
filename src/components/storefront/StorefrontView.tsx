@@ -10,6 +10,7 @@ import { ProductListing } from '@/components/storefront/ProductListing';
 import { ListingSort } from '@/lib/productListing';
 import { StoreNavigation } from '@/components/storefront/StoreNavigation';
 import { ShopperSignIn } from '@/components/storefront/ShopperSignIn';
+import { ShopperHeaderControls } from '@/components/storefront/ShopperHeaderControls';
 import { CartProvider } from '@/hooks/useCart';
 
 interface Props {
@@ -35,15 +36,19 @@ interface Props {
 }
 
 function StorefrontFrame({ components, theme, publicKey, products, productsLoading, pages, basePath, pageNotFound, activeSlug, navigation, listing, preview = false, custom }: Props) {
+  // The shopper's controls go in the navigation's top bar when it has one (header or navbar), as in most shops;
+  // with a sidebar or no navigation they stay at the top of the page. The owner's preview has none.
+  const inTopBar = !!navigation && navigation.style !== 'sidebar';
+  const shopper = preview ? null : inTopBar ? <ShopperHeaderControls publicKey={publicKey} /> : <ShopperSignIn publicKey={publicKey} />;
   return (
     <div
       className={`min-h-screen w-full transition-colors duration-300 ${navigation?.style === 'sidebar' ? 'flex flex-col md:flex-row' : ''}`}
       style={{ backgroundColor: theme.backgroundColor, color: theme.textColor }}
     >
-      <StoreNavigation navigation={navigation} pages={pages} basePath={basePath} activeSlug={activeSlug} theme={theme} />
+      <StoreNavigation navigation={navigation} pages={pages} basePath={basePath} activeSlug={activeSlug} theme={theme} actions={inTopBar ? shopper : undefined} />
       <div className="flex w-full min-w-0 flex-col" style={{ fontFamily: fontStack(theme) }}>
       <div className="mx-auto w-full max-w-7xl min-w-0 flex-1 break-words p-3 md:p-6">
-        {!preview && <ShopperSignIn publicKey={publicKey} />}
+        {!inTopBar && shopper}
         {custom ? (
           custom
         ) : listing ? (

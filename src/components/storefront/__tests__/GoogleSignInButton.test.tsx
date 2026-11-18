@@ -32,3 +32,14 @@ test('uses fixed light colours so it reads the same on any store theme, and acce
   const button = screen.getByRole('button');
   expect(button).toHaveClass('bg-white', 'text-slate-900', 'w-full');
 });
+
+test('compact says "Sign in" on small screens but keeps the full name', () => {
+  render(<GoogleSignInButton compact onClick={() => {}} />);
+  const button = screen.getByRole('button', { name: 'Sign in with Google' });
+  expect(button.querySelector('.sr-only')).toHaveTextContent('with Google');
+});
+
+test('compact and busy keeps the full busy name', () => {
+  render(<GoogleSignInButton compact busy onClick={() => {}} />);
+  expect(screen.getByRole('button', { name: 'Redirecting to Google…' })).toBeDisabled();
+});

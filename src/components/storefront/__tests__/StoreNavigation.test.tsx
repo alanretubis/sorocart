@@ -140,3 +140,30 @@ describe('header style', () => {
     expect(form.compareDocumentPosition(about) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
+
+describe('actions (the shopper controls)', () => {
+  const withActions = (navigation: Nav) =>
+    render(<StoreNavigation navigation={navigation} pages={pages} basePath="/store/GABC" activeSlug={null} theme={DEFAULT_THEME} actions={<button type="button">Account</button>} />);
+
+  test('the header shows them in its top bar, after the search', () => {
+    withActions(nav({ style: 'header' }));
+    const landmark = screen.getByRole('navigation', { name: 'Store navigation' });
+    const search = screen.getByRole('search');
+    const account = screen.getByRole('button', { name: 'Account' });
+    expect(landmark).toContainElement(account);
+    expect(search.compareDocumentPosition(account) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(search.parentElement).toContainElement(account);
+  });
+
+  test('the navbar shows them beside the brand, even with no brand and no links', () => {
+    withActions(nav());
+    expect(screen.getByText('Acme').parentElement).toContainElement(screen.getByRole('button', { name: 'Account' }));
+    withActions(nav({ brand: '', links: [] }));
+    expect(screen.getAllByRole('navigation')[1]).toContainElement(screen.getAllByRole('button', { name: 'Account' })[1]);
+  });
+
+  test('the sidebar does not show them', () => {
+    withActions(nav({ style: 'sidebar' }));
+    expect(screen.queryByRole('button', { name: 'Account' })).not.toBeInTheDocument();
+  });
+});

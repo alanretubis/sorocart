@@ -13,9 +13,12 @@ interface Props {
   // Slug of the page being shown; null means Home.
   activeSlug: string | null;
   theme: StoreTheme;
+  // Shown at the end of the top bar (the shopper's account, orders and cart). The sidebar has no top bar, so it
+  // ignores them; the page shows them in its content instead.
+  actions?: React.ReactNode;
 }
 
-export function StoreNavigation({ navigation, pages, basePath, activeSlug, theme }: Props) {
+export function StoreNavigation({ navigation, pages, basePath, activeSlug, theme, actions }: Props) {
   if (!navigation) return null;
 
   // Only links a shopper can use: they have a label and point somewhere that
@@ -35,9 +38,9 @@ export function StoreNavigation({ navigation, pages, basePath, activeSlug, theme
   const brand = navigation.brand.trim();
   const header = navigation.style === 'header';
   // The header always shows its search, so it is never empty.
-  if (!header && !brand && links.length === 0) return null;
-
   const sidebar = navigation.style === 'sidebar';
+  const topActions = sidebar ? null : actions;
+  if (!header && !brand && links.length === 0 && !topActions) return null;
 
   const linkList = (
     <ul className={`min-w-0 max-w-full ${sidebar ? 'flex flex-col gap-2' : 'flex flex-wrap gap-x-1 gap-y-0'}`}>
@@ -85,16 +88,16 @@ export function StoreNavigation({ navigation, pages, basePath, activeSlug, theme
       className="w-full"
       style={{ backgroundColor: theme.primaryColor, color: readableTextOn(theme.primaryColor), fontFamily: fontStack(theme) }}
     >
-      {(brand || header) && (
-        <div className={`px-4 py-3 md:px-6 ${header ? 'flex flex-wrap items-center justify-between gap-3' : ''}`}>
+      {(brand || header || topActions) && (
+        <div className={`px-4 py-3 md:px-6 ${header || topActions ? 'flex flex-wrap items-center justify-between gap-3' : ''}`}>
           {brand && (
-            <span className="min-w-0 break-words text-2xl font-bold tracking-tight" style={{ borderBottom: '3px solid currentColor' }}>
+            <span className="order-1 min-w-0 break-words text-2xl font-bold tracking-tight" style={{ borderBottom: '3px solid currentColor' }}>
               {brand}
             </span>
           )}
           {header && (
             // A plain GET form: works without client JavaScript.
-            <form role="search" action={`${basePath}/${LISTING_SLUG}`} method="get" className="flex w-full min-w-0 gap-2 sm:w-auto sm:flex-1 sm:max-w-md">
+            <form role="search" action={`${basePath}/${LISTING_SLUG}`} method="get" className="order-3 flex w-full min-w-0 gap-2 sm:order-2 sm:w-auto sm:min-w-[16rem] sm:flex-1 sm:max-w-md">
               <label htmlFor="store-search-q" className="sr-only">Search products</label>
               <Input
                 id="store-search-q"
@@ -109,6 +112,7 @@ export function StoreNavigation({ navigation, pages, basePath, activeSlug, theme
               </Button>
             </form>
           )}
+          {topActions && <div className="order-2 ml-auto flex shrink-0 justify-end sm:order-3">{topActions}</div>}
         </div>
       )}
       {links.length > 0 && (

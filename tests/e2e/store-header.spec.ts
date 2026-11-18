@@ -3,6 +3,10 @@ import { expect, test } from './fixtures';
 import { hero, openBuilder, ordered } from './helpers/blocks';
 import { openStoreSettings } from './helpers/builder';
 import type { StoreApi } from './helpers/store';
+import AxeBuilder from '@axe-core/playwright';
+import { formatViolations, WCAG_TAGS } from './helpers/axe';
+import { noHorizontalOverflow, setColorScheme } from './helpers/layout';
+import { newIdentity, shopperGroup, signInShopper } from './helpers/shopper';
 
 const HEADER_NAV = { style: 'header' as const, brand: 'Test brand', links: [] };
 
@@ -133,4 +137,73 @@ test('the builder warns when a "products" page takes over the header search', as
   // Switching to the navbar style removes the warning.
   await page.getByRole('radiogroup', { name: 'Navigation style' }).getByText('Navbar', { exact: true }).click();
   await expect(page.getByRole('note').filter({ hasText: 'Our products' })).toHaveCount(0);
+});
+
+// The shopper's controls live in the header's top bar: beside the search on a wide screen, under it on a phone,
+// never on top of it, and never pushing the page sideways.
+test("the shopper's controls sit in the header's top bar and never cover the search", async ({ owner }) => {
+  const { page, api, publicKey } = owner;
+  await seedStore(api);
+  await page.goto(`/store/${publicKey}`);
+  const nav = page.getByRole('navigation', { name: 'Store navigation' });
+  const overlaps = async () => {
+    const s = (await page.getByRole('search').boundingBox())!;
+    const g = (await shopperGroup(page).boundingBox())!;
+    return !(g.x + g.width <= s.x || g.x >= s.x + s.width || g.y + g.height <= s.y || g.y >= s.y + s.height);
+  };
+  await expect(nav.getByRole('button', { name: 'Sign in with Google' })).toBeVisible();
+  expect(await overlaps()).toBe(false);
+  expect(await noHorizontalOverflow(page)).toBe(true);
+
+  await signInShopper(page, newIdentity('Alexandra Shopper With A Long Name'));
+  const account = nav.getByRole('button', { name: 'Account: Alexandra Shopper With A Long Name' });
+  await expect(account).toHaveAttribute('aria-expanded', 'false');
+  // From lg My orders is a button of its own; on a phone it is only in the account panel.
+  if (page.viewportSize()!.width >= 1024) await expect(nav.getByRole('link', { name: 'My orders' })).toBeVisible();
+  else await expect(nav.getByRole('link', { name: 'My orders' })).toBeHidden();
+  await account.click();
+  await expect(account).toHaveAttribute('aria-expanded', 'true');
+  await expect(nav.getByText('Signed in as Alexandra Shopper With A Long Name')).toBeVisible();
+  await expect(nav.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(nav.getByRole('button', { name: 'Sign out' })).toBeHidden();
+  await expect(account).toBeFocused();
+  for (const width of [1280, 1024, 768, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await overlaps(), `overlap at ${width}`).toBe(false);
+    expect(await noHorizontalOverflow(page), `overflow at ${width}`).toBe(true);
+  }
+  await account.click(); // scan the open panel too
+  for (const scheme of ['light', 'dark'] as const) {
+    await setColorScheme(page, scheme);
+    const results = await new AxeBuilder({ page }).include('nav').withTags(WCAG_TAGS).analyze();
+    expect(formatViolations(results.violations), scheme).toEqual([]);
+  }
+});
+
+test('with a sidebar the shopper controls stay at the top of the page, outside the navigation', async ({ owner }) => {
+  const { page, api, publicKey } = owner;
+  await api.saveDraft({ components: ordered([hero('h', 'Home hero')]), navigation: { style: 'sidebar', brand: 'Side brand', links: [] } });
+  await api.publish();
+  await page.goto(`/store/${publicKey}`);
+  await expect(shopperGroup(page)).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Store navigation' }).getByRole('group', { name: 'Shopper account' })).toHaveCount(0);
+});
+
+test('the account panel leads to My orders and signs out, and closes on a click elsewhere', async ({ owner }) => {
+  const { page, api, publicKey } = owner;
+  await seedStore(api);
+  await page.goto(`/store/${publicKey}`);
+  await signInShopper(page, newIdentity('Panel Shopper'));
+  const nav = page.getByRole('navigation', { name: 'Store navigation' });
+  const account = nav.getByRole('button', { name: 'Account: Panel Shopper' });
+  await account.click();
+  await page.getByRole('heading', { name: 'Home hero' }).click();
+  await expect(account).toHaveAttribute('aria-expanded', 'false');
+  await account.click();
+  await nav.locator(`[id="${await account.getAttribute('aria-controls')}"]`).getByRole('link', { name: 'My orders' }).click();
+  await expect(page).toHaveURL(new RegExp(`/store/${publicKey}/orders$`));
+  await nav.getByRole('button', { name: 'Account: Panel Shopper' }).click();
+  await nav.getByRole('button', { name: 'Sign out' }).click();
+  await expect(nav.getByRole('button', { name: 'Sign in with Google' })).toBeVisible();
 });

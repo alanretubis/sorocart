@@ -63,7 +63,7 @@ async function expectMarketplace(page: Page, api: StoreApi, publicKey: string): 
   await page.goto(`/store/${publicKey}/preview`);
   await expect(page.getByRole('heading', { name: MARKETPLACE_HERO })).toBeVisible();
   await expect(storeNav(page)).toContainText('My Store');
-  await expect(storeNav(page).getByRole('link')).toHaveText(['Home', 'Deals', 'Contact']);
+  await expect(storeNav(page).getByRole('listitem').getByRole('link')).toHaveText(['Home', 'Deals', 'Contact']);
   await storeNav(page).getByRole('link', { name: 'Contact' }).click();
   await expect(page).toHaveURL(`/store/${publicKey}/preview/contact`);
   await expect(page.getByRole('heading', { name: 'Contact us' })).toBeVisible();
