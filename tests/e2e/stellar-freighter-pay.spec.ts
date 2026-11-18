@@ -49,7 +49,7 @@ test('XLM: one press pays the order, it shows Paid at once, and the owner sees i
     await expect(card(placed.page).getByText('Payment received. Thank you!')).toBeVisible({ timeout: 15_000 });
     const [recorded] = await paymentsTo(request, publicKey);
     expect(recorded.amount).toBe('5.0000000');
-    await expect(card(placed.page).getByText(recorded.transaction_hash, { exact: false })).toBeVisible();
+    await expect(card(placed.page).getByRole('link', { name: 'View transaction' })).toHaveAttribute('href', `https://stellar.expert/explorer/testnet/tx/${recorded.transaction_hash}`);
     expect((await view(placed, publicKey)).txHash).toBe(recorded.transaction_hash);
     await page.goto('/orders');
     const article = page.getByRole('article', { name: `Order #${placed.number}` });
@@ -80,7 +80,7 @@ test('a rejected signature sends nothing and says so; pressing again after appro
     const { wallet } = await openWithWallet(placed, publicKey, request, { rejectSign: true });
     await payButton(placed.page).click();
     await expect(card(placed.page).getByRole('alert')).toHaveText('You cancelled the payment in Freighter. Nothing was sent.');
-    await expect(card(placed.page).getByRole('status')).toHaveText('Waiting for payment…');
+    await expect(card(placed.page).getByRole('status')).toHaveText('Watching for your payment…');
     expect(await paymentsTo(request, publicKey)).toEqual([]);
     wallet.set({ rejectSign: false });
     await payButton(placed.page).click();
@@ -188,5 +188,31 @@ test('the panel with the button and with an error has no axe violations in light
     await expect(card(placed.page).getByRole('alert')).toBeVisible();
     await placed.page.mouse.move(0, 0); // scan the resting button, not its hover colour
     await scan('panel with an error');
+  } finally { await placed.close(); }
+});
+
+test('paid from another wallet while Freighter is open: the page turns Paid, and approving anyway warns of a double payment', async ({ owner, browser, baseURL, request }, testInfo) => {
+  test.setTimeout(120_000);
+  const { api, publicKey } = owner;
+  const [mug] = await publishShop(api, [XLM_MUG]);
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 2);
+  try {
+    const { memo } = await view(placed, publicKey);
+    // Freighter's popup stays open until the order has been paid by "QR" and the page shows it.
+    await openWithWallet(placed, publicKey, request, {
+      beforeSign: async () => {
+        await fakeHorizon.addPayment(request, { to: publicKey, amount: '5', memo, hash: 'f'.repeat(64) });
+        await expect(card(placed.page).getByText('Payment received. Thank you!')).toBeVisible({ timeout: 30_000 });
+        await expect(payButton(placed.page)).toBeHidden();
+      },
+    });
+    await payButton(placed.page).click();
+    const warning = card(placed.page).getByRole('alert');
+    await expect(warning).toHaveText(/It looks like you paid twice\. Contact the store about a refund\./, { timeout: 30_000 });
+    const second = (await paymentsTo(request, publicKey)).find((p) => p.transaction_hash !== 'f'.repeat(64))!;
+    await expect(warning.getByRole('link', { name: 'View transaction' })).toHaveAttribute('href', `https://stellar.expert/explorer/testnet/tx/${second.transaction_hash}`);
+    expect((await view(placed, publicKey)).txHash).toBe('f'.repeat(64));
+    await placed.page.reload();
+    await expect(card(placed.page).getByRole('alert')).toContainText('It looks like you paid twice.');
   } finally { await placed.close(); }
 });

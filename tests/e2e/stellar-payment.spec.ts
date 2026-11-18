@@ -71,7 +71,7 @@ test('an XLM order shows the payment panel with the amount, address, memo, QR co
     expect(p.memo).toMatch(/^SC-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$/);
     await expect(card(placed.page).getByText(p.memo)).toBeVisible();
     await expect(placed.page.getByAltText(`QR code to pay order #${placed.number}`)).toBeVisible();
-    await expect(card(placed.page).getByRole('status')).toHaveText('Waiting for payment…');
+    await expect(card(placed.page).getByRole('status')).toHaveText('Watching for your payment…');
     const uri = new URL(p.uri.replace('web+stellar:', 'https://x/'));
     expect(Object.fromEntries(uri.searchParams)).toMatchObject({ destination: publicKey, amount: '5.00', memo: p.memo, memo_type: 'MEMO_TEXT' });
     expect(uri.searchParams.get('asset_code')).toBeNull();
@@ -104,7 +104,7 @@ test('a matching XLM payment marks the order Paid for the shopper (no reload) an
     await expect(card(placed.page).getByRole('status')).toBeVisible();
     await fakeHorizon.addPayment(request, { to: publicKey, amount: '5.0000000', memo, hash: 'a'.repeat(64) });
     await expect(card(placed.page).getByText('Payment received. Thank you!')).toBeVisible({ timeout: 30_000 });
-    await expect(card(placed.page).getByText(/a{64}/)).toBeVisible();
+    await expect(card(placed.page).getByRole('link', { name: 'View transaction' })).toHaveAttribute('href', `https://stellar.expert/explorer/testnet/tx/${'a'.repeat(64)}`);
     await page.goto('/orders');
     const article = page.getByRole('article', { name: `Order #${placed.number}` });
     await expect(article.getByText('Paid', { exact: true })).toBeVisible();
@@ -181,6 +181,9 @@ test('a cancelled order that is then paid shows the owner a refund warning', asy
     await expect.poll(async () => (await (await api.request.get('/api/store/orders')).json()).orders[0].paymentStatus, { timeout: 30_000, intervals: [1000] }).toBe('PAID');
     await page.goto('/orders');
     await expect(page.getByText('Cancelled but paid. Refund the shopper.')).toBeVisible();
+    await placed.page.reload();
+    await expect(card(placed.page).getByText('This order was cancelled. Your payment was received, so contact the store about a refund.')).toBeVisible();
+    await expect(card(placed.page).getByRole('link', { name: 'View transaction' })).toBeVisible();
   } finally { await placed.close(); }
 });
 
@@ -191,7 +194,7 @@ test('Horizon failing leaves the order unpaid and every page still loads', async
   try {
     await fakeHorizon.fail(request, publicKey, true);
     await placed.page.goto(`/store/${publicKey}/order/${placed.number}`);
-    await expect(card(placed.page).getByRole('status')).toHaveText('Waiting for payment…');
+    await expect(card(placed.page).getByRole('status')).toHaveText('Watching for your payment…');
     expect(await status(placed, publicKey)).toBe('UNPAID');
     await page.goto('/orders');
     await expect(page.getByRole('article', { name: `Order #${placed.number}` }).getByText('Unpaid')).toBeVisible();

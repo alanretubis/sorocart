@@ -15,6 +15,8 @@ export interface WalletOptions {
   networkPassphrase?: string;
   /** Sign transactions with this key instead (a wallet that switched accounts). */
   signWith?: Keypair;
+  /** Runs (in Node) while the signing popup is "open", before the transaction is signed. */
+  beforeSign?: () => Promise<void>;
 }
 
 type BridgeMessage = { type: string; blob?: string; transactionXdr?: string; networkPassphrase?: string };
@@ -32,6 +34,7 @@ export async function installWallet(page: Page, key: Keypair, opts: boolean | Wa
     }
     if (message.type === 'SUBMIT_TRANSACTION') {
       if (options.rejectSign) return REJECTED;
+      if (options.beforeSign) await options.beforeSign();
       if (typeof message.transactionXdr !== 'string') throw new Error('Missing transaction');
       const signer = options.signWith ?? key;
       const tx = TransactionBuilder.fromXDR(message.transactionXdr, message.networkPassphrase ?? TESTNET);
