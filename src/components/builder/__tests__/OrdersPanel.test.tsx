@@ -8,7 +8,7 @@ jest.mock('sonner', () => ({ toast: Object.assign(jest.fn(), { success: jest.fn(
 jest.mock('@/components/map/LocationMap', () => ({ LocationMap: ({ point, label }: { point: { lat: number; lng: number }; label: string }) => <div>{`${label}: ${point.lat},${point.lng}`}</div> }));
 
 const order = (number: number, status: OwnerOrderView['status'] = 'PENDING', over: Partial<OwnerOrderView> = {}): OwnerOrderView => ({
-  number, status, createdAt: '2026-11-17T01:00:00.000Z', assetCode: 'XLM', total: '5.00', name: `Shopper ${number}`, email: `s${number}@example.com`,
+  number, status, createdAt: '2026-11-17T01:00:00.000Z', assetCode: 'XLM', total: '5.00', subtotal: '5.00', discount: null, name: `Shopper ${number}`, email: `s${number}@example.com`,
   phone: '+63 917 123 4567', address: '12 Mango St\nCebu City', location: null, extraTxHashes: [],
   payable: false, paymentStatus: 'UNPAID', paidAt: null, paidTxHash: null, items: [{ name: 'Mug', quantity: 2, unitPrice: '2.50', lineTotal: '5.00' }], ...over,
 });

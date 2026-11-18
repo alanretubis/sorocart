@@ -104,7 +104,7 @@ export function applyDiscount(
   if (terms.maxUses !== null && terms.usedCount >= terms.maxUses) return { code: 'used-up', message: 'That code has been used up.' };
   if (usedByShopper && terms.oncePerShopper) return { code: 'already-used', message: "You've already used that code." };
   if (terms.assetCode && terms.assetCode.toUpperCase() !== cart.assetCode.toUpperCase()) {
-    return { code: 'other-asset', message: `That code is for orders in ${cart.assetCode}.` };
+    return { code: 'other-asset', message: `That code is for orders in ${terms.assetCode.toUpperCase()}.` };
   }
   // A minimum always comes with the code's asset, which now matches the cart's.
   if (terms.minTotal && cart.subtotal.lt(terms.minTotal)) {

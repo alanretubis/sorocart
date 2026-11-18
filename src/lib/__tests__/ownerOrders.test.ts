@@ -9,6 +9,7 @@ jest.mock('@/lib/db/prisma', () => ({ prisma: {
   store: { findFirst: jest.fn() },
   order: { findMany: jest.fn(), count: jest.fn(), findFirst: jest.fn(), updateMany: jest.fn() },
   product: { updateMany: jest.fn() },
+  discountCode: { updateMany: jest.fn() },
   $transaction: jest.fn(),
 } }));
 
@@ -122,6 +123,7 @@ describe('changeOrderStatus', () => {
     expect(prisma.order.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { number: 1, store: { user: { publicKey: 'OWNER' } } } }));
     expect(prisma.order.updateMany).toHaveBeenCalledWith({ where: { id: 'o1', status: 'PENDING' }, data: { status: 'FULFILLED' } });
     expect(prisma.product.updateMany).not.toHaveBeenCalled();
+    expect(prisma.discountCode.updateMany).not.toHaveBeenCalled();
     expect(view.status).toBe('FULFILLED');
   });
   test("cancel moves it to CANCELLED and increments each item's product stock, skipping a deleted product", async () => {
@@ -150,5 +152,47 @@ describe('changeOrderStatus', () => {
   test.each([[0], [-1], [1.5], [NaN], [2 ** 31]])('number %p is a 404 without touching the database', async (n) => {
     await expect(changeOrderStatus('OWNER', n, 'fulfill')).rejects.toMatchObject({ status: 404 });
     expect(prisma.order.findFirst).not.toHaveBeenCalled();
+  });
+});
+
+describe('discounted orders', () => {
+  const discounted = (over: Record<string, unknown> = {}) => orderRow({
+    subtotal: dec('5'), total: dec('4.5'), discountCodeId: 'dc-1', discountCode: 'SUMMER10', discountAmount: dec('0.5'), ...over,
+  });
+  test('the list shows the subtotal and the discount, or the total and no discount for a full-price order', async () => {
+    (prisma.order.findMany as jest.Mock).mockResolvedValue([discounted({ number: 2 }), orderRow({ number: 1 })]);
+    (prisma.order.count as jest.Mock).mockResolvedValue(0);
+    const r = await listOwnerOrders('OWNER');
+    expect(r.orders[0]).toMatchObject({ subtotal: '5.00', total: '4.50', discount: { code: 'SUMMER10', amount: '0.50' } });
+    expect(r.orders[1]).toMatchObject({ subtotal: '5.00', total: '5.00', discount: null });
+  });
+  test('cancel gives the use back once, in the same transaction, never below 0', async () => {
+    (prisma.order.findFirst as jest.Mock).mockResolvedValue(discounted());
+    (prisma.order.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+    (prisma.discountCode.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+    const view = await changeOrderStatus('OWNER', 1, 'cancel');
+    expect(prisma.discountCode.updateMany).toHaveBeenCalledTimes(1);
+    expect(prisma.discountCode.updateMany).toHaveBeenCalledWith({ where: { id: 'dc-1', storeId: 'st', usedCount: { gt: 0 } }, data: { usedCount: { decrement: 1 } } });
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(view).toMatchObject({ status: 'CANCELLED', discount: { code: 'SUMMER10', amount: '0.50' } });
+  });
+  test('a second cancel is the existing 409 and gives nothing back', async () => {
+    (prisma.order.findFirst as jest.Mock).mockResolvedValue(discounted({ status: 'CANCELLED' }));
+    (prisma.order.updateMany as jest.Mock).mockResolvedValue({ count: 0 });
+    await expect(changeOrderStatus('OWNER', 1, 'cancel')).rejects.toMatchObject({ status: 409, message: 'Only pending orders can be changed.' });
+    expect(prisma.discountCode.updateMany).not.toHaveBeenCalled();
+  });
+  test('fulfilling a discounted order keeps the use', async () => {
+    (prisma.order.findFirst as jest.Mock).mockResolvedValue(discounted());
+    (prisma.order.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+    await changeOrderStatus('OWNER', 1, 'fulfill');
+    expect(prisma.discountCode.updateMany).not.toHaveBeenCalled();
+  });
+  test('cancelling an order whose code was deleted (no id left) gives nothing back', async () => {
+    (prisma.order.findFirst as jest.Mock).mockResolvedValue(discounted({ discountCodeId: null }));
+    (prisma.order.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+    (prisma.product.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+    await changeOrderStatus('OWNER', 1, 'cancel');
+    expect(prisma.discountCode.updateMany).not.toHaveBeenCalled();
   });
 });

@@ -78,11 +78,14 @@ describe('applyDiscount', () => {
   });
   it('refuses below the minimum', () => expect(run({ ...pct(10), assetCode: 'XLM', minTotal: D('20') }, cart('19.99'))).toEqual({ code: 'below-minimum', message: 'That code needs an order of at least 20.00 XLM.' }));
   it('reports the other asset before the minimum when both fail', () => {
-    expect(run({ ...pct(10), assetCode: 'XLM', minTotal: D('20') }, cart('10', 'USDC'))).toEqual({ code: 'other-asset', message: 'That code is for orders in USDC.' });
+    expect(run({ ...pct(10), assetCode: 'XLM', minTotal: D('20') }, cart('10', 'USDC'))).toEqual({ code: 'other-asset', message: 'That code is for orders in XLM.' });
   });
   it('refuses another asset, ignoring case', () => {
-    expect(run({ ...pct(10), assetCode: 'XLM' }, cart('36.50', 'USDC'))).toEqual({ code: 'other-asset', message: 'That code is for orders in USDC.' });
+    expect(run({ ...pct(10), assetCode: 'XLM' }, cart('36.50', 'USDC'))).toEqual({ code: 'other-asset', message: 'That code is for orders in XLM.' });
     expect(run({ ...pct(10), assetCode: 'XLM' }, cart('36.50', 'xlm'))).toHaveProperty('discount');
+  });
+  it("names the code's asset, upper-cased, in the other-asset message", () => {
+    expect(run({ ...pct(10), assetCode: 'usdc' }, cart('36.50', 'XLM'))).toEqual({ code: 'other-asset', message: 'That code is for orders in USDC.' });
   });
   it('refuses a discount that leaves nothing to pay', () => {
     const fixed = { ...pct(10), kind: 'FIXED' as const, percent: null, amount: D('36.50'), assetCode: 'XLM' };

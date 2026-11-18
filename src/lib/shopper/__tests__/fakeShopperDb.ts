@@ -16,6 +16,9 @@ export function createFakeShopperDb() {
   const cartItems: Row[] = [];
   const orders: Row[] = [];
   const orderItems: Row[] = [];
+  const discountCodes: Row[] = [];
+  // The order of the discount calls (the lock and the per-shopper count), so tests can check the sequence.
+  const calls: string[] = [];
   let n = 0;
   const pick = (row: Row | undefined, select?: Row) => (row && select ? Object.fromEntries(Object.keys(select).map((k) => [k, row[k]])) : row ?? null);
 
@@ -26,13 +29,32 @@ export function createFakeShopperDb() {
   const prisma = {
     // Rolls the data back if the callback throws, like a real transaction.
     $transaction: async (fn: (tx: unknown) => unknown) => {
-      const snap = { products: products.map((r) => ({ ...r })), carts: carts.map((r) => ({ ...r })), cartItems: cartItems.map((r) => ({ ...r })), orders: orders.map((r) => ({ ...r })), orderItems: orderItems.map((r) => ({ ...r })), stores: stores.map((r) => ({ ...r })) };
+      const snap = { products: products.map((r) => ({ ...r })), carts: carts.map((r) => ({ ...r })), cartItems: cartItems.map((r) => ({ ...r })), orders: orders.map((r) => ({ ...r })), orderItems: orderItems.map((r) => ({ ...r })), stores: stores.map((r) => ({ ...r })), discountCodes: discountCodes.map((r) => ({ ...r })) };
       try { return await fn(prisma); } catch (error) {
         const restore = (target: Row[], rows: Row[]) => { target.length = 0; target.push(...rows); };
         restore(products, snap.products); restore(carts, snap.carts); restore(cartItems, snap.cartItems);
-        restore(orders, snap.orders); restore(orderItems, snap.orderItems); restore(stores, snap.stores);
+        restore(orders, snap.orders); restore(orderItems, snap.orderItems); restore(stores, snap.stores); restore(discountCodes, snap.discountCodes);
         throw error;
       }
+    },
+    // Only the discount lock is a raw query. Each condition applies only when the SQL text carries it, so a
+    // dropped condition shows up as a wrongly taken use. Parameters are found by the text just before them.
+    $queryRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      const sql = strings.join('?').replace(/\s+/g, ' ');
+      if (!sql.trim().startsWith('UPDATE "DiscountCode" SET "usedCount" = "usedCount" + 1')) throw new Error(`unexpected raw query: ${sql}`);
+      calls.push('discount-lock');
+      const param = (before: string) => values[strings.findIndex((s) => s.replace(/\s+/g, ' ').trimEnd().endsWith(before))];
+      const now = new Date(String(param('"expiresAt" > (')));
+      const row = discountCodes.find((d) => d.storeId === param('"storeId" =') && d.code === param('"code" =')
+        && (!sql.includes('"active" = true') || d.active)
+        && (!sql.includes('"expiresAt" IS NULL OR "expiresAt" >') || d.expiresAt === null || d.expiresAt > now)
+        && (!sql.includes('"maxUses" IS NULL OR "usedCount" < "maxUses"') || d.maxUses === null || d.usedCount < d.maxUses));
+      if (!row) return [];
+      row.usedCount += 1;
+      return [{ ...row }];
+    },
+    discountCode: {
+      findUnique: async ({ where }: Row) => discountCodes.find((d) => d.storeId === where.storeId_code.storeId && d.code === where.storeId_code.code) ?? null,
     },
     product: {
       findMany: async ({ where }: Row) => products.filter((p) => p.storeId === where.storeId && (!where.id?.in || where.id.in.includes(p.id))),
@@ -55,6 +77,11 @@ export function createFakeShopperDb() {
       findFirst: async ({ where, include }: Row) => {
         const row = orders.find((o) => o.storeId === where.storeId && o.accountId === where.accountId && o.number === where.number);
         return row ? { ...row, items: include?.items ? orderItems.filter((i) => i.orderId === row.id) : undefined } : null;
+      },
+      count: async ({ where }: Row) => {
+        calls.push('order-count');
+        return orders.filter((o) => o.discountCodeId === where.discountCodeId && o.accountId === where.accountId
+          && (where.status?.not === undefined || o.status !== where.status.not)).length;
       },
     },
     cart: {
@@ -132,7 +159,7 @@ export function createFakeShopperDb() {
       deleteMany: async ({ where }: Row) => ({ count: sessions.delete(where.tokenHash) ? 1 : 0 }),
     },
   };
-  return { prisma, stores, states, accounts, sessions, products, carts, cartItems, orders, orderItems };
+  return { prisma, stores, states, accounts, sessions, products, carts, cartItems, orders, orderItems, discountCodes, calls };
 }
 
 export type FakeShopperDb = ReturnType<typeof createFakeShopperDb>;

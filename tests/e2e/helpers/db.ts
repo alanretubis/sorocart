@@ -37,6 +37,8 @@ export async function deleteOwner(publicKey: string): Promise<void> {
     prisma.contactSubmission.deleteMany({ where: { store: { user: { publicKey } } } }),
     // The subscription's store relation restricts deletes, so these go before the store.
     prisma.newsletterSubscription.deleteMany({ where: { store: { user: { publicKey } } } }),
+    // Discount codes restrict store deletes too; their orders are already gone.
+    prisma.discountCode.deleteMany({ where: { store: { user: { publicKey } } } }),
     prisma.product.deleteMany({ where: { store: { user: { publicKey } } } }),
     prisma.store.deleteMany({ where: { user: { publicKey } } }),
     prisma.user.deleteMany({ where: { publicKey } }),
@@ -77,6 +79,12 @@ export async function shopperAccountCount(publicKey: string): Promise<number> {
 /** Stock left on a product, read straight from the database. */
 export async function productInventory(productId: string): Promise<number> {
   return (await db().product.findUniqueOrThrow({ where: { id: productId }, select: { inventory: true } })).inventory;
+}
+
+/** Uses taken of a discount code on the owner's store, read straight from the database. */
+export async function discountUsedCount(publicKey: string, code: string): Promise<number> {
+  const row = await db().discountCode.findFirstOrThrow({ where: { code, store: { user: { publicKey } } }, select: { usedCount: true } });
+  return row.usedCount;
 }
 
 /** Number of orders on the owner's store. */
