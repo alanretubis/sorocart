@@ -44,7 +44,7 @@ test('shopper session responses are never cached by the service worker', async (
 });
 
 // Cart contents and orders carry personal details (names, addresses), so neither the API nor the
-// cart, checkout and order pages may be served from a service-worker cache.
+// cart, checkout, order and order-list pages may be served from a service-worker cache.
 test('cart and order responses and pages are never cached by the service worker', async ({ owner, browser, baseURL }) => {
   const { api, publicKey } = owner;
   await publishShop(api, [{ name: 'Probe Mug', priceAmount: 2.5, inventory: 5 }]);
@@ -61,16 +61,17 @@ test('cart and order responses and pages are never cached by the service worker'
     });
     expect(placed.status()).toBe(201);
     await page.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; });
-    for (const path of ['cart', 'checkout', 'order/1']) {
+    for (const path of ['cart', 'checkout', 'orders', 'order/1']) {
       await page.goto(`/store/${publicKey}/${path}`);
       await expect(page.getByRole('group', { name: 'Shopper account' })).toBeVisible();
     }
     await expect(page.getByText('1 Secret Lane, Cebu')).toBeVisible();
 
-    const urls = [`/api/shopper/cart?store=${publicKey}`, `/api/shopper/cart/?store=${publicKey}`, `/api/shopper/orders/1?store=${publicKey}`, `/api/shopper/orders/1/?store=${publicKey}`];
+    const urls = [`/api/shopper/cart?store=${publicKey}`, `/api/shopper/cart/?store=${publicKey}`, `/api/shopper/orders/1?store=${publicKey}`, `/api/shopper/orders/1/?store=${publicKey}`,
+      `/api/shopper/orders?store=${publicKey}`, `/api/shopper/orders/?store=${publicKey}`];
     const online = await page.evaluate(async (list) => Promise.all(list.map(async (url) => { const r = await fetch(url); return [r.status, r.headers.get('cache-control')]; })), urls);
-    expect(online.map(([s]) => s)).toEqual([200, 200, 200, 200]);
-    expect(online.map(([, c]) => c)).toEqual(Array(4).fill('private, no-store'));
+    expect(online.map(([s]) => s)).toEqual(Array(6).fill(200));
+    expect(online.map(([, c]) => c)).toEqual(Array(6).fill('private, no-store'));
 
     await context.setOffline(true);
     const offline = await page.evaluate(async (list) => Promise.all(list.map(async (url) => {
@@ -79,7 +80,7 @@ test('cart and order responses and pages are never cached by the service worker'
     expect(offline.filter((r) => r.status !== 0 || r.body)).toEqual([]);
     const cached = await page.evaluate(async () => {
       const keys = await Promise.all((await caches.keys()).map(async (name) => (await (await caches.open(name)).keys()).map((r) => new URL(r.url).pathname)));
-      return keys.flat().filter((p) => /^\/*api\/shopper/.test(p) || /^\/store\/[^/]+\/(cart|checkout|order)(\/|$)/.test(p));
+      return keys.flat().filter((p) => /^\/*api\/shopper/.test(p) || /^\/store\/[^/]+\/(cart|checkout|orders|order)(\/|$)/.test(p));
     });
     expect(cached).toEqual([]);
   } finally { await context.setOffline(false); await context.close(); }
