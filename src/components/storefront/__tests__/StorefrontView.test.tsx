@@ -8,7 +8,7 @@ beforeEach(() => {
   global.fetch = jest.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ account: null }) } as Response));
 });
 
-const renderView = (props: { components?: StoreComponent[]; pageNotFound?: boolean; activeSlug?: string | null; preview?: boolean }) =>
+const renderView = (props: { components?: StoreComponent[]; pageNotFound?: boolean; activeSlug?: string | null; preview?: boolean; navigation?: StoreNavigation | null }) =>
   render(
     <StorefrontView
       components={props.components ?? []}
@@ -20,7 +20,7 @@ const renderView = (props: { components?: StoreComponent[]; pageNotFound?: boole
       basePath="/store/GABC"
       pageNotFound={props.pageNotFound ?? false}
       activeSlug={props.activeSlug === undefined ? null : props.activeSlug}
-      navigation={null}
+      navigation={props.navigation ?? null}
       preview={props.preview}
     />,
   );
@@ -165,4 +165,28 @@ test('custom content replaces the page content and the empty-store message', () 
   );
   expect(screen.getByText('Custom body')).toBeInTheDocument();
   expect(screen.queryByText("This store hasn't been set up yet.")).not.toBeInTheDocument();
+});
+
+describe('where the shopper controls sit', () => {
+  const shopperGroup = () => screen.findByRole('group', { name: 'Shopper account' });
+  const navigation = (style: StoreNavigation['style']): StoreNavigation => ({ style, brand: 'Acme', links: [] });
+
+  test.each(['header', 'navbar'] as const)('with a %s, in the top bar of the navigation', async (style) => {
+    renderView({ navigation: navigation(style) });
+    expect(screen.getByRole('navigation', { name: 'Store navigation' })).toContainElement(await shopperGroup());
+    expect(screen.getAllByRole('group', { name: 'Shopper account' })).toHaveLength(1);
+  });
+
+  test.each([['a sidebar', navigation('sidebar')], ['no navigation', null]] as const)('with %s, at the top of the page content', async (_, nav) => {
+    renderView({ navigation: nav });
+    const group = await shopperGroup();
+    const landmark = screen.queryByRole('navigation', { name: 'Store navigation' });
+    if (landmark) expect(landmark).not.toContainElement(group);
+    expect(screen.getAllByRole('group', { name: 'Shopper account' })).toHaveLength(1);
+  });
+
+  test('the owner preview shows none, wherever the navigation is', () => {
+    renderView({ navigation: navigation('header'), preview: true });
+    expect(screen.queryByRole('group', { name: 'Shopper account' })).not.toBeInTheDocument();
+  });
 });

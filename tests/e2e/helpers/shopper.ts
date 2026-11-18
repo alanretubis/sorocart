@@ -27,7 +27,9 @@ export const newIdentity = (name = 'Sam Shopper'): ShopperIdentity => ({ sub: `s
 export async function signInShopper(page: Page, identity: ShopperIdentity = newIdentity()): Promise<ShopperIdentity> {
   await fakeGoogle.setIdentity(page.request, identity);
   await shopperGroup(page).getByRole('button', { name: 'Sign in with Google' }).click();
-  await expect(shopperGroup(page).getByRole('button', { name: 'Sign out' })).toBeVisible();
+  // In the page it shows Sign out; in a store header, Sign out is behind the account button.
+  const group = shopperGroup(page);
+  await expect(group.getByRole('button', { name: 'Sign out' }).or(group.getByRole('button', { name: /^Account: / }))).toBeVisible();
   return identity;
 }
 

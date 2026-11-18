@@ -40,7 +40,8 @@ async function publishedNavLinks(page: Page, api: StoreApi, publicKey: string): 
   await api.publish();
   await page.goto(`/store/${publicKey}`);
   await expect(page.getByRole('heading', { name: 'Home hero' })).toBeVisible();
-  return storeNav(page).getByRole('link');
+  // The owner's links are list items; the shopper's Cart and account controls share the bar but are not.
+  return storeNav(page).getByRole('listitem').getByRole('link');
 }
 
 /** Pointer drag of a sidebar grip onto another row, releasing once the target has made way. */
