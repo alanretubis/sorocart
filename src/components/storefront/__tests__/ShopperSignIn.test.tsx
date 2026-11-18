@@ -123,3 +123,22 @@ test('a failed sign-out shows its message without a sign-in Try again button, an
   expect(signOut).toHaveBeenCalled();
   expect(signIn).not.toHaveBeenCalled();
 });
+
+test('signed in has a My orders link to the order list, with a hidden icon; signed out does not', () => {
+  hook({ status: 'signedIn', account: { name: 'Ann', email: 'a@b.co' } });
+  const { unmount } = render(<ShopperSignIn publicKey="GABC" />);
+  const link = screen.getByRole('link', { name: 'My orders' });
+  expect(link).toHaveAttribute('href', '/store/GABC/orders');
+  expect(link.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+  unmount();
+  hook({});
+  render(<ShopperSignIn publicKey="GABC" />);
+  expect(screen.queryByRole('link', { name: 'My orders' })).not.toBeInTheDocument();
+});
+
+test('My orders sits before Cart', () => {
+  (useCart as jest.Mock).mockReturnValue({ itemCount: 1 });
+  hook({ status: 'signedIn', account: { name: 'Ann', email: 'a@b.co' } });
+  render(<ShopperSignIn publicKey="GABC" />);
+  expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/store/GABC/orders', '/store/GABC/cart']);
+});

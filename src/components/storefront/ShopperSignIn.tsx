@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { ArrowRightOnRectangleIcon, ShoppingCartIcon } from '@heroicons/react/24/outline';
+import { ArrowRightOnRectangleIcon, ClipboardDocumentListIcon, ShoppingCartIcon } from '@heroicons/react/24/outline';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { GoogleSignInButton } from '@/components/storefront/GoogleSignInButton';
 import { cn } from '@/lib/utils';
@@ -11,7 +11,7 @@ import { useCart } from '@/hooks/useCart';
 // Fixed colours, like the Google button: the page's theme text colour can be light while these backgrounds are not.
 const LIGHT = 'border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900';
 
-// Sign in or out as a shopper on this store, with a link to the cart. The name is Google's, shown as plain text.
+// Sign in or out as a shopper on this store, with links to their orders and the cart. The name is Google's, shown as plain text.
 export function ShopperSignIn({ publicKey }: { publicKey: string }) {
   const { status, account, error, errorAction, isSigningIn, isSigningOut, signIn, signOut } = useShopper(publicKey);
   const cart = useCart();
@@ -21,6 +21,12 @@ export function ShopperSignIn({ publicKey }: { publicKey: string }) {
   return (
     <div role="group" aria-label="Shopper account" className="mb-3 flex flex-col items-end gap-2 text-sm">
       <div className="flex w-full flex-wrap items-center justify-end gap-2">
+        {status === 'signedIn' && account && (
+          <a href={`/store/${publicKey}/orders`} className={cn(buttonVariants({ variant: 'outline' }), LIGHT, 'gap-2 font-medium')}>
+            <ClipboardDocumentListIcon aria-hidden="true" className="h-4 w-4" />
+            My orders
+          </a>
+        )}
         {cart && (
           <a href={`/store/${publicKey}/cart`} className={cn(buttonVariants({ variant: 'outline' }), LIGHT, 'gap-2 font-medium')}>
             <ShoppingCartIcon aria-hidden="true" className="h-4 w-4" />
