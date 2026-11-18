@@ -159,11 +159,11 @@ test('a USDC order names the asset and the issuer', async () => {
   expect(screen.getByText(/GISSUER123/)).toBeInTheDocument();
 });
 
-describe('Pay with Freighter', () => {
+describe('Pay with Varial', () => {
   const HASH = 'ab'.repeat(32);
   const paid = payment({ paymentStatus: 'PAID', paidAt: '2026-11-18T02:00:00.000Z', txHash: HASH });
   const setup = () => userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
-  const button = () => screen.queryByRole('button', { name: /Pay with Freighter|Waiting for Freighter/ });
+  const button = () => screen.queryByRole('button', { name: /Pay with Varial|Waiting for Varial/ });
   const posts = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
   const deferred = <T,>() => { let resolve!: (v: T) => void; let reject!: (e: unknown) => void; const promise = new Promise<T>((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
 
@@ -171,7 +171,7 @@ describe('Pay with Freighter', () => {
     fetchMock.mockImplementation(() => json(200, { payment: payment() }));
     const { unmount } = renderPanel();
     await flush();
-    expect(screen.getByRole('button', { name: 'Pay with Freighter' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Pay with Varial' })).toBeEnabled();
     expect(screen.getByText('Or scan with any Stellar wallet')).toBeInTheDocument();
     unmount();
     for (const [over, status] of [[{ paymentStatus: 'PAID' }, 'PENDING'], [{ payable: false }, 'PENDING'], [{}, 'CANCELLED']] as const) {
@@ -188,7 +188,7 @@ describe('Pay with Freighter', () => {
     (payWithFreighter as jest.Mock).mockResolvedValue({ txHash: HASH });
     renderPanel();
     await flush();
-    await setup().click(screen.getByRole('button', { name: 'Pay with Freighter' }));
+    await setup().click(screen.getByRole('button', { name: 'Pay with Varial' }));
     await flush();
     expect(payWithFreighter).toHaveBeenCalledWith(expect.objectContaining({ memo: 'SC-ABC234DEFG', destination: 'GDEST123' }));
     expect(posts()).toHaveLength(1);
@@ -207,7 +207,7 @@ describe('Pay with Freighter', () => {
     renderPanel();
     await flush();
     expect(await screen.findByAltText('QR code to pay order #3')).toBeInTheDocument();
-    await setup().click(screen.getByRole('button', { name: 'Pay with Freighter' }));
+    await setup().click(screen.getByRole('button', { name: 'Pay with Varial' }));
     await flush();
     expect(screen.queryByAltText('QR code to pay order #3')).not.toBeInTheDocument();
     expect(screen.queryByText('GDEST123')).not.toBeInTheDocument();
@@ -223,7 +223,7 @@ describe('Pay with Freighter', () => {
     (payWithFreighter as jest.Mock).mockReturnValue(pending.promise);
     renderPanel();
     await flush();
-    await setup().click(screen.getByRole('button', { name: 'Pay with Freighter' }));
+    await setup().click(screen.getByRole('button', { name: 'Pay with Varial' }));
     view = paid; // paid meanwhile from another wallet
     await flush(5000);
     expect(screen.getByText('Payment received. Thank you!')).toBeInTheDocument();
@@ -249,7 +249,7 @@ describe('Pay with Freighter', () => {
     fetchMock.mockImplementationOnce(() => json(200, { payment: payment() }));
     renderPanel();
     await flush();
-    await setup().click(screen.getByRole('button', { name: 'Pay with Freighter' }));
+    await setup().click(screen.getByRole('button', { name: 'Pay with Varial' }));
     await flush();
     expect(posts()).toHaveLength(1);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -265,7 +265,7 @@ describe('Pay with Freighter', () => {
     (payWithFreighter as jest.Mock).mockResolvedValue({ txHash: HASH });
     renderPanel();
     await flush();
-    await setup().click(screen.getByRole('button', { name: 'Pay with Freighter' }));
+    await setup().click(screen.getByRole('button', { name: 'Pay with Varial' }));
     await flush();
     await flush(120000);
     expect(posts()).toHaveLength(4);
@@ -276,7 +276,7 @@ describe('Pay with Freighter', () => {
     (payWithFreighter as jest.Mock).mockResolvedValue({ txHash: HASH });
     renderPanel();
     await flush();
-    await setup().click(screen.getByRole('button', { name: 'Pay with Freighter' }));
+    await setup().click(screen.getByRole('button', { name: 'Pay with Varial' }));
     await flush();
     await flush(60000);
     expect(posts()).toHaveLength(1);
@@ -287,7 +287,7 @@ describe('Pay with Freighter', () => {
     (payWithFreighter as jest.Mock).mockResolvedValue({ txHash: HASH });
     renderPanel();
     await flush();
-    await setup().click(screen.getByRole('button', { name: 'Pay with Freighter' }));
+    await setup().click(screen.getByRole('button', { name: 'Pay with Varial' }));
     await flush();
     expect(screen.getByText('Payment received. Thank you!')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -300,13 +300,13 @@ describe('Pay with Freighter', () => {
     renderPanel();
     await flush();
     const user = setup();
-    await user.click(screen.getByRole('button', { name: 'Pay with Freighter' }));
-    const busy = screen.getByRole('button', { name: 'Waiting for Freighter…' });
+    await user.click(screen.getByRole('button', { name: 'Pay with Varial' }));
+    const busy = screen.getByRole('button', { name: 'Waiting for Varial…' });
     expect(busy).toBeDisabled();
     expect(busy).toHaveAttribute('aria-busy', 'true');
     await user.click(busy);
     expect(payWithFreighter).toHaveBeenCalledTimes(1);
-    pending.reject(new FreighterPayError('You cancelled the payment in Freighter. Nothing was sent.', 'cancelled'));
+    pending.reject(new FreighterPayError('You cancelled the payment in Varial. Nothing was sent.', 'cancelled'));
     await flush();
   });
 
@@ -315,7 +315,7 @@ describe('Pay with Freighter', () => {
     (payWithFreighter as jest.Mock).mockResolvedValue({ txHash: HASH });
     renderPanel();
     await flush();
-    await setup().click(screen.getByRole('button', { name: 'Pay with Freighter' }));
+    await setup().click(screen.getByRole('button', { name: 'Pay with Varial' }));
     await flush();
     expect(screen.getByRole('status')).toHaveTextContent('Payment sent. Waiting for the network to confirm it…');
     expect(button()).not.toBeInTheDocument();
@@ -329,7 +329,7 @@ describe('Pay with Freighter', () => {
     (payWithFreighter as jest.Mock).mockResolvedValue({ txHash: HASH });
     renderPanel();
     await flush();
-    await setup().click(screen.getByRole('button', { name: 'Pay with Freighter' }));
+    await setup().click(screen.getByRole('button', { name: 'Pay with Varial' }));
     await flush();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Payment sent. Waiting for the network to confirm it…');
@@ -343,16 +343,38 @@ describe('Pay with Freighter', () => {
 
   test('a Freighter error is shown as an alert, the button works again, and the QR code stays', async () => {
     fetchMock.mockImplementation(() => json(200, { payment: payment() }));
-    (payWithFreighter as jest.Mock).mockRejectedValue(new FreighterPayError("Your Freighter account isn't funded on Testnet yet.", 'unfunded'));
+    (payWithFreighter as jest.Mock).mockRejectedValue(new FreighterPayError("Your Varial account isn't funded on Testnet yet.", 'unfunded'));
     renderPanel();
     await flush();
-    await setup().click(screen.getByRole('button', { name: 'Pay with Freighter' }));
+    await setup().click(screen.getByRole('button', { name: 'Pay with Varial' }));
     await flush();
-    expect(screen.getByRole('alert')).toHaveTextContent("Your Freighter account isn't funded on Testnet yet.");
-    expect(screen.getByRole('button', { name: 'Pay with Freighter' })).toBeEnabled();
+    expect(screen.getByRole('alert')).toHaveTextContent("Your Varial account isn't funded on Testnet yet.");
+    expect(screen.getByRole('button', { name: 'Pay with Varial' })).toBeEnabled();
     expect(screen.getByAltText('QR code to pay order #3')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Watching for your payment…');
     expect(posts()).toHaveLength(0);
+  });
+
+  test('no wallet found: an install prompt (link to Varial, and a reload once installed) instead of an error', async () => {
+    fetchMock.mockImplementation(() => json(200, { payment: payment() }));
+    (payWithFreighter as jest.Mock).mockRejectedValue(new FreighterPayError("Varial isn't installed. Install it, or scan the QR code with another wallet.", 'not-installed'));
+    const reload = jest.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    renderPanel();
+    await flush();
+    await setup().click(screen.getByRole('button', { name: 'Pay with Varial' }));
+    await flush();
+    const prompt = screen.getByRole('alert');
+    expect(prompt).toHaveTextContent("Varial isn't installed.");
+    const install = within(prompt).getByRole('link', { name: /Install Varial/ });
+    expect(install).toHaveAttribute('href', 'https://www.varialwallet.com/');
+    expect(install).toHaveAttribute('target', '_blank');
+    expect(install).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(prompt).toHaveTextContent('Or scan the QR code with any other Stellar wallet.');
+    expect(screen.getByAltText('QR code to pay order #3')).toBeInTheDocument();
+    expect(posts()).toHaveLength(0);
+    await setup().click(within(prompt).getByRole('button', { name: "I've installed it" }));
+    expect(reload).toHaveBeenCalled();
   });
 
   test('an unexpected error shows the generic message', async () => {
@@ -360,7 +382,7 @@ describe('Pay with Freighter', () => {
     (payWithFreighter as jest.Mock).mockRejectedValue(new Error('boom'));
     renderPanel();
     await flush();
-    await setup().click(screen.getByRole('button', { name: 'Pay with Freighter' }));
+    await setup().click(screen.getByRole('button', { name: 'Pay with Varial' }));
     await flush();
     expect(screen.getByRole('alert')).toHaveTextContent("The payment didn't go through. Nothing was sent. Try again, or scan the QR code.");
   });
@@ -370,7 +392,7 @@ describe('Pay with Freighter', () => {
     (payWithFreighter as jest.Mock).mockRejectedValue(new FreighterPayError("The network didn't confirm the payment in time. Don't pay again yet: this page updates once it arrives.", 'timeout'));
     renderPanel();
     await flush();
-    await setup().click(screen.getByRole('button', { name: 'Pay with Freighter' }));
+    await setup().click(screen.getByRole('button', { name: 'Pay with Varial' }));
     await flush();
     expect(screen.getByRole('alert')).toHaveTextContent("Don't pay again yet");
     expect(button()).not.toBeInTheDocument();

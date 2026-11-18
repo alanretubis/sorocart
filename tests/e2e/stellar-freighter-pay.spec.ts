@@ -15,7 +15,7 @@ import type { PlacedOrder } from './helpers/shopper';
 const XLM_MUG = { name: 'Mug', priceAmount: 2.5, inventory: 20 }; // 2 mugs = 5.00 XLM
 const USDC_HAT = { name: 'Hat', priceAmount: 4, priceAssetCode: 'USDC', inventory: 20 }; // 1 hat = 4.00 USDC
 const card = (page: Page) => page.getByRole('region', { name: 'Pay with Stellar' });
-const payButton = (page: Page) => card(page).getByRole('button', { name: 'Pay with Freighter' });
+const payButton = (page: Page) => card(page).getByRole('button', { name: 'Pay with Varial' });
 
 type View = { paymentStatus: string; memo: string; txHash: string | null };
 async function view(placed: PlacedOrder, publicKey: string): Promise<View> {
@@ -79,7 +79,7 @@ test('a rejected signature sends nothing and says so; pressing again after appro
   try {
     const { wallet } = await openWithWallet(placed, publicKey, request, { rejectSign: true });
     await payButton(placed.page).click();
-    await expect(card(placed.page).getByRole('alert')).toHaveText('You cancelled the payment in Freighter. Nothing was sent.');
+    await expect(card(placed.page).getByRole('alert')).toHaveText('You cancelled the payment in Varial. Nothing was sent.');
     await expect(card(placed.page).getByRole('status')).toHaveText('Watching for your payment…');
     expect(await paymentsTo(request, publicKey)).toEqual([]);
     wallet.set({ rejectSign: false });
@@ -94,11 +94,11 @@ test('an unfunded wallet, no USDC trustline, too little balance, the wrong netwo
   await fakeHorizon.setAccount(request, publicKey, { exists: true, usdcIssuer: TEST_USDC_ISSUER });
   const [mug, hat] = await publishShop(api, [XLM_MUG, USDC_HAT]);
   const cases: Array<[string, string, WalletOptions & { account?: { exists: boolean; usdcIssuer?: string; balance?: string } }, string]> = [
-    ['unfunded', mug.id, { account: { exists: false } }, "Your Freighter account isn't funded on Testnet yet."],
-    ['no trustline', hat.id, {}, "Your Freighter account can't hold USDC yet. Add a USDC trustline, then try again."],
-    ['too little', mug.id, { account: { exists: true, balance: '1.0000000' } }, "Your Freighter account doesn't have enough XLM for this payment and the network fee."],
-    ['wrong network', mug.id, { networkPassphrase: 'Public Global Stellar Network ; September 2015' }, 'Freighter is on another network. Switch it to Testnet, then try again.'],
-    ['switched account', mug.id, { signWith: Keypair.random() }, 'Freighter signed with a different account. Nothing was sent. Try again.'],
+    ['unfunded', mug.id, { account: { exists: false } }, "Your Varial account isn't funded on Testnet yet."],
+    ['no trustline', hat.id, {}, "Your Varial account can't hold USDC yet. Add a USDC trustline, then try again."],
+    ['too little', mug.id, { account: { exists: true, balance: '1.0000000' } }, "Your Varial account doesn't have enough XLM for this payment and the network fee."],
+    ['wrong network', mug.id, { networkPassphrase: 'Public Global Stellar Network ; September 2015' }, 'Varial is on another network. Switch it to Testnet, then try again.'],
+    ['switched account', mug.id, { signWith: Keypair.random() }, 'Varial signed with a different account. Nothing was sent. Try again.'],
   ];
   for (const [label, productId, opts, message] of cases) {
     const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, productId, productId === mug.id ? 2 : 1);
@@ -191,7 +191,7 @@ test('the panel with the button and with an error has no axe violations in light
   } finally { await placed.close(); }
 });
 
-test('paid from another wallet while Freighter is open: the page turns Paid, and approving anyway warns of a double payment', async ({ owner, browser, baseURL, request }, testInfo) => {
+test('paid from another wallet while Varial is open: the page turns Paid, and approving anyway warns of a double payment', async ({ owner, browser, baseURL, request }, testInfo) => {
   test.setTimeout(120_000);
   const { api, publicKey } = owner;
   const [mug] = await publishShop(api, [XLM_MUG]);
@@ -218,5 +218,29 @@ test('paid from another wallet while Freighter is open: the page turns Paid, and
     const article = owner.page.getByRole('article', { name: `Order #${placed.number}` });
     await expect(article.getByText('Paid more than once — refund due')).toBeVisible();
     await expect(article.getByRole('link', { name: 'View transaction' })).toHaveAttribute('href', `https://stellar.expert/explorer/testnet/tx/${second.transaction_hash}`);
+  } finally { await placed.close(); }
+});
+
+test('no Varial installed: pressing Pay shows how to install it, and the QR code stays', async ({ owner, browser, baseURL }, testInfo) => {
+  test.setTimeout(60_000);
+  const { api, publicKey } = owner;
+  const [mug] = await publishShop(api, [XLM_MUG]);
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 2);
+  try {
+    await placed.page.goto(`/store/${publicKey}/order/${placed.number}`);
+    await payButton(placed.page).click();
+    const prompt = card(placed.page).getByRole('alert');
+    await expect(prompt).toContainText("Varial isn't installed.", { timeout: 20_000 });
+    await expect(prompt.getByRole('link', { name: /Install Varial/ })).toHaveAttribute('href', 'https://www.varialwallet.com/');
+    await expect(prompt.getByRole('button', { name: "I've installed it" })).toBeVisible();
+    await expect(card(placed.page).getByAltText(`QR code to pay order #${placed.number}`)).toBeVisible();
+    expect((await view(placed, publicKey)).paymentStatus).toBe('UNPAID');
+    await placed.page.mouse.move(0, 0);
+    for (const scheme of ['light', 'dark'] as const) {
+      await setColorScheme(placed.page, scheme);
+      const results = await new AxeBuilder({ page: placed.page }).include('section').withTags(WCAG_TAGS).analyze();
+      expect(formatViolations(results.violations), `axe with the install prompt (${scheme})`).toEqual([]);
+    }
+    expect(await noHorizontalOverflow(placed.page)).toBe(true);
   } finally { await placed.close(); }
 });

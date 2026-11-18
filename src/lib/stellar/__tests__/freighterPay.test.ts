@@ -25,8 +25,8 @@ const balances = (usdc = false) => [{ asset_type: 'native', balance: '100.000000
 const httpError = (status: number, operations?: string[]) => Object.assign(new Error(`Transaction submission failed. Server responded: ${status}`), {
   response: { status, statusText: '', data: operations ? { extras: { result_codes: { transaction: 'tx_failed', operations } } } : { status } },
 });
-const signedXdr = () => {
-  const xdr = (signTransaction as jest.Mock).mock.calls[0][0] as string;
+// Signs the transaction Freighter was handed (each payment builds its own: its time bounds come from the clock).
+const signedXdr = (xdr: string = (signTransaction as jest.Mock).mock.calls.at(-1)[0]) => {
   const tx = TransactionBuilder.fromXDR(xdr, PASSPHRASE) as Transaction;
   tx.sign(shopper);
   return tx;
@@ -38,7 +38,7 @@ beforeEach(() => {
   (isConnected as jest.Mock).mockResolvedValue({ isConnected: true });
   (requestAccess as jest.Mock).mockResolvedValue({ address: shopper.publicKey() });
   (getNetworkDetails as jest.Mock).mockResolvedValue({ network: 'TESTNET', networkUrl: '', networkPassphrase: PASSPHRASE });
-  (signTransaction as jest.Mock).mockImplementation(async () => ({ signedTxXdr: signedXdr().toXDR(), signerAddress: shopper.publicKey() }));
+  (signTransaction as jest.Mock).mockImplementation(async (xdr: string) => ({ signedTxXdr: signedXdr(xdr).toXDR(), signerAddress: shopper.publicKey() }));
   loadAccount = jest.fn(async (address: string) => Object.assign(new Account(address, '100'), { balances: balances() }));
   submitTransaction = jest.fn(async (tx: Transaction) => ({ hash: Buffer.from(tx.hash()).toString('hex'), successful: true }));
   (Horizon.Server as unknown as jest.Mock).mockImplementation(() => ({ loadAccount, submitTransaction }));
@@ -93,17 +93,17 @@ test.each([
 
 test('Freighter not installed', async () => {
   (isConnected as jest.Mock).mockResolvedValue({ isConnected: false });
-  await fails(view(), 'not-installed', "Freighter isn't installed. Install it, or scan the QR code with another wallet.");
+  await fails(view(), 'not-installed', "Varial isn't installed. Install it, or scan the QR code with another wallet.");
 });
 
 test('access refused in Freighter is a cancellation', async () => {
   (requestAccess as jest.Mock).mockResolvedValue({ address: '', error: { code: -4, message: 'The user rejected this request.' } });
-  await fails(view(), 'cancelled', 'You cancelled the payment in Freighter. Nothing was sent.');
+  await fails(view(), 'cancelled', 'You cancelled the payment in Varial. Nothing was sent.');
 });
 
 test('Freighter on another network is refused before signing', async () => {
   (getNetworkDetails as jest.Mock).mockResolvedValue({ network: 'PUBLIC', networkUrl: '', networkPassphrase: 'Public Global Stellar Network ; September 2015' });
-  await fails(view(), 'wrong-network', 'Freighter is on another network. Switch it to Testnet, then try again.');
+  await fails(view(), 'wrong-network', 'Varial is on another network. Switch it to Testnet, then try again.');
   expect(signTransaction).not.toHaveBeenCalled();
 });
 
@@ -114,23 +114,23 @@ test('a rejected signature is a cancellation and nothing is submitted', async ()
 });
 
 test('a signature from a different account is refused and nothing is submitted', async () => {
-  (signTransaction as jest.Mock).mockImplementation(async () => ({ signedTxXdr: signedXdr().toXDR(), signerAddress: Keypair.random().publicKey() }));
-  await fails(view(), 'wrong-account', 'Freighter signed with a different account. Nothing was sent. Try again.');
+  (signTransaction as jest.Mock).mockImplementation(async (xdr: string) => ({ signedTxXdr: signedXdr(xdr).toXDR(), signerAddress: Keypair.random().publicKey() }));
+  await fails(view(), 'wrong-account', 'Varial signed with a different account. Nothing was sent. Try again.');
   expect(submitTransaction).not.toHaveBeenCalled();
 });
 
 test('an unfunded shopper account', async () => {
   loadAccount.mockRejectedValue(new NotFoundError('Not Found', {}));
-  await fails(view(), 'unfunded', "Your Freighter account isn't funded on Testnet yet.");
+  await fails(view(), 'unfunded', "Your Varial account isn't funded on Testnet yet.");
 });
 
 test('a USDC order and no USDC trustline is caught before signing', async () => {
-  await fails(view({ assetCode: 'USDC', usdcIssuer: ISSUER }), 'no-trustline', "Your Freighter account can't hold USDC yet. Add a USDC trustline, then try again.");
+  await fails(view({ assetCode: 'USDC', usdcIssuer: ISSUER }), 'no-trustline', "Your Varial account can't hold USDC yet. Add a USDC trustline, then try again.");
   expect(signTransaction).not.toHaveBeenCalled();
 });
 
 test.each([
-  ['op_underfunded', 'underfunded', "Your Freighter account doesn't have enough XLM for this payment and the network fee."],
+  ['op_underfunded', 'underfunded', "Your Varial account doesn't have enough XLM for this payment and the network fee."],
   ['op_no_destination', 'no-destination', "The store's receiving account isn't active yet. Please contact the store."],
   ['op_no_trust', 'no-trustline', undefined],
   ['op_line_full', 'failed', "The payment didn't go through. Nothing was sent. Try again, or scan the QR code."],
@@ -142,7 +142,7 @@ test.each([
 test('an underfunded USDC payment names USDC', async () => {
   loadAccount.mockImplementation(async (address: string) => Object.assign(new Account(address, '100'), { balances: balances(true) }));
   submitTransaction.mockRejectedValue(httpError(400, ['op_underfunded']));
-  await fails(view({ assetCode: 'USDC', usdcIssuer: ISSUER }), 'underfunded', "Your Freighter account doesn't have enough USDC for this payment and the network fee.");
+  await fails(view({ assetCode: 'USDC', usdcIssuer: ISSUER }), 'underfunded', "Your Varial account doesn't have enough USDC for this payment and the network fee.");
 });
 
 test('an insufficient fee balance (tx_insufficient_balance) is underfunded too', async () => {

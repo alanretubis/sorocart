@@ -6,6 +6,7 @@ import { shopperCard } from '@/components/storefront/CartPanel';
 import { FREIGHTER_FAILED_MESSAGE, FreighterPayError, payWithFreighter } from '@/lib/stellar/freighterPay';
 import type { OrderPaymentView } from '@/lib/shopper/orderPayment';
 import { explorerTxUrl } from '@/lib/stellar/explorer';
+import { VARIAL_INSTALL_URL } from '@/lib/stellar/varial';
 import { useStoreTheme } from '@/components/storefront/storeTheme';
 
 const POLL_MS = 5_000;
@@ -42,6 +43,8 @@ export function PaymentPanel({ publicKey, number, orderStatus, onPayment }: { pu
   const [qr, setQr] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
+  // No wallet found when the shopper pressed Pay: show how to install it instead of an error.
+  const [noWallet, setNoWallet] = useState(false);
   // Set once a payment left the wallet (or may have): no second payment is offered, polling settles it.
   const [sent, setSent] = useState(false);
   const loaded = useRef(false);
@@ -88,6 +91,7 @@ export function PaymentPanel({ publicKey, number, orderStatus, onPayment }: { pu
     inFlight.current = true;
     setPaying(true);
     setPayError(null);
+    setNoWallet(false);
     try {
       const { txHash } = await payWithFreighter(payment);
       setSent(true);
@@ -96,7 +100,8 @@ export function PaymentPanel({ publicKey, number, orderStatus, onPayment }: { pu
     } catch (error) {
       if (error instanceof FreighterPayError) {
         if (error.kind === 'timeout') setSent(true);
-        setPayError(error.message);
+        if (error.kind === 'not-installed') setNoWallet(true);
+        else setPayError(error.message);
       } else setPayError(FREIGHTER_FAILED_MESSAGE);
     } finally {
       inFlight.current = false;
@@ -186,10 +191,22 @@ export function PaymentPanel({ publicKey, number, orderStatus, onPayment }: { pu
       <p className="text-3xl font-bold tracking-tight">{`${payment.amount} ${payment.assetCode}`}</p>
       {!sent && (
         <Button type="button" className="mt-3 w-full sm:w-auto" disabled={paying} aria-busy={paying} onClick={() => { void payNow(); }}>
-          {paying ? 'Waiting for Freighter…' : 'Pay with Freighter'}
+          {paying ? 'Waiting for Varial…' : 'Pay with Varial'}
         </Button>
       )}
       {payError && <p role="alert" className="mt-2 text-sm font-medium text-red-700">{payError}</p>}
+      {noWallet && (
+        <div role="alert" className="mt-3 rounded-md border border-slate-200 bg-slate-50 p-3 text-sm">
+          <p className="font-medium">Varial isn&apos;t installed.</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <a href={VARIAL_INSTALL_URL} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center rounded-md bg-slate-900 px-3 font-medium text-white underline-offset-2 hover:underline">
+              Install Varial<span className="sr-only"> (opens in a new tab)</span>
+            </a>
+            <Button type="button" size="sm" variant="outline" onClick={() => window.location.reload()}>I&apos;ve installed it</Button>
+          </div>
+          <p className="mt-2 text-slate-600">Or scan the QR code with any other Stellar wallet.</p>
+        </div>
+      )}
       {!sent && (
         <>
           <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-start">

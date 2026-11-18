@@ -1,4 +1,5 @@
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, within } from '@testing-library/react';
+import { WALLET_NOT_FOUND } from '@/lib/stellar/varial';
 import userEvent from '@testing-library/user-event';
 import { WalletButton, WalletState } from '@/components/site/WalletButton';
 
@@ -40,9 +41,25 @@ describe('disconnected', () => {
     expect(button).toHaveAttribute('aria-busy', 'true');
   });
 
-  test('an error appears in an alert', () => {
-    render(<WalletButton wallet={makeWallet({ error: 'Freighter wallet not found.' })} />);
-    expect(screen.getByRole('alert')).toHaveTextContent('Freighter wallet not found.');
+  test('an error appears in an alert, with no install prompt', () => {
+    render(<WalletButton wallet={makeWallet({ error: 'User declined' })} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('User declined');
+    expect(screen.queryByRole('link', { name: /Install Varial/ })).not.toBeInTheDocument();
+  });
+
+  test('no wallet found: the alert links to the Varial install page and offers a reload once installed', async () => {
+    const reload = jest.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    render(<WalletButton wallet={makeWallet({ error: WALLET_NOT_FOUND })} />);
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Varial wallet not found. Please install the extension.');
+    const link = within(alert).getByRole('link', { name: /Install Varial/ });
+    expect(link).toHaveAttribute('href', 'https://www.varialwallet.com/');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(link).toHaveTextContent('(opens in a new tab)');
+    await userEvent.click(within(alert).getByRole('button', { name: "I've installed it" }));
+    expect(reload).toHaveBeenCalled();
   });
 
   test('has a status live region that is mounted and empty', () => {

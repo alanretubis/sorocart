@@ -19,9 +19,12 @@ Every order priced in XLM or USDC gets a unique text memo at checkout: `SC-` plu
 
 Settling is a conditional update on "still unpaid", so two checks racing record it once. A payment that arrives for an order the owner has since **cancelled** still settles it (the money arrived), and the owner sees the refund warning; refunds happen outside SoroCart. Paid status is separate from the order's Pending, Fulfilled or Cancelled status.
 
-## Pay with Freighter
+## Pay with Varial (formerly Freighter)
 
-The unpaid card also has a **Pay with Freighter** button. Pressing it, in the shopper's browser:
+The Stellar Development Foundation renamed the Freighter wallet **Varial** on 2026-10-29 ([announcement](https://stellar.org/blog/foundation-news/freighter-is-now-varial)); everything shown to people says Varial. The browser library is still `@stellar/freighter-api` 6.0.1 (pinned, working), and code names (`payWithFreighter`) keep the old name; moving to `@stellar/varial-sdk` is a separate change once its publication is confirmed. Design: [Varial rename and install prompt](superpowers/specs/2026-11-18-varial-rename-and-install-prompt-design.md).
+
+
+The unpaid card also has a **Pay with Varial** button. Pressing it, in the shopper's browser:
 
 1. asks Freighter for access and its network, and refuses unless Freighter is on Testnet;
 2. loads the shopper's account from Horizon (the URL the server returns as `horizonUrl`, so the plain-http rule above still applies) and, for USDC, checks the shopper holds a trustline to the configured issuer;
@@ -36,13 +39,13 @@ The Stellar SDK and the Freighter API are loaded only when the button is pressed
 
 | Situation | Message |
 |---|---|
-| Freighter missing | Freighter isn't installed. Install it, or scan the QR code with another wallet. |
-| Access or signature declined | You cancelled the payment in Freighter. Nothing was sent. |
-| Freighter not on Testnet | Freighter is on another network. Switch it to Testnet, then try again. |
-| Signed by another account, or a different transaction returned | Freighter signed with a different account. Nothing was sent. Try again. |
-| Shopper account not on the network | Your Freighter account isn't funded on Testnet yet. |
-| No USDC trustline | Your Freighter account can't hold USDC yet. Add a USDC trustline, then try again. |
-| Balance too low (`op_underfunded`, `tx_insufficient_balance`) | Your Freighter account doesn't have enough {asset} for this payment and the network fee. |
+| Varial missing | No error: the card shows "Varial isn't installed.", an **Install Varial** link to https://www.varialwallet.com/ (new tab), an **I've installed it** button that reloads the page, and "Or scan the QR code with any other Stellar wallet." |
+| Access or signature declined | You cancelled the payment in Varial. Nothing was sent. |
+| Varial not on Testnet | Varial is on another network. Switch it to Testnet, then try again. |
+| Signed by another account, or a different transaction returned | Varial signed with a different account. Nothing was sent. Try again. |
+| Shopper account not on the network | Your Varial account isn't funded on Testnet yet. |
+| No USDC trustline | Your Varial account can't hold USDC yet. Add a USDC trustline, then try again. |
+| Balance too low (`op_underfunded`, `tx_insufficient_balance`) | Your Varial account doesn't have enough {asset} for this payment and the network fee. |
 | Receiving account missing (`op_no_destination`) | The store's receiving account isn't active yet. Please contact the store. |
 | Outcome unknown after submitting (a timeout, any 5xx, a dropped connection) | The network didn't confirm the payment in time. Don't pay again yet: this page updates once it arrives. (The button is hidden; polling continues.) |
 | Anything else | The payment didn't go through. Nothing was sent. Try again, or scan the QR code. |

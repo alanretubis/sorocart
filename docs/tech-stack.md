@@ -11,7 +11,7 @@
 ## Blockchain Integration (Stellar)
 - **SDK:** stellar-sdk (JavaScript).
 - **Smart Contracts:** Soroban (Rust) for advanced logic (e.g., order tracking, escrow).
-- **Wallet Connection:** Freighter (Browser extension) and Albedo.
+- **Wallet Connection:** Varial (formerly Freighter; browser extension) and Albedo.
 - **Network:** Stellar Testnet (Development) -> Stellar Mainnet (Production).
 
 ## Backend & Infrastructure

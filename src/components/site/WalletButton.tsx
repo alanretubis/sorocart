@@ -5,6 +5,7 @@ import { ChevronDownIcon } from '@heroicons/react/24/outline';
 
 import { Button } from '@/components/ui/button';
 import { shortAddress } from '@/lib/shortAddress';
+import { VARIAL_INSTALL_URL, WALLET_NOT_FOUND } from '@/lib/stellar/varial';
 
 export interface WalletState {
   isConnected: boolean;
@@ -205,7 +206,22 @@ export function WalletButton({ wallet }: { wallet: WalletState }) {
 
         </>
       )}
-      {error && !open && <p role="alert" className="absolute right-0 top-full z-40 mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 shadow dark:border-red-900 dark:bg-red-950 dark:text-red-300">{error}</p>}
+      {error && !open && (
+        <div role="alert" className="absolute right-0 top-full z-40 mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 shadow dark:border-red-900 dark:bg-red-950 dark:text-red-300">
+          <p>{error}</p>
+          {/* No wallet answered: say where to get one, and let the owner reload once it is installed. */}
+          {error === WALLET_NOT_FOUND && (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <a href={VARIAL_INSTALL_URL} target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-2">
+                Install Varial<span className="sr-only"> (opens in a new tab)</span>
+              </a>
+              <button type="button" onClick={() => window.location.reload()} className="rounded border border-red-300 px-2 py-0.5 font-medium hover:bg-red-100 dark:border-red-800 dark:hover:bg-red-900">
+                I&apos;ve installed it
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       <div role="status" className="sr-only">
         {status}
       </div>

@@ -11,7 +11,7 @@ SoroCart is a decentralized, no-code e-commerce platform that empowers creators 
 
 ## 🛠 Tech Stack
 - **Frontend:** Next.js, TypeScript, Zustand, `dnd-kit`, Tailwind CSS, Shadcn UI.
-- **Blockchain:** Stellar SDK, Soroban (Rust), Freighter & Albedo Wallets.
+- **Blockchain:** Stellar SDK, Soroban (Rust), Varial (formerly Freighter) & Albedo Wallets.
 - **Backend:** PostgreSQL, Prisma ORM, NextAuth.js.
 - **Infrastructure:** Docker & Docker Compose, Vercel, AWS S3/Cloudinary.
 
@@ -20,7 +20,7 @@ SoroCart is a decentralized, no-code e-commerce platform that empowers creators 
 ### Prerequisites
 - [Docker](https://www.docker.com/) & Docker Compose
 - [Node.js](https://nodejs.org/) (v18+)
-- [Freighter Wallet](https://freighter.app/) (Browser Extension)
+- [Varial Wallet](https://www.varialwallet.com/) (browser extension, formerly Freighter)
 
 ### Installation
 1. **Clone the repository:**
