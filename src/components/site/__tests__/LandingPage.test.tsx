@@ -124,10 +124,10 @@ test('six feature cards with h3 titles', () => {
   expect(within(section).getAllByRole('heading', { level: 3 })).toHaveLength(6);
 });
 
-test('the Freighter link opens the extension page in a new tab and says so', () => {
+test('the Varial link opens the wallet\'s install page in a new tab and says so', () => {
   render(<LandingPage wallet={makeWallet()} />);
-  const link = screen.getByRole('link', { name: /Get the Freighter extension/ });
-  expect(link).toHaveAttribute('href', 'https://www.freighter.app/');
+  const link = screen.getByRole('link', { name: /Get the Varial extension/ });
+  expect(link).toHaveAttribute('href', 'https://www.varialwallet.com/');
   expect(link).toHaveAttribute('target', '_blank');
   expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   expect(link).toHaveAccessibleName(/\(opens in a new tab\)/);

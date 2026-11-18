@@ -5,13 +5,13 @@ export type FreighterPayErrorKind =
   | 'no-trustline' | 'underfunded' | 'no-destination' | 'timeout' | 'failed';
 
 const MESSAGES: Record<FreighterPayErrorKind, string> = {
-  'not-installed': "Freighter isn't installed. Install it, or scan the QR code with another wallet.",
-  cancelled: 'You cancelled the payment in Freighter. Nothing was sent.',
-  'wrong-network': 'Freighter is on another network. Switch it to Testnet, then try again.',
-  'wrong-account': 'Freighter signed with a different account. Nothing was sent. Try again.',
-  unfunded: "Your Freighter account isn't funded on Testnet yet.",
-  'no-trustline': "Your Freighter account can't hold USDC yet. Add a USDC trustline, then try again.",
-  underfunded: "Your Freighter account doesn't have enough {assetCode} for this payment and the network fee.",
+  'not-installed': "Varial isn't installed. Install it, or scan the QR code with another wallet.",
+  cancelled: 'You cancelled the payment in Varial. Nothing was sent.',
+  'wrong-network': 'Varial is on another network. Switch it to Testnet, then try again.',
+  'wrong-account': 'Varial signed with a different account. Nothing was sent. Try again.',
+  unfunded: "Your Varial account isn't funded on Testnet yet.",
+  'no-trustline': "Your Varial account can't hold USDC yet. Add a USDC trustline, then try again.",
+  underfunded: "Your Varial account doesn't have enough {assetCode} for this payment and the network fee.",
   'no-destination': "The store's receiving account isn't active yet. Please contact the store.",
   timeout: "The network didn't confirm the payment in time. Don't pay again yet: this page updates once it arrives.",
   failed: "The payment didn't go through. Nothing was sent. Try again, or scan the QR code.",
@@ -46,7 +46,7 @@ function submissionFailure(error: unknown, assetCode: string): FreighterPayError
   return fail('failed');
 }
 
-// Pays an order from the shopper's Freighter wallet: build one payment with the order's memo, have
+// Pays an order from the shopper's Varial wallet (formerly Freighter; the library keeps the old name): build one payment with the order's memo, have
 // Freighter sign it for Testnet, and submit it to the Horizon the server named. Resolves only once Horizon
 // accepted it. The SDK and the Freighter API load here, on demand, never with the page.
 export async function payWithFreighter(payment: OrderPaymentView): Promise<{ txHash: string }> {

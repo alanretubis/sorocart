@@ -17,7 +17,7 @@ test('visitors see the sections, template collection and wallet help', async ({ 
   for (const template of STORE_TEMPLATES.filter((t) => t.id !== 'blank')) {
     await expect(page.locator('#templates').getByRole('heading', { name: template.name, exact: true })).toBeVisible();
   }
-  await expect(page.getByRole('link', { name: /Get the Freighter extension/ })).toHaveAttribute('href', 'https://www.freighter.app/');
+  await expect(page.getByRole('link', { name: /Get the Varial extension/ })).toHaveAttribute('href', 'https://www.varialwallet.com/');
   expect(await noHorizontalOverflow(page)).toBe(true);
 });
 
@@ -37,11 +37,11 @@ test('header anchors navigate and skip link focuses main', async ({ page }, info
   }
 });
 
-test('missing Freighter reports an error and allows another attempt', async ({ page }) => {
+test('missing Varial reports an error and allows another attempt', async ({ page }) => {
   await page.goto('/');
   const connect = page.getByRole('banner').getByRole('button', { name: 'Connect wallet' });
   await connect.click();
-  await expect(page.getByRole('banner').getByRole('alert')).toContainText(/Freighter|extension/i, { timeout: 15000 });
+  await expect(page.getByRole('banner').getByRole('alert')).toContainText(/Varial wallet not found/, { timeout: 15000 });
   await expect(connect).toBeEnabled();
   await connect.click();
   await expect(connect).toBeEnabled({ timeout: 15000 });

@@ -58,7 +58,7 @@ export function useStellarWallet(ready = true) {
     try {
       const connection = await isConnected();
       if (connection.error) throw new Error(connection.error.message);
-      if (!connection.isConnected) throw new Error('Freighter wallet not found. Please install the extension.');
+      if (!connection.isConnected) throw new Error('Varial wallet not found. Please install the extension.');
       const access = await requestAccess();
       if (access.error) throw new Error(access.error.message);
       const prior = useAuthStore.getState().publicKey;
@@ -77,7 +77,7 @@ export function useStellarWallet(ready = true) {
       setNeedsVerification(false);
       return session.publicKey;
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Freighter verification failed.');
+      setError(err instanceof Error ? err.message : 'Varial verification failed.');
       return null;
     } finally {
       setSessionReady(true);

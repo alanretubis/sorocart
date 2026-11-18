@@ -22,7 +22,7 @@ type Icon = React.ComponentType<React.SVGProps<SVGSVGElement>>;
 const STEPS: readonly { title: string; text: string }[] = [
   {
     title: 'Connect your wallet',
-    text: 'Your Freighter wallet is your login. There is no password to remember.',
+    text: 'Your Varial wallet is your login. There is no password to remember.',
   },
   {
     title: 'Choose a template and make it yours',
@@ -312,17 +312,17 @@ export function LandingPage({ wallet }: { wallet: WalletState }) {
             <div className="flex-1">
               <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">New to wallets?</h2>
               <p className="mt-2 text-slate-600 dark:text-slate-300">
-                To connect, you need the Freighter wallet extension in your browser. Install it, create or import a
+                To connect, you need the Varial wallet extension in your browser. Install it, create or import a
                 wallet, then come back and select Connect wallet.
               </p>
             </div>
             <a
-              href="https://www.freighter.app/"
+              href="https://www.varialwallet.com/"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-800 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
             >
-              Get the Freighter extension
+              Get the Varial extension
               <span className="sr-only"> (opens in a new tab)</span>
               <ArrowTopRightOnSquareIcon className="h-4 w-4" aria-hidden="true" />
             </a>

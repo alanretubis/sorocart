@@ -31,6 +31,13 @@ test('connection requires a successful message proof before setting the wallet a
   expect(useAuthStore.getState().publicKey).toBe('OWNER');
 });
 
+test('no wallet extension says Varial is not found', async () => {
+  jest.mocked(isConnected).mockResolvedValue({ isConnected: false });
+  const { result } = renderHook(() => useStellarWallet());
+  await act(async () => { expect(await result.current.connectFreighter()).toBeNull(); });
+  expect(result.current.error).toBe('Varial wallet not found. Please install the extension.');
+});
+
 test('signing rejection leaves no authenticated address and can be retried', async () => {
   const { result } = renderHook(() => useStellarWallet()); await waitFor(() => expect(result.current.sessionReady).toBe(true));
   jest.mocked(isConnected).mockResolvedValue({ isConnected: true });
