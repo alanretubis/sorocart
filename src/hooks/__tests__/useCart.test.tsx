@@ -79,3 +79,52 @@ test('setQuantity PATCHes and a failed load leaves an empty cart', async () => {
     method: 'PATCH', body: JSON.stringify({ store: 'GABC', productId: 'p1', quantity: 0 }),
   }));
 });
+
+describe('quick changes to different products', () => {
+  function TwoProducts() {
+    const cart = useCart()!;
+    return (
+      <div>
+        <p data-testid="count">{cart.itemCount}</p>
+        <button onClick={() => { void cart.add('mug'); }}>add mug</button>
+        <button onClick={() => { void cart.add('pen'); }}>add pen</button>
+      </div>
+    );
+  }
+  const deferred = () => { let resolve!: (r: Response) => void; const promise = new Promise<Response>((r) => { resolve = r; }); return { promise, resolve }; };
+  const posts = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
+  const respond = (n: number) => ({ ok: true, status: 200, json: () => Promise.resolve({ cart: { ...view(n), itemCount: n } }) } as Response);
+
+  // A first-time visitor has no cart cookie yet. Sent together, each request would create its own guest cart
+  // and the page would keep only one of them, so the second change waits for the first to finish.
+  test('are sent one at a time, in order, and the page shows the last answer', async () => {
+    const first = deferred();
+    const second = deferred();
+    fetchMock.mockImplementationOnce(() => json(200, { cart: view(0) }))
+      .mockImplementationOnce(() => first.promise)
+      .mockImplementationOnce(() => second.promise);
+    render(<CartProvider publicKey="GABC"><TwoProducts /></CartProvider>);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await userEvent.click(screen.getByRole('button', { name: 'add mug' }));
+    await userEvent.click(screen.getByRole('button', { name: 'add pen' }));
+    expect(posts()).toHaveLength(1);
+    expect(JSON.parse(posts()[0][1].body).productId).toBe('mug');
+    await act(async () => { first.resolve(respond(1)); });
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    expect(JSON.parse(posts()[1][1].body).productId).toBe('pen');
+    await act(async () => { second.resolve(respond(2)); });
+    await waitFor(() => expect(screen.getByTestId('count')).toHaveTextContent('2'));
+  });
+
+  test('a failed change does not block the next one', async () => {
+    fetchMock.mockImplementationOnce(() => json(200, { cart: view(0) }))
+      .mockImplementationOnce(() => Promise.reject(new Error('offline')))
+      .mockImplementationOnce(() => Promise.resolve(respond(1)));
+    render(<CartProvider publicKey="GABC"><TwoProducts /></CartProvider>);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await userEvent.click(screen.getByRole('button', { name: 'add mug' }));
+    await userEvent.click(screen.getByRole('button', { name: 'add pen' }));
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    await waitFor(() => expect(screen.getByTestId('count')).toHaveTextContent('1'));
+  });
+});

@@ -88,6 +88,31 @@ test('a price rise and stock drop after adding show in the cart and block checko
   await expect(page.getByText('Total: 4.00 XLM')).toBeVisible();
 });
 
+// A first-time visitor has no cart cookie, so two adds in flight together used to create two guest carts and
+// keep only one. The first answer (which carries the new cart cookie) is held back here, so a second request
+// sent meanwhile would go without the cookie.
+test('two quick adds of different products on a first visit both land in one cart', async ({ owner }) => {
+  const { page, api, publicKey } = owner;
+  await publishShop(api, [MUG, PEN]);
+  let held = false;
+  await page.route('**/api/shopper/cart/items', async (route) => {
+    if (held || route.request().method() !== 'POST') return route.continue();
+    held = true;
+    const response = await route.fetch();
+    await new Promise((r) => setTimeout(r, 800));
+    await route.fulfill({ response });
+  });
+  await page.goto(`/store/${publicKey}`);
+  await expect(cartLink(page, 0)).toBeVisible();
+  await addToCartButton(page, 'Mug').click();
+  await addToCartButton(page, 'Pen').click();
+  await expect(cartLink(page, 2)).toBeVisible();
+  await page.unroute('**/api/shopper/cart/items');
+  await page.goto(`/store/${publicKey}/cart`);
+  // The server's cart (read fresh with the cookie the page kept) holds both.
+  await expect(cartLink(page, 2)).toBeVisible();
+});
+
 test('a product deleted after adding is flagged and blocks checkout', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   const [mug] = await publishShop(api, [MUG, PEN]);
