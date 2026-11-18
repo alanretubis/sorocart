@@ -9,6 +9,8 @@ Implementation: `feature/stellar-payment` (slice 1: QR code, address and memo, s
 
 ## How a payment is matched
 
+The amount asked for, shown on the card and put in the SEP-7 link, and the amount a payment must reach, is the order's **total**. With a discount code that is the discounted total (for example 32.85 XLM for a 36.50 XLM cart with 10% off), never the subtotal; see [shopper cart and orders](shopper-cart-and-orders.md).
+
 Every order priced in XLM or USDC gets a unique text memo at checkout: `SC-` plus 10 characters from `23456789ABCDEFGHJKLMNPQRSTUVWXYZ`. Whenever someone looks at an unpaid order (the shopper's panel polls, the owner's Orders list loads), the server asks Horizon once for the receiving address's recent payments joined with their transactions and settles every unpaid order for which a payment matches **all** of:
 
 - the transaction was successful and carries a **text** memo exactly equal to the order's (no case folding, no trimming);

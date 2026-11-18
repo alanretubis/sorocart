@@ -101,3 +101,8 @@ export async function clearPaymentMemos(publicKey: string): Promise<void> {
 export async function expireOwnerSessions(publicKey: string): Promise<void> {
   await db().walletSession.updateMany({ where: { publicKey }, data: { expiresAt: new Date(0) } });
 }
+
+/** Simulate a code that has run out of time (the API refuses to create one that is already expired). Test database only. */
+export async function expireDiscount(publicKey: string, code: string): Promise<void> {
+  await db().discountCode.updateMany({ where: { code, store: { user: { publicKey } } }, data: { expiresAt: new Date(0) } });
+}

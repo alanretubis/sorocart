@@ -180,25 +180,25 @@ export function DiscountsPanel() {
             <Label htmlFor="discount-once">Once per shopper</Label>
           </div>
         </div>
-        {formError && <p role="alert" className="text-sm font-medium text-red-600 dark:text-red-400">{formError}</p>}
+        {formError && <p role="alert" className="text-sm font-medium text-red-600">{formError}</p>}
         <Button type="submit" disabled={saving}>{saving ? 'Creating…' : 'Create code'}</Button>
       </form>
 
       <section aria-labelledby="discount-list-heading">
         <h2 id="discount-list-heading" className="mb-3 text-lg font-semibold">Your codes</h2>
-        {listError && <p role="alert" className="mb-3 text-sm font-medium text-red-600 dark:text-red-400">{listError}</p>}
+        {listError && <p role="alert" className="mb-3 text-sm font-medium text-red-600">{listError}</p>}
         {loading ? (
-          <p className="text-sm text-slate-600 dark:text-slate-400">Loading…</p>
+          <p className="text-sm text-slate-600">Loading…</p>
         ) : codes.length === 0 ? (
-          <p className="text-sm text-slate-600 dark:text-slate-400">No codes yet.</p>
+          <p className="text-sm text-slate-600">No codes yet.</p>
         ) : (
           <ul className="divide-y rounded-md border">
             {codes.map((c) => (
               <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
                 <div className="min-w-0 flex-1">
                   <p className="break-all font-mono font-semibold">{c.code}</p>
-                  <p className="break-words text-sm text-slate-600 dark:text-slate-400">{terms(c)}</p>
-                  <p className="text-sm text-slate-600 dark:text-slate-400">
+                  <p className="break-words text-sm text-slate-600">{terms(c)}</p>
+                  <p className="text-sm text-slate-600">
                     <span>{c.active ? 'Active' : 'Inactive'}</span>
                     {' · '}
                     <span>{c.maxUses !== null ? `Used ${c.usedCount} of ${c.maxUses}` : `Used ${c.usedCount}`}</span>

@@ -85,3 +85,41 @@ test('cart and order responses and pages are never cached by the service worker'
     expect(cached).toEqual([]);
   } finally { await context.setOffline(false); await context.close(); }
 });
+
+// Checking a code reads the shopper's cart for one store, so it is shopper data like the cart itself.
+test('the discount check is never cached by the service worker', async ({ owner, browser, baseURL }) => {
+  const { api, publicKey } = owner;
+  const [mug] = await publishShop(api, [{ name: 'Probe Mug', priceAmount: 2.5, inventory: 5 }]);
+  expect((await api.request.post('/api/store/discounts', { data: { code: 'CACHE10', kind: 'PERCENT', percent: 10 } })).status()).toBe(201);
+  const context = await browser.newContext({ baseURL, serviceWorkers: 'allow' });
+  try {
+    const page = await context.newPage();
+    await page.goto(`/store/${publicKey}`);
+    await signInShopper(page, newIdentity('Cache Probe'));
+    const added = await page.request.post('/api/shopper/cart/items', { headers: { Origin: new URL(page.url()).origin }, data: { store: publicKey, productId: mug.id, quantity: 2 } });
+    expect(added.status()).toBe(200);
+    await page.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; });
+    await page.goto(`/store/${publicKey}/checkout`);
+    await page.getByLabel('Discount code').fill('cache10');
+    await page.getByRole('button', { name: 'Apply' }).click();
+    await expect(page.getByText('Total: 4.50 XLM', { exact: true })).toBeVisible();
+
+    const probe = (store: string) => page.evaluate(async (s) => {
+      const r = await fetch('/api/shopper/discount', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ store: s, code: 'cache10' }) });
+      return { status: r.status, cache: r.headers.get('cache-control'), body: (await r.text()).includes('4.50') };
+    }, store);
+    expect(await probe(publicKey)).toEqual({ status: 200, cache: 'private, no-store', body: true });
+
+    await context.setOffline(true);
+    const offline = await page.evaluate(async (s) => {
+      try { const r = await fetch('/api/shopper/discount', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ store: s, code: 'cache10' }) }); return { status: r.status, body: (await r.text()).includes('4.50') }; }
+      catch { return { status: 0, body: false }; }
+    }, publicKey);
+    expect(offline).toEqual({ status: 0, body: false });
+    const cached = await page.evaluate(async () => {
+      const keys = await Promise.all((await caches.keys()).map(async (name) => (await (await caches.open(name)).keys()).map((r) => new URL(r.url).pathname)));
+      return keys.flat().filter((p) => /^\/*api\/shopper/.test(p) || /^\/store\/[^/]+\/checkout(\/|$)/.test(p));
+    });
+    expect(cached).toEqual([]);
+  } finally { await context.setOffline(false); await context.close(); }
+});

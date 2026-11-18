@@ -1,6 +1,6 @@
 # Discount codes — design
 
-Status: draft, awaiting approval (2026-11-18).
+Status: built (2026-11-19).
 
 ## Intent
 
