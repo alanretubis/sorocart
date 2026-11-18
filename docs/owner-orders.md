@@ -15,7 +15,7 @@ Implementation: `feature/owner-orders` (slice 3 of 3). Design: [shopper sign-in,
 
 ## Discounts
 
-**Discounts** (after **Orders** in the builder toolbar) opens `/discounts`, owner-only like `/products`. A form creates a code: the code (4–32 letters, digits and `-`, stored upper-case, unique per store), **Percent off** (1–99) or **Fixed amount** with a currency, and optionally a minimum order, an expiry date (the code works until the end of that day in the browser's time zone), a uses limit and **Once per shopper**. Below it, **Your codes** lists them newest first with the terms, `Used n` (or `Used n of m`), Active or Inactive and **Deactivate** / **Reactivate**. Codes cannot be edited or deleted, and past orders keep the code and amount they got. A percent code with no currency works in any; a fixed code, and any code with a minimum, works only in its currency.
+**Discounts** (after **Orders** in the builder toolbar) opens `/discounts`, owner-only like `/products`. A form creates a code: the code (4–32 letters, digits and `-`, stored upper-case, unique per store), **Percent off** (1–99) or **Fixed amount** with a currency (XLM, USDC or any currency one of your products is priced in), and optionally a minimum order, an expiry date (the code works until the end of that day in the browser's time zone), a uses limit and **Once per shopper**. Below it, **Your codes** lists them newest first with the terms, `Used n` (or `Used n of m`), Active or Inactive and **Deactivate** / **Reactivate**. Codes cannot be edited or deleted, and past orders keep the code and amount they got. A percent code with no currency works in any; a fixed code, and any code with a minimum, works only in its currency.
 
 | Route | Purpose |
 |---|---|

@@ -1,6 +1,7 @@
 import { render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DiscountsPanel } from '@/components/builder/DiscountsPanel';
+import type { ProductDTO } from '@/types/product';
 import type { DiscountView } from '@/lib/discounts/store';
 
 const view = (over: Partial<DiscountView> = {}): DiscountView => ({
@@ -108,4 +109,43 @@ test("a failed list load is shown in an alert", async () => {
   fetchMock.mockResolvedValueOnce(reply(500, { error: 'Internal Server Error' }));
   render(<DiscountsPanel />);
   expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load your discount codes.");
+});
+
+const product = (priceAssetCode: string) => ({ priceAssetCode }) as ProductDTO;
+
+async function openCurrency() {
+  await userEvent.click(screen.getByRole('combobox', { name: 'Type' }));
+  await userEvent.click(await screen.findByRole('option', { name: 'Fixed amount' }));
+  await userEvent.click(screen.getByRole('combobox', { name: 'Currency' }));
+}
+
+test('currency options add the owner\'s product currencies, upper-cased, without duplicates', async () => {
+  fetchMock.mockResolvedValueOnce(reply(200, { discounts: [] }));
+  render(<DiscountsPanel products={[product('php'), product('XLM'), product('PHP'), product('eur')]} />);
+  await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+  await openCurrency();
+  const names = (await screen.findAllByRole('option')).map((o) => o.textContent);
+  expect(names).toEqual(['XLM', 'USDC', 'EUR', 'PHP']);
+});
+
+test('a fixed code can be created in a product currency', async () => {
+  fetchMock.mockResolvedValueOnce(reply(200, { discounts: [] }));
+  render(<DiscountsPanel products={[product('php')]} />);
+  await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+  await openCurrency();
+  await userEvent.click(await screen.findByRole('option', { name: 'PHP' }));
+  fetchMock.mockResolvedValueOnce(reply(201, { discount: view({ code: 'PESOOFF', kind: 'FIXED', percent: null, amount: '50', assetCode: 'PHP' }) }));
+  await userEvent.type(screen.getByLabelText('Code'), 'PESOOFF');
+  await userEvent.type(screen.getByLabelText('Amount off'), '50');
+  await userEvent.click(screen.getByRole('button', { name: 'Create code' }));
+  await screen.findByText('PESOOFF');
+  expect(JSON.parse(callsTo('POST')[0][1].body)).toMatchObject({ kind: 'FIXED', amount: '50', assetCode: 'PHP' });
+});
+
+test('without products only XLM and USDC are offered', async () => {
+  fetchMock.mockResolvedValueOnce(reply(200, { discounts: [] }));
+  render(<DiscountsPanel />);
+  await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+  await openCurrency();
+  expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['XLM', 'USDC']);
 });

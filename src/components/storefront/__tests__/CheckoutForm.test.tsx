@@ -18,13 +18,14 @@ const cart = (over: Record<string, unknown> = {}) => ({
   lines: [{ productId: 'p1', name: 'Mug', imageUrl: null, unitPrice: '2.50', assetCode: 'XLM', quantity: 2, available: 5, lineTotal: '5.00' }],
   total: '5.00', assetCode: 'XLM', itemCount: 2, issues: [], ...over,
 });
+const refreshMock = jest.fn();
 const setup = (opts: { cart?: unknown; shopper?: Record<string, unknown> } = {}) => {
-  (useCart as jest.Mock).mockReturnValue({ cart: opts.cart === undefined ? cart() : opts.cart, itemCount: 2, refresh: jest.fn(), error: null, busyId: null });
+  (useCart as jest.Mock).mockReturnValue({ cart: opts.cart === undefined ? cart() : opts.cart, itemCount: 2, refresh: refreshMock, error: null, busyId: null });
   (useShopper as jest.Mock).mockReturnValue({ status: 'signedIn', account: { name: 'Ann', email: 'ann@example.com' }, error: null, signIn: jest.fn(), signOut: jest.fn(), ...opts.shopper });
 };
 const json = (status: number, body: unknown) => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) } as Response);
 let fetchMock: jest.Mock;
-beforeEach(() => { fetchMock = jest.fn(); global.fetch = fetchMock; (goTo as jest.Mock).mockReset(); });
+beforeEach(() => { refreshMock.mockReset(); fetchMock = jest.fn(); global.fetch = fetchMock; (goTo as jest.Mock).mockReset(); });
 const fill = async (over: Record<string, string> = {}) => {
   const v = { phone: '+63 917 123 4567', address: '12 Mango St, Cebu City', ...over };
   await userEvent.clear(screen.getByLabelText('Phone'));
@@ -281,6 +282,7 @@ describe('discount code', () => {
     expect(screen.getByLabelText('Phone')).toHaveValue('+63 917 123 4567');
     expect(screen.getByLabelText('Delivery address')).toHaveValue('12 Mango St, Cebu City');
     expect(screen.queryByRole('link', { name: 'Review your cart' })).not.toBeInTheDocument();
+    expect(refreshMock).toHaveBeenCalledTimes(1);
   });
 
   test('a cart change drops the applied code and says to apply it again', async () => {

@@ -55,7 +55,17 @@ describe('parseDiscountInput', () => {
     [{ ...base, expiresAt: 'nonsense' }, 'Choose an expiry date in the future.'],
     [{ ...base, maxUses: 0 }, 'Enter a uses limit of 1 or more.'],
     [{ ...base, maxUses: 1.5 }, 'Enter a uses limit of 1 or more.'],
+    [{ ...base, maxUses: 2147483648 }, 'Enter a uses limit of 2147483647 or less.'],
+    [{ code: 'SAVE10', kind: 'FIXED', amount: '10000000000000', assetCode: 'XLM' }, 'Enter an amount of at most 13 digits before the decimal point.'],
+    [{ code: 'SAVE10', kind: 'FIXED', amount: '10000000000000.5', assetCode: 'XLM' }, 'Enter an amount of at most 13 digits before the decimal point.'],
+    [{ ...base, minTotal: '10000000000000', assetCode: 'XLM' }, 'Enter an amount of at most 13 digits before the decimal point.'],
   ])('%j -> %s', (input, message) => expect(messageOf(input)).toBe(message));
+  it('accepts the largest uses limit and the largest 13-digit amounts', () => {
+    expect(parseDiscountInput({ code: 'SAVE10', kind: 'PERCENT', percent: 10, maxUses: 2147483647 }, NOW).maxUses).toBe(2147483647);
+    const t = parseDiscountInput({ code: 'SAVE10', kind: 'FIXED', amount: '9999999999999.9999999', assetCode: 'XLM', minTotal: '9999999999999' }, NOW);
+    expect(t.amount?.equals(D('9999999999999.9999999'))).toBe(true);
+    expect(t.minTotal?.equals(D('9999999999999'))).toBe(true);
+  });
   it('rejects non-object input', () => expect(messageOf(null)).toBe('Enter a code of 4 to 32 letters, numbers or dashes.'));
 });
 

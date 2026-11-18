@@ -7,9 +7,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import type { ProductDTO } from '@/types/product';
 import type { DiscountView } from '@/lib/discounts/store';
 
-const ASSETS = ['XLM', 'USDC'];
+const BASE_ASSETS = ['XLM', 'USDC'];
 const ANY = 'any';
 const LOAD_ERROR = "Couldn't load your discount codes.";
 
@@ -42,7 +43,14 @@ function terms(code: DiscountView): string {
   return parts.join(' · ');
 }
 
-export function DiscountsPanel() {
+// XLM and USDC first, then the other currencies the owner prices products in.
+function currencyOptions(products: Pick<ProductDTO, 'priceAssetCode'>[]): string[] {
+  const extra = new Set(products.map((p) => p.priceAssetCode.trim().toUpperCase()).filter((c) => c && !BASE_ASSETS.includes(c)));
+  return [...BASE_ASSETS, ...Array.from(extra).sort()];
+}
+
+export function DiscountsPanel({ products = [] }: { products?: Pick<ProductDTO, 'priceAssetCode'>[] }) {
+  const assets = currencyOptions(products);
   const [codes, setCodes] = useState<DiscountView[]>([]);
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
@@ -159,7 +167,7 @@ export function DiscountsPanel() {
               <SelectTrigger id="discount-asset" className="mt-1"><SelectValue placeholder={kind === 'FIXED' ? 'Choose currency' : 'Any currency'} /></SelectTrigger>
               <SelectContent>
                 {kind === 'PERCENT' && <SelectItem value={ANY}>Any currency</SelectItem>}
-                {ASSETS.map((a) => <SelectItem key={a} value={a}>{a}</SelectItem>)}
+                {assets.map((a) => <SelectItem key={a} value={a}>{a}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>

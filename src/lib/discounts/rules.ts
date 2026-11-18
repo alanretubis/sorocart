@@ -21,6 +21,9 @@ export type DiscountRefusal = {
 
 const CODE_PATTERN = /^[A-Z0-9-]{4,32}$/;
 const ASSET_PATTERN = /^[a-zA-Z0-9]{1,12}$/;
+// Decimal(20,7) leaves 13 digits before the point; Int columns stop at 2147483647.
+const MAX_INTEGER_DIGITS = 13;
+const MAX_USES = 2147483647;
 const PLAIN_DECIMAL = /^\d+(\.\d+)?$/;
 
 // The trimmed, upper-cased code, or null when it is not a valid code.
@@ -30,7 +33,7 @@ export function normalizeCode(input: unknown): string | null {
   return CODE_PATTERN.test(code) ? code : null;
 }
 
-type Amount = { error: 'invalid' | 'places' } | { value: Prisma.Decimal };
+type Amount = { error: 'invalid' | 'places' | 'digits' } | { value: Prisma.Decimal };
 
 // Owner amounts arrive as plain decimal strings or numbers. No exponent forms, signs or float math.
 function parseAmount(input: unknown): Amount {
@@ -39,15 +42,17 @@ function parseAmount(input: unknown): Amount {
   const value = new Prisma.Decimal(text);
   if (value.lte(0)) return { error: 'invalid' };
   if (value.decimalPlaces() > MONEY_PLACES) return { error: 'places' };
+  if (value.truncated().precision(true) > MAX_INTEGER_DIGITS) return { error: 'digits' };
   return { value };
 }
 
 const PLACES_MESSAGE = 'Enter an amount with at most 7 decimal places.';
+const DIGITS_MESSAGE = 'Enter an amount of at most 13 digits before the decimal point.';
 
 function money(input: unknown, invalidMessage: string): Prisma.Decimal {
   const parsed = parseAmount(input);
   if ('value' in parsed) return parsed.value;
-  throw new ApiError(400, parsed.error === 'places' ? PLACES_MESSAGE : invalidMessage);
+  throw new ApiError(400, parsed.error === 'places' ? PLACES_MESSAGE : parsed.error === 'digits' ? DIGITS_MESSAGE : invalidMessage);
 }
 
 // Reads exactly the known fields; anything else in the input is dropped. Messages never repeat what was typed.
@@ -86,6 +91,7 @@ export function parseDiscountInput(input: unknown, now: Date = new Date()): Disc
   let maxUses: number | null = null;
   if (body.maxUses !== undefined && body.maxUses !== null && body.maxUses !== '') {
     if (typeof body.maxUses !== 'number' || !Number.isInteger(body.maxUses) || body.maxUses < 1) throw new ApiError(400, 'Enter a uses limit of 1 or more.');
+    if (body.maxUses > MAX_USES) throw new ApiError(400, 'Enter a uses limit of 2147483647 or less.');
     maxUses = body.maxUses;
   }
 

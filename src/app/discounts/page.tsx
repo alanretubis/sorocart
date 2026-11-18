@@ -5,6 +5,7 @@ import Link from 'next/link';
 
 import { useAuthStore } from '@/store/authStore';
 import { useStellarWallet } from '@/hooks/useStellarWallet';
+import { useProducts } from '@/hooks/useProducts';
 import { useAuthHydrated } from '@/hooks/useAuthHydrated';
 import { SiteHeader } from '@/components/site/SiteHeader';
 import type { WalletState } from '@/components/site/WalletButton';
@@ -27,6 +28,8 @@ export default function DiscountsPage() {
   const storageReady = useAuthHydrated();
   const { connectFreighter, handleDisconnect, isLoading, error, sessionReady, needsVerification } = useStellarWallet(storageReady);
   const hydrated = storageReady && sessionReady;
+  // Product currencies feed the currency choices; XLM and USDC are offered while they load.
+  const { products } = useProducts(hydrated && isConnected ? publicKey : null);
   const wallet: WalletState = {
     isConnected,
     publicKey,
@@ -79,7 +82,7 @@ export default function DiscountsPage() {
             <Link href="/" className={buttonVariants({ variant: 'outline' })}>Back to builder</Link>
           </div>
           <Card className="p-4 sm:p-6">
-            <DiscountsPanel />
+            <DiscountsPanel products={products} />
           </Card>
         </div>
       </main>

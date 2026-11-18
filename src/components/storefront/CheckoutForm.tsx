@@ -118,7 +118,8 @@ export function CheckoutForm({ publicKey }: { publicKey: string }) {
         issues: Array.isArray(data.issues) ? data.issues : [],
         cartChanged: res.status === 409 && !refusedCode,
       });
-      if (res.status === 409 && !refusedCode) void cartApi.refresh();
+      // Either way the cart may have changed under the shopper, so show the current total.
+      if (res.status === 409) void cartApi.refresh();
     } catch {
       setProblem({ message: "We couldn't place your order. Please try again.", issues: [], cartChanged: false });
     } finally {

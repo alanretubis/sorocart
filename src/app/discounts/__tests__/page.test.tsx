@@ -9,6 +9,7 @@ jest.mock('@/store/authStore', () => {
 jest.mock('@/hooks/useStellarWallet', () => ({
   useStellarWallet: () => ({ connectFreighter: jest.fn(), handleDisconnect: jest.fn(), isLoading: false, error: null, sessionReady: true, needsVerification: false }),
 }));
+jest.mock('@/hooks/useProducts', () => ({ useProducts: () => ({ products: [], isLoading: false }) }));
 let mockHydrated = true;
 jest.mock('@/hooks/useAuthHydrated', () => ({ useAuthHydrated: () => mockHydrated }));
 jest.mock('@/components/builder/DiscountsPanel', () => ({ DiscountsPanel: () => <div>discounts panel</div> }));
