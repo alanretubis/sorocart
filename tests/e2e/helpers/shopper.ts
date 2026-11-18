@@ -41,6 +41,8 @@ export const cartLink = (page: Page, count: number) => page.getByRole('link', { 
 
 export interface PlacedOrder { number: number; page: Page; context: BrowserContext; close: () => Promise<void> }
 export interface Contact { name: string; email: string; phone: string; address: string }
+/** Contact details to override, and an optional delivery pin. */
+export type OrderDetails = Partial<Contact> & { location?: { lat: number; lng: number } };
 export const DEFAULT_CONTACT: Contact = { name: 'Order Shopper', email: 'order@example.com', phone: '+63 917 123 4567', address: '12 Mango St, Cebu City' };
 
 /**
@@ -49,7 +51,7 @@ export const DEFAULT_CONTACT: Contact = { name: 'Order Shopper', email: 'order@e
  */
 export async function placeShopperOrderKeepingSession(
   browser: import('@playwright/test').Browser, baseURL: string, use: { viewport?: { width: number; height: number } | null; hasTouch?: boolean; isMobile?: boolean },
-  publicKey: string, productId: string, quantity: number, contact: Partial<Contact> = {},
+  publicKey: string, productId: string, quantity: number, contact: OrderDetails = {},
 ): Promise<PlacedOrder> {
   const context = await newShopperContext(browser, baseURL, use);
   const page = await context.newPage();
@@ -72,7 +74,7 @@ export async function placeShopperOrderKeepingSession(
 /** The same, for tests that only need the order to exist. */
 export async function placeShopperOrder(
   browser: import('@playwright/test').Browser, baseURL: string, use: { viewport?: { width: number; height: number } | null; hasTouch?: boolean; isMobile?: boolean },
-  publicKey: string, productId: string, quantity: number, contact: Partial<Contact> = {},
+  publicKey: string, productId: string, quantity: number, contact: OrderDetails = {},
 ): Promise<number> {
   const placed = await placeShopperOrderKeepingSession(browser, baseURL, use, publicKey, productId, quantity, contact);
   await placed.close();

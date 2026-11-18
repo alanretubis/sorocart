@@ -214,5 +214,9 @@ test('paid from another wallet while Freighter is open: the page turns Paid, and
     expect((await view(placed, publicKey)).txHash).toBe('f'.repeat(64));
     await placed.page.reload();
     await expect(card(placed.page).getByRole('alert')).toContainText('It looks like you paid twice.');
+    await owner.page.goto('/orders');
+    const article = owner.page.getByRole('article', { name: `Order #${placed.number}` });
+    await expect(article.getByText('Paid more than once — refund due')).toBeVisible();
+    await expect(article.getByRole('link', { name: 'View transaction' })).toHaveAttribute('href', `https://stellar.expert/explorer/testnet/tx/${second.transaction_hash}`);
   } finally { await placed.close(); }
 });

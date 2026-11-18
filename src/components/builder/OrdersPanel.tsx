@@ -8,6 +8,26 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import type { OwnerOrderView, OrderStatusName } from '@/lib/ownerOrders';
+import type { GeoPoint } from '@/lib/shopper/location';
+import { LocationMap } from '@/components/map/LocationMap';
+import { osmLink } from '@/lib/map/mapConfig';
+import { explorerTxUrl } from '@/lib/stellar/explorer';
+
+// The delivery pin: a link for directions, and the map itself only when asked for (a list of up to 200
+// orders must not load a map for each).
+function OrderPin({ number, point }: { number: number; point: GeoPoint }) {
+  const [open, setOpen] = useState(false);
+  const id = `order-${number}-map`;
+  return (
+    <div className="mt-2 flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        <a href={osmLink(point)} target="_blank" rel="noopener noreferrer" className="font-medium underline underline-offset-2">Open in OpenStreetMap</a>
+        <Button type="button" size="sm" variant="outline" aria-expanded={open} aria-controls={id} onClick={() => setOpen((v) => !v)}>{open ? 'Hide map' : 'Show map'}</Button>
+      </div>
+      <div id={id}>{open && <div className="max-w-md"><LocationMap point={point} label={`Delivery location for order #${number}`} /></div>}</div>
+    </div>
+  );
+}
 
 interface Props {
   orders: OwnerOrderView[];
@@ -86,6 +106,16 @@ export function OrdersPanel({ orders, isLoading, truncated, onFulfill, onCancel 
                   <span className="text-xs text-slate-600">Payment arranged with the store.</span>
                 )}
               </p>
+              {order.extraTxHashes.length > 0 && (
+                <div className="mt-1 text-sm">
+                  <p className="font-semibold text-red-700">Paid more than once — refund due</p>
+                  <ul className="flex flex-wrap gap-x-3">
+                    {order.extraTxHashes.map((h, i) => (
+                      <li key={h}><a href={explorerTxUrl('testnet', h)} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{order.extraTxHashes.length > 1 ? `View transaction ${i + 1}` : 'View transaction'}</a></li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               {order.status === 'CANCELLED' && order.paymentStatus === 'PAID' && (
                 <p className="mt-1 text-sm font-semibold text-red-700">Cancelled but paid. Refund the shopper.</p>
               )}
@@ -99,6 +129,7 @@ export function OrdersPanel({ orders, isLoading, truncated, onFulfill, onCancel 
                 <dt className="font-medium">Phone</dt><dd className="break-words">{order.phone}</dd>
                 <dt className="font-medium">Address</dt><dd className="whitespace-pre-line break-words">{order.address}</dd>
               </dl>
+              {order.location && <OrderPin number={order.number} point={order.location} />}
               {order.status === 'PENDING' && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   <Button type="button" size="sm" disabled={busy === order.number} aria-label={`Mark fulfilled: order #${order.number}`}

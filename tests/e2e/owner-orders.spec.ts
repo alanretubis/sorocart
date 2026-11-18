@@ -259,3 +259,28 @@ test('the orders API is never served from a service-worker cache', async ({ owne
     expect(cached).toEqual([]);
   } finally { await context.setOffline(false); await context.close(); }
 });
+
+test('a pinned order: the owner gets a directions link, and the map (and its tiles) load only on Show map', async ({ owner, browser, baseURL }, testInfo) => {
+  const { page, api, publicKey } = owner;
+  const [mug] = await publishShop(api, [MUG]);
+  await placeShopperOrder(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1, { location: { lat: 10.3157, lng: 123.8854 } });
+  await placeShopperOrder(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1);
+  let tiles = 0;
+  page.on('request', (r) => { if (new URL(r.url()).host === 'localhost:3103') tiles++; });
+  await page.goto('/orders');
+  const pinned = card(page, 1);
+  await expect(pinned.getByRole('link', { name: 'Open in OpenStreetMap' })).toHaveAttribute('href', 'https://www.openstreetmap.org/?mlat=10.3157&mlon=123.8854#map=17/10.3157/123.8854');
+  await expect(card(page, 2).getByRole('button', { name: 'Show map' })).toHaveCount(0);
+  expect(tiles).toBe(0);
+  await pinned.getByRole('button', { name: 'Show map' }).click();
+  await expect(pinned.getByRole('img', { name: 'Delivery location for order #1' })).toBeVisible();
+  await expect.poll(() => tiles).toBeGreaterThan(0);
+  for (const scheme of ['light', 'dark'] as const) {
+    await setColorScheme(page, scheme);
+    const results = await new AxeBuilder({ page }).include('main').withTags(WCAG_TAGS).analyze();
+    expect(formatViolations(results.violations), `axe with a map open (${scheme})`).toEqual([]);
+  }
+  expect(await noHorizontalOverflow(page)).toBe(true);
+  await pinned.getByRole('button', { name: 'Hide map' }).click();
+  await expect(pinned.getByRole('img', { name: 'Delivery location for order #1' })).toHaveCount(0);
+});
