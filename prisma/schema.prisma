@@ -37,6 +37,7 @@ model Store {
   shopperAccounts ShopperAccount[]
   carts           Cart[]
   orders          Order[]
+  discountCodes   DiscountCode[]
   // Last order number issued on this store; orders are numbered 1, 2, 3 per store.
   orderCounter    Int      @default(0)
   // Where payments go; null means the owner's sign-in wallet.
@@ -214,9 +215,42 @@ model Order {
   // An optional delivery pin the shopper dropped at checkout; both set or both null.
   deliveryLat   Decimal?       @db.Decimal(9, 6)
   deliveryLng   Decimal?       @db.Decimal(9, 6)
+  // Discount snapshot: the pre-discount subtotal, the code used (kept as text if the code is deleted) and the amount taken off.
+  subtotal       Decimal?      @db.Decimal(20, 7)
+  discountCodeId String?
+  discountCodeRef DiscountCode? @relation(fields: [discountCodeId], references: [id], onDelete: SetNull)
+  discountCode   String?
+  discountAmount Decimal?      @db.Decimal(20, 7)
 
   @@unique([storeId, number])
   @@index([accountId])
+  @@index([discountCodeId, accountId])
+}
+
+enum DiscountKind {
+  PERCENT
+  FIXED
+}
+
+model DiscountCode {
+  id             String       @id @default(cuid())
+  storeId        String
+  store          Store        @relation(fields: [storeId], references: [id])
+  code           String
+  kind           DiscountKind
+  percent        Int?
+  amount         Decimal?     @db.Decimal(20, 7)
+  assetCode      String?
+  minTotal       Decimal?     @db.Decimal(20, 7)
+  expiresAt      DateTime?
+  maxUses        Int?
+  usedCount      Int          @default(0)
+  oncePerShopper Boolean      @default(false)
+  active         Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  orders         Order[]
+
+  @@unique([storeId, code])
 }
 
 // A snapshot of what was bought, so later product edits or deletes never change an order.
