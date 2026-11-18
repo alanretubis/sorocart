@@ -149,3 +149,63 @@ test('without products only XLM and USDC are offered', async () => {
   await openCurrency();
   expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['XLM', 'USDC']);
 });
+
+test('Reactivate sends PATCH active true, then shows Active with Deactivate', async () => {
+  fetchMock.mockResolvedValueOnce(reply(200, { discounts: [view({ active: false })] }));
+  render(<DiscountsPanel />);
+  const row = (await screen.findByText('SUMMER10')).closest('li')!;
+  fetchMock.mockResolvedValueOnce(reply(200, { discount: view({ active: true }) }));
+  await userEvent.click(within(row).getByRole('button', { name: 'Reactivate' }));
+  expect(await within(row).findByText('Active')).toBeInTheDocument();
+  expect(within(row).getByRole('button', { name: 'Deactivate' })).toBeInTheDocument();
+  const [url, init] = callsTo('PATCH')[0];
+  expect(url).toBe('/api/store/discounts/d1');
+  expect(JSON.parse(init.body)).toEqual({ active: true });
+});
+
+test('a failed Deactivate shows the server message in an alert and leaves the code Active', async () => {
+  fetchMock.mockResolvedValueOnce(reply(200, { discounts: [view()] }));
+  render(<DiscountsPanel />);
+  const row = (await screen.findByText('SUMMER10')).closest('li')!;
+  fetchMock.mockResolvedValueOnce(reply(404, { error: 'Discount code not found.' }));
+  await userEvent.click(within(row).getByRole('button', { name: 'Deactivate' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Discount code not found.');
+  expect(within(row).getByText('Active')).toBeInTheDocument();
+  expect(within(row).getByRole('button', { name: 'Deactivate' })).toBeEnabled();
+});
+
+test('a failed Deactivate with no reachable server says it could not change the code', async () => {
+  fetchMock.mockResolvedValueOnce(reply(200, { discounts: [view()] }));
+  render(<DiscountsPanel />);
+  const row = (await screen.findByText('SUMMER10')).closest('li')!;
+  fetchMock.mockRejectedValueOnce(new Error('offline'));
+  await userEvent.click(within(row).getByRole('button', { name: 'Deactivate' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't change the code.");
+});
+
+test('an expired wallet session (401) tells the rest of the app, so it can ask the owner to verify again', async () => {
+  const expired = jest.fn();
+  window.addEventListener('sorocart-session-expired', expired);
+  try {
+    fetchMock.mockResolvedValueOnce(reply(401, { error: 'Verify your wallet to continue.' }));
+    render(<DiscountsPanel />);
+    await waitFor(() => expect(expired).toHaveBeenCalledTimes(1));
+  } finally { window.removeEventListener('sorocart-session-expired', expired); }
+});
+
+test('after creating a fixed code the form is cleared, including the currency', async () => {
+  fetchMock.mockResolvedValueOnce(reply(200, { discounts: [] }));
+  render(<DiscountsPanel />);
+  await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+  await openCurrency();
+  await userEvent.click(await screen.findByRole('option', { name: 'XLM' }));
+  expect(screen.getByRole('combobox', { name: 'Currency' })).toHaveTextContent('XLM');
+  fetchMock.mockResolvedValueOnce(reply(201, { discount: view({ code: 'FIVEOFF', kind: 'FIXED', percent: null, amount: '5.00', assetCode: 'XLM' }) }));
+  await userEvent.type(screen.getByLabelText('Code'), 'FIVEOFF');
+  await userEvent.type(screen.getByLabelText('Amount off'), '5');
+  await userEvent.click(screen.getByRole('button', { name: 'Create code' }));
+  await screen.findByText('FIVEOFF');
+  expect(screen.getByLabelText('Code')).toHaveValue('');
+  expect(screen.getByLabelText('Amount off')).toHaveValue('');
+  expect(screen.getByRole('combobox', { name: 'Currency' })).toHaveTextContent('Choose currency');
+});

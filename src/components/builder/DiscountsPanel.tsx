@@ -163,7 +163,8 @@ export function DiscountsPanel({ products = [] }: { products?: Pick<ProductDTO, 
           )}
           <div>
             <Label htmlFor="discount-asset">Currency</Label>
-            <Select value={assetCode || undefined} onValueChange={setAssetCode}>
+            {/* An empty string (not undefined) puts the placeholder back after the form is cleared. */}
+            <Select value={assetCode} onValueChange={setAssetCode}>
               <SelectTrigger id="discount-asset" className="mt-1"><SelectValue placeholder={kind === 'FIXED' ? 'Choose currency' : 'Any currency'} /></SelectTrigger>
               <SelectContent>
                 {kind === 'PERCENT' && <SelectItem value={ANY}>Any currency</SelectItem>}

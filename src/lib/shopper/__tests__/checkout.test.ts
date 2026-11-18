@@ -57,6 +57,13 @@ describe('placeOrder', () => {
     expect([stock('p1'), stock('p2')]).toEqual([3, 0]);
     expect(db.carts).toHaveLength(0);
   });
+  // Every checkout in a store queues on the store's order counter, and a busy discount code adds a row lock, so the
+  // transaction gets more than Prisma's 2 s / 5 s defaults before a shopper sees "We couldn't place your order".
+  test('runs in one transaction that may wait 10 s to start and 15 s to finish', async () => {
+    await addToCart(acct(), 'st-a', 'p1', 1);
+    await placeOrder('acc-1', 'st-a', contact);
+    expect(db.transactionOptions).toEqual([{ maxWait: 10_000, timeout: 15_000 }]);
+  });
   test('order numbers continue per store', async () => {
     await addToCart(acct(), 'st-a', 'p1', 1);
     await placeOrder('acc-1', 'st-a', contact);

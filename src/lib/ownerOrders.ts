@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import { ApiError } from '@/lib/auth/http';
 import { formatMoney } from '@/lib/money';
+import { orderDiscountView } from '@/lib/discounts/orderDiscount';
 import { settleStoreOrders } from '@/lib/stellar/settle';
 import { isOrderPayable } from '@/lib/stellar/orderPayable';
 import { type GeoPoint, storedLocation } from '@/lib/shopper/location';
@@ -53,8 +54,7 @@ function toView(order: OrderRow): OwnerOrderView {
     createdAt: order.createdAt.toISOString(),
     assetCode: order.assetCode,
     total: money(order.total),
-    subtotal: money(order.subtotal ?? order.total),
-    discount: order.discountCode && order.discountAmount != null ? { code: order.discountCode, amount: money(order.discountAmount) } : null,
+    ...orderDiscountView({ total: order.total, subtotal: order.subtotal ?? null, discountCode: order.discountCode ?? null, discountAmount: order.discountAmount ?? null }),
     name: order.name, email: order.email, phone: order.phone, address: order.address,
     location: storedLocation(order.deliveryLat, order.deliveryLng),
     payable: isOrderPayable(order),
