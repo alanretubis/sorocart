@@ -34,8 +34,8 @@ import { CORNERS, DEFAULT_LAYOUT, HEX_COLOR, MIN_HEIGHTS, PADDINGS, SPANS, isDef
 
 export const HOME_PAGE_ID = 'home';
 
-// Addresses a new page can never take: the owner preview and the shopper cart, checkout and order pages.
-const RESERVED_SLUGS = ['preview', 'cart', 'checkout', 'order'];
+// Addresses a new page can never take: the owner preview and the shopper cart, checkout, order and order list pages.
+const RESERVED_SLUGS = ['preview', 'cart', 'checkout', 'order', 'orders'];
 export const MAX_PAGES = 20;
 export const MAX_BLOCKS = 100;
 export const MAX_LINKS = 12;

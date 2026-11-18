@@ -19,7 +19,7 @@ const withPWA = require('next-pwa')({
           ['/api/store/layout', '/api/store/contact', '/api/store/newsletter'].includes(path) ||
           path === '/api/store/orders' || path.startsWith('/api/store/orders/') ||
           path === '/api/store/payment-settings' ||
-          /^\/store\/[^/]+\/(?:preview|cart|checkout|order)(?:\/|$)/.test(path);
+          /^\/store\/[^/]+\/(?:preview|cart|checkout|orders|order)(?:\/|$)/.test(path);
       },
       handler: 'NetworkOnly',
       method: 'GET',
@@ -45,7 +45,7 @@ const withPWA = require('next-pwa')({
 const nextConfig = {
   reactStrictMode: true,
   async headers() {
-    return ['/', '/store/:publicKey/preview/:path*', '/store/:publicKey/cart', '/store/:publicKey/checkout', '/store/:publicKey/order/:number', '/api/auth/:path*', '/api/shopper/:path*', '/api/store/layout', '/api/store/contact', '/api/store/newsletter', '/api/store/orders', '/api/store/orders/:path*', '/api/store/payment-settings'].map((source) => ({
+    return ['/', '/store/:publicKey/preview/:path*', '/store/:publicKey/cart', '/store/:publicKey/checkout', '/store/:publicKey/order/:number', '/store/:publicKey/orders', '/api/auth/:path*', '/api/shopper/:path*', '/api/store/layout', '/api/store/contact', '/api/store/newsletter', '/api/store/orders', '/api/store/orders/:path*', '/api/store/payment-settings'].map((source) => ({
       source, headers: [{ key: 'Cache-Control', value: 'private, no-store' }],
     }));
   },

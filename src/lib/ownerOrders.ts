@@ -2,9 +2,8 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import { ApiError } from '@/lib/auth/http';
 import { formatMoney } from '@/lib/money';
-import { payableAsset } from '@/lib/stellar/payment';
-import { paymentsEnabled, usdcIssuer } from '@/lib/stellar/paymentConfig';
 import { settleStoreOrders } from '@/lib/stellar/settle';
+import { isOrderPayable } from '@/lib/stellar/orderPayable';
 import { type GeoPoint, storedLocation } from '@/lib/shopper/location';
 
 export const MAX_OWNER_ORDERS = 200;
@@ -43,12 +42,6 @@ interface OrderRow {
 
 const money = (v: Prisma.Decimal | string) => formatMoney(new Prisma.Decimal(v));
 
-// Payable on the network: it has a memo, its asset is one we take, and USDC needs a configured issuer.
-function isPayable(order: OrderRow): boolean {
-  const asset = payableAsset(order.assetCode);
-  return paymentsEnabled() && !!order.paymentMemo && asset !== null && (asset !== 'USDC' || usdcIssuer() !== null);
-}
-
 function toView(order: OrderRow): OwnerOrderView {
   return {
     number: order.number,
@@ -58,7 +51,7 @@ function toView(order: OrderRow): OwnerOrderView {
     total: money(order.total),
     name: order.name, email: order.email, phone: order.phone, address: order.address,
     location: storedLocation(order.deliveryLat, order.deliveryLng),
-    payable: isPayable(order),
+    payable: isOrderPayable(order),
     paymentStatus: order.paymentStatus === 'PAID' ? 'PAID' : 'UNPAID',
     paidAt: order.paidAt ? order.paidAt.toISOString() : null,
     paidTxHash: order.paidTxHash,

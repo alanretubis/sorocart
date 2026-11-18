@@ -134,7 +134,7 @@ test('slugify is unique, reserves preview and survives non-latin titles', () => 
   expect(slugify('About Us', ['about-us'])).toBe('about-us-2');
   expect(slugify('Preview', [])).toBe('preview-2');
   expect(slugify('关于', [])).toBe('page');
-  for (const word of ['Cart', 'Checkout', 'Order']) expect(slugify(word, [])).toBe(`${word.toLowerCase()}-2`);
+  for (const word of ['Cart', 'Checkout', 'Order', 'Orders']) expect(slugify(word, [])).toBe(`${word.toLowerCase()}-2`);
   expect(slugify('关于', ['page'])).toBe('page-2');
 });
 
@@ -285,7 +285,7 @@ describe('validateContent', () => {
     bad({ layout, pages: [page('a', 'same'), page('b', 'same')] });
     bad({ layout, pages: [page('a', 'preview')] });
   });
-  test.each(['cart', 'checkout', 'order'])('rejects a stored page whose slug is the shopper page address %s', (slug) => {
+  test.each(['cart', 'checkout', 'order', 'orders'])('rejects a stored page whose slug is the shopper page address %s', (slug) => {
     bad({ layout, pages: [page('a', slug)] });
   });
 });
