@@ -31,7 +31,7 @@ test('a signed-in shopper checks out, sees Order #1 Pending, and stock drops', a
   await page.getByRole('button', { name: 'Place order' }).click();
   await expect(page).toHaveURL(new RegExp(`/store/${publicKey}/order/1$`));
   await expect(page.getByRole('heading', { level: 1, name: 'Order #1 placed' })).toBeVisible();
-  await expect(page.getByText('Status: Pending')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Order progress' }).locator('[aria-current="step"]')).toContainText('Pay');
   await expect(page.getByText('Total: 5.00 XLM')).toBeVisible();
   await expect(page.getByText(ADDRESS)).toBeVisible();
   expect(await productInventory(mug.id)).toBe(3);

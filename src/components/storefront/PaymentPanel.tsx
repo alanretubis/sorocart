@@ -22,7 +22,7 @@ function CopyButton({ label, text }: { label: string; text: string }) {
 }
 
 // How to pay an order on Stellar: amount, address, memo and a QR code, kept up to date until it is paid.
-export function PaymentPanel({ publicKey, number, orderStatus }: { publicKey: string; number: string; orderStatus: string }) {
+export function PaymentPanel({ publicKey, number, orderStatus, onPayment }: { publicKey: string; number: string; orderStatus: string; onPayment?: (view: OrderPaymentView) => void }) {
   const [payment, setPayment] = useState<OrderPaymentView | null>(null);
   const [failed, setFailed] = useState(false);
   const [gaveUp, setGaveUp] = useState(false);
@@ -33,6 +33,10 @@ export function PaymentPanel({ publicKey, number, orderStatus }: { publicKey: st
   const [sent, setSent] = useState(false);
   const loaded = useRef(false);
   const inFlight = useRef(false);
+  // Tell the page about every payment view, so its progress bar follows the payment.
+  const report = useRef(onPayment);
+  report.current = onPayment;
+  useEffect(() => { if (payment) report.current?.(payment); }, [payment]);
 
   const load = useCallback(async () => {
     try {
@@ -99,19 +103,19 @@ export function PaymentPanel({ publicKey, number, orderStatus }: { publicKey: st
 
   if (failed && !payment) {
     return (
-      <section className={`${shopperCard} mt-4`} aria-labelledby="pay-heading">
+      <section className={`${shopperCard}`} aria-labelledby="pay-heading">
         <h2 id="pay-heading" className="text-xl font-semibold">Pay with Stellar</h2>
         <p role="alert" className="mt-2 text-sm font-medium text-red-700">Couldn&apos;t load the payment details.</p>
         <Button type="button" size="sm" className="mt-2" onClick={() => { void load(); }}>Try again</Button>
       </section>
     );
   }
-  if (!payment) return <div role="status" className={`${shopperCard} mt-4`}>Loading payment details...</div>;
+  if (!payment) return <div role="status" className={`${shopperCard}`}>Loading payment details...</div>;
 
   const heading = <h2 id="pay-heading" className="text-xl font-semibold">Pay with Stellar</h2>;
   if (payment.paymentStatus === 'PAID') {
     return (
-      <section className={`${shopperCard} mt-4`} aria-labelledby="pay-heading">
+      <section className={`${shopperCard}`} aria-labelledby="pay-heading">
         {heading}
         <p className="mt-2 font-medium text-green-800">Payment received. Thank you!</p>
         {payment.txHash && <p className="mt-1 break-all text-xs text-slate-600">{`Transaction: ${payment.txHash}`}</p>}
@@ -120,7 +124,7 @@ export function PaymentPanel({ publicKey, number, orderStatus }: { publicKey: st
   }
   if (orderStatus === 'CANCELLED') {
     return (
-      <section className={`${shopperCard} mt-4`} aria-labelledby="pay-heading">
+      <section className={`${shopperCard}`} aria-labelledby="pay-heading">
         {heading}
         <p className="mt-2 font-medium text-red-700">This order was cancelled. Please do not send a payment.</p>
       </section>
@@ -128,14 +132,14 @@ export function PaymentPanel({ publicKey, number, orderStatus }: { publicKey: st
   }
   if (!payment.payable) {
     return (
-      <section className={`${shopperCard} mt-4`} aria-labelledby="pay-heading">
+      <section className={`${shopperCard}`} aria-labelledby="pay-heading">
         {heading}
         <p className="mt-2">The store will contact you to arrange payment.</p>
       </section>
     );
   }
   return (
-    <section className={`${shopperCard} mt-4`} aria-labelledby="pay-heading">
+    <section className={`${shopperCard}`} aria-labelledby="pay-heading">
       {heading}
       <p className="mt-1 text-sm text-slate-600">Stellar Testnet. Pay from a wallet that holds {payment.assetCode}.</p>
       {!sent && (

@@ -34,3 +34,10 @@ test('unmounting removes the map', async () => {
   unmount();
   expect(fake.maps[0].removed).toBe(true);
 });
+
+test('the still map holds no links (it is an image): the required credit is shown as text under it', async () => {
+  render(<LocationMap point={{ lat: 1, lng: 2 }} label="Delivery location" />);
+  await waitFor(() => expect(fake.maps).toHaveLength(1));
+  expect(fake.maps[0].options).toMatchObject({ attributionControl: false });
+  expect(screen.getByText('Map © OpenStreetMap contributors')).toBeInTheDocument();
+});

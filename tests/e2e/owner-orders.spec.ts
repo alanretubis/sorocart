@@ -157,10 +157,12 @@ test("the shopper's confirmation page shows the new status after the owner chang
   const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1);
   try {
     await placed.page.goto(`/store/${publicKey}/order/${placed.number}`);
-    await expect(placed.page.getByText('Status: Pending')).toBeVisible();
+    const steps = placed.page.getByRole('list', { name: 'Order progress' }).getByRole('listitem');
+    await expect(steps).toHaveText(['✓Placed (done)', 'Pay (current step)', 'Fulfilled (not yet)']);
     expect((await api.request.patch(`/api/store/orders/${placed.number}`, { data: { action: 'fulfill' } })).status()).toBe(200);
     await placed.page.reload();
-    await expect(placed.page.getByText('Status: Fulfilled')).toBeVisible();
+    // Fulfilled without an online payment: Pay stays not done.
+    await expect(steps).toHaveText(['✓Placed (done)', 'Pay (not yet)', '✓Fulfilled (done)']);
   } finally { await placed.close(); }
 });
 
