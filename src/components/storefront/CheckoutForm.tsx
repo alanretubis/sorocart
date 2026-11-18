@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -40,6 +40,15 @@ export function CheckoutForm({ publicKey }: { publicKey: string }) {
   // The optional delivery pin; the map loads only once the shopper opens it.
   const [location, setLocation] = useState<GeoPoint | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
+  // The pin controls replace one another, so focus is moved to the one that takes over (never lost).
+  const addPin = useRef<HTMLButtonElement>(null);
+  const changePin = useRef<HTMLButtonElement>(null);
+  const [focusNext, setFocusNext] = useState<'add' | 'change' | null>(null);
+  useEffect(() => {
+    if (!focusNext) return;
+    (focusNext === 'add' ? addPin : changePin).current?.focus();
+    setFocusNext(null);
+  }, [focusNext]);
   const [problem, setProblem] = useState<{ message: string; issues: CartIssue[]; cartChanged: boolean } | null>(null);
 
   if (!cartApi || shopper.status === 'loading' || !cartApi.cart) return <div role="status" className={shopperCard}>Loading...</div>;
@@ -119,24 +128,24 @@ export function CheckoutForm({ publicKey }: { publicKey: string }) {
     <div className="flex flex-col gap-2">
       {mapOpen ? (
         <>
-          <LocationPicker value={location} onChange={setLocation} />
+          <LocationPicker value={location} onChange={setLocation} autoFocus />
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
             {location && <span className="font-medium text-green-800">✓ Pin added</span>}
-            <Button type="button" size="sm" onClick={() => setMapOpen(false)}>{location ? 'Done' : 'Cancel'}</Button>
-            {location && <button type="button" className={link} onClick={() => { setLocation(null); setMapOpen(false); }}>Remove</button>}
+            <Button type="button" size="sm" onClick={() => { setMapOpen(false); setFocusNext(location ? 'change' : 'add'); }}>{location ? 'Done' : 'Cancel'}</Button>
+            {location && <button type="button" className={link} onClick={() => { setLocation(null); setMapOpen(false); setFocusNext('add'); }}>Remove</button>}
           </div>
         </>
       ) : location ? (
         <p className="flex flex-wrap items-center gap-x-2 text-sm">
           <span className="font-medium text-green-800">✓ Pin added</span>
           <span aria-hidden="true">·</span>
-          <button type="button" className={link} onClick={() => setMapOpen(true)}>Change</button>
+          <button ref={changePin} type="button" className={link} onClick={() => setMapOpen(true)}>Change</button>
           <span aria-hidden="true">·</span>
-          <button type="button" className={link} onClick={() => setLocation(null)}>Remove</button>
+          <button type="button" className={link} onClick={() => { setLocation(null); setFocusNext('add'); }}>Remove</button>
         </p>
       ) : (
         <div className="flex flex-col items-start gap-1">
-          <Button type="button" variant="outline" size="sm" aria-label="Add a map pin (optional)" onClick={() => setMapOpen(true)}>
+          <Button ref={addPin} type="button" variant="outline" size="sm" aria-label="Add a map pin (optional)" onClick={() => setMapOpen(true)}>
             <span aria-hidden="true">📍</span> Add a map pin (optional)
           </Button>
           <p className="text-sm text-slate-600">Helps the store find you.</p>

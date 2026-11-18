@@ -208,3 +208,33 @@ describe('a second payment of an order already paid', () => {
     expect(fetchTransactionPayments).toHaveBeenCalledTimes(1);
   });
 });
+
+test('a report that loses the race to another check (now paid by another transaction) is recorded as an extra', async () => {
+  const FIRST = 'ab'.repeat(32);
+  let reads = 0;
+  findFirst.mockImplementation(async (args: { where: Record<string, unknown> }) => {
+    if ('OR' in args.where) return null;
+    reads++;
+    // Read as unpaid first; by the time the write runs, polling has settled it with the QR payment.
+    return reads === 1 ? order() : order({ paymentStatus: 'PAID', paidTxHash: FIRST, extraTxHashes: [] });
+  });
+  (prisma.order.updateMany as jest.Mock).mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 });
+  expect(await settleOrderWithTransaction('o1', 'st', HASH)).toBe('extra');
+  expect(prisma.order.updateMany).toHaveBeenLastCalledWith({
+    where: { id: 'o1', storeId: 'st', paymentStatus: 'PAID', NOT: { extraTxHashes: { has: HASH } } },
+    data: { extraTxHashes: { push: HASH } },
+  });
+  expect(fetchTransactionPayments).toHaveBeenCalledTimes(1);
+});
+
+test('losing the race to this same transaction (another check settled it with it) records nothing extra', async () => {
+  let reads = 0;
+  findFirst.mockImplementation(async (args: { where: Record<string, unknown> }) => {
+    if ('OR' in args.where) return null;
+    reads++;
+    return reads === 1 ? order() : order({ paymentStatus: 'PAID', paidTxHash: HASH, extraTxHashes: [] });
+  });
+  (prisma.order.updateMany as jest.Mock).mockResolvedValue({ count: 0 });
+  expect(await settleOrderWithTransaction('o1', 'st', HASH)).toBe(false);
+  expect(prisma.order.updateMany).toHaveBeenCalledTimes(1);
+});

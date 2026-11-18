@@ -49,19 +49,25 @@ export async function settleOrderWithTransaction(orderId: string, storeId: strin
     const total = new Prisma.Decimal(order.total);
     const match = payments.find((p) => p.transactionHash === txHash && paymentSettles(p, { paymentMemo: order.paymentMemo as string, total, asset }, ctx));
     if (!match) return false;
-    if (extra) {
+    const recordExtra = async () => {
       const result = await prisma.order.updateMany({
         where: { id: order.id, storeId, paymentStatus: 'PAID', NOT: { extraTxHashes: { has: txHash } } },
         data: { extraTxHashes: { push: txHash } },
       });
-      return result.count === 1 ? 'extra' : false;
-    }
+      return result.count === 1 ? 'extra' as const : false;
+    };
+    if (extra) return await recordExtra();
     // Conditional on still unpaid, like settle-on-read; the unique index stops a hash settling two orders.
     const result = await prisma.order.updateMany({
       where: { id: order.id, storeId, paymentStatus: 'UNPAID' },
       data: { paymentStatus: 'PAID', paidAt: new Date(match.createdAt), paidTxHash: match.transactionHash, paidAmount: new Prisma.Decimal(match.amount) },
     });
-    return result.count === 1 ? 'settled' : false;
+    if (result.count === 1) return 'settled';
+    // Another check settled the order meanwhile. If it did so with a different transaction, this one is a
+    // second payment of it and is recorded as such, so the shopper is warned and the store can refund.
+    const now = await prisma.order.findFirst({ where: { id: order.id, storeId }, select: { paymentStatus: true, paidTxHash: true } });
+    if (now?.paymentStatus === 'PAID' && now.paidTxHash !== txHash) return await recordExtra();
+    return false;
   } catch {
     return false;
   }

@@ -1,4 +1,5 @@
 const defaultCaching = require('next-pwa/cache');
+const { tileUrlPattern } = require('./src/lib/map/tileCacheRule.js');
 const withPWA = require('next-pwa')({
   dest: 'public',
   cacheStartUrl: false,
@@ -24,9 +25,9 @@ const withPWA = require('next-pwa')({
       method: 'GET',
     },
     {
-      // Map tiles (the shopper's location, and the provider's terms) are never kept offline. Serialized into
-      // sw.js like the rule above: OpenStreetMap's tile host, and the browser tests' stand-in on port 3103.
-      urlPattern: ({ url }) => /(^|\.)tile\.openstreetmap\.org$/.test(url.hostname) || (url.hostname === 'localhost' && url.port === '3103'),
+      // Map tiles (the shopper's location, and the provider's terms) are never kept offline. The host comes
+      // from NEXT_PUBLIC_MAP_TILE_URL at build time (OpenStreetMap by default), so another provider is covered.
+      urlPattern: tileUrlPattern(process.env.NEXT_PUBLIC_MAP_TILE_URL),
       handler: 'NetworkOnly',
       method: 'GET',
     },

@@ -116,3 +116,8 @@ test('clearing the value removes the pin; unmounting removes the map', async () 
   unmount();
   expect(map.removed).toBe(true);
 });
+
+test('with autoFocus the map takes keyboard focus when it opens', async () => {
+  render(<LocationPicker value={null} onChange={() => undefined} autoFocus />);
+  expect(screen.getByRole('application')).toHaveFocus();
+});

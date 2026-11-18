@@ -10,7 +10,9 @@ jest.mock('@/hooks/useShopper');
 jest.mock('@/lib/navigate', () => ({ goTo: jest.fn() }));
 // The real map needs Leaflet and a browser; this stand-in drops a pin at a known spot.
 jest.mock('@/components/map/LocationPicker', () => ({
-  LocationPicker: ({ onChange }: { onChange: (p: { lat: number; lng: number }) => void }) => <button type="button" onClick={() => onChange({ lat: 1, lng: 2 })}>fake pick</button>,
+  LocationPicker: ({ onChange, autoFocus }: { onChange: (p: { lat: number; lng: number }) => void; autoFocus?: boolean }) => (
+    <button type="button" data-autofocus={autoFocus ? 'yes' : 'no'} onClick={() => onChange({ lat: 1, lng: 2 })}>fake pick</button>
+  ),
 }));
 const cart = (over: Record<string, unknown> = {}) => ({
   lines: [{ productId: 'p1', name: 'Mug', imageUrl: null, unitPrice: '2.50', assetCode: 'XLM', quantity: 2, available: 5, lineTotal: '5.00' }],
@@ -188,4 +190,35 @@ test('the order summary is its own labelled region beside the form', () => {
   setup();
   render(<CheckoutForm publicKey="GABC" />);
   expect(screen.getByRole('complementary', { name: 'Your order' })).toHaveTextContent('Total: 5.00 XLM');
+});
+
+describe('keyboard focus in the pin block', () => {
+  const pick = () => userEvent.click(screen.getByRole('button', { name: 'fake pick' }));
+  test('opening the map asks it to take focus', async () => {
+    setup();
+    render(<CheckoutForm publicKey="GABC" />);
+    await userEvent.click(screen.getByRole('button', { name: 'Add a map pin (optional)' }));
+    expect(screen.getByRole('button', { name: 'fake pick' })).toHaveAttribute('data-autofocus', 'yes');
+  });
+  test('Cancel returns focus to Add a map pin', async () => {
+    setup();
+    render(<CheckoutForm publicKey="GABC" />);
+    await userEvent.click(screen.getByRole('button', { name: 'Add a map pin (optional)' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: 'Add a map pin (optional)' })).toHaveFocus();
+  });
+  test('Done moves focus to Change; Remove (open or closed) moves it to Add a map pin', async () => {
+    setup();
+    render(<CheckoutForm publicKey="GABC" />);
+    await userEvent.click(screen.getByRole('button', { name: 'Add a map pin (optional)' }));
+    await pick();
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getByRole('button', { name: 'Change' })).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(screen.getByRole('button', { name: 'Add a map pin (optional)' })).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: 'Add a map pin (optional)' }));
+    await pick();
+    await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(screen.getByRole('button', { name: 'Add a map pin (optional)' })).toHaveFocus();
+  });
 });

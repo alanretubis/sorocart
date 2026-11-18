@@ -10,6 +10,10 @@ import { useStoreTheme } from '@/components/storefront/storeTheme';
 
 const POLL_MS = 5_000;
 const POLL_FOR_MS = 15 * 60 * 1000;
+// When the server's answer does not yet account for a sent payment (Horizon slow, the per-order limit, a
+// dropped request), the report is sent again after these gaps. Polling settles a first payment anyway; a
+// second payment of a paid order is caught only by a report, so it must get through.
+const REPORT_RETRY_MS = [6_000, 12_000, 24_000];
 
 function CopyButton({ label, text }: { label: string; text: string }) {
   const [copied, setCopied] = useState(false);
@@ -63,6 +67,22 @@ export function PaymentPanel({ publicKey, number, orderStatus, onPayment }: { pu
 
   useEffect(() => { void load(); }, [load]);
 
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (retryTimer.current) clearTimeout(retryTimer.current); }, []);
+  const reportPayment = useCallback(async (txHash: string, attempt: number) => {
+    let view: OrderPaymentView | null = null;
+    try {
+      const res = await fetch(`/api/shopper/orders/${encodeURIComponent(number)}/payment`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ store: publicKey, txHash }),
+      });
+      const data = await res.json();
+      if (res.ok && data.payment) { view = data.payment as OrderPaymentView; setPayment(view); }
+    } catch { /* retried below; polling still settles a first payment */ }
+    const accounted = view !== null && (view.txHash === txHash || (view.extraTxHashes ?? []).includes(txHash));
+    if (accounted || attempt >= REPORT_RETRY_MS.length) return;
+    retryTimer.current = setTimeout(() => { void reportPayment(txHash, attempt + 1); }, REPORT_RETRY_MS[attempt]);
+  }, [publicKey, number]);
+
   const payNow = async () => {
     if (inFlight.current || !payment) return;
     inFlight.current = true;
@@ -71,14 +91,8 @@ export function PaymentPanel({ publicKey, number, orderStatus, onPayment }: { pu
     try {
       const { txHash } = await payWithFreighter(payment);
       setSent(true);
-      // The server checks the transaction on Horizon; if it cannot yet, the regular polling will.
-      try {
-        const res = await fetch(`/api/shopper/orders/${encodeURIComponent(number)}/payment`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ store: publicKey, txHash }),
-        });
-        const data = await res.json();
-        if (res.ok && data.payment) setPayment(data.payment);
-      } catch { /* polling picks it up */ }
+      // The server checks the transaction on Horizon and answers with the order's payment as it now stands.
+      await reportPayment(txHash, 0);
     } catch (error) {
       if (error instanceof FreighterPayError) {
         if (error.kind === 'timeout') setSent(true);

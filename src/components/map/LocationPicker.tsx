@@ -13,7 +13,7 @@ const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 // The shopper's delivery pin: tap the map (or press Enter) to place it, drag it or tap again to move it,
 // or use the browser's location. Arrow keys pan the map, and an existing pin follows the centre so it can
 // be placed without a pointer.
-export function LocationPicker({ value, onChange }: { value: GeoPoint | null; onChange: (p: GeoPoint | null) => void }) {
+export function LocationPicker({ value, onChange, autoFocus = false }: { value: GeoPoint | null; onChange: (p: GeoPoint | null) => void; autoFocus?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const leaflet = useRef<LeafletModule | null>(null);
   const map = useRef<Leaflet.Map | null>(null);
@@ -25,6 +25,9 @@ export function LocationPicker({ value, onChange }: { value: GeoPoint | null; on
   const [geoError, setGeoError] = useState(false);
 
   const place = (p: GeoPoint) => { setGeoError(false); latest.current.onChange(toPoint(p)); };
+
+  // Opened by a button that then disappears, so keyboard focus moves into the map instead of being lost.
+  useEffect(() => { if (autoFocus) box.current?.focus(); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- only when it opens
 
   useEffect(() => {
     let cancelled = false;

@@ -236,6 +236,52 @@ describe('Pay with Freighter', () => {
     expect(within(alert).getByRole('link', { name: 'View transaction' })).toHaveAttribute('href', `https://stellar.expert/explorer/testnet/tx/${SECOND}`);
   });
 
+  test('a report the server could not match yet is retried, so a second payment is still caught', async () => {
+    const SECOND = 'cd'.repeat(32);
+    let postCount = 0;
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
+      if (init?.method !== 'POST') return json(200, { payment: paid });
+      postCount++;
+      // First report: throttled or not indexed yet, so the paid view does not mention it. Second: recorded.
+      return postCount === 1 ? json(200, { payment: { ...paid, extraTxHashes: [] } }) : json(200, { payment: { ...paid, extraTxHashes: [SECOND] } });
+    });
+    (payWithFreighter as jest.Mock).mockResolvedValue({ txHash: SECOND });
+    fetchMock.mockImplementationOnce(() => json(200, { payment: payment() }));
+    renderPanel();
+    await flush();
+    await setup().click(screen.getByRole('button', { name: 'Pay with Freighter' }));
+    await flush();
+    expect(posts()).toHaveLength(1);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await flush(6000);
+    expect(posts()).toHaveLength(2);
+    expect(screen.getByRole('alert')).toHaveTextContent('It looks like you paid twice.');
+    await flush(60000);
+    expect(posts()).toHaveLength(2);
+  });
+
+  test('a failed report is retried at most three times', async () => {
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) => (init?.method === 'POST' ? Promise.reject(new Error('offline')) : json(200, { payment: payment() })));
+    (payWithFreighter as jest.Mock).mockResolvedValue({ txHash: HASH });
+    renderPanel();
+    await flush();
+    await setup().click(screen.getByRole('button', { name: 'Pay with Freighter' }));
+    await flush();
+    await flush(120000);
+    expect(posts()).toHaveLength(4);
+  });
+
+  test('a report the server accounted for (it settled the order with it) is not retried', async () => {
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) => json(200, { payment: init?.method === 'POST' ? paid : payment() }));
+    (payWithFreighter as jest.Mock).mockResolvedValue({ txHash: HASH });
+    renderPanel();
+    await flush();
+    await setup().click(screen.getByRole('button', { name: 'Pay with Freighter' }));
+    await flush();
+    await flush(60000);
+    expect(posts()).toHaveLength(1);
+  });
+
   test('re-sending the payment that settled the order is not a double payment (no extras, no warning)', async () => {
     fetchMock.mockImplementation((_url: string, init?: RequestInit) => json(200, { payment: init?.method === 'POST' ? { ...paid, extraTxHashes: [] } : payment() }));
     (payWithFreighter as jest.Mock).mockResolvedValue({ txHash: HASH });

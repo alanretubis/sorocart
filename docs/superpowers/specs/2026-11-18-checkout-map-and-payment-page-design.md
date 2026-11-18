@@ -131,7 +131,8 @@ like a finished shop rather than a form.
      `paidAt` or `paidAmount`. The POST response's view gains `extraTxHashes: string[]`.
    - The warning is driven by `extraTxHashes` being non-empty, so it also shows after a reload.
    - Only a second payment reported through Pay with Freighter is recorded. A second payment sent by scanning the QR
-     code after the order is Paid is not detected: the background check only looks for payments of unpaid orders.
+     code is never recorded as a second payment (after the order is Paid, or just before a Freighter payment that
+     settles it first): the background check only looks for payments of unpaid orders.
      That stays a known gap.
    - The owner's Orders page shows, on that order, "Paid more than once — refund due" with a link per extra
      transaction.
