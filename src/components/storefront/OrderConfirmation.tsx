@@ -5,12 +5,20 @@ import { useShopper } from '@/hooks/useShopper';
 import { shopperCard } from '@/components/storefront/CartPanel';
 import { PaymentPanel } from '@/components/storefront/PaymentPanel';
 import { GoogleSignInButton } from '@/components/storefront/GoogleSignInButton';
+import { OrderProgress } from '@/components/storefront/OrderProgress';
+import { LocationMap } from '@/components/map/LocationMap';
 import type { OrderView } from '@/lib/shopper/checkout';
+import type { OrderPaymentView } from '@/lib/shopper/orderPayment';
+
+const subCard = 'rounded-lg border border-slate-200 bg-slate-50 p-4';
+type Status = 'PENDING' | 'FULFILLED' | 'CANCELLED';
 
 export function OrderConfirmation({ publicKey, number }: { publicKey: string; number: string }) {
   const shopper = useShopper(publicKey);
   const [order, setOrder] = useState<OrderView | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'notFound'>('loading');
+  // The latest payment view from the panel, so the progress bar follows the payment as it lands.
+  const [payment, setPayment] = useState<OrderPaymentView | null>(null);
   const base = `/store/${publicKey}`;
 
   useEffect(() => {
@@ -49,22 +57,34 @@ export function OrderConfirmation({ publicKey, number }: { publicKey: string; nu
       </section>
     );
   }
-  const status = order.status.charAt(0) + order.status.slice(1).toLowerCase();
   return (
     <section className={shopperCard} aria-labelledby="order-heading">
       <h1 id="order-heading" className="text-2xl font-semibold">{`Order #${order.number} placed`}</h1>
-      <p className="mt-2">{`Status: ${status}`}</p>
-      <ul className="mt-3 text-sm">
-        {order.items.map((i, n) => <li key={n} className="break-words">{`${i.quantity} × ${i.name} — ${i.lineTotal} ${order.assetCode}`}</li>)}
-      </ul>
-      <p className="mt-2 text-lg font-semibold">{`Total: ${order.total} ${order.assetCode}`}</p>
-      <dl className="mt-4 grid gap-1 text-sm">
-        <dt className="font-medium">Name</dt><dd className="break-words">{order.name}</dd>
-        <dt className="font-medium">Email</dt><dd className="break-words">{order.email}</dd>
-        <dt className="font-medium">Phone</dt><dd className="break-words">{order.phone}</dd>
-        <dt className="font-medium">Delivery address</dt><dd className="whitespace-pre-line break-words">{order.address}</dd>
-      </dl>
-      <PaymentPanel publicKey={publicKey} number={String(order.number)} orderStatus={order.status} />
+      <OrderProgress status={order.status as Status} paymentStatus={payment?.paymentStatus ?? 'UNPAID'} payable={payment ? payment.payable : true} />
+      <div className="mt-4 grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+        <div className="min-w-0">
+          <PaymentPanel publicKey={publicKey} number={String(order.number)} orderStatus={order.status} onPayment={setPayment} />
+        </div>
+        <div className="flex min-w-0 flex-col gap-4">
+          <section aria-labelledby="order-items-heading" className={subCard}>
+            <h2 id="order-items-heading" className="text-lg font-semibold">Items</h2>
+            <ul className="mt-2 divide-y divide-slate-200 text-sm">
+              {order.items.map((i, n) => <li key={n} className="break-words py-2">{`${i.quantity} × ${i.name} — ${i.lineTotal} ${order.assetCode}`}</li>)}
+            </ul>
+            <p className="mt-2 border-t border-slate-300 pt-3 text-lg font-semibold">{`Total: ${order.total} ${order.assetCode}`}</p>
+          </section>
+          <section aria-labelledby="order-delivery-heading" className={subCard}>
+            <h2 id="order-delivery-heading" className="text-lg font-semibold">Delivery</h2>
+            <dl className="mt-2 grid gap-1 text-sm">
+              <dt className="font-medium">Name</dt><dd className="break-words">{order.name}</dd>
+              <dt className="font-medium">Email</dt><dd className="break-words">{order.email}</dd>
+              <dt className="font-medium">Phone</dt><dd className="break-words">{order.phone}</dd>
+              <dt className="font-medium">Delivery address</dt><dd className="whitespace-pre-line break-words">{order.address}</dd>
+            </dl>
+            {order.location && <div className="mt-3"><LocationMap point={order.location} label="Delivery location" /></div>}
+          </section>
+        </div>
+      </div>
       <a href={base} className="mt-4 inline-block underline">Back to the store</a>
     </section>
   );

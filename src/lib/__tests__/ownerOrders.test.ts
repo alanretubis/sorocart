@@ -61,6 +61,20 @@ describe('listOwnerOrders', () => {
 
 describe('payment fields in the owner list', () => {
   beforeEach(() => { (prisma.order.count as jest.Mock).mockResolvedValue(0); });
+  test('includes the delivery pin as numbers, or null without one (or with half of one)', async () => {
+    (prisma.order.findMany as jest.Mock).mockResolvedValue([
+      orderRow({ number: 3, deliveryLat: dec('10.3157'), deliveryLng: dec('123.8854') }),
+      orderRow({ number: 2 }),
+      orderRow({ number: 1, deliveryLat: dec('10'), deliveryLng: null }),
+    ]);
+    const r = await listOwnerOrders('OWNER');
+    expect(r.orders.map((o) => o.location)).toEqual([{ lat: 10.3157, lng: 123.8854 }, null, null]);
+  });
+  test('includes extra payments (refund due), or none', async () => {
+    (prisma.order.findMany as jest.Mock).mockResolvedValue([orderRow({ number: 2, paymentStatus: 'PAID', paidTxHash: 'p', extraTxHashes: ['e1'] }), orderRow({ number: 1 })]);
+    const r = await listOwnerOrders('OWNER');
+    expect(r.orders.map((o) => o.extraTxHashes)).toEqual([['e1'], []]);
+  });
   test('includes the payment status, paid time and transaction hash, and whether it is payable', async () => {
     (prisma.order.findMany as jest.Mock).mockResolvedValue([
       orderRow({ number: 2, paymentStatus: 'PAID', paidAt: new Date('2026-11-17T02:00:00Z'), paidTxHash: 'abc123' }),

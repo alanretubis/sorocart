@@ -5,8 +5,8 @@ Implementation: `feature/cart-checkout` (slice 2 of 3). Design: [shopper sign-in
 ## What shoppers can do
 
 - Add products to a cart on a live store page ("Add to cart" on product cards), as a guest or signed in. The header shows "Cart (n)".
-- View and edit the cart at `/store/{publicKey}/cart`, and check out at `/store/{publicKey}/checkout`, which needs Google sign-in and asks for name, email, phone and delivery address.
-- See the order at `/store/{publicKey}/order/{number}`: "Order #N placed", status Pending, the lines, the total and the details they gave. Payment is not collected: the page says so.
+- View and edit the cart at `/store/{publicKey}/cart`, and check out at `/store/{publicKey}/checkout`, which needs Google sign-in and asks for name, email, phone and delivery address. Checkout shows the order summary beside the form (above it on a phone). Under the address, **📍 Add a map pin (optional)** ("Helps the store find you.") opens an OpenStreetMap map: tap or press Enter to drop the pin, drag it or tap again to move it, or **Use my location**. Then "✓ Pin added · Change · Remove". The typed address stays required. Opening the map moves keyboard focus into it (arrow keys pan, Enter drops the pin), and closing it returns focus to the pin controls.
+- See the order at `/store/{publicKey}/order/{number}`: "Order #N placed", a **Placed → Pay → Fulfilled** progress bar in the store's colour (or "Cancelled"), the payment card first (see [Stellar payment](stellar-payment.md)), and Items and Delivery cards (the Delivery card shows the pin on a still map with **Open in OpenStreetMap**). On a wide screen payment is on the left and the cards on the right.
 - None of these controls appear in the builder canvas or the owner preview.
 
 ## Cart storage
@@ -24,7 +24,7 @@ The cart view flags problems: a product no longer available (`missing`), `out-of
 
 ## Checkout
 
-`POST /api/shopper/checkout` needs a shopper session for that store. Only `store`, `name`, `email`, `phone` and `address` are read. Limits: name 1–100, email valid and at most 254, phone 7–20 characters of digits, spaces and `+-()`, address 5–500. Error messages name the field and never repeat what was typed.
+`POST /api/shopper/checkout` needs a shopper session for that store. Only `store`, `name`, `email`, `phone`, `address` and an optional `location` (`{ lat, lng }`, or absent/null for no pin) are read. A location must be two finite numbers, latitude −90 to 90 and longitude −180 to 180; anything else is a 400 "Choose a location on the map again." It is kept to six decimals (about 10 cm). Limits: name 1–100, email valid and at most 254, phone 7–20 characters of digits, spaces and `+-()`, address 5–500. Error messages name the field and never repeat what was typed.
 
 It runs in one database transaction: re-price the cart; refuse an empty cart (400), mixed assets or any flagged line (409 with the issues); for each line subtract stock with a conditional update (`inventory >= quantity`), so two shoppers racing for the last unit cannot both succeed; take the next number for the store (`Store.orderCounter`, so numbers run 1, 2, 3 per store); create the `Order` (status `PENDING`) and `OrderItem` snapshots (name, unit price, asset, quantity); delete the cart. Any failure rolls everything back.
 
@@ -32,13 +32,14 @@ It runs in one database transaction: re-price the cart; refuse an empty cart (40
 
 - Order status is `PENDING`, `FULFILLED` or `CANCELLED`; orders are created `PENDING`, and the owner moves them to `FULFILLED` or `CANCELLED`. Pending orders hold their stock until the owner cancels them (which returns it) or fulfils them.
 - `GET /api/shopper/orders/{number}` returns an order only to the account that placed it, on the store it was placed on. Another shopper's order, another store's order and an unknown number all return 404.
-- Name, email, phone and address appear only in that response and the confirmation page, as plain text, and never in URLs, logs or published snapshots. They are shown to the store's signed-in owner on the Orders page (see [owner orders](owner-orders.md)).
-- All `/api/shopper/*` responses are `private, no-store` and network-only in the service worker; the cart, checkout and order pages are too.
+- Name, email, phone, address and the delivery pin appear only in that response and the confirmation page (the pin as a map and a link to openstreetmap.org), and never in URLs, logs or published snapshots. The pin is personal data with exactly the address's rules. They are shown to the store's signed-in owner on the Orders page (see [owner orders](owner-orders.md)).
+- All `/api/shopper/*` responses are `private, no-store` and network-only in the service worker; the cart, checkout and order pages are too. Map tiles are network-only as well, so no picture of where a shopper lives is kept offline.
+- Maps load only when shown: at checkout only after **Add a map pin**, so a shopper who never opens it sends nothing to OpenStreetMap. Leaflet and the tile server live behind two components (`src/components/map`) and `src/lib/map/mapConfig.ts` (`NEXT_PUBLIC_MAP_TILE_URL`, `NEXT_PUBLIC_MAP_ATTRIBUTION`); switching providers later changes only those. The service worker's tile rule is built from the same `NEXT_PUBLIC_MAP_TILE_URL` at build time, so another provider's tiles are never cached either.
 - The page addresses `cart`, `checkout` and `order` are reserved slugs: a new page cannot take them, and a stored page with one of those slugs fails validation until renamed.
 
 ## Database
 
-The slice adds `Cart`, `CartItem`, `Order`, `OrderItem`, the `OrderStatus` enum and `Store.orderCounter`. Apply them with an explicitly authorized `prisma db push` per target database (the test database is synced by `scripts/test-db.sh`). Do not push to the development or production database without the owner's approval.
+The slice adds `Cart`, `CartItem`, `Order`, `OrderItem`, the `OrderStatus` enum and `Store.orderCounter`. The delivery pin adds `Order.deliveryLat` and `Order.deliveryLng` (`Decimal(9,6)`, both set or both null). Apply them with an explicitly authorized `prisma db push` per target database (the test database is synced by `scripts/test-db.sh`). Do not push to the development or production database without the owner's approval.
 
 ## Tests
 
@@ -47,5 +48,6 @@ Unit tests cover money and pricing, cart storage and merge, checkout and order v
 ## Known gaps
 
 - Orders in XLM or USDC are paid on the Stellar Testnet (see [Stellar payment](stellar-payment.md)); other payment methods are not built yet. "Pending" still means placed, whether or not it is paid.
-- Personal data deletion and a privacy notice are still to do, and no shared rate limiter protects cart and checkout writes.
+- Personal data deletion and a privacy notice are still to do (they now cover the pin too), and no shared rate limiter protects cart and checkout writes.
+- No address search on the map, and the pin does not fill in the typed address. OpenStreetMap's tile servers are for light use; heavier use needs another tile provider (set `NEXT_PUBLIC_MAP_TILE_URL`).
 - Owners see and manage orders on the Orders page; see [owner orders](owner-orders.md).

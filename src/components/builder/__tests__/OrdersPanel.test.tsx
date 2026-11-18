@@ -5,10 +5,11 @@ import { OrdersPanel } from '@/components/builder/OrdersPanel';
 import type { OwnerOrderView } from '@/lib/ownerOrders';
 
 jest.mock('sonner', () => ({ toast: Object.assign(jest.fn(), { success: jest.fn(), error: jest.fn() }) }));
+jest.mock('@/components/map/LocationMap', () => ({ LocationMap: ({ point, label }: { point: { lat: number; lng: number }; label: string }) => <div>{`${label}: ${point.lat},${point.lng}`}</div> }));
 
 const order = (number: number, status: OwnerOrderView['status'] = 'PENDING', over: Partial<OwnerOrderView> = {}): OwnerOrderView => ({
   number, status, createdAt: '2026-11-17T01:00:00.000Z', assetCode: 'XLM', total: '5.00', name: `Shopper ${number}`, email: `s${number}@example.com`,
-  phone: '+63 917 123 4567', address: '12 Mango St\nCebu City',
+  phone: '+63 917 123 4567', address: '12 Mango St\nCebu City', location: null, extraTxHashes: [],
   payable: false, paymentStatus: 'UNPAID', paidAt: null, paidTxHash: null, items: [{ name: 'Mug', quantity: 2, unitPrice: '2.50', lineTotal: '5.00' }], ...over,
 });
 const setup = (orders: OwnerOrderView[], over: Record<string, unknown> = {}) => {
@@ -122,5 +123,38 @@ describe('payment on the owner list', () => {
   test('a cancelled unpaid order shows no refund warning', () => {
     setup([order(1, 'CANCELLED', { payable: true })]);
     expect(screen.queryByText(/Refund the shopper/)).not.toBeInTheDocument();
+  });
+});
+
+describe('delivery pin', () => {
+  test('a pinned order links to OpenStreetMap and shows its map only on request', async () => {
+    setup([order(2, 'PENDING', { location: { lat: 10.3, lng: 123.9 } }), order(1)]);
+    const pinned = screen.getByRole('article', { name: 'Order #2' });
+    expect(within(pinned).getByRole('link', { name: 'Open in OpenStreetMap' })).toHaveAttribute('href', 'https://www.openstreetmap.org/?mlat=10.3&mlon=123.9#map=17/10.3/123.9');
+    const show = within(pinned).getByRole('button', { name: 'Show map' });
+    expect(show).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText(/Delivery location for order #2/)).not.toBeInTheDocument();
+    await userEvent.click(show);
+    expect(within(pinned).getByText('Delivery location for order #2: 10.3,123.9')).toBeInTheDocument();
+    const hide = within(pinned).getByRole('button', { name: 'Hide map' });
+    expect(hide).toHaveAttribute('aria-expanded', 'true');
+    expect(document.getElementById(hide.getAttribute('aria-controls')!)).not.toBeNull();
+    await userEvent.click(hide);
+    expect(screen.queryByText(/Delivery location for order #2/)).not.toBeInTheDocument();
+    const plain = screen.getByRole('article', { name: 'Order #1' });
+    expect(within(plain).queryByRole('button', { name: 'Show map' })).not.toBeInTheDocument();
+    expect(within(plain).queryByRole('link', { name: 'Open in OpenStreetMap' })).not.toBeInTheDocument();
+  });
+
+  test('an order paid more than once says a refund is due, with a link per extra payment', () => {
+    setup([order(3, 'PENDING', { payable: true, paymentStatus: 'PAID', paidTxHash: 'p1', extraTxHashes: ['e1'] }), order(2, 'PENDING', { payable: true, paymentStatus: 'PAID', paidTxHash: 'p2', extraTxHashes: ['e2', 'e3'] }), order(1)]);
+    const once = screen.getByRole('article', { name: 'Order #3' });
+    expect(within(once).getByText('Paid more than once — refund due')).toBeInTheDocument();
+    expect(within(once).getByRole('link', { name: 'View transaction' })).toHaveAttribute('href', 'https://stellar.expert/explorer/testnet/tx/e1');
+    const twice = screen.getByRole('article', { name: 'Order #2' });
+    expect(within(twice).getAllByRole('link', { name: /View transaction \d/ }).map((a) => a.getAttribute('href'))).toEqual([
+      'https://stellar.expert/explorer/testnet/tx/e2', 'https://stellar.expert/explorer/testnet/tx/e3',
+    ]);
+    expect(within(screen.getByRole('article', { name: 'Order #1' })).queryByText(/Paid more than once/)).not.toBeInTheDocument();
   });
 });

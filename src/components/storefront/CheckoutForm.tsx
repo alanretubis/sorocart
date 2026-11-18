@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -12,6 +12,8 @@ import { goTo } from '@/lib/navigate';
 import { shopperCard } from '@/components/storefront/CartPanel';
 import { GoogleSignInButton } from '@/components/storefront/GoogleSignInButton';
 import type { CartIssue } from '@/lib/shopper/cartPricing';
+import type { GeoPoint } from '@/lib/shopper/location';
+import { LocationPicker } from '@/components/map/LocationPicker';
 
 type Fields = { name: string; email: string; phone: string; address: string };
 
@@ -35,6 +37,18 @@ export function CheckoutForm({ publicKey }: { publicKey: string }) {
   const [fields, setFields] = useState<Partial<Fields>>({});
   const [errors, setErrors] = useState<Partial<Record<keyof Fields, string>>>({});
   const [busy, setBusy] = useState(false);
+  // The optional delivery pin; the map loads only once the shopper opens it.
+  const [location, setLocation] = useState<GeoPoint | null>(null);
+  const [mapOpen, setMapOpen] = useState(false);
+  // The pin controls replace one another, so focus is moved to the one that takes over (never lost).
+  const addPin = useRef<HTMLButtonElement>(null);
+  const changePin = useRef<HTMLButtonElement>(null);
+  const [focusNext, setFocusNext] = useState<'add' | 'change' | null>(null);
+  useEffect(() => {
+    if (!focusNext) return;
+    (focusNext === 'add' ? addPin : changePin).current?.focus();
+    setFocusNext(null);
+  }, [focusNext]);
   const [problem, setProblem] = useState<{ message: string; issues: CartIssue[]; cartChanged: boolean } | null>(null);
 
   if (!cartApi || shopper.status === 'loading' || !cartApi.cart) return <div role="status" className={shopperCard}>Loading...</div>;
@@ -80,7 +94,7 @@ export function CheckoutForm({ publicKey }: { publicKey: string }) {
       const res = await fetch('/api/shopper/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ store: publicKey, ...value }),
+        body: JSON.stringify({ store: publicKey, ...value, location }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 201 && typeof data.number === 'number') { goTo(`${base}/order/${data.number}`); return; }
@@ -109,27 +123,64 @@ export function CheckoutForm({ publicKey }: { publicKey: string }) {
     'aria-invalid': errors[key] ? true : undefined, 'aria-describedby': errors[key] ? `checkout-${key}-error` : undefined,
   });
 
+  const link = 'font-medium underline underline-offset-2';
+  const pin = (
+    <div className="flex flex-col gap-2">
+      {mapOpen ? (
+        <>
+          <LocationPicker value={location} onChange={setLocation} autoFocus />
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+            {location && <span className="font-medium text-green-800">✓ Pin added</span>}
+            <Button type="button" size="sm" onClick={() => { setMapOpen(false); setFocusNext(location ? 'change' : 'add'); }}>{location ? 'Done' : 'Cancel'}</Button>
+            {location && <button type="button" className={link} onClick={() => { setLocation(null); setMapOpen(false); setFocusNext('add'); }}>Remove</button>}
+          </div>
+        </>
+      ) : location ? (
+        <p className="flex flex-wrap items-center gap-x-2 text-sm">
+          <span className="font-medium text-green-800">✓ Pin added</span>
+          <span aria-hidden="true">·</span>
+          <button ref={changePin} type="button" className={link} onClick={() => setMapOpen(true)}>Change</button>
+          <span aria-hidden="true">·</span>
+          <button type="button" className={link} onClick={() => { setLocation(null); setFocusNext('add'); }}>Remove</button>
+        </p>
+      ) : (
+        <div className="flex flex-col items-start gap-1">
+          <Button ref={addPin} type="button" variant="outline" size="sm" aria-label="Add a map pin (optional)" onClick={() => setMapOpen(true)}>
+            <span aria-hidden="true">📍</span> Add a map pin (optional)
+          </Button>
+          <p className="text-sm text-slate-600">Helps the store find you.</p>
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <section className={shopperCard} aria-labelledby="checkout-heading">
       <h1 id="checkout-heading" className="text-2xl font-semibold">Checkout</h1>
-      <ul className="mt-3 text-sm">
-        {cart.lines.map((l) => <li key={l.productId} className="break-words">{`${l.quantity} × ${l.name} — ${l.lineTotal} ${l.assetCode}`}</li>)}
-      </ul>
-      {cart.total !== null && <p className="mt-2 text-lg font-semibold">{`Total: ${cart.total} ${cart.assetCode}`}</p>}
-      <form onSubmit={(e) => { void submit(e); }} noValidate className="mt-4 flex flex-col gap-3">
-        {field('name', 'Name', <Input {...common('name')} type="text" autoComplete="name" maxLength={100} />)}
-        {field('email', 'Email', <Input {...common('email')} type="email" autoComplete="email" maxLength={254} />)}
-        {field('phone', 'Phone', <Input {...common('phone')} type="tel" autoComplete="tel" maxLength={20} />)}
-        {field('address', 'Delivery address', <Textarea {...common('address')} autoComplete="street-address" maxLength={500} rows={3} />)}
-        {problem && (
-          <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-            <p className="font-medium">{problem.message}</p>
-            {problem.issues.length > 0 && <ul className="mt-1 list-disc pl-5">{problem.issues.map((i, n) => <li key={`${i.productId}-${n}`}>{i.message}</li>)}</ul>}
-            {problem.cartChanged && <a href={`${base}/cart`} className="mt-2 inline-block font-medium underline">Review your cart</a>}
-          </div>
-        )}
-        <Button type="submit" disabled={busy} className="self-start">{busy ? 'Placing order...' : 'Place order'}</Button>
-      </form>
+      <div className="mt-4 grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
+        <aside aria-labelledby="checkout-summary-heading" className="order-first self-start rounded-lg border border-slate-200 bg-slate-50 p-4 md:order-last">
+          <h2 id="checkout-summary-heading" className="text-lg font-semibold">Your order</h2>
+          <ul className="mt-2 divide-y divide-slate-200 text-sm">
+            {cart.lines.map((l) => <li key={l.productId} className="break-words py-2">{`${l.quantity} × ${l.name} — ${l.lineTotal} ${l.assetCode}`}</li>)}
+          </ul>
+          {cart.total !== null && <p className="mt-2 border-t border-slate-300 pt-3 text-lg font-semibold">{`Total: ${cart.total} ${cart.assetCode}`}</p>}
+        </aside>
+        <form onSubmit={(e) => { void submit(e); }} noValidate className="flex min-w-0 flex-col gap-3">
+          {field('name', 'Name', <Input {...common('name')} type="text" autoComplete="name" maxLength={100} />)}
+          {field('email', 'Email', <Input {...common('email')} type="email" autoComplete="email" maxLength={254} />)}
+          {field('phone', 'Phone', <Input {...common('phone')} type="tel" autoComplete="tel" maxLength={20} />)}
+          {field('address', 'Delivery address', <Textarea {...common('address')} autoComplete="street-address" maxLength={500} rows={3} />)}
+          {pin}
+          {problem && (
+            <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+              <p className="font-medium">{problem.message}</p>
+              {problem.issues.length > 0 && <ul className="mt-1 list-disc pl-5">{problem.issues.map((i, n) => <li key={`${i.productId}-${n}`}>{i.message}</li>)}</ul>}
+              {problem.cartChanged && <a href={`${base}/cart`} className="mt-2 inline-block font-medium underline">Review your cart</a>}
+            </div>
+          )}
+          <Button type="submit" disabled={busy} className="w-full sm:w-auto sm:self-start">{busy ? 'Placing order...' : 'Place order'}</Button>
+        </form>
+      </div>
     </section>
   );
 }

@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { PaymentPanel } from '@/components/storefront/PaymentPanel';
 import { FreighterPayError, payWithFreighter } from '@/lib/stellar/freighterPay';
@@ -27,7 +27,11 @@ test('an unpaid order shows the amount, address, memo, a warning, the QR code an
   expect(screen.getByText('GDEST123')).toBeInTheDocument();
   expect(screen.getByText('SC-ABC234DEFG')).toBeInTheDocument();
   expect(screen.getByText(/Include the memo exactly/)).toBeInTheDocument();
-  expect(screen.getByRole('status')).toHaveTextContent('Waiting for payment');
+  expect(screen.getByText('Amount to pay')).toBeInTheDocument();
+  expect(screen.getByText('Or scan with any Stellar wallet')).toBeInTheDocument();
+  const status = screen.getByRole('status');
+  expect(status).toHaveTextContent('Watching for your payment…');
+  expect(status.querySelector('[aria-hidden="true"]')).toHaveClass('motion-safe:animate-pulse');
   expect(await screen.findByAltText('QR code to pay order #3')).toHaveAttribute('src', expect.stringContaining('data:image/png'));
 });
 
@@ -60,21 +64,57 @@ test('polls every 5 seconds while unpaid, updates when paid, and then stops poll
   await flush(5000);
   expect(fetchMock).toHaveBeenCalledTimes(3);
   expect(screen.getByText('Payment received. Thank you!')).toBeInTheDocument();
-  expect(screen.getByText(/abc123hash/)).toBeInTheDocument();
-  expect(screen.queryByRole('status', { name: /Waiting/ })).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'View transaction' })).toHaveAttribute('href', 'https://stellar.expert/explorer/testnet/tx/abc123hash');
+  expect(screen.queryByText(/abc123hash/)).not.toBeInTheDocument();
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
   await flush(60000);
   expect(fetchMock).toHaveBeenCalledTimes(3);
 });
 
-test('stops polling after 15 minutes and says how to keep checking', async () => {
+test('stops polling after 15 minutes; Check again loads once and restarts it', async () => {
   fetchMock.mockImplementation(() => json(200, { payment: payment() }));
   renderPanel();
   await flush(); // the first load, so the polling timer exists before time moves on
   await flush(15 * 60 * 1000 + 5000);
   const calls = fetchMock.mock.calls.length;
-  expect(screen.getByText('Still waiting? Reload this page to keep checking.')).toBeInTheDocument();
+  expect(screen.getByText('Still waiting?')).toBeInTheDocument();
   await flush(60000);
   expect(fetchMock.mock.calls.length).toBe(calls);
+  await userEvent.setup({ advanceTimers: jest.advanceTimersByTime }).click(screen.getByRole('button', { name: 'Check again' }));
+  await flush();
+  expect(fetchMock.mock.calls.length).toBe(calls + 1);
+  expect(screen.getByRole('status')).toHaveTextContent('Watching for your payment…');
+  await flush(5000);
+  expect(fetchMock.mock.calls.length).toBe(calls + 2);
+});
+
+test('a paid order links its transaction; a cancelled paid order says a refund is due', async () => {
+  fetchMock.mockImplementation(() => json(200, { payment: payment({ paymentStatus: 'PAID', paidAt: '2026-11-17T02:00:00.000Z', txHash: 'h1' }) }));
+  renderPanel({ orderStatus: 'CANCELLED' });
+  await flush();
+  expect(screen.getByText('This order was cancelled. Your payment was received, so contact the store about a refund.')).toBeInTheDocument();
+  expect(screen.queryByText('Payment received. Thank you!')).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'View transaction' })).toHaveAttribute('href', 'https://stellar.expert/explorer/testnet/tx/h1');
+});
+
+test('a paid order with extra payments warns that it was paid twice, after a reload too, with a link per payment', async () => {
+  fetchMock.mockImplementation(() => json(200, { payment: payment({ paymentStatus: 'PAID', txHash: 'h1', extraTxHashes: ['e1', 'e2'] }) }));
+  renderPanel();
+  await flush();
+  const alert = screen.getByRole('alert');
+  expect(alert).toHaveTextContent('It looks like you paid twice. Contact the store about a refund.');
+  expect(within(alert).getByRole('link', { name: 'View transaction 1' })).toHaveAttribute('href', 'https://stellar.expert/explorer/testnet/tx/e1');
+  expect(within(alert).getByRole('link', { name: 'View transaction 2' })).toHaveAttribute('href', 'https://stellar.expert/explorer/testnet/tx/e2');
+});
+
+test('every payment view is reported to the page', async () => {
+  const onPayment = jest.fn();
+  fetchMock.mockImplementationOnce(() => json(200, { payment: payment() })).mockImplementation(() => json(200, { payment: payment({ paymentStatus: 'PAID', txHash: 'h' }) }));
+  render(<PaymentPanel publicKey="GABC" number="3" orderStatus="PENDING" onPayment={onPayment} />);
+  await flush();
+  expect(onPayment).toHaveBeenLastCalledWith(expect.objectContaining({ paymentStatus: 'UNPAID' }));
+  await flush(5000);
+  expect(onPayment).toHaveBeenLastCalledWith(expect.objectContaining({ paymentStatus: 'PAID' }));
 });
 
 test('an order that is not payable says the store will arrange payment, with no address, memo or QR', async () => {
@@ -132,7 +172,7 @@ describe('Pay with Freighter', () => {
     const { unmount } = renderPanel();
     await flush();
     expect(screen.getByRole('button', { name: 'Pay with Freighter' })).toBeEnabled();
-    expect(screen.getByText('Or scan the QR code below with any Stellar wallet.')).toBeInTheDocument();
+    expect(screen.getByText('Or scan with any Stellar wallet')).toBeInTheDocument();
     unmount();
     for (const [over, status] of [[{ paymentStatus: 'PAID' }, 'PENDING'], [{ payable: false }, 'PENDING'], [{}, 'CANCELLED']] as const) {
       fetchMock.mockImplementation(() => json(200, { payment: payment(over) }));
@@ -157,7 +197,100 @@ describe('Pay with Freighter', () => {
     expect(init.headers).toMatchObject({ 'Content-Type': 'application/json' });
     expect(JSON.parse(init.body)).toEqual({ store: 'GABC', txHash: HASH });
     expect(screen.getByText('Payment received. Thank you!')).toBeInTheDocument();
-    expect(screen.getByText(new RegExp(HASH))).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View transaction' })).toHaveAttribute('href', `https://stellar.expert/explorer/testnet/tx/${HASH}`);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  test('once a payment is sent, the QR code, address and memo are hidden so it is not paid again', async () => {
+    fetchMock.mockImplementation(() => json(200, { payment: payment() }));
+    (payWithFreighter as jest.Mock).mockResolvedValue({ txHash: HASH });
+    renderPanel();
+    await flush();
+    expect(await screen.findByAltText('QR code to pay order #3')).toBeInTheDocument();
+    await setup().click(screen.getByRole('button', { name: 'Pay with Freighter' }));
+    await flush();
+    expect(screen.queryByAltText('QR code to pay order #3')).not.toBeInTheDocument();
+    expect(screen.queryByText('GDEST123')).not.toBeInTheDocument();
+    expect(screen.queryByText('SC-ABC234DEFG')).not.toBeInTheDocument();
+    expect(screen.getByText('12.50 XLM')).toBeInTheDocument();
+  });
+
+  test('the order turning Paid while Freighter is open removes the button; a second payment then sent is warned about', async () => {
+    const SECOND = 'cd'.repeat(32);
+    let view = payment();
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) => json(200, { payment: init?.method === 'POST' ? { ...view, extraTxHashes: [SECOND] } : view }));
+    const pending = deferred<{ txHash: string }>();
+    (payWithFreighter as jest.Mock).mockReturnValue(pending.promise);
+    renderPanel();
+    await flush();
+    await setup().click(screen.getByRole('button', { name: 'Pay with Freighter' }));
+    view = paid; // paid meanwhile from another wallet
+    await flush(5000);
+    expect(screen.getByText('Payment received. Thank you!')).toBeInTheDocument();
+    expect(button()).not.toBeInTheDocument();
+    pending.resolve({ txHash: SECOND });
+    await flush();
+    expect(JSON.parse(posts()[0][1].body)).toEqual({ store: 'GABC', txHash: SECOND });
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('It looks like you paid twice. Contact the store about a refund.');
+    expect(within(alert).getByRole('link', { name: 'View transaction' })).toHaveAttribute('href', `https://stellar.expert/explorer/testnet/tx/${SECOND}`);
+  });
+
+  test('a report the server could not match yet is retried, so a second payment is still caught', async () => {
+    const SECOND = 'cd'.repeat(32);
+    let postCount = 0;
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
+      if (init?.method !== 'POST') return json(200, { payment: paid });
+      postCount++;
+      // First report: throttled or not indexed yet, so the paid view does not mention it. Second: recorded.
+      return postCount === 1 ? json(200, { payment: { ...paid, extraTxHashes: [] } }) : json(200, { payment: { ...paid, extraTxHashes: [SECOND] } });
+    });
+    (payWithFreighter as jest.Mock).mockResolvedValue({ txHash: SECOND });
+    fetchMock.mockImplementationOnce(() => json(200, { payment: payment() }));
+    renderPanel();
+    await flush();
+    await setup().click(screen.getByRole('button', { name: 'Pay with Freighter' }));
+    await flush();
+    expect(posts()).toHaveLength(1);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await flush(6000);
+    expect(posts()).toHaveLength(2);
+    expect(screen.getByRole('alert')).toHaveTextContent('It looks like you paid twice.');
+    await flush(60000);
+    expect(posts()).toHaveLength(2);
+  });
+
+  test('a failed report is retried at most three times', async () => {
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) => (init?.method === 'POST' ? Promise.reject(new Error('offline')) : json(200, { payment: payment() })));
+    (payWithFreighter as jest.Mock).mockResolvedValue({ txHash: HASH });
+    renderPanel();
+    await flush();
+    await setup().click(screen.getByRole('button', { name: 'Pay with Freighter' }));
+    await flush();
+    await flush(120000);
+    expect(posts()).toHaveLength(4);
+  });
+
+  test('a report the server accounted for (it settled the order with it) is not retried', async () => {
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) => json(200, { payment: init?.method === 'POST' ? paid : payment() }));
+    (payWithFreighter as jest.Mock).mockResolvedValue({ txHash: HASH });
+    renderPanel();
+    await flush();
+    await setup().click(screen.getByRole('button', { name: 'Pay with Freighter' }));
+    await flush();
+    await flush(60000);
+    expect(posts()).toHaveLength(1);
+  });
+
+  test('re-sending the payment that settled the order is not a double payment (no extras, no warning)', async () => {
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) => json(200, { payment: init?.method === 'POST' ? { ...paid, extraTxHashes: [] } : payment() }));
+    (payWithFreighter as jest.Mock).mockResolvedValue({ txHash: HASH });
+    renderPanel();
+    await flush();
+    await setup().click(screen.getByRole('button', { name: 'Pay with Freighter' }));
+    await flush();
+    expect(screen.getByText('Payment received. Thank you!')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   test('is busy and ignores further presses while Freighter is open', async () => {
@@ -218,7 +351,7 @@ describe('Pay with Freighter', () => {
     expect(screen.getByRole('alert')).toHaveTextContent("Your Freighter account isn't funded on Testnet yet.");
     expect(screen.getByRole('button', { name: 'Pay with Freighter' })).toBeEnabled();
     expect(screen.getByAltText('QR code to pay order #3')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Waiting for payment…');
+    expect(screen.getByRole('status')).toHaveTextContent('Watching for your payment…');
     expect(posts()).toHaveLength(0);
   });
 

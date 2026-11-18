@@ -3,6 +3,7 @@
 import React from 'react';
 import { usePublishedStore } from '@/hooks/usePublishedStore';
 import { StorefrontView } from '@/components/storefront/StorefrontView';
+import { StoreThemeContext } from '@/components/storefront/storeTheme';
 
 // Frames shopper pages (cart, checkout, order) in the store's own theme and navigation, with the
 // shopper controls, so they look like part of the store.
@@ -36,7 +37,7 @@ export function ShopperPage({ publicKey, children }: { publicKey: string; childr
       basePath={`/store/${publicKey}`}
       pageNotFound={false}
       activeSlug={null}
-      custom={children}
+      custom={<StoreThemeContext.Provider value={theme}>{children}</StoreThemeContext.Provider>}
     />
   );
 }

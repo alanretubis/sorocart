@@ -5,6 +5,7 @@ import { formatMoney } from '@/lib/money';
 import { CartIssue, priceCart } from './cartPricing';
 import { newPaymentMemo, payableAsset } from '@/lib/stellar/payment';
 import { paymentsEnabled } from '@/lib/stellar/paymentConfig';
+import { type GeoPoint, storedLocation } from './location';
 
 export interface Contact { name: string; email: string; phone: string; address: string }
 
@@ -34,12 +35,12 @@ export function parseContact(input: unknown): Contact {
 
 // One transaction: re-price from current product rows, take the stock only where enough is left,
 // number the order within the store, snapshot the lines and empty the cart. Any failure rolls it all back.
-export async function placeOrder(accountId: string, storeId: string, contact: Contact): Promise<{ number: number }> {
+export async function placeOrder(accountId: string, storeId: string, contact: Contact, location: GeoPoint | null = null): Promise<{ number: number }> {
   // A unique payment memo is drawn for each attempt. In the (very unlikely) case it collides with
   // another order's, the whole order is retried with a new one.
   for (let attempt = 0; ; attempt++) {
     try {
-      return await placeOrderOnce(accountId, storeId, contact);
+      return await placeOrderOnce(accountId, storeId, contact, location);
     } catch (error) {
       const target = (error as { meta?: { target?: unknown } }).meta?.target;
       const memoCollision = (error as { code?: string }).code === 'P2002' && Array.isArray(target) && target.includes('paymentMemo');
@@ -48,7 +49,7 @@ export async function placeOrder(accountId: string, storeId: string, contact: Co
   }
 }
 
-async function placeOrderOnce(accountId: string, storeId: string, contact: Contact): Promise<{ number: number }> {
+async function placeOrderOnce(accountId: string, storeId: string, contact: Contact, location: GeoPoint | null): Promise<{ number: number }> {
   return prisma.$transaction(async (tx) => {
     const cart = await tx.cart.findUnique({ where: { accountId }, include: { items: true } });
     if (!cart || cart.items.length === 0) throw new ApiError(400, 'Your cart is empty.');
@@ -76,6 +77,7 @@ async function placeOrderOnce(accountId: string, storeId: string, contact: Conta
     await tx.order.create({
       data: {
         storeId, accountId, number: orderCounter, assetCode: priced.assetCode, total: priced.total, ...contact,
+        ...(location ? { deliveryLat: new Prisma.Decimal(location.lat), deliveryLng: new Prisma.Decimal(location.lng) } : {}),
         // Only assets that can be paid on the network get a memo; others are arranged with the store.
         ...(paymentsEnabled() && payableAsset(priced.assetCode) ? { paymentMemo: newPaymentMemo() } : {}),
         items: { create: priced.lines.map((l) => ({ productId: l.productId, name: l.name, unitPrice: l.unitPrice, assetCode: l.assetCode, quantity: l.quantity })) },
@@ -89,6 +91,7 @@ async function placeOrderOnce(accountId: string, storeId: string, contact: Conta
 export interface OrderView {
   number: number; status: string; assetCode: string; total: string; createdAt: string;
   name: string; email: string; phone: string; address: string;
+  location: GeoPoint | null;
   items: { name: string; unitPrice: string; quantity: number; lineTotal: string }[];
 }
 
@@ -101,6 +104,7 @@ export async function getOrderView(accountId: string, storeId: string, number: n
   return {
     number: order.number, status: order.status, assetCode: order.assetCode, total: money(order.total), createdAt: order.createdAt.toISOString(),
     name: order.name, email: order.email, phone: order.phone, address: order.address,
+    location: storedLocation(order.deliveryLat, order.deliveryLng),
     items: order.items.map((i) => ({ name: i.name, unitPrice: money(i.unitPrice), quantity: i.quantity, lineTotal: money(new Prisma.Decimal(i.unitPrice).times(i.quantity)) })),
   };
 }

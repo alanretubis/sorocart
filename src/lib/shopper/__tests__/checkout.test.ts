@@ -150,6 +150,30 @@ describe('payment memo', () => {
   });
 });
 
+describe('delivery pin', () => {
+  test('a pin is saved with the order as two decimals and read back as numbers', async () => {
+    await addToCart(acct(), 'st-a', 'p1', 1);
+    const { number } = await placeOrder('acc-1', 'st-a', contact, { lat: 10.3157, lng: 123.8854 });
+    expect(db.orders[0].deliveryLat.toString()).toBe('10.3157');
+    expect(db.orders[0].deliveryLng.toString()).toBe('123.8854');
+    expect(db.orders[0]).not.toHaveProperty('location');
+    expect((await getOrderView('acc-1', 'st-a', number))?.location).toEqual({ lat: 10.3157, lng: 123.8854 });
+  });
+  test('no pin saves neither field and reads back as null', async () => {
+    await addToCart(acct(), 'st-a', 'p1', 1);
+    const { number } = await placeOrder('acc-1', 'st-a', contact, null);
+    expect(db.orders[0]).not.toHaveProperty('deliveryLat');
+    expect(db.orders[0]).not.toHaveProperty('deliveryLng');
+    expect((await getOrderView('acc-1', 'st-a', number))?.location).toBeNull();
+  });
+  test('a half-set row reads as no pin', async () => {
+    await addToCart(acct(), 'st-a', 'p1', 1);
+    const { number } = await placeOrder('acc-1', 'st-a', contact, null);
+    db.orders[0].deliveryLat = 10;
+    expect((await getOrderView('acc-1', 'st-a', number))?.location).toBeNull();
+  });
+});
+
 describe('getOrderView', () => {
   test('returns the order with formatted amounts and plain contact details', async () => {
     await addToCart(acct(), 'st-a', 'p1', 2);
