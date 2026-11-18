@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { CartView } from '@/lib/shopper/cart';
 
 export interface CartApi {
@@ -40,7 +40,7 @@ export function CartProvider({ publicKey, children }: { publicKey: string; child
 
   useEffect(() => { void refresh(); }, [refresh]);
 
-  const change = useCallback(async (method: 'POST' | 'PATCH', productId: string, quantity: number) => {
+  const send = useCallback(async (method: 'POST' | 'PATCH', productId: string, quantity: number) => {
     setBusyId(productId);
     setError(null);
     try {
@@ -58,6 +58,16 @@ export function CartProvider({ publicKey, children }: { publicKey: string; child
       setBusyId(null);
     }
   }, [publicKey]);
+
+  // Changes are sent one at a time. A first-time visitor has no cart cookie until the first answer sets it,
+  // so two changes sent together would each create a separate guest cart (and a signed-in shopper without a
+  // cart would get two creates); answers could also arrive out of order and show a stale cart.
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const change = useCallback((method: 'POST' | 'PATCH', productId: string, quantity: number): Promise<void> => {
+    const next = queue.current.then(() => send(method, productId, quantity));
+    queue.current = next;
+    return next;
+  }, [send]);
 
   const value = useMemo<CartApi>(() => ({
     cart,
