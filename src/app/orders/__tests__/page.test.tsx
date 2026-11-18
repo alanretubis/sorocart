@@ -18,7 +18,7 @@ jest.mock('@/hooks/usePaymentSettings', () => ({ usePaymentSettings: (key: strin
 jest.mock('@/hooks/useOrders', () => ({ useOrders: (key: string | null) => mockUseOrders(key) }));
 
 const hook = (over: Partial<UseOrdersResult> = {}): UseOrdersResult => ({
-  orders: [{ number: 4, status: 'PENDING', createdAt: '2026-11-17T01:00:00.000Z', assetCode: 'XLM', total: '5.00', name: 'Ann', email: 'a@b.co', phone: '+63 917 123 4567', address: '1 St', location: null, extraTxHashes: [], payable: false, paymentStatus: 'UNPAID', paidAt: null, paidTxHash: null, items: [{ name: 'Mug', quantity: 2, unitPrice: '2.50', lineTotal: '5.00' }] }],
+  orders: [{ number: 4, status: 'PENDING', createdAt: '2026-11-17T01:00:00.000Z', assetCode: 'XLM', total: '5.00', subtotal: '5.00', discount: null, name: 'Ann', email: 'a@b.co', phone: '+63 917 123 4567', address: '1 St', location: null, extraTxHashes: [], payable: false, paymentStatus: 'UNPAID', paidAt: null, paidTxHash: null, items: [{ name: 'Mug', quantity: 2, unitPrice: '2.50', lineTotal: '5.00' }] }],
   pendingCount: 1, truncated: false, isLoading: false, error: null, fulfill: jest.fn(), cancel: jest.fn(), ...over,
 });
 

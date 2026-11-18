@@ -330,7 +330,7 @@ export default function Home() {
                       onSave={() => { void layoutHook.flushSaves(); }}
                     />
                     {storeIsEmpty && <StartingPoint ready={draftReady} isEmpty onApply={applyTemplate} canAddSamples={canAddSamples} focusAfterApply={editingHeading} />}
-                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className={`mb-3 flex flex-wrap items-center justify-between gap-2${wide && !sidebarCollapsed ? ' pl-[19rem]' : ''}`}>
                       <h3 ref={editingHeading} tabIndex={-1} className="text-lg font-semibold text-slate-800 dark:text-white focus:outline-none">
                         Editing: {activePage ? activePage.title : 'Home'}
                       </h3>
@@ -345,6 +345,7 @@ export default function Home() {
                         <Link href="/orders" title="Pending orders" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
                           Orders{!ordersHook.isLoading && ordersHook.pendingCount > 0 ? ` (${ordersHook.pendingCount})` : ''}
                         </Link>
+                        <Link href="/discounts" className={buttonVariants({ variant: 'outline', size: 'sm' })}>Discounts</Link>
                         {publishPanel}
                       </div>
                     </div>

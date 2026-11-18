@@ -38,13 +38,24 @@ export async function newShopperContext(browser: import('@playwright/test').Brow
   return browser.newContext({ baseURL, viewport: use.viewport ?? undefined, hasTouch: use.hasTouch, isMobile: use.isMobile });
 }
 
+/**
+ * Reads the signed-in shopper's cart and asserts it holds `itemCount` items. A guest cart is merged into the shopper's
+ * account only on the next cart read (src/lib/shopper/cart.ts), so a test that then checks out by request, or races
+ * two checkouts, calls this first: the carts are in place before the requests go out.
+ */
+export async function expectCartHolds(page: Page, publicKey: string, itemCount: number): Promise<void> {
+  const res = await page.request.get(`/api/shopper/cart?store=${publicKey}`);
+  expect(res.status()).toBe(200);
+  expect((await res.json()).cart.itemCount).toBe(itemCount);
+}
+
 export const addToCartButton = (page: Page, name: string) => page.getByRole('button', { name: `Add to cart: ${name}` });
 export const cartLink = (page: Page, count: number) => page.getByRole('link', { name: `Cart (${count})` });
 
 export interface PlacedOrder { number: number; page: Page; context: BrowserContext; close: () => Promise<void> }
 export interface Contact { name: string; email: string; phone: string; address: string }
-/** Contact details to override, and an optional delivery pin. */
-export type OrderDetails = Partial<Contact> & { location?: { lat: number; lng: number } };
+/** Contact details to override, an optional delivery pin and an optional discount code. */
+export type OrderDetails = Partial<Contact> & { location?: { lat: number; lng: number }; discountCode?: string };
 export const DEFAULT_CONTACT: Contact = { name: 'Order Shopper', email: 'order@example.com', phone: '+63 917 123 4567', address: '12 Mango St, Cebu City' };
 
 /**

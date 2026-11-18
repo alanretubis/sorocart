@@ -290,6 +290,18 @@ describe('the Orders link in the toolbar', () => {
   });
 });
 
+describe('the Discounts link in the toolbar', () => {
+  test('links to /discounts right after Orders', async () => {
+    layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)] });
+    render(<Home />);
+    const row = (await screen.findByRole('heading', { name: 'Editing: Home' })).parentElement!;
+    const link = within(row).getByRole('link', { name: 'Discounts' });
+    expect(link).toHaveAttribute('href', '/discounts');
+    const links = within(row).getAllByRole('link');
+    expect(links[links.indexOf(within(row).getByRole('link', { name: /^Orders/ })) + 1]).toBe(link);
+  });
+});
+
 test('Preview follows the page being edited', async () => {
   const about: StorePage = { id: 'p-about', title: 'About', slug: 'about', components: [] };
   layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)], pages: [about] });

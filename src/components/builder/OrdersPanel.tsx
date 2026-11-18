@@ -122,7 +122,13 @@ export function OrdersPanel({ orders, isLoading, truncated, onFulfill, onCancel 
               <ul className="mt-2 text-sm">
                 {order.items.map((i, n) => <li key={n} className="break-words">{`${i.quantity} × ${i.name} — ${i.lineTotal} ${order.assetCode}`}</li>)}
               </ul>
-              <p className="mt-1 font-semibold">{`Total: ${order.total} ${order.assetCode}`}</p>
+              {order.discount && (
+                <div className="mt-1 text-sm">
+                  <p className="break-words">{`Subtotal ${order.subtotal} ${order.assetCode}`}</p>
+                  <p className="flex flex-wrap justify-between gap-x-3"><span className="min-w-0 break-all">{`Discount (${order.discount.code})`}</span><span className="break-words">{`−${order.discount.amount} ${order.assetCode}`}</span></p>
+                </div>
+              )}
+              <p className="mt-1 break-words font-semibold">{`Total: ${order.total} ${order.assetCode}`}</p>
               <dl className="mt-3 grid gap-x-3 gap-y-1 text-sm sm:grid-cols-[max-content_1fr]">
                 <dt className="font-medium">Name</dt><dd className="break-words">{order.name}</dd>
                 <dt className="font-medium">Email</dt><dd className="break-words">{order.email}</dd>

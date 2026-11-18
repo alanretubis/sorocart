@@ -71,7 +71,13 @@ export function OrderConfirmation({ publicKey, number }: { publicKey: string; nu
             <ul className="mt-2 divide-y divide-slate-200 text-sm">
               {order.items.map((i, n) => <li key={n} className="break-words py-2">{`${i.quantity} × ${i.name} — ${i.lineTotal} ${order.assetCode}`}</li>)}
             </ul>
-            <p className="mt-2 border-t border-slate-300 pt-3 text-lg font-semibold">{`Total: ${order.total} ${order.assetCode}`}</p>
+            {order.discount && (
+              <div className="mt-2 text-sm">
+                <p className="break-words">{`Subtotal ${order.subtotal} ${order.assetCode}`}</p>
+                <p className="flex flex-wrap justify-between gap-x-3"><span className="min-w-0 break-all">{`Discount (${order.discount.code})`}</span><span className="break-words">{`−${order.discount.amount} ${order.assetCode}`}</span></p>
+              </div>
+            )}
+            <p className="mt-2 break-words border-t border-slate-300 pt-3 text-lg font-semibold">{`Total: ${order.total} ${order.assetCode}`}</p>
           </section>
           <section aria-labelledby="order-delivery-heading" className={subCard}>
             <h2 id="order-delivery-heading" className="text-lg font-semibold">Delivery</h2>

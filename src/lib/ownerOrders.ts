@@ -17,6 +17,9 @@ export interface OwnerOrderView {
   createdAt: string;
   assetCode: string;
   total: string;
+  // The price before any discount (the total for a full-price order), and the code and amount taken off.
+  subtotal: string;
+  discount: { code: string; amount: string } | null;
   name: string;
   email: string;
   phone: string;
@@ -34,6 +37,7 @@ export interface OwnerOrderView {
 
 interface OrderRow {
   number: number; status: string; createdAt: Date; assetCode: string; total: Prisma.Decimal | string;
+  subtotal?: Prisma.Decimal | string | null; discountCode?: string | null; discountAmount?: Prisma.Decimal | string | null;
   name: string; email: string; phone: string; address: string;
   deliveryLat?: Prisma.Decimal | string | null; deliveryLng?: Prisma.Decimal | string | null;
   paymentMemo: string | null; paymentStatus: string; paidAt: Date | null; paidTxHash: string | null; extraTxHashes?: string[];
@@ -49,6 +53,8 @@ function toView(order: OrderRow): OwnerOrderView {
     createdAt: order.createdAt.toISOString(),
     assetCode: order.assetCode,
     total: money(order.total),
+    subtotal: money(order.subtotal ?? order.total),
+    discount: order.discountCode && order.discountAmount != null ? { code: order.discountCode, amount: money(order.discountAmount) } : null,
     name: order.name, email: order.email, phone: order.phone, address: order.address,
     location: storedLocation(order.deliveryLat, order.deliveryLng),
     payable: isOrderPayable(order),
@@ -81,7 +87,7 @@ export async function listOwnerOrders(publicKey: string): Promise<{ orders: Owne
 }
 
 // The status change is a conditional update (still PENDING), so of two requests racing for the
-// same order exactly one changes a row. Stock goes back only for that one, in the same transaction.
+// same order exactly one changes a row. Stock and the discount code's use go back only for that one, in the same transaction.
 export async function changeOrderStatus(publicKey: string, number: number, action: 'fulfill' | 'cancel'): Promise<OwnerOrderView> {
   if (!Number.isInteger(number) || number < 1 || number > MAX_ORDER_NUMBER) throw new ApiError(404, 'Order not found');
   return prisma.$transaction(async (tx) => {
@@ -94,6 +100,10 @@ export async function changeOrderStatus(publicKey: string, number: number, actio
       for (const item of order.items) {
         // A product deleted since the order has no id left here; there is nothing to return.
         if (item.productId) await tx.product.updateMany({ where: { id: item.productId, storeId: order.storeId }, data: { inventory: { increment: item.quantity } } });
+      }
+      // The order's use of its discount code goes back too. A code deleted since has no id left; the count never goes below 0.
+      if (order.discountCodeId) {
+        await tx.discountCode.updateMany({ where: { id: order.discountCodeId, storeId: order.storeId, usedCount: { gt: 0 } }, data: { usedCount: { decrement: 1 } } });
       }
     }
     return toView({ ...order, status });

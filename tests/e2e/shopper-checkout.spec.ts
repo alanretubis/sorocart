@@ -3,7 +3,7 @@ import { expect, requireBaseUrl, test, withOwner } from './fixtures';
 import { orderCount, productInventory } from './helpers/db';
 import { formatViolations, WCAG_TAGS } from './helpers/axe';
 import { noHorizontalOverflow } from './helpers/layout';
-import { addToCartButton, cartLink, newIdentity, newShopperContext, publishShop, shopperGroup, signInShopper } from './helpers/shopper';
+import { addToCartButton, cartLink, expectCartHolds, newIdentity, newShopperContext, publishShop, shopperGroup, signInShopper } from './helpers/shopper';
 import type { Page } from '@playwright/test';
 
 const MUG = { name: 'Mug', priceAmount: 2.5, inventory: 5 };
@@ -84,6 +84,7 @@ test('two shoppers race for the last unit: exactly one order, stock never goes n
       await addToCartButton(page, 'Last one').click();
       await expect(cartLink(page, 1)).toBeVisible();
       await signInShopper(page, newIdentity());
+      await expectCartHolds(page, publicKey, 1);
     }
     const body = { store: publicKey, name: 'Racer', email: 'r@example.com', phone: PHONE, address: ADDRESS };
     const results = await Promise.all(pages.map((p) => p.request.post('/api/shopper/checkout', { headers: { Origin: origin }, data: body })));

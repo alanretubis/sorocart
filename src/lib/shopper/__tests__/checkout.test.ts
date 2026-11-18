@@ -1,5 +1,7 @@
 /** @jest-environment node */
-import { CheckoutConflict, getOrderView, parseContact, placeOrder } from '@/lib/shopper/checkout';
+import { Prisma } from '@prisma/client';
+import { CheckoutConflict, checkDiscount, getOrderView, parseContact, placeOrder } from '@/lib/shopper/checkout';
+import { DiscountConflict } from '@/lib/discounts/redeem';
 import { addToCart, type CartOwner } from '@/lib/shopper/cart';
 import { createFakeShopperDb, FakeShopperDb } from './fakeShopperDb';
 
@@ -189,5 +191,106 @@ describe('getOrderView', () => {
     expect(await getOrderView('acc-2', 'st-a', 1)).toBeNull();
     expect(await getOrderView('acc-1', 'st-b', 1)).toBeNull();
     expect(await getOrderView('acc-1', 'st-a', 99)).toBeNull();
+  });
+});
+
+describe('placeOrder with a discount code', () => {
+  const code = (over: Record<string, unknown> = {}) => ({
+    id: 'dc-1', storeId: 'st-a', code: 'SUMMER10', kind: 'PERCENT', percent: 10, amount: null, assetCode: null, minTotal: null,
+    expiresAt: null, maxUses: null, usedCount: 0, oncePerShopper: false, active: true, createdAt: new Date(), ...over,
+  });
+  const used = () => db.discountCodes[0].usedCount;
+
+  test('stores the subtotal, the code and the amount, and the total is the subtotal less the discount', async () => {
+    db.discountCodes.push(code());
+    db.products.push(product('p3', { priceAmount: 36.5 }));
+    await addToCart(acct(), 'st-a', 'p3', 1);
+    const { number } = await placeOrder('acc-1', 'st-a', contact, null, 'SUMMER10');
+    const order = db.orders[0];
+    expect([order.subtotal.toString(), order.discountAmount.toString(), order.total.toString()]).toEqual(['36.5', '3.65', '32.85']);
+    expect(order).toMatchObject({ discountCodeId: 'dc-1', discountCode: 'SUMMER10' });
+    expect(order.total.equals(order.subtotal.minus(order.discountAmount))).toBe(true);
+    expect(used()).toBe(1);
+    expect(stock('p3')).toBe(4);
+    expect(db.carts).toHaveLength(0);
+    expect(await getOrderView('acc-1', 'st-a', number)).toMatchObject({ subtotal: '36.50', total: '32.85', discount: { code: 'SUMMER10', amount: '3.65' } });
+  });
+
+  test('the memo is drawn as before', async () => {
+    Object.assign(process.env, { NEXT_PUBLIC_STELLAR_NETWORK: 'testnet', NEXTAUTH_URL: 'http://localhost:3000' });
+    db.discountCodes.push(code());
+    await addToCart(acct(), 'st-a', 'p1', 2);
+    await placeOrder('acc-1', 'st-a', contact, null, 'SUMMER10');
+    expect(db.orders[0].paymentMemo).toMatch(/^SC-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$/);
+    expect(db.orders[0].total.toString()).toBe('4.5');
+  });
+
+  test('a refusal rolls everything back: stock, cart, counter and the use', async () => {
+    db.discountCodes.push(code({ oncePerShopper: true, usedCount: 1 }));
+    db.orders.push({ id: 'old', storeId: 'st-a', accountId: 'acc-1', number: 99, discountCodeId: 'dc-1', status: 'PENDING' });
+    await addToCart(acct(), 'st-a', 'p1', 2);
+    const error = await placeOrder('acc-1', 'st-a', contact, null, 'SUMMER10').catch((e) => e);
+    expect(error).toBeInstanceOf(DiscountConflict);
+    expect(error.refusal.code).toBe('already-used');
+    expect(stock('p1')).toBe(5);
+    expect(db.carts).toHaveLength(1);
+    expect(db.orders).toHaveLength(1);
+    expect(used()).toBe(1);
+    expect(db.stores.find((s) => s.id === 'st-a')!.orderCounter).toBe(0);
+  });
+
+  test('the cart is re-priced on the server, so a cart below the minimum is refused', async () => {
+    db.discountCodes.push(code({ assetCode: 'XLM', minTotal: new Prisma.Decimal('5') }));
+    await addToCart(acct(), 'st-a', 'p1', 2);
+    db.products.find((p) => p.id === 'p1')!.priceAmount = 2; // the price fell after the shopper checked the code
+    const error = await placeOrder('acc-1', 'st-a', contact, null, 'SUMMER10').catch((e) => e);
+    expect(error).toBeInstanceOf(DiscountConflict);
+    expect(error.refusal).toEqual({ code: 'below-minimum', message: 'That code needs an order of at least 5.00 XLM.' });
+    expect(db.orders).toHaveLength(0);
+    expect(used()).toBe(0);
+  });
+
+  test('a discount refusal is not retried like a memo collision', async () => {
+    db.discountCodes.push(code({ active: false }));
+    await addToCart(acct(), 'st-a', 'p1', 1);
+    await expect(placeOrder('acc-1', 'st-a', contact, null, 'SUMMER10')).rejects.toBeInstanceOf(DiscountConflict);
+    expect(db.calls).toEqual(['discount-lock']);
+  });
+
+  test('without a code nothing about the order changes', async () => {
+    await addToCart(acct(), 'st-a', 'p1', 2);
+    const { number } = await placeOrder('acc-1', 'st-a', contact);
+    expect(db.orders[0]).not.toHaveProperty('discountCodeId');
+    expect(db.orders[0]).not.toHaveProperty('subtotal');
+    expect(db.calls).toEqual([]);
+    expect(await getOrderView('acc-1', 'st-a', number)).toMatchObject({ subtotal: '5.00', total: '5.00', discount: null });
+  });
+});
+
+describe('checkDiscount', () => {
+  const code = (over: Record<string, unknown> = {}) => ({
+    id: 'dc-1', storeId: 'st-a', code: 'SUMMER10', kind: 'PERCENT', percent: 10, amount: null, assetCode: null, minTotal: null,
+    expiresAt: null, maxUses: 5, usedCount: 2, oncePerShopper: false, active: true, createdAt: new Date(), ...over,
+  });
+
+  test('prices the cart as checkout does and returns only the amounts, without taking a use', async () => {
+    db.discountCodes.push(code());
+    await addToCart(acct(), 'st-a', 'p1', 2);
+    expect(await checkDiscount('acc-1', 'st-a', ' summer10 ')).toEqual({ code: 'SUMMER10', subtotal: '5.00', discount: '0.50', total: '4.50', assetCode: 'XLM' });
+    expect(db.discountCodes[0].usedCount).toBe(2);
+  });
+  test.each([[undefined], [null], [''], ['   ']])('no code (%p) is "Enter a discount code."', async (input) => {
+    await addToCart(acct(), 'st-a', 'p1', 1);
+    await expect(checkDiscount('acc-1', 'st-a', input)).rejects.toMatchObject({ status: 400, message: 'Enter a discount code.' });
+  });
+  test('an empty cart is a 400', async () => {
+    db.discountCodes.push(code());
+    await expect(checkDiscount('acc-1', 'st-a', 'SUMMER10')).rejects.toMatchObject({ status: 400, message: 'Your cart is empty.' });
+  });
+  test("a cart with issues is a 400 with checkout's message", async () => {
+    db.discountCodes.push(code());
+    await addToCart(acct(), 'st-a', 'p1', 4);
+    db.products.find((p) => p.id === 'p1')!.inventory = 1;
+    await expect(checkDiscount('acc-1', 'st-a', 'SUMMER10')).rejects.toMatchObject({ status: 400, message: 'Some items in your cart changed. Review your cart and try again.' });
   });
 });

@@ -8,7 +8,7 @@ jest.mock('sonner', () => ({ toast: Object.assign(jest.fn(), { success: jest.fn(
 jest.mock('@/components/map/LocationMap', () => ({ LocationMap: ({ point, label }: { point: { lat: number; lng: number }; label: string }) => <div>{`${label}: ${point.lat},${point.lng}`}</div> }));
 
 const order = (number: number, status: OwnerOrderView['status'] = 'PENDING', over: Partial<OwnerOrderView> = {}): OwnerOrderView => ({
-  number, status, createdAt: '2026-11-17T01:00:00.000Z', assetCode: 'XLM', total: '5.00', name: `Shopper ${number}`, email: `s${number}@example.com`,
+  number, status, createdAt: '2026-11-17T01:00:00.000Z', assetCode: 'XLM', total: '5.00', subtotal: '5.00', discount: null, name: `Shopper ${number}`, email: `s${number}@example.com`,
   phone: '+63 917 123 4567', address: '12 Mango St\nCebu City', location: null, extraTxHashes: [],
   payable: false, paymentStatus: 'UNPAID', paidAt: null, paidTxHash: null, items: [{ name: 'Mug', quantity: 2, unitPrice: '2.50', lineTotal: '5.00' }], ...over,
 });
@@ -157,4 +157,14 @@ describe('delivery pin', () => {
     ]);
     expect(within(screen.getByRole('article', { name: 'Order #1' })).queryByText(/Paid more than once/)).not.toBeInTheDocument();
   });
+});
+
+test('a discounted order shows the subtotal, the discount and the total; one without shows only the total', () => {
+  setup([order(2, 'PENDING', { total: '32.85', subtotal: '36.50', discount: { code: 'SUMMER10', amount: '3.65' } }), order(1)]);
+  const [discounted, plain] = screen.getAllByRole('article');
+  expect(discounted).toHaveTextContent('Subtotal 36.50 XLM');
+  expect(discounted).toHaveTextContent('Discount (SUMMER10)−3.65 XLM');
+  expect(within(discounted).getByText('Total: 32.85 XLM')).toBeInTheDocument();
+  expect(plain).not.toHaveTextContent('Subtotal');
+  expect(plain).not.toHaveTextContent('Discount');
 });

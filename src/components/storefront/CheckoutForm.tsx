@@ -13,6 +13,7 @@ import { shopperCard } from '@/components/storefront/CartPanel';
 import { GoogleSignInButton } from '@/components/storefront/GoogleSignInButton';
 import type { CartIssue } from '@/lib/shopper/cartPricing';
 import type { GeoPoint } from '@/lib/shopper/location';
+import { DiscountField, type Applied } from '@/components/storefront/DiscountField';
 import { LocationPicker } from '@/components/map/LocationPicker';
 
 type Fields = { name: string; email: string; phone: string; address: string };
@@ -50,6 +51,17 @@ export function CheckoutForm({ publicKey }: { publicKey: string }) {
     setFocusNext(null);
   }, [focusNext]);
   const [problem, setProblem] = useState<{ message: string; issues: CartIssue[]; cartChanged: boolean } | null>(null);
+
+  // A code is priced against one cart total; when the cart changes it no longer holds.
+  const [applied, setApplied] = useState<Applied | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const cartTotal = cartApi?.cart?.total ?? null;
+  useEffect(() => {
+    if (applied && cartTotal !== applied.subtotal) {
+      setApplied(null);
+      setNotice('Your cart changed. Apply your code again.');
+    }
+  }, [applied, cartTotal]);
 
   if (!cartApi || shopper.status === 'loading' || !cartApi.cart) return <div role="status" className={shopperCard}>Loading...</div>;
   const cart = cartApi.cart;
@@ -94,15 +106,19 @@ export function CheckoutForm({ publicKey }: { publicKey: string }) {
       const res = await fetch('/api/shopper/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ store: publicKey, ...value, location }),
+        body: JSON.stringify({ store: publicKey, ...value, location, ...(applied ? { discountCode: applied.code } : {}) }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 201 && typeof data.number === 'number') { goTo(`${base}/order/${data.number}`); return; }
+      // A refused code is not a cart change: drop it, say why, and keep everything the shopper typed.
+      const refusedCode = res.status === 409 && typeof data.discount === 'string';
+      if (refusedCode) { setApplied(null); setNotice(null); }
       setProblem({
         message: typeof data.error === 'string' ? data.error : "We couldn't place your order. Please try again.",
         issues: Array.isArray(data.issues) ? data.issues : [],
-        cartChanged: res.status === 409,
+        cartChanged: res.status === 409 && !refusedCode,
       });
+      // Either way the cart may have changed under the shopper, so show the current total.
       if (res.status === 409) void cartApi.refresh();
     } catch {
       setProblem({ message: "We couldn't place your order. Please try again.", issues: [], cartChanged: false });
@@ -157,13 +173,16 @@ export function CheckoutForm({ publicKey }: { publicKey: string }) {
   return (
     <section className={shopperCard} aria-labelledby="checkout-heading">
       <h1 id="checkout-heading" className="text-2xl font-semibold">Checkout</h1>
-      <div className="mt-4 grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
-        <aside aria-labelledby="checkout-summary-heading" className="order-first self-start rounded-lg border border-slate-200 bg-slate-50 p-4 md:order-last">
+      <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
+        <aside aria-labelledby="checkout-summary-heading" className="order-first min-w-0 self-start rounded-lg border border-slate-200 bg-slate-50 p-4 md:order-last">
           <h2 id="checkout-summary-heading" className="text-lg font-semibold">Your order</h2>
           <ul className="mt-2 divide-y divide-slate-200 text-sm">
             {cart.lines.map((l) => <li key={l.productId} className="break-words py-2">{`${l.quantity} × ${l.name} — ${l.lineTotal} ${l.assetCode}`}</li>)}
           </ul>
-          {cart.total !== null && <p className="mt-2 border-t border-slate-300 pt-3 text-lg font-semibold">{`Total: ${cart.total} ${cart.assetCode}`}</p>}
+          {applied && <p className="mt-2 break-words text-sm">{`Subtotal ${applied.subtotal} ${applied.assetCode}`}</p>}
+          <DiscountField publicKey={publicKey} applied={applied} onChange={(a) => { setApplied(a); setNotice(null); }} />
+          {notice && <p role="status" className="mt-2 break-words text-sm font-medium text-amber-800">{notice}</p>}
+          {cart.total !== null && <p className="mt-2 break-words border-t border-slate-300 pt-3 text-lg font-semibold">{`Total: ${applied ? applied.total : cart.total} ${cart.assetCode}`}</p>}
         </aside>
         <form onSubmit={(e) => { void submit(e); }} noValidate className="flex min-w-0 flex-col gap-3">
           {field('name', 'Name', <Input {...common('name')} type="text" autoComplete="name" maxLength={100} />)}

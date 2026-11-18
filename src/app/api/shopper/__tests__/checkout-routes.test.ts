@@ -1,4 +1,5 @@
 /** @jest-environment node */
+import { Prisma } from '@prisma/client';
 import { cookieName, tokenHash } from '@/lib/auth/session';
 import { POST as checkout } from '@/app/api/shopper/checkout/route';
 import { GET as getOrder } from '@/app/api/shopper/orders/[number]/route';
@@ -110,4 +111,60 @@ test("another shopper's order, another store's order and a bad number are all 40
   expect((await read('abc', 'GA', ann)).status).toBe(404);
   expect((await read('0', 'GA', ann)).status).toBe(404);
   expect((await read('1', 'GA', ann)).status).toBe(200);
+});
+
+describe('discount codes at checkout', () => {
+  const code = (over: Record<string, unknown> = {}) => ({
+    id: 'dc-1', storeId: 'st-a', code: 'SUMMER10', kind: 'PERCENT', percent: 10, amount: null, assetCode: null, minTotal: null,
+    expiresAt: null, maxUses: null, usedCount: 0, oncePerShopper: false, active: true, createdAt: new Date(), ...over,
+  });
+  let cookie: string;
+  beforeEach(async () => {
+    cookie = signIn('acc-1', 'st-a', 'a'.repeat(64));
+    await addToCart({ kind: 'account', accountId: 'acc-1' }, 'st-a', 'p1', 2);
+  });
+
+  test('the code is normalized; a subtotal, discount or total sent by the browser is ignored', async () => {
+    db.discountCodes.push(code());
+    const res = await checkout(post({ store: 'GA', ...contact, discountCode: ' summer10 ', subtotal: '100', discountAmount: '4.99', total: '0.01' }, cookie));
+    expect(res.status).toBe(201);
+    const order = db.orders[0];
+    expect([order.subtotal.toString(), order.discountAmount.toString(), order.total.toString()]).toEqual(['5', '0.5', '4.5']);
+    expect(order.discountCode).toBe('SUMMER10');
+    const view = (await (await read('1', 'GA', cookie)).json()).order;
+    expect(view).toMatchObject({ subtotal: '5.00', total: '4.50', discount: { code: 'SUMMER10', amount: '0.50' } });
+  });
+
+  test("a code from another store is a 409 That code isn't valid. and nothing is placed", async () => {
+    db.discountCodes.push(code({ storeId: 'st-b' }));
+    const res = await checkout(post({ store: 'GA', ...contact, discountCode: 'SUMMER10' }, cookie));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "That code isn't valid.", discount: 'invalid' });
+    expect(db.orders).toHaveLength(0);
+    expect(db.products[0].inventory).toBe(5);
+    expect(db.discountCodes[0].usedCount).toBe(0);
+  });
+
+  test('a code used up meanwhile is a 409 with its message', async () => {
+    db.discountCodes.push(code({ maxUses: 1, usedCount: 1 }));
+    const res = await checkout(post({ store: 'GA', ...contact, discountCode: 'SUMMER10' }, cookie));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'That code has been used up.', discount: 'used-up' });
+  });
+
+  test.each([[42], [{ code: 'SUMMER10' }], ['A'.repeat(33)], ['!!']])('a discountCode that is not a code (%p) is a 409 invalid', async (discountCode) => {
+    db.discountCodes.push(code());
+    const res = await checkout(post({ store: 'GA', ...contact, discountCode }, cookie));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "That code isn't valid.", discount: 'invalid' });
+    expect(db.orders).toHaveLength(0);
+  });
+
+  test.each([[undefined], [null], ['']])('no code (%p) places the order at full price', async (discountCode) => {
+    db.discountCodes.push(code({ minTotal: new Prisma.Decimal('1'), assetCode: 'XLM' }));
+    const res = await checkout(post({ store: 'GA', ...contact, discountCode }, cookie));
+    expect(res.status).toBe(201);
+    expect(db.orders[0].total.toString()).toBe('5');
+    expect(db.discountCodes[0].usedCount).toBe(0);
+  });
 });

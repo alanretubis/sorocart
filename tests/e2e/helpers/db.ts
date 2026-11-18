@@ -37,6 +37,8 @@ export async function deleteOwner(publicKey: string): Promise<void> {
     prisma.contactSubmission.deleteMany({ where: { store: { user: { publicKey } } } }),
     // The subscription's store relation restricts deletes, so these go before the store.
     prisma.newsletterSubscription.deleteMany({ where: { store: { user: { publicKey } } } }),
+    // Discount codes restrict store deletes too; their orders are already gone.
+    prisma.discountCode.deleteMany({ where: { store: { user: { publicKey } } } }),
     prisma.product.deleteMany({ where: { store: { user: { publicKey } } } }),
     prisma.store.deleteMany({ where: { user: { publicKey } } }),
     prisma.user.deleteMany({ where: { publicKey } }),
@@ -79,6 +81,12 @@ export async function productInventory(productId: string): Promise<number> {
   return (await db().product.findUniqueOrThrow({ where: { id: productId }, select: { inventory: true } })).inventory;
 }
 
+/** Uses taken of a discount code on the owner's store, read straight from the database. */
+export async function discountUsedCount(publicKey: string, code: string): Promise<number> {
+  const row = await db().discountCode.findFirstOrThrow({ where: { code, store: { user: { publicKey } } }, select: { usedCount: true } });
+  return row.usedCount;
+}
+
 /** Number of orders on the owner's store. */
 export async function orderCount(publicKey: string): Promise<number> {
   return db().order.count({ where: { store: { user: { publicKey } } } });
@@ -92,4 +100,9 @@ export async function clearPaymentMemos(publicKey: string): Promise<void> {
 /** Simulate expiry only in the guarded browser-test database. */
 export async function expireOwnerSessions(publicKey: string): Promise<void> {
   await db().walletSession.updateMany({ where: { publicKey }, data: { expiresAt: new Date(0) } });
+}
+
+/** Simulate a code that has run out of time (the API refuses to create one that is already expired). Test database only. */
+export async function expireDiscount(publicKey: string, code: string): Promise<void> {
+  await db().discountCode.updateMany({ where: { code, store: { user: { publicKey } } }, data: { expiresAt: new Date(0) } });
 }
