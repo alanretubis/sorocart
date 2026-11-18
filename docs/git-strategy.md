@@ -164,6 +164,23 @@ Today a store's address is `/store/{publicKey}`: a 56-character Stellar address 
 
 Note: depends on Phase 14's `feature/store-identity` for the settings screen; the handle itself needs only an additive schema change and the existing owner-session writes. It does not remove the Phase 6 requirement that owner writes are session-checked, and the wallet-address URL remains public by design (it is a public key, not a secret). Schema rollout needs the same authorized, backed-up process as other schema changes.
 
+### Phase 16: Order Issues and Appeals (proposed)
+
+Today a shopper with a problem on an order has no way to raise it in SoroCart: there is no contact from the order page, the owner can only mark an order fulfilled or cancel it, and refunds are out of scope (`docs/owner-orders.md`). Orders already reach states that need one, such as "Paid twice — contact the store" and "Cancelled but paid. Refund the shopper." This phase lets a signed-in shopper appeal an issue on their own order and the owner answer and resolve it, all inside the store. Build in this order; each step is useful on its own.
+
+- `feature/order-issues`: A shopper opens an issue on one of their orders from the order page or My orders: a reason (for example not received, wrong or damaged item, paid but shown unpaid, paid twice or refund due, other) and a short message. One open issue per order at a time. The order page and My orders show the issue's status (Open, Answered, Resolved). Only the account that placed the order, in that store, can open or read it, like the order routes (`private, no-store`, never cached). Additive schema (an issue and its messages linked to the order).
+- `feature/owner-issue-inbox`: Orders shows a badge for orders with an open issue and an Issues filter; the owner reads the issue, replies, and marks it Resolved with an outcome (for example refunded, replaced, no action). Owner writes are session-checked like the other order actions. Replies are plain text, shown as text.
+- `feature/issue-refund-record`: When the outcome is a refund, the owner records it (amount, and for Stellar the refund transaction hash, checked on Testnet like payments), so the shopper sees "Refunded" on the order. SoroCart never sends funds itself.
+- `feature/issue-notifications` (later): tell the other side when an issue is opened or answered. Needs an email or notification channel the app does not have yet; until then both sides see updates when they next open the order.
+
+**To settle before designing**
+- **Who decides:** the store resolves its own issues. SoroCart acting as the judge between shopper and store is out of scope, for the same reason SoroCart does not hold funds (see the payment notes in Phase 8). If an outside appeal is ever wanted, it belongs with Phase 3's escrow, where held funds could be released or returned on an outcome.
+- **Time limits:** how long after an order (or after fulfilment) an issue can be opened, and whether a resolved issue can be reopened.
+- **Evidence:** photos would help (a damaged item) but the app cannot store uploads yet; text only at first, or an upload store decided first.
+- **Abuse:** limit how many issues an account can open, and keep messages plain text with length limits.
+
+Note: depends on Phase 8 (shopper sign-in, orders, My orders, owner Orders). Schema rollout needs the same authorized process as other schema changes.
+
 ## Merge Criteria
 Every feature branch must meet the following before merging into `develop`:
 1. **Linting:** Pass TypeScript and ESLint checks.
