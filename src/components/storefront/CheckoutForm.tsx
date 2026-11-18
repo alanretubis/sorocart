@@ -173,8 +173,8 @@ export function CheckoutForm({ publicKey }: { publicKey: string }) {
   return (
     <section className={shopperCard} aria-labelledby="checkout-heading">
       <h1 id="checkout-heading" className="text-2xl font-semibold">Checkout</h1>
-      <div className="mt-4 grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
-        <aside aria-labelledby="checkout-summary-heading" className="order-first self-start rounded-lg border border-slate-200 bg-slate-50 p-4 md:order-last">
+      <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
+        <aside aria-labelledby="checkout-summary-heading" className="order-first min-w-0 self-start rounded-lg border border-slate-200 bg-slate-50 p-4 md:order-last">
           <h2 id="checkout-summary-heading" className="text-lg font-semibold">Your order</h2>
           <ul className="mt-2 divide-y divide-slate-200 text-sm">
             {cart.lines.map((l) => <li key={l.productId} className="break-words py-2">{`${l.quantity} × ${l.name} — ${l.lineTotal} ${l.assetCode}`}</li>)}

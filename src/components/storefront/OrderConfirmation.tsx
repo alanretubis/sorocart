@@ -74,7 +74,7 @@ export function OrderConfirmation({ publicKey, number }: { publicKey: string; nu
             {order.discount && (
               <div className="mt-2 text-sm">
                 <p className="break-words">{`Subtotal ${order.subtotal} ${order.assetCode}`}</p>
-                <p className="flex flex-wrap justify-between gap-x-3"><span className="break-words">{`Discount (${order.discount.code})`}</span><span className="break-words">{`−${order.discount.amount} ${order.assetCode}`}</span></p>
+                <p className="flex flex-wrap justify-between gap-x-3"><span className="min-w-0 break-all">{`Discount (${order.discount.code})`}</span><span className="break-words">{`−${order.discount.amount} ${order.assetCode}`}</span></p>
               </div>
             )}
             <p className="mt-2 break-words border-t border-slate-300 pt-3 text-lg font-semibold">{`Total: ${order.total} ${order.assetCode}`}</p>

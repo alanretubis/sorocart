@@ -70,7 +70,7 @@ export function DiscountField({ publicKey, applied, onChange }: Props) {
       <p role="status" className="sr-only">{applied && announced ? `Discount (${applied.code}) applied. Total: ${applied.total} ${applied.assetCode}` : ''}</p>
       {applied ? (
         <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm text-green-800">
-          <span className="min-w-0 break-words font-medium">{`Discount (${applied.code})`}</span>
+          <span className="min-w-0 break-all font-medium">{`Discount (${applied.code})`}</span>
           <span className="flex items-center gap-3">
             <span className="break-words">{`−${applied.discount} ${applied.assetCode}`}</span>
             <Button ref={remove} type="button" variant="link" size="sm" className="h-auto p-0 font-medium text-green-800 underline" onClick={() => { setError(null); setAnnounced(false); onChange(null); setFocusNext('input'); }}>Remove</Button>
@@ -81,6 +81,7 @@ export function DiscountField({ publicKey, applied, onChange }: Props) {
           <Label htmlFor={`${id}-code`}>Discount code</Label>
           <div className="flex gap-2">
             <Input
+              className="min-w-0"
               ref={input}
               id={`${id}-code`}
               value={text}

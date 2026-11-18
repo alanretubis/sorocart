@@ -256,6 +256,15 @@ test('checkout with a code applied has no axe violations in light and dark and n
     await apply(page, long.toLowerCase());
     await expect(page.getByText('Total: 32.85 XLM', { exact: true })).toBeVisible();
     await expect(page.getByText(`Discount (${long})`, { exact: true })).toBeVisible();
+    await page.setViewportSize({ width: 375, height: 800 });
+    const fits = await page.getByText(`Discount (${long})`, { exact: true }).evaluate((el) => {
+      const aside = el.closest('aside')!;
+      const box = el.getBoundingClientRect();
+      const bounds = aside.getBoundingClientRect();
+      return { asideScroll: aside.scrollWidth <= aside.clientWidth, labelInside: box.right <= bounds.right + 0.5 && box.left >= bounds.left - 0.5, asideInViewport: bounds.right <= window.innerWidth };
+    });
+    expect(fits, 'discount label stays inside the summary at 375px').toEqual({ asideScroll: true, labelInside: true, asideInViewport: true });
+    await page.setViewportSize(testInfo.project.use.viewport ?? { width: 1280, height: 800 });
     await checkState('with a long code applied');
   } finally { await context.close(); }
 });
