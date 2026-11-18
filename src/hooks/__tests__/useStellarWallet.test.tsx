@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { isConnected, requestAccess, signMessage } from '@stellar/freighter-api';
 import { useStellarWallet } from '@/hooks/useStellarWallet';
+import { WALLET_NOT_FOUND } from '@/lib/stellar/varial';
 import { useAuthStore } from '@/store/authStore';
 
 jest.mock('@stellar/freighter-api', () => ({ isConnected: jest.fn(), requestAccess: jest.fn(), signMessage: jest.fn() }));
@@ -35,7 +36,8 @@ test('no wallet extension says Varial is not found', async () => {
   jest.mocked(isConnected).mockResolvedValue({ isConnected: false });
   const { result } = renderHook(() => useStellarWallet());
   await act(async () => { expect(await result.current.connectFreighter()).toBeNull(); });
-  expect(result.current.error).toBe('Varial wallet not found. Please install the extension.');
+  expect(result.current.error).toBe(WALLET_NOT_FOUND);
+  expect(WALLET_NOT_FOUND).toBe('Varial wallet not found. Please install the extension.');
 });
 
 test('signing rejection leaves no authenticated address and can be retried', async () => {

@@ -1,7 +1,9 @@
+import AxeBuilder from '@axe-core/playwright';
+import { formatViolations, WCAG_TAGS } from './helpers/axe';
 import { test, expect } from './fixtures';
 import { STORE_TEMPLATES } from '../../src/lib/templates';
 import { shortAddress } from '../../src/lib/shortAddress';
-import { noHorizontalOverflow } from './helpers/layout';
+import { noHorizontalOverflow, setColorScheme } from './helpers/layout';
 import { reviewShot } from './helpers/review-shots';
 
 const hero = 'Build your own online store in minutes';
@@ -42,6 +44,14 @@ test('missing Varial reports an error and allows another attempt', async ({ page
   const connect = page.getByRole('banner').getByRole('button', { name: 'Connect wallet' });
   await connect.click();
   await expect(page.getByRole('banner').getByRole('alert')).toContainText(/Varial wallet not found/, { timeout: 15000 });
+  await expect(page.getByRole('banner').getByRole('alert').getByRole('link', { name: /Install Varial/ })).toHaveAttribute('href', 'https://www.varialwallet.com/');
+  await expect(page.getByRole('banner').getByRole('alert').getByRole('button', { name: "I've installed it" })).toBeVisible();
+  for (const scheme of ['light', 'dark'] as const) {
+    await setColorScheme(page, scheme);
+    const results = await new AxeBuilder({ page }).include('header').withTags(WCAG_TAGS).analyze();
+    expect(formatViolations(results.violations), `install prompt (${scheme})`).toEqual([]);
+  }
+  await setColorScheme(page, 'light');
   await expect(connect).toBeEnabled();
   await connect.click();
   await expect(connect).toBeEnabled({ timeout: 15000 });

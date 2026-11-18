@@ -25,8 +25,8 @@ const balances = (usdc = false) => [{ asset_type: 'native', balance: '100.000000
 const httpError = (status: number, operations?: string[]) => Object.assign(new Error(`Transaction submission failed. Server responded: ${status}`), {
   response: { status, statusText: '', data: operations ? { extras: { result_codes: { transaction: 'tx_failed', operations } } } : { status } },
 });
-const signedXdr = () => {
-  const xdr = (signTransaction as jest.Mock).mock.calls[0][0] as string;
+// Signs the transaction Freighter was handed (each payment builds its own: its time bounds come from the clock).
+const signedXdr = (xdr: string = (signTransaction as jest.Mock).mock.calls.at(-1)[0]) => {
   const tx = TransactionBuilder.fromXDR(xdr, PASSPHRASE) as Transaction;
   tx.sign(shopper);
   return tx;
@@ -38,7 +38,7 @@ beforeEach(() => {
   (isConnected as jest.Mock).mockResolvedValue({ isConnected: true });
   (requestAccess as jest.Mock).mockResolvedValue({ address: shopper.publicKey() });
   (getNetworkDetails as jest.Mock).mockResolvedValue({ network: 'TESTNET', networkUrl: '', networkPassphrase: PASSPHRASE });
-  (signTransaction as jest.Mock).mockImplementation(async () => ({ signedTxXdr: signedXdr().toXDR(), signerAddress: shopper.publicKey() }));
+  (signTransaction as jest.Mock).mockImplementation(async (xdr: string) => ({ signedTxXdr: signedXdr(xdr).toXDR(), signerAddress: shopper.publicKey() }));
   loadAccount = jest.fn(async (address: string) => Object.assign(new Account(address, '100'), { balances: balances() }));
   submitTransaction = jest.fn(async (tx: Transaction) => ({ hash: Buffer.from(tx.hash()).toString('hex'), successful: true }));
   (Horizon.Server as unknown as jest.Mock).mockImplementation(() => ({ loadAccount, submitTransaction }));
@@ -114,7 +114,7 @@ test('a rejected signature is a cancellation and nothing is submitted', async ()
 });
 
 test('a signature from a different account is refused and nothing is submitted', async () => {
-  (signTransaction as jest.Mock).mockImplementation(async () => ({ signedTxXdr: signedXdr().toXDR(), signerAddress: Keypair.random().publicKey() }));
+  (signTransaction as jest.Mock).mockImplementation(async (xdr: string) => ({ signedTxXdr: signedXdr(xdr).toXDR(), signerAddress: Keypair.random().publicKey() }));
   await fails(view(), 'wrong-account', 'Varial signed with a different account. Nothing was sent. Try again.');
   expect(submitTransaction).not.toHaveBeenCalled();
 });

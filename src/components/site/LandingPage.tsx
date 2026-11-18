@@ -16,6 +16,7 @@ import {
 import { Button } from '@/components/ui/button';
 import type { WalletState } from '@/components/site/WalletButton';
 import { STORE_TEMPLATES } from '@/lib/templates';
+import { VARIAL_INSTALL_URL } from '@/lib/stellar/varial';
 
 type Icon = React.ComponentType<React.SVGProps<SVGSVGElement>>;
 
@@ -317,7 +318,7 @@ export function LandingPage({ wallet }: { wallet: WalletState }) {
               </p>
             </div>
             <a
-              href="https://www.varialwallet.com/"
+              href={VARIAL_INSTALL_URL}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-800 transition hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"

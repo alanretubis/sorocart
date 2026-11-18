@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { WALLET_NOT_FOUND } from '@/lib/stellar/varial';
 import { isConnected, requestAccess, signMessage } from '@stellar/freighter-api';
 import { useAuthStore } from '@/store/authStore';
 import { walletSignature } from '@/lib/walletSignature';
@@ -58,7 +59,7 @@ export function useStellarWallet(ready = true) {
     try {
       const connection = await isConnected();
       if (connection.error) throw new Error(connection.error.message);
-      if (!connection.isConnected) throw new Error('Varial wallet not found. Please install the extension.');
+      if (!connection.isConnected) throw new Error(WALLET_NOT_FOUND);
       const access = await requestAccess();
       if (access.error) throw new Error(access.error.message);
       const prior = useAuthStore.getState().publicKey;

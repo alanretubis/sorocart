@@ -6,6 +6,7 @@ import { shopperCard } from '@/components/storefront/CartPanel';
 import { FREIGHTER_FAILED_MESSAGE, FreighterPayError, payWithFreighter } from '@/lib/stellar/freighterPay';
 import type { OrderPaymentView } from '@/lib/shopper/orderPayment';
 import { explorerTxUrl } from '@/lib/stellar/explorer';
+import { VARIAL_INSTALL_URL } from '@/lib/stellar/varial';
 import { useStoreTheme } from '@/components/storefront/storeTheme';
 
 const POLL_MS = 5_000;
@@ -198,7 +199,7 @@ export function PaymentPanel({ publicKey, number, orderStatus, onPayment }: { pu
         <div role="alert" className="mt-3 rounded-md border border-slate-200 bg-slate-50 p-3 text-sm">
           <p className="font-medium">Varial isn&apos;t installed.</p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <a href="https://www.varialwallet.com/" target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center rounded-md bg-slate-900 px-3 font-medium text-white underline-offset-2 hover:underline">
+            <a href={VARIAL_INSTALL_URL} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center rounded-md bg-slate-900 px-3 font-medium text-white underline-offset-2 hover:underline">
               Install Varial<span className="sr-only"> (opens in a new tab)</span>
             </a>
             <Button type="button" size="sm" variant="outline" onClick={() => window.location.reload()}>I&apos;ve installed it</Button>

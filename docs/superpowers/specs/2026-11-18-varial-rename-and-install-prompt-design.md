@@ -19,6 +19,11 @@ for the app to use the new name.
   - an **I've installed it** button that reloads the page, so the wallet is found;
   - "Or scan the QR code with any other Stellar wallet."
   - Nothing is sent and the order stays unpaid. The other wallet messages say Varial instead of Freighter.
+- **Store owner connecting a wallet** (added at the owner's request). When Connect wallet finds no wallet, the
+  header's error ("Varial wallet not found. Please install the extension.") also has an **Install Varial** link (new
+  tab) and an **I've installed it** button that reloads the page. It is the one header control (`WalletButton`), so
+  it covers the landing page and every builder page. The install link lives in `src/lib/stellar/varial.ts`, shared
+  by both prompts and the landing page.
 - **Everywhere else shown to people.** The landing page's wallet help ("Get the Varial extension", linking to
   `https://www.varialwallet.com/`) and step text, and the owner's connect-wallet errors, say Varial.
 - **Not changed.** The code library stays `@stellar/freighter-api` 6.0.1 (pinned, still working). Reports disagree
