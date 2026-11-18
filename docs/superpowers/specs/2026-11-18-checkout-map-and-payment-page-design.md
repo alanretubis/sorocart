@@ -1,6 +1,6 @@
 # Checkout map pin and a livelier payment page — design
 
-Status: draft, awaiting approval (2026-11-18). The builder check is done; the owner chose to warn on a second payment
+Status: approved and built (2026-11-18), on `feature/checkout-map-payment-page`. The builder check is done; the owner chose to warn on a second payment
 and to show both "cancelled" and "payment received" for a cancelled paid order.
 
 ## Intent
