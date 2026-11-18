@@ -158,3 +158,13 @@ describe('delivery pin', () => {
     expect(within(screen.getByRole('article', { name: 'Order #1' })).queryByText(/Paid more than once/)).not.toBeInTheDocument();
   });
 });
+
+test('a discounted order shows the subtotal, the discount and the total; one without shows only the total', () => {
+  setup([order(2, 'PENDING', { total: '32.85', subtotal: '36.50', discount: { code: 'SUMMER10', amount: '3.65' } }), order(1)]);
+  const [discounted, plain] = screen.getAllByRole('article');
+  expect(discounted).toHaveTextContent('Subtotal 36.50 XLM');
+  expect(discounted).toHaveTextContent('Discount (SUMMER10)−3.65 XLM');
+  expect(within(discounted).getByText('Total: 32.85 XLM')).toBeInTheDocument();
+  expect(plain).not.toHaveTextContent('Subtotal');
+  expect(plain).not.toHaveTextContent('Discount');
+});

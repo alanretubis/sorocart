@@ -103,3 +103,21 @@ test("done steps use the store's colour with readable text", async () => {
   expect(placed.style.color).not.toBe('rgb(255, 255, 255)');
   expect(screen.getByText('Pay').closest('li')).toHaveStyle({ borderColor: '#facc15' });
 });
+
+test('a discounted order shows the subtotal, the discount and the total', async () => {
+  fetchMock.mockImplementationOnce(() => json(200, { order: order({ total: '32.85', subtotal: '36.50', discount: { code: 'SUMMER10', amount: '3.65' } }) }));
+  render(<OrderConfirmation publicKey="GABC" number="3" />);
+  const items = await screen.findByRole('region', { name: 'Items' });
+  expect(items).toHaveTextContent('Subtotal 36.50 XLM');
+  expect(items).toHaveTextContent('Discount (SUMMER10)−3.65 XLM');
+  expect(items).toHaveTextContent('Total: 32.85 XLM');
+});
+
+test('an order without a discount shows only the total', async () => {
+  fetchMock.mockImplementationOnce(() => json(200, { order: order({ subtotal: '5.00', discount: null }) }));
+  render(<OrderConfirmation publicKey="GABC" number="3" />);
+  const items = await screen.findByRole('region', { name: 'Items' });
+  expect(items).toHaveTextContent('Total: 5.00 XLM');
+  expect(items).not.toHaveTextContent('Subtotal');
+  expect(items).not.toHaveTextContent('Discount');
+});

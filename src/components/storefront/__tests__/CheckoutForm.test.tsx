@@ -222,3 +222,75 @@ describe('keyboard focus in the pin block', () => {
     expect(screen.getByRole('button', { name: 'Add a map pin (optional)' })).toHaveFocus();
   });
 });
+
+describe('discount code', () => {
+  const discounted = { code: 'SUMMER10', subtotal: '36.50', discount: '3.65', total: '32.85', assetCode: 'XLM' };
+  const bigCart = () => cart({ total: '36.50', lines: [{ productId: 'p1', name: 'Mug', imageUrl: null, unitPrice: '36.50', assetCode: 'XLM', quantity: 1, available: 5, lineTotal: '36.50' }] });
+  const applyCode = async () => {
+    fetchMock.mockImplementationOnce(() => json(200, discounted));
+    await userEvent.type(screen.getByLabelText('Discount code'), 'summer10');
+    await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    await screen.findByText('Discount (SUMMER10)');
+  };
+
+  test('an applied code shows the subtotal, the discount and the lower total, and is sent with the order', async () => {
+    setup({ cart: bigCart() });
+    render(<CheckoutForm publicKey="GABC" />);
+    expect(screen.queryByText(/^Subtotal/)).not.toBeInTheDocument();
+    await applyCode();
+    const summary = screen.getByRole('complementary', { name: 'Your order' });
+    expect(summary).toHaveTextContent('Subtotal 36.50 XLM');
+    expect(summary).toHaveTextContent('Discount (SUMMER10)');
+    expect(summary).toHaveTextContent('−3.65 XLM');
+    expect(screen.getByText('Total: 32.85 XLM')).toBeInTheDocument();
+    fetchMock.mockImplementationOnce(() => json(201, { number: 9 }));
+    await fill();
+    await userEvent.click(screen.getByRole('button', { name: 'Place order' }));
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual(expect.objectContaining({ discountCode: 'SUMMER10' }));
+  });
+
+  test('Enter in the code field applies it and does not place the order', async () => {
+    setup({ cart: bigCart() });
+    render(<CheckoutForm publicKey="GABC" />);
+    fetchMock.mockImplementationOnce(() => json(200, discounted));
+    await userEvent.type(screen.getByLabelText('Discount code'), 'SUMMER10{Enter}');
+    await screen.findByText('Discount (SUMMER10)');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/shopper/discount');
+  });
+
+  test('without a code the order is sent without discountCode', async () => {
+    setup({ cart: bigCart() });
+    fetchMock.mockImplementationOnce(() => json(201, { number: 9 }));
+    render(<CheckoutForm publicKey="GABC" />);
+    await fill();
+    await userEvent.click(screen.getByRole('button', { name: 'Place order' }));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).not.toHaveProperty('discountCode');
+  });
+
+  test('a refused code drops it, shows the message and the full total, and keeps the contact fields', async () => {
+    setup({ cart: bigCart() });
+    render(<CheckoutForm publicKey="GABC" />);
+    await applyCode();
+    fetchMock.mockImplementationOnce(() => json(409, { error: 'That code has expired.', discount: 'expired' }));
+    await fill();
+    await userEvent.click(screen.getByRole('button', { name: 'Place order' }));
+    expect(await screen.findByText('That code has expired.')).toBeInTheDocument();
+    expect(screen.queryByText('Discount (SUMMER10)')).not.toBeInTheDocument();
+    expect(screen.getByText('Total: 36.50 XLM')).toBeInTheDocument();
+    expect(screen.getByLabelText('Phone')).toHaveValue('+63 917 123 4567');
+    expect(screen.getByLabelText('Delivery address')).toHaveValue('12 Mango St, Cebu City');
+    expect(screen.queryByRole('link', { name: 'Review your cart' })).not.toBeInTheDocument();
+  });
+
+  test('a cart change drops the applied code and says to apply it again', async () => {
+    setup({ cart: bigCart() });
+    const { rerender } = render(<CheckoutForm publicKey="GABC" />);
+    await applyCode();
+    setup({ cart: cart({ total: '40.00' }) });
+    rerender(<CheckoutForm publicKey="GABC" />);
+    expect(await screen.findByText('Your cart changed. Apply your code again.')).toBeInTheDocument();
+    expect(screen.queryByText('Discount (SUMMER10)')).not.toBeInTheDocument();
+    expect(screen.getByText('Total: 40.00 XLM')).toBeInTheDocument();
+  });
+});
