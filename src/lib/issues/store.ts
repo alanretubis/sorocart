@@ -49,7 +49,7 @@ export interface ShopperIssueKey { accountId: string; storeId: string; number: n
 export interface OwnerIssueKey { publicKey: string; number: number }
 export type ShopperAnswer = 'confirm' | 'reopen' | 'withdraw';
 
-export const ISSUE_CHANGED = 'This issue has changed. Reload to see the latest.';
+export const ISSUE_CHANGED = MESSAGES.issueChanged;
 
 const MAX_ORDER_NUMBER = 2_147_483_647;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -288,7 +288,7 @@ export async function shopperAnswer(key: ShopperIssueKey, answer: ShopperAnswer,
       event = 'WITHDRAWN';
     } else {
       // Routes parse the answer; anything else never falls through to a withdrawal.
-      throw new ApiError(400, 'Unknown answer.');
+      throw new ApiError(400, MESSAGES.chooseAnswer);
     }
     await tx.orderIssueMessage.create({ data: { issueId: issue.id, author: 'SHOPPER', event, body: '', createdAt: now } });
   });

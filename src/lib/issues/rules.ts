@@ -38,6 +38,8 @@ export const MESSAGES = {
   chooseOutcome: 'Choose an outcome.',
   windowClosed: 'Problems with this order can no longer be raised here.',
   alreadyOpen: 'This order already has an open issue.',
+  issueChanged: 'This issue has changed. Reload to see the latest.',
+  chooseAnswer: 'Choose an answer.',
   tooManyMessages: "You've sent a lot of messages today. Please try again tomorrow.",
 } as const;
 
