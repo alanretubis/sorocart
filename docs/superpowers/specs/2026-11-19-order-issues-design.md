@@ -1,6 +1,6 @@
 # Order issues and appeals — design
 
-Status: approved (2026-11-19); plan `docs/superpowers/plans/2026-11-19-order-issues.md`. Phase 16 in `docs/git-strategy.md`: this design covers
+Status: built (2026-11-19). Plan `docs/superpowers/plans/2026-11-19-order-issues.md`. Phase 16 in `docs/git-strategy.md`: this design covers
 `feature/order-issues` and `feature/owner-issue-inbox` together (neither is useful without the other).
 
 ## Intent

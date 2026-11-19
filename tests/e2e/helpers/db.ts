@@ -106,3 +106,32 @@ export async function expireOwnerSessions(publicKey: string): Promise<void> {
 export async function expireDiscount(publicKey: string, code: string): Promise<void> {
   await db().discountCode.updateMany({ where: { code, store: { user: { publicKey } } }, data: { expiresAt: new Date(0) } });
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Marks the order fulfilled `days` days ago (the issue window counts from statusChangedAt). Test database only. */
+export async function ageOrderStatusChange(publicKey: string, number: number, days: number): Promise<void> {
+  const changed = await db().order.updateMany({
+    where: { number, store: { user: { publicKey } } },
+    data: { status: 'FULFILLED', statusChangedAt: new Date(Date.now() - days * DAY_MS) },
+  });
+  if (changed.count !== 1) throw new Error(`ageOrderStatusChange: no order #${number}`);
+}
+
+/** Moves the order's proposed issue past its auto-close time, as if 7 days had gone by unanswered. Test database only. */
+export async function lapseIssueProposal(publicKey: string, number: number): Promise<void> {
+  const changed = await db().orderIssue.updateMany({
+    where: { status: 'PROPOSED', order: { number, store: { user: { publicKey } } } },
+    data: { autoCloseAt: new Date(Date.now() - 60_000) },
+  });
+  if (changed.count !== 1) throw new Error(`lapseIssueProposal: no proposed issue on order #${number}`);
+}
+
+/** The status of the order's newest issue as stored (not as a read would compute it). Test database only. */
+export async function storedIssueStatus(publicKey: string, number: number): Promise<{ status: string; closeReason: string | null } | null> {
+  return db().orderIssue.findFirst({
+    where: { order: { number, store: { user: { publicKey } } } },
+    orderBy: [{ openedAt: 'desc' }, { id: 'desc' }],
+    select: { status: true, closeReason: true },
+  });
+}

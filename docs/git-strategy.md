@@ -164,11 +164,11 @@ Today a store's address is `/store/{publicKey}`: a 56-character Stellar address 
 
 Note: depends on Phase 14's `feature/store-identity` for the settings screen; the handle itself needs only an additive schema change and the existing owner-session writes. It does not remove the Phase 6 requirement that owner writes are session-checked, and the wallet-address URL remains public by design (it is a public key, not a secret). Schema rollout needs the same authorized, backed-up process as other schema changes.
 
-### Phase 16: Order Issues and Appeals (proposed)
+### Phase 16: Order Issues and Appeals (partly built)
 
 Today a shopper with a problem on an order has no way to raise it in SoroCart: there is no contact from the order page, the owner can only mark an order fulfilled or cancel it, and refunds are out of scope (`docs/owner-orders.md`). Orders already reach states that need one, such as "Paid twice — contact the store" and "Cancelled but paid. Refund the shopper." This phase lets a signed-in shopper appeal an issue on their own order and the owner answer and resolve it, all inside the store. Build in this order; each step is useful on its own.
 
-- `feature/order-issues` and `feature/owner-issue-inbox` (designed together: `docs/superpowers/specs/2026-11-19-order-issues-design.md`): A shopper opens an issue on their own order (reasons: Didn't arrive, Wrong or damaged item, Payment problem, Refund, Something else) any time until 15 days after it is fulfilled or cancelled, and the shopper and the store hold a conversation on it. The owner proposes a resolution with an outcome; the shopper confirms or reopens it, and an unanswered proposal closes itself after 7 days as unconfirmed. Statuses: Open, Proposed, Closed (confirmed, unconfirmed or withdrawn). Private to the shopper and the owner, with new-reply markers on both sides (no notifications). Orders gains an Issues filter and the toolbar an Issues count. Additive schema.
+- `feature/order-issues` and `feature/owner-issue-inbox` (built, in review; designed together: `docs/superpowers/specs/2026-11-19-order-issues-design.md`): A shopper opens an issue on their own order (reasons: Didn't arrive, Wrong or damaged item, Payment problem, Refund, Something else) any time until 15 days after it is fulfilled or cancelled, and the shopper and the store hold a conversation on it. The owner proposes a resolution with an outcome; the shopper confirms or reopens it, and an unanswered proposal closes itself after 7 days as unconfirmed. Statuses: Open, Proposed, Closed (confirmed, unconfirmed or withdrawn). Private to the shopper and the owner, with new-reply markers on both sides (no notifications). Orders gains an Issues filter and the toolbar an Issues count. Additive schema.
 - `feature/issue-refund-record`: When the outcome is a refund, the owner records it (amount, and for Stellar the refund transaction hash, checked on Testnet like payments), so the shopper sees "Refunded" on the order. SoroCart never sends funds itself.
 - `feature/issue-notifications` (later): tell the other side when an issue is opened or answered. Needs an email or notification channel the app does not have yet; until then both sides see updates when they next open the order.
 
@@ -177,6 +177,8 @@ Today a shopper with a problem on an order has no way to raise it in SoroCart: t
 - **Time limits:** how long after an order (or after fulfilment) an issue can be opened, and whether a resolved issue can be reopened.
 - **Evidence:** photos would help (a damaged item) but the app cannot store uploads yet; text only at first, or an upload store decided first.
 - **Abuse:** limit how many issues an account can open, and keep messages plain text with length limits.
+
+Progress: the first bullet is built (see `docs/shopper-cart-and-orders.md#order-issues` and `docs/owner-orders.md#order-issues`); the questions above were settled in its design (the store decides, a 15-day window after fulfilment or cancellation, text only, one open issue per order and 30 messages a day). `feature/issue-refund-record` and `feature/issue-notifications` remain proposals.
 
 Note: depends on Phase 8 (shopper sign-in, orders, My orders, owner Orders). Schema rollout needs the same authorized process as other schema changes.
 
