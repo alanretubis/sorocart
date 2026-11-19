@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ShopperSignIn } from '@/components/storefront/ShopperSignIn';
 import { useShopper } from '@/hooks/useShopper';
@@ -6,7 +6,13 @@ import { useCart } from '@/hooks/useCart';
 
 jest.mock('@/hooks/useShopper');
 jest.mock('@/hooks/useCart');
-beforeEach(() => { (useCart as jest.Mock).mockReturnValue(null); });
+let fetchMock: jest.Mock;
+const json = (status: number, body: unknown) => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) } as Response);
+beforeEach(() => {
+  (useCart as jest.Mock).mockReturnValue(null);
+  fetchMock = jest.fn(() => json(200, { alert: false }));
+  global.fetch = fetchMock;
+});
 const hook = (over: Partial<ReturnType<typeof useShopper>>) =>
   (useShopper as jest.Mock).mockReturnValue({ status: 'signedOut', account: null, error: null, errorAction: null, isSigningIn: false, isSigningOut: false, signIn: jest.fn(), signOut: jest.fn(), ...over });
 
@@ -141,4 +147,21 @@ test('My orders sits before Cart', () => {
   hook({ status: 'signedIn', account: { name: 'Ann', email: 'a@b.co' } });
   render(<ShopperSignIn publicKey="GABC" />);
   expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/store/GABC/orders', '/store/GABC/cart']);
+});
+
+test('a store reply waiting shows a dot on My orders and puts "(new reply)" in its name', async () => {
+  fetchMock.mockImplementation(() => json(200, { alert: true }));
+  hook({ status: 'signedIn', account: { name: 'Ann', email: 'ann@example.com' } });
+  render(<ShopperSignIn publicKey="GABC" />);
+  const link = await screen.findByRole('link', { name: 'My orders (new reply)' });
+  expect(fetchMock).toHaveBeenCalledWith('/api/shopper/issues?store=GABC');
+  expect(link.querySelector('[data-testid="issue-dot"]')).toHaveAttribute('aria-hidden', 'true');
+});
+
+test('with nothing new My orders has no dot', async () => {
+  hook({ status: 'signedIn', account: { name: 'Ann', email: 'ann@example.com' } });
+  const { container } = render(<ShopperSignIn publicKey="GABC" />);
+  await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+  expect(screen.getByRole('link', { name: 'My orders' })).toBeInTheDocument();
+  expect(container.querySelector('[data-testid="issue-dot"]')).toBeNull();
 });

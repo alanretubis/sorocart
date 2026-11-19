@@ -10,7 +10,7 @@ const shopper = (over: Record<string, unknown> = {}) =>
 const json = (status: number, body: unknown) => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) } as Response);
 const order = (over: Partial<OrderSummary> = {}): OrderSummary => ({
   number: 12, createdAt: '2026-11-18T01:00:00.000Z', status: 'PENDING', paymentStatus: 'UNPAID', payable: true, assetCode: 'XLM', total: '36.50',
-  items: [{ name: 'Mango jam', quantity: 2 }, { name: 'Bread', quantity: 1 }], paidTwice: false, ...over,
+  items: [{ name: 'Mango jam', quantity: 2 }, { name: 'Bread', quantity: 1 }], paidTwice: false, issueBadge: null, ...over,
 });
 const four = [
   order(),
@@ -129,4 +129,20 @@ describe('itemSummary', () => {
   test('then says how many more', () => {
     expect(itemSummary([{ name: 'A', quantity: 2 }, { name: 'B', quantity: 1 }, { name: 'C', quantity: 1 }, { name: 'D', quantity: 3 }])).toBe('2 × A, 1 × B and 2 more');
   });
+});
+
+test('an issue badge shows on its own row, and rows without one show none', async () => {
+  fetchMock.mockImplementationOnce(() => json(200, { orders: [
+    order({ number: 12, issueBadge: 'Issue open' }),
+    order({ number: 9, issueBadge: 'Issue · new reply' }),
+    order({ number: 7, issueBadge: 'Issue · awaiting your answer' }),
+    order({ number: 5 }),
+  ], truncated: false }));
+  render(<OrderHistory publicKey="GABC" />);
+  await screen.findByRole('list', { name: 'Your orders' });
+  const items = rows();
+  expect(within(items[0]).getByText('Issue open')).toBeInTheDocument();
+  expect(within(items[1]).getByText('Issue · new reply')).toBeInTheDocument();
+  expect(within(items[2]).getByText('Issue · awaiting your answer')).toBeInTheDocument();
+  expect(items[3]).not.toHaveTextContent('Issue');
 });

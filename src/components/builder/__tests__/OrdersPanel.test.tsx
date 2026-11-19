@@ -10,7 +10,7 @@ jest.mock('@/components/map/LocationMap', () => ({ LocationMap: ({ point, label 
 const order = (number: number, status: OwnerOrderView['status'] = 'PENDING', over: Partial<OwnerOrderView> = {}): OwnerOrderView => ({
   number, status, createdAt: '2026-11-17T01:00:00.000Z', assetCode: 'XLM', total: '5.00', subtotal: '5.00', discount: null, name: `Shopper ${number}`, email: `s${number}@example.com`,
   phone: '+63 917 123 4567', address: '12 Mango St\nCebu City', location: null, extraTxHashes: [],
-  payable: false, paymentStatus: 'UNPAID', paidAt: null, paidTxHash: null, items: [{ name: 'Mug', quantity: 2, unitPrice: '2.50', lineTotal: '5.00' }], ...over,
+  payable: false, paymentStatus: 'UNPAID', paidAt: null, paidTxHash: null, issue: null, items: [{ name: 'Mug', quantity: 2, unitPrice: '2.50', lineTotal: '5.00' }], ...over,
 });
 const setup = (orders: OwnerOrderView[], over: Record<string, unknown> = {}) => {
   const props = { orders, isLoading: false, truncated: false, onFulfill: jest.fn().mockResolvedValue(undefined), onCancel: jest.fn().mockResolvedValue(undefined), ...over };
@@ -167,4 +167,45 @@ test('a discounted order shows the subtotal, the discount and the total; one wit
   expect(within(discounted).getByText('Total: 32.85 XLM')).toBeInTheDocument();
   expect(plain).not.toHaveTextContent('Subtotal');
   expect(plain).not.toHaveTextContent('Discount');
+});
+
+describe('issues', () => {
+  const withIssue = (number: number, status: 'OPEN' | 'PROPOSED' | 'CLOSED', unread = false) =>
+    order(number, 'PENDING', { issue: { status, closeReason: status === 'CLOSED' ? 'CONFIRMED' : null, reason: 'NOT_ARRIVED', unread } });
+
+  test('Issues (k) comes after the status filters and narrows to orders with a non-closed issue', async () => {
+    setup([withIssue(4, 'CLOSED'), withIssue(3, 'OPEN'), order(2), order(1, 'FULFILLED')]);
+    const filters = within(screen.getByRole('group', { name: 'Filter orders' })).getAllByRole('button').map((b) => b.textContent);
+    expect(filters).toEqual(['All (4)', 'Pending (3)', 'Fulfilled (1)', 'Cancelled (0)', 'Issues (1)']);
+    await userEvent.click(screen.getByRole('button', { name: 'Issues (1)' }));
+    expect(screen.getByRole('button', { name: 'Issues (1)' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(screen.getByRole('heading', { name: 'Order #3' })).toBeInTheDocument();
+  });
+
+  test('a proposed issue counts as open', () => {
+    setup([withIssue(2, 'PROPOSED'), order(1)]);
+    expect(screen.getByRole('button', { name: 'Issues (1)' })).toBeInTheDocument();
+  });
+
+  test('with no open issues the Issues filter says so', async () => {
+    setup([order(1)]);
+    await userEvent.click(screen.getByRole('button', { name: 'Issues (0)' }));
+    expect(screen.getByText('No orders with an open issue.')).toBeInTheDocument();
+  });
+
+  test('initialFilter ISSUES starts on Issues', () => {
+    setup([withIssue(2, 'OPEN'), order(1)], { initialFilter: 'ISSUES' });
+    expect(screen.getByRole('button', { name: 'Issues (1)' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+  });
+
+  test('a card with an issue has the Issue section with its marker; one without has none', () => {
+    setup([withIssue(2, 'OPEN', true), order(1)]);
+    const card = screen.getByRole('article', { name: 'Order #2' });
+    expect(within(card).getByRole('heading', { level: 3, name: 'Issue' })).toBeInTheDocument();
+    expect(within(card).getByText("Didn't arrive · Open")).toBeInTheDocument();
+    expect(within(card).getByText('New message')).toBeInTheDocument();
+    expect(within(screen.getByRole('article', { name: 'Order #1' })).queryByRole('heading', { name: 'Issue' })).not.toBeInTheDocument();
+  });
 });

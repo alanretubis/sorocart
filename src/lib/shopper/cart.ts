@@ -23,8 +23,8 @@ const toRow = (p: { id: string; name: string; imageUrl: string | null; priceAmou
   ({ id: p.id, name: p.name, imageUrl: p.imageUrl, priceAmount: p.priceAmount, priceAssetCode: p.priceAssetCode, inventory: p.inventory });
 
 const findCart = (owner: CartOwner) => {
-  if (owner.kind === 'account') return prisma.cart.findUnique({ where: { accountId: owner.accountId }, include: { items: true } });
-  return owner.token ? prisma.cart.findUnique({ where: { guestHash: tokenHash(owner.token) }, include: { items: true } }) : Promise.resolve(null);
+  if (owner.kind === 'account') return prisma.cart.findUnique({ where: { accountId: owner.accountId }, include: { items: { orderBy: { id: 'asc' } } } });
+  return owner.token ? prisma.cart.findUnique({ where: { guestHash: tokenHash(owner.token) }, include: { items: { orderBy: { id: 'asc' } } } }) : Promise.resolve(null);
 };
 
 // A shopper signed in to this store owns an account cart. Anyone else (including a shopper
@@ -85,8 +85,8 @@ export async function addToCart(owner: CartOwner, storeId: string, productId: st
   if (existing && existing.quantity >= product.inventory) throw new ApiError(409, `Only ${product.inventory} left.`);
 
   if (!cart) {
-    if (owner.kind === 'account') cart = await prisma.cart.create({ data: { storeId, accountId: owner.accountId }, include: { items: true } });
-    else { newGuestToken = randomToken(); cart = await prisma.cart.create({ data: { storeId, guestHash: tokenHash(newGuestToken) }, include: { items: true } }); }
+    if (owner.kind === 'account') cart = await prisma.cart.create({ data: { storeId, accountId: owner.accountId }, include: { items: { orderBy: { id: 'asc' } } } });
+    else { newGuestToken = randomToken(); cart = await prisma.cart.create({ data: { storeId, guestHash: tokenHash(newGuestToken) }, include: { items: { orderBy: { id: 'asc' } } } }); }
   }
   const next = Math.min((existing?.quantity ?? 0) + quantity, product.inventory, MAX_QUANTITY);
   if (existing) await prisma.cartItem.update({ where: { id: existing.id }, data: { quantity: next } });
@@ -115,13 +115,18 @@ export async function setQuantity(owner: CartOwner, storeId: string, productId: 
   return getCartView(owner, storeId);
 }
 
-// Idempotent: the guest cart is deleted, so a second call finds nothing.
+// Idempotent: the guest cart is deleted, so a second call finds nothing. The delete comes first and claims the
+// guest cart: two reads at once (the header's and the page's, right after sign-in) both try to merge, and the
+// second waits on the first's delete, then deletes nothing and stops, instead of adding the items twice or
+// failing on the account cart's unique key.
 export async function mergeGuestCart(token: string, accountId: string, storeId: string): Promise<void> {
   await prisma.$transaction(async (tx) => {
-    const guest = await tx.cart.findUnique({ where: { guestHash: tokenHash(token) }, include: { items: true } });
+    const guest = await tx.cart.findUnique({ where: { guestHash: tokenHash(token) }, include: { items: { orderBy: { id: 'asc' } } } });
     if (!guest || guest.storeId !== storeId) return;
-    let mine = await tx.cart.findUnique({ where: { accountId }, include: { items: true } });
-    if (!mine) mine = await tx.cart.create({ data: { storeId, accountId }, include: { items: true } });
+    const claimed = await tx.cart.deleteMany({ where: { id: guest.id } });
+    if (claimed.count !== 1) return;
+    let mine = await tx.cart.findUnique({ where: { accountId }, include: { items: { orderBy: { id: 'asc' } } } });
+    if (!mine) mine = await tx.cart.create({ data: { storeId, accountId }, include: { items: { orderBy: { id: 'asc' } } } });
     const products = await tx.product.findMany({ where: { storeId, id: { in: guest.items.map((i) => i.productId) } } });
     for (const item of guest.items) {
       const product = products.find((p) => p.id === item.productId);
@@ -132,7 +137,6 @@ export async function mergeGuestCart(token: string, accountId: string, storeId: 
       if (existing) await tx.cartItem.update({ where: { id: existing.id }, data: { quantity: next } });
       else { const row = await tx.cartItem.create({ data: { cartId: mine.id, productId: item.productId, quantity: next } }); mine.items.push(row); }
     }
-    await tx.cart.deleteMany({ where: { id: { in: [guest.id] } } });
     await tx.cart.update({ where: { id: mine.id }, data: { updatedAt: new Date() } });
   });
 }

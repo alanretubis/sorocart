@@ -3,6 +3,8 @@ import { prisma } from '@/lib/db/prisma';
 import { formatMoney } from '@/lib/money';
 import { isOrderPayable } from '@/lib/stellar/orderPayable';
 import { settleStoreOrders } from '@/lib/stellar/settle';
+import { closeLapsedIssues } from '@/lib/issues/store';
+import { historyBadge } from '@/lib/issues/rules';
 import type { OrderSummary } from './orderStatus';
 
 export { orderLabel } from './orderStatus';
@@ -12,15 +14,18 @@ export const MAX_SHOPPER_ORDERS = 100;
 
 // The signed-in shopper's orders in one store, newest first. Payments that arrived since the last look are
 // recorded first, so a just-paid order does not still say "To pay".
-export async function listShopperOrders(accountId: string, storeId: string): Promise<{ orders: OrderSummary[]; truncated: boolean }> {
+export async function listShopperOrders(accountId: string, storeId: string, now: Date = new Date()): Promise<{ orders: OrderSummary[]; truncated: boolean }> {
   try { await settleStoreOrders(storeId); } catch { /* the list is still useful without it */ }
+  // A proposal nobody answered for 7 days is saved as closed by this look.
+  try { await closeLapsedIssues({ storeId, accountId }, now); } catch { /* likewise */ }
   const rows = await prisma.order.findMany({
     where: { storeId, accountId },
     orderBy: [{ createdAt: 'desc' }, { number: 'desc' }],
     take: MAX_SHOPPER_ORDERS + 1,
     select: {
       number: true, createdAt: true, status: true, paymentStatus: true, assetCode: true, total: true, paymentMemo: true, extraTxHashes: true,
-      items: { select: { name: true, quantity: true } },
+      items: { select: { name: true, quantity: true }, orderBy: { id: 'asc' } },
+      issues: { orderBy: [{ openedAt: 'desc' }, { id: 'desc' }], take: 1, select: { status: true, shopperUnread: true } },
     },
   });
   return {
@@ -35,6 +40,7 @@ export async function listShopperOrders(accountId: string, storeId: string): Pro
       total: formatMoney(new Prisma.Decimal(r.total)),
       items: r.items.map((i) => ({ name: i.name, quantity: i.quantity })),
       paidTwice: (r.extraTxHashes ?? []).length > 0,
+      issueBadge: historyBadge(r.issues[0] ?? null),
     })),
   };
 }

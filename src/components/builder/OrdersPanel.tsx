@@ -12,6 +12,7 @@ import type { GeoPoint } from '@/lib/shopper/location';
 import { LocationMap } from '@/components/map/LocationMap';
 import { osmLink } from '@/lib/map/mapConfig';
 import { explorerTxUrl } from '@/lib/stellar/explorer';
+import { OwnerIssueSection } from '@/components/builder/OwnerIssueSection';
 
 // The delivery pin: a link for directions, and the map itself only when asked for (a list of up to 200
 // orders must not load a map for each).
@@ -35,12 +36,22 @@ interface Props {
   truncated: boolean;
   onFulfill: (number: number) => Promise<void>;
   onCancel: (number: number) => Promise<void>;
+  // The filter pressed on arrival: ISSUES from the builder's Issues link (/orders?filter=issues).
+  initialFilter?: OrdersFilter;
+  // The signed-in owner, so an issue response for a wallet that has since changed is dropped.
+  publicKey?: string | null;
+  // An order's issue thread was opened (and marked read on the server).
+  onIssueRead?: (number: number) => void;
 }
 
-type Filter = 'ALL' | OrderStatusName;
-const FILTERS: { value: Filter; label: string }[] = [
+export type OrdersFilter = 'ALL' | OrderStatusName | 'ISSUES';
+const FILTERS: { value: OrdersFilter; label: string }[] = [
   { value: 'ALL', label: 'All' }, { value: 'PENDING', label: 'Pending' }, { value: 'FULFILLED', label: 'Fulfilled' }, { value: 'CANCELLED', label: 'Cancelled' },
+  { value: 'ISSUES', label: 'Issues' },
 ];
+// The Issues filter: orders whose issue is still open or awaiting the shopper (OPEN or PROPOSED).
+const hasLiveIssue = (o: OwnerOrderView) => o.issue !== null && o.issue.status !== 'CLOSED';
+const matches = (f: OrdersFilter, o: OwnerOrderView) => (f === 'ALL' ? true : f === 'ISSUES' ? hasLiveIssue(o) : o.status === f);
 const STATUS_LABEL: Record<OrderStatusName, string> = { PENDING: 'Pending', FULFILLED: 'Fulfilled', CANCELLED: 'Cancelled' };
 // Text always names the status; the colour is only a second cue.
 const STATUS_CLASS: Record<OrderStatusName, string> = {
@@ -49,15 +60,15 @@ const STATUS_CLASS: Record<OrderStatusName, string> = {
   CANCELLED: 'bg-slate-200 text-slate-800',
 };
 
-export function OrdersPanel({ orders, isLoading, truncated, onFulfill, onCancel }: Props) {
-  const [filter, setFilter] = useState<Filter>('ALL');
+export function OrdersPanel({ orders, isLoading, truncated, onFulfill, onCancel, initialFilter = 'ALL', publicKey = null, onIssueRead }: Props) {
+  const [filter, setFilter] = useState<OrdersFilter>(initialFilter);
   const [busy, setBusy] = useState<number | null>(null);
   const [problem, setProblem] = useState<{ number: number; message: string } | null>(null);
 
   if (isLoading) return <div role="status" className="text-sm text-slate-600 dark:text-slate-400">Loading orders...</div>;
 
-  const count = (f: Filter) => (f === 'ALL' ? orders.length : orders.filter((o) => o.status === f).length);
-  const shown = filter === 'ALL' ? orders : orders.filter((o) => o.status === filter);
+  const count = (f: OrdersFilter) => orders.filter((o) => matches(f, o)).length;
+  const shown = orders.filter((o) => matches(filter, o));
 
   const run = async (number: number, action: () => Promise<void>, done: string) => {
     setBusy(number);
@@ -85,7 +96,7 @@ export function OrdersPanel({ orders, isLoading, truncated, onFulfill, onCancel 
       {orders.length === 0 ? (
         <p className="text-sm text-slate-600 dark:text-slate-400">No orders yet.</p>
       ) : shown.length === 0 ? (
-        <p className="text-sm text-slate-600 dark:text-slate-400">{`No ${filter.toLowerCase()} orders.`}</p>
+        <p className="text-sm text-slate-600 dark:text-slate-400">{filter === 'ISSUES' ? 'No orders with an open issue.' : `No ${filter.toLowerCase()} orders.`}</p>
       ) : (
         <ul className="flex flex-col gap-4">
           {shown.map((order) => (
@@ -166,6 +177,7 @@ export function OrdersPanel({ orders, isLoading, truncated, onFulfill, onCancel 
                 </div>
               )}
               {problem?.number === order.number && <p role="alert" className="mt-2 text-sm font-medium text-red-700">{problem.message}</p>}
+              {order.issue && <OwnerIssueSection publicKey={publicKey} number={order.number} summary={order.issue} onRead={onIssueRead} />}
              </article>
             </li>
           ))}

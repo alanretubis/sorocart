@@ -183,6 +183,7 @@ export function CheckoutForm({ publicKey }: { publicKey: string }) {
           <DiscountField publicKey={publicKey} applied={applied} onChange={(a) => { setApplied(a); setNotice(null); }} />
           {notice && <p role="status" className="mt-2 break-words text-sm font-medium text-amber-800">{notice}</p>}
           {cart.total !== null && <p className="mt-2 break-words border-t border-slate-300 pt-3 text-lg font-semibold">{`Total: ${applied ? applied.total : cart.total} ${cart.assetCode}`}</p>}
+          <p className="mt-3 text-xs text-slate-600">Problems with an order? You can raise them from your order page.</p>
         </aside>
         <form onSubmit={(e) => { void submit(e); }} noValidate className="flex min-w-0 flex-col gap-3">
           {field('name', 'Name', <Input {...common('name')} type="text" autoComplete="name" maxLength={100} />)}

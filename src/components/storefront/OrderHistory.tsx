@@ -123,6 +123,7 @@ export function OrderHistory({ publicKey }: { publicKey: string }) {
                     <h2 className="text-base font-semibold">{`Order #${o.number}`}</h2>
                     <span className="text-sm text-slate-600">{formatDate(o.createdAt)}</span>
                     <span className={cn('rounded-full border px-2 py-0.5 text-xs font-medium', PILL[f])}>{label}</span>
+                    {o.issueBadge && <span className="rounded-full border border-violet-300 bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-900">{o.issueBadge}</span>}
                   </div>
                   <p className="mt-1 break-words text-sm">{itemSummary(o.items)}</p>
                   {o.paidTwice && <p className="mt-1 text-sm font-medium text-red-700">Paid twice — contact the store</p>}

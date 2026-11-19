@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 
 import { useAuthStore } from '@/store/authStore';
 import { useStellarWallet } from '@/hooks/useStellarWallet';
@@ -11,9 +12,17 @@ import { usePaymentSettings } from '@/hooks/usePaymentSettings';
 import { PaymentSettingsCard } from '@/components/builder/PaymentSettingsCard';
 import { SiteHeader } from '@/components/site/SiteHeader';
 import type { WalletState } from '@/components/site/WalletButton';
-import { OrdersPanel } from '@/components/builder/OrdersPanel';
+import { OrdersPanel, type OrdersFilter } from '@/components/builder/OrdersPanel';
 import { Toaster } from '@/components/ui/sonner';
 import { buttonVariants } from '@/components/ui/button';
+
+// The list, starting on the filter the link asked for: the builder's Issues link opens /orders?filter=issues.
+// useSearchParams needs a Suspense boundary for the static build, so this part sits in one.
+function OrdersList(props: Omit<React.ComponentProps<typeof OrdersPanel>, 'initialFilter'>) {
+  const params = useSearchParams();
+  const initialFilter: OrdersFilter = params?.get('filter') === 'issues' ? 'ISSUES' : 'ALL';
+  return <OrdersPanel {...props} initialFilter={initialFilter} />;
+}
 
 // The owner's orders. Owner-only, like the builder and the products page: the API enforces
 // ownership, and this page shows nothing without a verified wallet session.
@@ -81,7 +90,12 @@ export default function OrdersPage() {
           </div>
           <PaymentSettingsCard settings={paymentSettings.settings} isLoading={paymentSettings.isLoading} error={paymentSettings.error} onSave={paymentSettings.save} />
           {orders.error && <p role="alert" className="mb-4 text-sm font-medium text-red-700 dark:text-red-400">{orders.error}</p>}
-          <OrdersPanel orders={orders.orders} isLoading={orders.isLoading} truncated={orders.truncated} onFulfill={orders.fulfill} onCancel={orders.cancel} />
+          <Suspense fallback={<div role="status" className="text-sm text-slate-600 dark:text-slate-400">Loading orders...</div>}>
+            <OrdersList
+              orders={orders.orders} isLoading={orders.isLoading} truncated={orders.truncated} onFulfill={orders.fulfill} onCancel={orders.cancel}
+              publicKey={publicKey} onIssueRead={orders.markIssueRead}
+            />
+          </Suspense>
         </div>
       </main>
       <Toaster />

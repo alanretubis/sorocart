@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test } from './fixtures';
+import { expect, seedWallet, test } from './fixtures';
 import { fakeGoogle } from './helpers/fakeGoogle';
 import { hero, ordered } from './helpers/blocks';
 import { addToCartButton, newIdentity, publishShop, signInShopper } from './helpers/shopper';
@@ -119,6 +119,48 @@ test('the discount check is never cached by the service worker', async ({ owner,
     const cached = await page.evaluate(async () => {
       const keys = await Promise.all((await caches.keys()).map(async (name) => (await (await caches.open(name)).keys()).map((r) => new URL(r.url).pathname)));
       return keys.flat().filter((p) => /^\/*api\/shopper/.test(p) || /^\/store\/[^/]+\/checkout(\/|$)/.test(p));
+    });
+    expect(cached).toEqual([]);
+  } finally { await context.setOffline(false); await context.close(); }
+});
+
+// Issue threads carry the shopper's and the store's messages, and the counts say who has written: none of them may be
+// answered from a service-worker cache.
+test('order issue responses are never cached by the service worker', async ({ owner, browser, baseURL }) => {
+  const { api, publicKey } = owner;
+  const [mug] = await publishShop(api, [{ name: 'Probe Mug', priceAmount: 2.5, inventory: 5 }]);
+  const context = await browser.newContext({ baseURL, serviceWorkers: 'allow' });
+  try {
+    // One context holds both sessions, so the owner's count is fetched through the same service worker.
+    await context.addCookies((await api.request.storageState()).cookies);
+    await seedWallet(context, publicKey);
+    const page = await context.newPage();
+    await page.goto(`/store/${publicKey}`);
+    await signInShopper(page, newIdentity('Cache Probe'));
+    const headers = { Origin: new URL(page.url()).origin };
+    expect((await page.request.post('/api/shopper/cart/items', { headers, data: { store: publicKey, productId: mug.id, quantity: 1 } })).status()).toBe(200);
+    expect((await page.request.post('/api/shopper/checkout', {
+      headers, data: { store: publicKey, name: 'Cache Probe', email: 'c@example.com', phone: '+63 917 123 4567', address: '1 Secret Lane, Cebu' },
+    })).status()).toBe(201);
+    expect((await page.request.post('/api/shopper/orders/1/issue', { headers, data: { store: publicKey, reason: 'OTHER', body: 'Secret issue words' } })).status()).toBe(201);
+    await page.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; });
+    await page.goto(`/store/${publicKey}/order/1`);
+    await expect(page.getByText('Secret issue words')).toBeVisible();
+
+    const urls = [`/api/shopper/orders/1/issue?store=${publicKey}`, `/api/shopper/orders/1/issue/?store=${publicKey}`,
+      `/api/shopper/issues?store=${publicKey}`, `/api/shopper/issues/?store=${publicKey}`, '/api/store/issues', '/api/store/issues/', '/api/store/orders/1/issue'];
+    const online = await page.evaluate(async (list) => Promise.all(list.map(async (url) => { const r = await fetch(url); return [r.status, r.headers.get('cache-control')]; })), urls);
+    expect(online.map(([s]) => s)).toEqual(Array(7).fill(200));
+    expect(online.map(([, c]) => c)).toEqual(Array(7).fill('private, no-store'));
+
+    await context.setOffline(true);
+    const offline = await page.evaluate(async (list) => Promise.all(list.map(async (url) => {
+      try { const r = await fetch(url); return { status: r.status, body: (await r.text()).includes('Secret issue') }; } catch { return { status: 0, body: false }; }
+    })), urls);
+    expect(offline.filter((r) => r.status !== 0 || r.body)).toEqual([]);
+    const cached = await page.evaluate(async () => {
+      const keys = await Promise.all((await caches.keys()).map(async (name) => (await (await caches.open(name)).keys()).map((r) => new URL(r.url).pathname)));
+      return keys.flat().filter((p) => /^\/*api\/(shopper|store)\/.*issue/.test(p));
     });
     expect(cached).toEqual([]);
   } finally { await context.setOffline(false); await context.close(); }

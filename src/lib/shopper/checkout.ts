@@ -40,7 +40,7 @@ type CartDb = Pick<Prisma.TransactionClient, 'cart' | 'product'>;
 
 // The account's cart priced from current product rows. A cart that cannot be bought as it is throws.
 async function loadPricedCart(db: CartDb, accountId: string, storeId: string) {
-  const cart = await db.cart.findUnique({ where: { accountId }, include: { items: true } });
+  const cart = await db.cart.findUnique({ where: { accountId }, include: { items: { orderBy: { id: 'asc' } } } });
   if (!cart || cart.items.length === 0) throw new ApiError(400, 'Your cart is empty.');
   const products = await db.product.findMany({ where: { storeId, id: { in: cart.items.map((i) => i.productId) } } });
   const priced = priceCart(
@@ -147,7 +147,7 @@ export interface OrderView {
 // Only the account that placed the order, on the store it was placed on, can read it.
 export async function getOrderView(accountId: string, storeId: string, number: number): Promise<OrderView | null> {
   if (!Number.isInteger(number) || number < 1) return null;
-  const order = await prisma.order.findFirst({ where: { storeId, accountId, number }, include: { items: true } });
+  const order = await prisma.order.findFirst({ where: { storeId, accountId, number }, include: { items: { orderBy: { id: 'asc' } } } });
   if (!order) return null;
   const money = (v: Prisma.Decimal | string | number) => formatMoney(new Prisma.Decimal(v));
   return {

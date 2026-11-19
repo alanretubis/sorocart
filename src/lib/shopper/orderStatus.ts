@@ -14,6 +14,8 @@ export interface OrderSummary {
   total: string;
   items: { name: string; quantity: number }[];
   paidTwice: boolean;
+  // From the order's newest issue: "Issue open", "Issue · new reply", "Issue · awaiting your answer", or null.
+  issueBadge: string | null;
 }
 
 // Where an order stands, in the shopper's words, matching the order page's progress bar.

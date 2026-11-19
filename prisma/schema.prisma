@@ -38,6 +38,7 @@ model Store {
   carts           Cart[]
   orders          Order[]
   discountCodes   DiscountCode[]
+  issues          OrderIssue[]
   // Last order number issued on this store; orders are numbered 1, 2, 3 per store.
   orderCounter    Int      @default(0)
   // Where payments go; null means the owner's sign-in wallet.
@@ -120,6 +121,7 @@ model ShopperAccount {
   sessions  ShopperSession[]
   cart      Cart?
   orders    Order[]
+  issues    OrderIssue[]
 
   @@unique([storeId, googleSub])
   @@unique([storeId, email])
@@ -221,6 +223,9 @@ model Order {
   discountCodeRef DiscountCode? @relation(fields: [discountCodeId], references: [id], onDelete: SetNull)
   discountCode   String?
   discountAmount Decimal?      @db.Decimal(20, 7)
+  // When the status last changed (null for orders that never changed); the issue window runs from it.
+  statusChangedAt DateTime?
+  issues        OrderIssue[]
 
   @@unique([storeId, number])
   @@index([accountId])
@@ -263,4 +268,88 @@ model OrderItem {
   unitPrice Decimal @db.Decimal(20, 7)
   assetCode String
   quantity  Int
+}
+
+enum IssueReason {
+  NOT_ARRIVED
+  WRONG_OR_DAMAGED
+  PAYMENT
+  REFUND
+  OTHER
+}
+
+enum IssueOutcome {
+  REFUNDED
+  REPLACED
+  EXPLAINED
+  OTHER
+}
+
+enum IssueStatus {
+  OPEN
+  PROPOSED
+  CLOSED
+}
+
+enum IssueCloseReason {
+  CONFIRMED
+  UNCONFIRMED
+  WITHDRAWN
+}
+
+enum IssueAuthor {
+  SHOPPER
+  STORE
+  SYSTEM
+}
+
+enum IssueEvent {
+  PROPOSED
+  CONFIRMED
+  REOPENED
+  WITHDRAWN
+  AUTO_CLOSED
+}
+
+// A problem a shopper raised on an order, talked through with the store.
+model OrderIssue {
+  id                String            @id @default(cuid())
+  orderId           String
+  order             Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  storeId           String
+  store             Store             @relation(fields: [storeId], references: [id])
+  accountId         String
+  account           ShopperAccount    @relation(fields: [accountId], references: [id])
+  reason            IssueReason
+  status            IssueStatus       @default(OPEN)
+  closeReason       IssueCloseReason?
+  outcome           IssueOutcome?
+  openedAt          DateTime          @default(now())
+  firstStoreReplyAt DateTime?
+  proposedAt        DateTime?
+  autoCloseAt       DateTime?
+  closedAt          DateTime?
+  reopenCount       Int               @default(0)
+  shopperLastReadAt DateTime?
+  ownerLastReadAt   DateTime?
+  shopperUnread     Boolean           @default(false)
+  ownerUnread       Boolean           @default(false)
+  messages          OrderIssueMessage[]
+
+  @@index([orderId, status])
+  @@index([storeId, status])
+  @@index([accountId, storeId])
+}
+
+model OrderIssueMessage {
+  id        String       @id @default(cuid())
+  issueId   String
+  issue     OrderIssue   @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  author    IssueAuthor
+  event     IssueEvent?
+  outcome   IssueOutcome?
+  body      String       @default("")
+  createdAt DateTime     @default(now())
+
+  @@index([issueId, createdAt])
 }

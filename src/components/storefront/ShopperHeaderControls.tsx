@@ -7,11 +7,14 @@ import { GoogleSignInButton } from '@/components/storefront/GoogleSignInButton';
 import { cn } from '@/lib/utils';
 import { useShopper } from '@/hooks/useShopper';
 import { useCart } from '@/hooks/useCart';
+import { useShopperIssueAlert } from '@/hooks/useShopperIssueAlert';
 
 // Fixed colours, like the Google button: they must read on any store colour.
 const CONTROL = cn(buttonVariants({ variant: 'outline' }), 'h-9 gap-2 border-slate-300 bg-white px-2.5 font-medium text-slate-900 hover:bg-slate-100 hover:text-slate-900 lg:px-3');
 // Below lg only the icon shows; the words stay as the control's accessible name.
 const WORDS = 'sr-only lg:not-sr-only';
+// A store reply or proposal waiting on the shopper: a dot for the eye; the words go in the link's name.
+const DOT = 'h-2 w-2 shrink-0 rounded-full bg-red-600';
 
 // The shopper's controls in the store header's top bar: an account button that opens a small panel (who is signed
 // in, My orders, Sign out) and Cart; from lg My orders is also a button of its own. Signed out: Sign in with Google
@@ -23,6 +26,8 @@ export function ShopperHeaderControls({ publicKey }: { publicKey: string }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();
+  const signedInNow = status === 'signedIn' && !!account;
+  const issueAlert = useShopperIssueAlert(publicKey, signedInNow);
 
   // A press anywhere else closes the panel.
   useEffect(() => {
@@ -52,6 +57,7 @@ export function ShopperHeaderControls({ publicKey }: { publicKey: string }) {
         <a href={`/store/${publicKey}/orders`} className={cn(CONTROL, 'hidden lg:inline-flex')}>
           <ClipboardDocumentListIcon aria-hidden="true" className="h-4 w-4 shrink-0" />
           <span className={WORDS}>My orders</span>
+          {issueAlert && <><span data-testid="issue-dot" aria-hidden="true" className={DOT} /><span className="sr-only"> (new reply)</span></>}
         </a>
       )}
       {signedIn ? (
@@ -64,10 +70,14 @@ export function ShopperHeaderControls({ publicKey }: { publicKey: string }) {
             onClick={() => setOpen((o) => !o)}
             className={cn(CONTROL, 'pl-1.5 lg:pl-1.5')}
           >
-            <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-800 text-xs font-semibold text-white">{initial}</span>
+            <span aria-hidden="true" className="relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-800 text-xs font-semibold text-white">
+              {initial}
+              {/* Below lg My orders lives in the panel, so the dot shows here too; the panel link carries the words. */}
+              {issueAlert && <span data-testid="issue-dot" aria-hidden="true" className={cn(DOT, 'absolute -right-0.5 -top-0.5 ring-2 ring-white')} />}
+            </span>
             {/* The name read out is "Account: {full name}", which contains the short name shown. */}
             <span aria-hidden="true" className="hidden max-w-[8rem] truncate lg:inline">{shortName}</span>
-            <span className="sr-only">{`Account: ${label}`}</span>
+            <span className="sr-only">{issueAlert ? `Account: ${label}, new reply` : `Account: ${label}`}</span>
             <ChevronDownIcon aria-hidden="true" className={cn('h-4 w-4 shrink-0 text-slate-500 transition-transform motion-reduce:transition-none', open && 'rotate-180')} />
           </button>
           {open && (
@@ -76,6 +86,7 @@ export function ShopperHeaderControls({ publicKey }: { publicKey: string }) {
               <a href={`/store/${publicKey}/orders`} className="mt-3 flex items-center gap-2 rounded-md px-2 py-1.5 font-medium hover:bg-slate-100">
                 <ClipboardDocumentListIcon aria-hidden="true" className="h-4 w-4 shrink-0" />
                 My orders
+                {issueAlert && <><span data-testid="issue-dot" aria-hidden="true" className={DOT} /><span className="sr-only"> (new reply)</span></>}
               </a>
               {error && <p role="alert" className="mt-2 rounded-md border border-red-200 bg-red-50 px-2 py-1.5 text-xs font-medium text-red-700">{error}</p>}
               <Button type="button" variant="outline" className="mt-2 w-full gap-2 border-slate-300 bg-white font-medium text-slate-900 hover:bg-slate-100 hover:text-slate-900 disabled:text-slate-700 disabled:opacity-100" disabled={isSigningOut} aria-busy={isSigningOut || undefined} onClick={() => { void signOut(); }}>

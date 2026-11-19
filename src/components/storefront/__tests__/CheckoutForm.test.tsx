@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CheckoutForm } from '@/components/storefront/CheckoutForm';
 import { useCart } from '@/hooks/useCart';
@@ -295,4 +295,10 @@ describe('discount code', () => {
     expect(screen.queryByText('Discount (SUMMER10)')).not.toBeInTheDocument();
     expect(screen.getByText('Total: 40.00 XLM')).toBeInTheDocument();
   });
+});
+
+test('the order summary reassures that problems can be raised from the order page', () => {
+  setup();
+  render(<CheckoutForm publicKey="GABC" />);
+  expect(within(screen.getByRole('complementary', { name: 'Your order' })).getByText('Problems with an order? You can raise them from your order page.')).toBeInTheDocument();
 });

@@ -7,14 +7,18 @@ import { GoogleSignInButton } from '@/components/storefront/GoogleSignInButton';
 import { cn } from '@/lib/utils';
 import { useShopper } from '@/hooks/useShopper';
 import { useCart } from '@/hooks/useCart';
+import { useShopperIssueAlert } from '@/hooks/useShopperIssueAlert';
 
 // Fixed colours, like the Google button: the page's theme text colour can be light while these backgrounds are not.
+// A store reply or proposal waiting on the shopper: a dot for the eye; the words go in the link's name.
+const DOT = 'h-2 w-2 shrink-0 rounded-full bg-red-600';
 const LIGHT = 'border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900';
 
 // Sign in or out as a shopper on this store, with links to their orders and the cart. The name is Google's, shown as plain text.
 export function ShopperSignIn({ publicKey }: { publicKey: string }) {
   const { status, account, error, errorAction, isSigningIn, isSigningOut, signIn, signOut } = useShopper(publicKey);
   const cart = useCart();
+  const issueAlert = useShopperIssueAlert(publicKey, status === 'signedIn' && !!account);
   if (status === 'loading') return null;
   const label = account ? account.name ?? account.email : '';
   const initial = Array.from(label)[0]?.toUpperCase() ?? '';
@@ -25,6 +29,7 @@ export function ShopperSignIn({ publicKey }: { publicKey: string }) {
           <a href={`/store/${publicKey}/orders`} className={cn(buttonVariants({ variant: 'outline' }), LIGHT, 'gap-2 font-medium')}>
             <ClipboardDocumentListIcon aria-hidden="true" className="h-4 w-4" />
             My orders
+            {issueAlert && <><span data-testid="issue-dot" aria-hidden="true" className={DOT} /><span className="sr-only"> (new reply)</span></>}
           </a>
         )}
         {cart && (

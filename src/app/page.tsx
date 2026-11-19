@@ -31,6 +31,7 @@ import { StoreComponent, StoreDraft } from '@/types/store';
 import { useStoreLayout } from '@/hooks/useStoreLayout';
 import { useProducts } from '@/hooks/useProducts';
 import { useOrders } from '@/hooks/useOrders';
+import { useIssueCount } from '@/hooks/useIssueCount';
 import { useAutoSavePreference } from '@/hooks/useAutoSavePreference';
 import { SaveControls } from '@/components/builder/SaveControls';
 import { SidebarToggle } from '@/components/builder/SidebarToggle';
@@ -91,6 +92,8 @@ export default function Home() {
   // every PRODUCT_GRID and PRODUCT_ROW block on the canvas and the product row's settings, so the preview stays in sync.
   const productsHook = useProducts(hydrated && isConnected ? publicKey : null);
   const ordersHook = useOrders(hydrated && isConnected ? publicKey : null);
+  // Issues with something unread for the owner; the toolbar links to them only when there are some.
+  const unreadIssues = useIssueCount(hydrated && isConnected ? publicKey : null).unread;
   const contactCountHook = useContactSubmissionCount(hydrated && isConnected ? publicKey : null);
   const newsletterCountHook = useNewsletterSubscriberCount(hydrated && isConnected ? publicKey : null);
 
@@ -345,6 +348,11 @@ export default function Home() {
                         <Link href="/orders" title="Pending orders" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
                           Orders{!ordersHook.isLoading && ordersHook.pendingCount > 0 ? ` (${ordersHook.pendingCount})` : ''}
                         </Link>
+                        {unreadIssues > 0 && (
+                          <Link href="/orders?filter=issues" title="Issues with new messages" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+                            {`Issues (${unreadIssues})`}
+                          </Link>
+                        )}
                         <Link href="/discounts" className={buttonVariants({ variant: 'outline', size: 'sm' })}>Discounts</Link>
                         {publishPanel}
                       </div>
