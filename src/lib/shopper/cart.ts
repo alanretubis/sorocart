@@ -115,11 +115,16 @@ export async function setQuantity(owner: CartOwner, storeId: string, productId: 
   return getCartView(owner, storeId);
 }
 
-// Idempotent: the guest cart is deleted, so a second call finds nothing.
+// Idempotent: the guest cart is deleted, so a second call finds nothing. The delete comes first and claims the
+// guest cart: two reads at once (the header's and the page's, right after sign-in) both try to merge, and the
+// second waits on the first's delete, then deletes nothing and stops, instead of adding the items twice or
+// failing on the account cart's unique key.
 export async function mergeGuestCart(token: string, accountId: string, storeId: string): Promise<void> {
   await prisma.$transaction(async (tx) => {
     const guest = await tx.cart.findUnique({ where: { guestHash: tokenHash(token) }, include: { items: { orderBy: { id: 'asc' } } } });
     if (!guest || guest.storeId !== storeId) return;
+    const claimed = await tx.cart.deleteMany({ where: { id: guest.id } });
+    if (claimed.count !== 1) return;
     let mine = await tx.cart.findUnique({ where: { accountId }, include: { items: { orderBy: { id: 'asc' } } } });
     if (!mine) mine = await tx.cart.create({ data: { storeId, accountId }, include: { items: { orderBy: { id: 'asc' } } } });
     const products = await tx.product.findMany({ where: { storeId, id: { in: guest.items.map((i) => i.productId) } } });
@@ -132,7 +137,6 @@ export async function mergeGuestCart(token: string, accountId: string, storeId: 
       if (existing) await tx.cartItem.update({ where: { id: existing.id }, data: { quantity: next } });
       else { const row = await tx.cartItem.create({ data: { cartId: mine.id, productId: item.productId, quantity: next } }); mine.items.push(row); }
     }
-    await tx.cart.deleteMany({ where: { id: { in: [guest.id] } } });
     await tx.cart.update({ where: { id: mine.id }, data: { updatedAt: new Date() } });
   });
 }

@@ -120,6 +120,16 @@ describe('account cart and merge', () => {
     await mergeGuestCart(g.newGuestToken!, 'acc-1', 'st-a');
     expect((await getCartView(account(), 'st-a')).lines[0].quantity).toBe(5);
   });
+  test('a merge that finds the guest cart already claimed by a merge running at the same time adds nothing', async () => {
+    const g = await addToCart(guest(), 'st-a', 'p1', 2);
+    // The other merge read the same guest cart and deleted it first: this one's delete matches no row.
+    const realDelete = db.prisma.cart.deleteMany;
+    db.prisma.cart.deleteMany = async () => ({ count: 0 });
+    await mergeGuestCart(g.newGuestToken!, 'acc-1', 'st-a');
+    db.prisma.cart.deleteMany = realDelete;
+    expect(db.carts.filter((c) => c.accountId === 'acc-1')).toHaveLength(0);
+    expect(db.cartItems.filter((i) => i.productId === 'p1')).toHaveLength(1);
+  });
   test("merging never touches another guest's cart", async () => {
     const mine = await addToCart(guest(), 'st-a', 'p1', 1);
     const theirs = await addToCart(guest(), 'st-a', 'p2', 1);

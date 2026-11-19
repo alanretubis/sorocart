@@ -94,7 +94,8 @@ export async function changeOrderStatus(publicKey: string, number: number, actio
     const order = await tx.order.findFirst({ where: { number, store: { user: { publicKey } } }, include: { items: true } });
     if (!order) throw new ApiError(404, 'Order not found');
     const status: OrderStatusName = action === 'fulfill' ? 'FULFILLED' : 'CANCELLED';
-    const changed = await tx.order.updateMany({ where: { id: order.id, status: 'PENDING' }, data: { status } });
+    // statusChangedAt starts the 15-day window for raising an issue; it moves only with the status.
+    const changed = await tx.order.updateMany({ where: { id: order.id, status: 'PENDING' }, data: { status, statusChangedAt: new Date() } });
     if (changed.count !== 1) throw new ApiError(409, 'Only pending orders can be changed.');
     if (action === 'cancel') {
       for (const item of order.items) {

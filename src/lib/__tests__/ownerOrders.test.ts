@@ -121,14 +121,14 @@ describe('changeOrderStatus', () => {
   test('fulfil moves a pending order to FULFILLED and returns no stock', async () => {
     const view = await changeOrderStatus('OWNER', 1, 'fulfill');
     expect(prisma.order.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { number: 1, store: { user: { publicKey: 'OWNER' } } } }));
-    expect(prisma.order.updateMany).toHaveBeenCalledWith({ where: { id: 'o1', status: 'PENDING' }, data: { status: 'FULFILLED' } });
+    expect(prisma.order.updateMany).toHaveBeenCalledWith({ where: { id: 'o1', status: 'PENDING' }, data: { status: 'FULFILLED', statusChangedAt: expect.any(Date) } });
     expect(prisma.product.updateMany).not.toHaveBeenCalled();
     expect(prisma.discountCode.updateMany).not.toHaveBeenCalled();
     expect(view.status).toBe('FULFILLED');
   });
   test("cancel moves it to CANCELLED and increments each item's product stock, skipping a deleted product", async () => {
     const view = await changeOrderStatus('OWNER', 1, 'cancel');
-    expect(prisma.order.updateMany).toHaveBeenCalledWith({ where: { id: 'o1', status: 'PENDING' }, data: { status: 'CANCELLED' } });
+    expect(prisma.order.updateMany).toHaveBeenCalledWith({ where: { id: 'o1', status: 'PENDING' }, data: { status: 'CANCELLED', statusChangedAt: expect.any(Date) } });
     expect(prisma.product.updateMany).toHaveBeenCalledTimes(1);
     expect(prisma.product.updateMany).toHaveBeenCalledWith({ where: { id: 'p1', storeId: 'st' }, data: { inventory: { increment: 2 } } });
     expect(view.status).toBe('CANCELLED');
@@ -143,6 +143,22 @@ describe('changeOrderStatus', () => {
     (prisma.order.updateMany as jest.Mock).mockResolvedValue({ count: 0 });
     await expect(changeOrderStatus('OWNER', 1, 'cancel')).rejects.toMatchObject({ status: 409 });
     expect(prisma.product.updateMany).not.toHaveBeenCalled();
+  });
+  test.each([['fulfill' as const], ['cancel' as const]])('%s sets statusChangedAt to now in the same conditional update as the status', async (action) => {
+    jest.useFakeTimers({ now: new Date('2026-11-19T12:00:00Z') });
+    try {
+      await changeOrderStatus('OWNER', 1, action);
+    } finally { jest.useRealTimers(); }
+    expect(prisma.order.updateMany).toHaveBeenCalledTimes(1);
+    expect((prisma.order.updateMany as jest.Mock).mock.calls[0][0]).toEqual({
+      where: { id: 'o1', status: 'PENDING' }, data: { status: action === 'fulfill' ? 'FULFILLED' : 'CANCELLED', statusChangedAt: new Date('2026-11-19T12:00:00Z') },
+    });
+  });
+  test('a refused (409) change writes statusChangedAt only through the conditional update that matched nothing', async () => {
+    (prisma.order.updateMany as jest.Mock).mockResolvedValue({ count: 0 });
+    await expect(changeOrderStatus('OWNER', 1, 'fulfill')).rejects.toMatchObject({ status: 409 });
+    expect(prisma.order.updateMany).toHaveBeenCalledTimes(1);
+    expect((prisma.order.updateMany as jest.Mock).mock.calls[0][0].where).toEqual({ id: 'o1', status: 'PENDING' });
   });
   test("an unknown number or another owner's order is a 404 and changes nothing", async () => {
     (prisma.order.findFirst as jest.Mock).mockResolvedValue(null);
