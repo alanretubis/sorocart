@@ -117,6 +117,30 @@ export async function closeLapsedIssues(where: { storeId: string; accountId?: st
   await prisma.$transaction((tx) => closeLapsedIn(tx, where, now));
 }
 
+const NON_CLOSED = ['OPEN', 'PROPOSED'] as const;
+
+// A PROPOSED issue past its autoCloseAt is already closed as far as a count or alert is concerned. It is only computed
+// here, never saved: the polls and counts must not write.
+const notLapsed = (now: Date): Prisma.OrderIssueWhereInput => ({ NOT: { status: 'PROPOSED', autoCloseAt: { lte: now } } });
+
+// True when the shopper has something to look at in this store: a store reply they have not read, or a resolution to answer.
+export async function shopperIssueAlert(accountId: string, storeId: string, now: Date): Promise<boolean> {
+  const n = await prisma.orderIssue.count({
+    where: { accountId, storeId, status: { in: [...NON_CLOSED] }, ...notLapsed(now), OR: [{ shopperUnread: true }, { status: 'PROPOSED' }] },
+  });
+  return n > 0;
+}
+
+// The owner's issue numbers: `open` are non-closed issues, `unread` those with a shopper message the owner has not read.
+export async function ownerIssueCounts(publicKey: string, now: Date): Promise<{ unread: number; open: number }> {
+  const where: Prisma.OrderIssueWhereInput = { store: { user: { publicKey } }, status: { in: [...NON_CLOSED] }, ...notLapsed(now) };
+  const [open, unread] = await Promise.all([
+    prisma.orderIssue.count({ where }),
+    prisma.orderIssue.count({ where: { ...where, ownerUnread: true } }),
+  ]);
+  return { unread, open };
+}
+
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
 function messageView(m: MessageRow): IssueMessageView {

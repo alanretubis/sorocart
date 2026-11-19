@@ -10,7 +10,7 @@ jest.mock('@/components/map/LocationMap', () => ({ LocationMap: ({ point, label 
 const order = (number: number, status: OwnerOrderView['status'] = 'PENDING', over: Partial<OwnerOrderView> = {}): OwnerOrderView => ({
   number, status, createdAt: '2026-11-17T01:00:00.000Z', assetCode: 'XLM', total: '5.00', subtotal: '5.00', discount: null, name: `Shopper ${number}`, email: `s${number}@example.com`,
   phone: '+63 917 123 4567', address: '12 Mango St\nCebu City', location: null, extraTxHashes: [],
-  payable: false, paymentStatus: 'UNPAID', paidAt: null, paidTxHash: null, items: [{ name: 'Mug', quantity: 2, unitPrice: '2.50', lineTotal: '5.00' }], ...over,
+  payable: false, paymentStatus: 'UNPAID', paidAt: null, paidTxHash: null, issue: null, items: [{ name: 'Mug', quantity: 2, unitPrice: '2.50', lineTotal: '5.00' }], ...over,
 });
 const setup = (orders: OwnerOrderView[], over: Record<string, unknown> = {}) => {
   const props = { orders, isLoading: false, truncated: false, onFulfill: jest.fn().mockResolvedValue(undefined), onCancel: jest.fn().mockResolvedValue(undefined), ...over };

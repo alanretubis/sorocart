@@ -1,6 +1,6 @@
 /** @jest-environment node */
 import {
-  ISSUE_CHANGED, closeLapsedIssues, openIssue, ownerMessage, proposeResolution, readOwnerIssues, readShopperIssues, shopperAnswer, shopperMessage,
+  ISSUE_CHANGED, closeLapsedIssues, openIssue, ownerIssueCounts, ownerMessage, proposeResolution, readOwnerIssues, readShopperIssues, shopperAnswer, shopperIssueAlert, shopperMessage,
 } from '@/lib/issues/store';
 import { MESSAGES } from '@/lib/issues/rules';
 import { createFakeIssueDb, type FakeIssueDb } from './fakeIssueDb';
@@ -412,5 +412,59 @@ describe('reads', () => {
     await rejects(readShopperIssues({ ...shopper, accountId: 'acc-2' }, now, { save: true }), 404, 'Order not found');
     await rejects(readOwnerIssues({ publicKey: 'GB', number: 1 }, now, { save: true }), 404, 'Order not found');
     expect(db.issues[0]).toMatchObject({ shopperUnread: true, ownerUnread: true });
+  });
+});
+
+describe('issue counts and the shopper alert', () => {
+  const proposed = (over: Record<string, unknown> = {}) => db.addIssue(order, { status: 'PROPOSED', outcome: 'REFUNDED', proposedAt: at(-DAY), autoCloseAt: at(6 * DAY), ...over });
+  const other = () => db.addOrder({ number: 2 });
+
+  test('an unread OPEN issue counts as unread and open; an unread CLOSED one counts as neither', async () => {
+    db.addIssue(order, { ownerUnread: true });
+    db.addIssue(other(), { status: 'CLOSED', closeReason: 'CONFIRMED', ownerUnread: true });
+    expect(await ownerIssueCounts('GA', now)).toEqual({ unread: 1, open: 1 });
+  });
+
+  test('open counts non-closed issues, read or not; unread only the unread ones', async () => {
+    db.addIssue(order);
+    db.addIssue(other(), { ownerUnread: true });
+    expect(await ownerIssueCounts('GA', now)).toEqual({ unread: 1, open: 2 });
+  });
+
+  test("another store's issues and a shopper-unread flag do not count for the owner", async () => {
+    db.addIssue(db.addOrder({ number: 3, storeId: 'st-b' }), { ownerUnread: true });
+    db.addIssue(order, { shopperUnread: true });
+    expect(await ownerIssueCounts('GA', now)).toEqual({ unread: 0, open: 1 });
+    expect(await ownerIssueCounts('GB', now)).toEqual({ unread: 1, open: 1 });
+  });
+
+  test('a lapsed PROPOSED issue is not counted in open or unread, and is not saved', async () => {
+    const iss = proposed({ autoCloseAt: at(-1000), ownerUnread: true });
+    expect(await ownerIssueCounts('GA', now)).toEqual({ unread: 0, open: 0 });
+    expect(iss).toMatchObject({ status: 'PROPOSED', closeReason: null, closedAt: null });
+    expect(db.messages).toHaveLength(0);
+  });
+
+  test('a PROPOSED issue that has not lapsed yet counts', async () => {
+    proposed({ ownerUnread: true });
+    expect(await ownerIssueCounts('GA', now)).toEqual({ unread: 1, open: 1 });
+  });
+
+  test('the alert is true for an unread OPEN issue (shopper flag) and for a live PROPOSED one', async () => {
+    db.addIssue(order, { shopperUnread: true });
+    expect(await shopperIssueAlert('acc-1', 'st-a', now)).toBe(true);
+    db.issues.length = 0;
+    proposed();
+    expect(await shopperIssueAlert('acc-1', 'st-a', now)).toBe(true);
+  });
+
+  test('the alert is false for a read OPEN issue, an unread CLOSED one, a lapsed proposal, and another account or store', async () => {
+    db.addIssue(order);
+    db.addIssue(other(), { status: 'CLOSED', closeReason: 'WITHDRAWN', shopperUnread: true });
+    db.addIssue(db.addOrder({ number: 3 }), { status: 'PROPOSED', autoCloseAt: at(-1000), shopperUnread: true });
+    db.addIssue(db.addOrder({ number: 4, accountId: 'acc-2' }), { shopperUnread: true });
+    db.addIssue(db.addOrder({ number: 5, storeId: 'st-b' }), { shopperUnread: true });
+    expect(await shopperIssueAlert('acc-1', 'st-a', now)).toBe(false);
+    expect(issue(db.issues[2].id)).toMatchObject({ status: 'PROPOSED' });
   });
 });

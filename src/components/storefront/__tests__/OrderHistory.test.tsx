@@ -10,7 +10,7 @@ const shopper = (over: Record<string, unknown> = {}) =>
 const json = (status: number, body: unknown) => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) } as Response);
 const order = (over: Partial<OrderSummary> = {}): OrderSummary => ({
   number: 12, createdAt: '2026-11-18T01:00:00.000Z', status: 'PENDING', paymentStatus: 'UNPAID', payable: true, assetCode: 'XLM', total: '36.50',
-  items: [{ name: 'Mango jam', quantity: 2 }, { name: 'Bread', quantity: 1 }], paidTwice: false, ...over,
+  items: [{ name: 'Mango jam', quantity: 2 }, { name: 'Bread', quantity: 1 }], paidTwice: false, issueBadge: null, ...over,
 });
 const four = [
   order(),

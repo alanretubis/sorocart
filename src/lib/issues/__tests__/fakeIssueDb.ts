@@ -29,15 +29,23 @@ export function createFakeIssueDb() {
   const time = (v: unknown) => (v instanceof Date ? v.getTime() : NaN);
 
   // The subset of Prisma's where clause the store uses on issues.
-  const issueMatches = (i: Row, where: Row = {}) => {
+  const KNOWN = new Set(['id', 'orderId', 'storeId', 'accountId', 'status', 'autoCloseAt', 'shopperUnread', 'ownerUnread', 'store', 'NOT', 'OR']);
+  const issueMatches = (i: Row, where: Row = {}): boolean => {
+    // A condition the fake does not honour would let a test pass while asserting nothing, so refuse it.
+    for (const k of Object.keys(where)) if (!KNOWN.has(k)) throw new Error(`fake issue db: unsupported where key ${k}`);
     if (where.id !== undefined && i.id !== where.id) return false;
     if (where.orderId !== undefined && i.orderId !== where.orderId) return false;
     if (where.storeId !== undefined && i.storeId !== where.storeId) return false;
     if (where.accountId !== undefined && i.accountId !== where.accountId) return false;
+    if (where.shopperUnread !== undefined && i.shopperUnread !== where.shopperUnread) return false;
+    if (where.ownerUnread !== undefined && i.ownerUnread !== where.ownerUnread) return false;
     if (typeof where.status === 'string' && i.status !== where.status) return false;
     if (where.status?.not !== undefined && i.status === where.status.not) return false;
     if (where.status?.in !== undefined && !where.status.in.includes(i.status)) return false;
     if (where.autoCloseAt?.lte !== undefined && !(i.autoCloseAt && time(i.autoCloseAt) <= time(where.autoCloseAt.lte))) return false;
+    if (where.store && stores.find((s) => s.id === i.storeId)?.publicKey !== where.store.user.publicKey) return false;
+    if (where.NOT && issueMatches(i, where.NOT)) return false;
+    if (where.OR && !where.OR.some((w: Row) => issueMatches(i, w))) return false;
     return true;
   };
   const sortBy = (rows: Row[], orderBy: Row | Row[] | undefined) => {
@@ -105,6 +113,10 @@ export function createFakeIssueDb() {
       findMany: async (args: Row) => {
         calls.push(args.include?.messages ? 'issue-read' : 'issue-list');
         return sortBy(issues.filter((i) => issueMatches(i, args.where)), args.orderBy).map((i) => shape(i, args));
+      },
+      count: async ({ where }: Row) => {
+        calls.push('issue-count');
+        return issues.filter((i) => issueMatches(i, where)).length;
       },
       create: async ({ data }: Row) => {
         calls.push('issue-create');

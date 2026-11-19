@@ -115,7 +115,7 @@ test("another owner sees no orders and cannot fulfil or cancel this store's orde
   await withOwner({ playwright, baseURL: requireBaseUrl(baseURL) }, async (other) => {
     const list = await other.api.request.get('/api/store/orders');
     expect(list.status()).toBe(200);
-    expect(await list.json()).toEqual({ orders: [], pendingCount: 0, truncated: false });
+    expect(await list.json()).toEqual({ orders: [], pendingCount: 0, truncated: false, issueCount: 0, unreadIssueCount: 0 });
     expect((await other.api.request.patch('/api/store/orders/1', { data: { action: 'cancel' } })).status()).toBe(404);
     expect((await other.api.request.patch('/api/store/orders/1', { data: { action: 'fulfill' } })).status()).toBe(404);
   });
