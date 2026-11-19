@@ -130,3 +130,19 @@ describe('itemSummary', () => {
     expect(itemSummary([{ name: 'A', quantity: 2 }, { name: 'B', quantity: 1 }, { name: 'C', quantity: 1 }, { name: 'D', quantity: 3 }])).toBe('2 × A, 1 × B and 2 more');
   });
 });
+
+test('an issue badge shows on its own row, and rows without one show none', async () => {
+  fetchMock.mockImplementationOnce(() => json(200, { orders: [
+    order({ number: 12, issueBadge: 'Issue open' }),
+    order({ number: 9, issueBadge: 'Issue · new reply' }),
+    order({ number: 7, issueBadge: 'Issue · awaiting your answer' }),
+    order({ number: 5 }),
+  ], truncated: false }));
+  render(<OrderHistory publicKey="GABC" />);
+  await screen.findByRole('list', { name: 'Your orders' });
+  const items = rows();
+  expect(within(items[0]).getByText('Issue open')).toBeInTheDocument();
+  expect(within(items[1]).getByText('Issue · new reply')).toBeInTheDocument();
+  expect(within(items[2]).getByText('Issue · awaiting your answer')).toBeInTheDocument();
+  expect(items[3]).not.toHaveTextContent('Issue');
+});

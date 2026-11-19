@@ -6,6 +6,7 @@ import { shopperCard } from '@/components/storefront/CartPanel';
 import { PaymentPanel } from '@/components/storefront/PaymentPanel';
 import { GoogleSignInButton } from '@/components/storefront/GoogleSignInButton';
 import { OrderProgress } from '@/components/storefront/OrderProgress';
+import { OrderIssuePanel } from '@/components/storefront/OrderIssuePanel';
 import { LocationMap } from '@/components/map/LocationMap';
 import type { OrderView } from '@/lib/shopper/checkout';
 import type { OrderPaymentView } from '@/lib/shopper/orderPayment';
@@ -90,6 +91,9 @@ export function OrderConfirmation({ publicKey, number }: { publicKey: string; nu
             {order.location && <div className="mt-3"><LocationMap point={order.location} label="Delivery location" /></div>}
           </section>
         </div>
+      </div>
+      <div className="mt-4">
+        <OrderIssuePanel publicKey={publicKey} number={String(order.number)} />
       </div>
       <a href={base} className="mt-4 inline-block underline">Back to the store</a>
     </section>

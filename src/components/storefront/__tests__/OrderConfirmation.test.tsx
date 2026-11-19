@@ -15,6 +15,7 @@ jest.mock('@/components/storefront/PaymentPanel', () => ({
     </div>
   ),
 }));
+jest.mock('@/components/storefront/OrderIssuePanel', () => ({ OrderIssuePanel: ({ publicKey, number }: { publicKey: string; number: string }) => <section aria-label="Issue panel">{`Issues for ${publicKey} #${number}`}</section> }));
 jest.mock('@/components/map/LocationMap', () => ({ LocationMap: ({ point, label }: { point: { lat: number; lng: number }; label: string }) => <div>{`${label}: ${point.lat},${point.lng}`}</div> }));
 const shopper = (over: Record<string, unknown> = {}) => (useShopper as jest.Mock).mockReturnValue({ status: 'signedIn', account: { name: 'Ann', email: 'a@b.co' }, error: null, signIn: jest.fn(), signOut: jest.fn(), ...over });
 const json = (status: number, body: unknown) => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) } as Response);
@@ -120,4 +121,15 @@ test('an order without a discount shows only the total', async () => {
   expect(items).toHaveTextContent('Total: 5.00 XLM');
   expect(items).not.toHaveTextContent('Subtotal');
   expect(items).not.toHaveTextContent('Discount');
+});
+
+test('the issue panel sits after the Items and Delivery cards, before Back to the store', async () => {
+  fetchMock.mockImplementationOnce(() => json(200, { order: order() }));
+  render(<OrderConfirmation publicKey="GABC" number="3" />);
+  const panel = await screen.findByRole('region', { name: 'Issue panel' });
+  expect(panel).toHaveTextContent('Issues for GABC #3');
+  const delivery = screen.getByRole('region', { name: 'Delivery' });
+  const back = screen.getByRole('link', { name: 'Back to the store' });
+  expect(delivery.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(panel.compareDocumentPosition(back) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });

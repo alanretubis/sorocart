@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ShopperHeaderControls } from '@/components/storefront/ShopperHeaderControls';
 import { useShopper } from '@/hooks/useShopper';
@@ -6,7 +6,13 @@ import { useCart } from '@/hooks/useCart';
 
 jest.mock('@/hooks/useShopper');
 jest.mock('@/hooks/useCart');
-beforeEach(() => { (useCart as jest.Mock).mockReturnValue({ itemCount: 2 }); });
+const json = (status: number, body: unknown) => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) } as Response);
+let fetchMock: jest.Mock;
+beforeEach(() => {
+  (useCart as jest.Mock).mockReturnValue({ itemCount: 2 });
+  fetchMock = jest.fn(() => json(200, { alert: false }));
+  global.fetch = fetchMock;
+});
 const hook = (over: Partial<ReturnType<typeof useShopper>> = {}) =>
   (useShopper as jest.Mock).mockReturnValue({ status: 'signedOut', account: null, error: null, errorAction: null, isSigningIn: false, isSigningOut: false, signIn: jest.fn(), signOut: jest.fn(), ...over });
 const signedIn = (over: Partial<ReturnType<typeof useShopper>> = {}) => hook({ status: 'signedIn', account: { name: 'Alexandra Shopper', email: 'alex@example.com' }, ...over });
@@ -115,4 +121,48 @@ test('while signing out the button is busy and says so', async () => {
   render(<ShopperHeaderControls publicKey="GABC" />);
   await userEvent.click(screen.getByRole('button', { name: 'Account: Alexandra Shopper' }));
   expect(screen.getByRole('button', { name: 'Signing out…' })).toBeDisabled();
+});
+
+test('when a store reply needs a look, My orders and the panel link show a dot and say so', async () => {
+  fetchMock.mockImplementation(() => json(200, { alert: true }));
+  signedIn();
+  render(<ShopperHeaderControls publicKey="GABC" />);
+  const link = await screen.findByRole('link', { name: 'My orders (new reply)' });
+  expect(fetchMock).toHaveBeenCalledWith('/api/shopper/issues?store=GABC');
+  expect(link.querySelector('[data-testid="issue-dot"]')).toHaveAttribute('aria-hidden', 'true');
+  const account = screen.getByRole('button', { name: 'Account: Alexandra Shopper' });
+  expect(account.querySelector('[data-testid="issue-dot"]')).toHaveAttribute('aria-hidden', 'true');
+  await userEvent.click(account);
+  const panel = document.getElementById(account.getAttribute('aria-controls')!)!;
+  const panelLink = within(panel).getByRole('link', { name: 'My orders (new reply)' });
+  expect(panelLink.querySelector('[data-testid="issue-dot"]')).toHaveAttribute('aria-hidden', 'true');
+});
+
+test('with nothing new, My orders is plain and has no dot', async () => {
+  signedIn();
+  const { container } = render(<ShopperHeaderControls publicKey="GABC" />);
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/shopper/issues?store=GABC'));
+  expect(screen.getByRole('link', { name: 'My orders' })).toBeInTheDocument();
+  expect(container.querySelector('[data-testid="issue-dot"]')).toBeNull();
+});
+
+test('signed out it never asks about issues; a failed check shows no dot', async () => {
+  hook();
+  const { unmount } = render(<ShopperHeaderControls publicKey="GABC" />);
+  expect(fetchMock).not.toHaveBeenCalled();
+  unmount();
+  fetchMock.mockImplementation(() => Promise.reject(new Error('offline')));
+  signedIn();
+  const { container } = render(<ShopperHeaderControls publicKey="GABC" />);
+  await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+  expect(container.querySelector('[data-testid="issue-dot"]')).toBeNull();
+});
+
+test('the check runs again on window focus and picks up a new reply', async () => {
+  signedIn();
+  render(<ShopperHeaderControls publicKey="GABC" />);
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  fetchMock.mockImplementation(() => json(200, { alert: true }));
+  act(() => { window.dispatchEvent(new Event('focus')); });
+  expect(await screen.findByRole('link', { name: 'My orders (new reply)' })).toBeInTheDocument();
 });
