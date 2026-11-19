@@ -79,7 +79,7 @@ export async function listOwnerOrders(publicKey: string): Promise<{ orders: Owne
       where: { storeId: store.id },
       orderBy: [{ createdAt: 'desc' }, { number: 'desc' }],
       take: MAX_OWNER_ORDERS + 1,
-      include: { items: true },
+      include: { items: { orderBy: { id: 'asc' } } },
     }),
     prisma.order.count({ where: { storeId: store.id, status: 'PENDING' } }),
   ]);

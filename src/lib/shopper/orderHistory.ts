@@ -20,7 +20,7 @@ export async function listShopperOrders(accountId: string, storeId: string): Pro
     take: MAX_SHOPPER_ORDERS + 1,
     select: {
       number: true, createdAt: true, status: true, paymentStatus: true, assetCode: true, total: true, paymentMemo: true, extraTxHashes: true,
-      items: { select: { name: true, quantity: true } },
+      items: { select: { name: true, quantity: true }, orderBy: { id: 'asc' } },
     },
   });
   return {
