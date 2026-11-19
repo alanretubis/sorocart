@@ -39,7 +39,7 @@ jest.mock('@/hooks/useProducts', () => ({
   useProducts: () => mockProducts,
 }));
 // What useOrders returns, and the wallet it was asked about.
-const noOrders: UseOrdersResult = { orders: [], pendingCount: 0, truncated: false, isLoading: false, error: null, fulfill: jest.fn(), cancel: jest.fn() };
+const noOrders: UseOrdersResult = { orders: [], pendingCount: 0, truncated: false, issueCount: 0, unreadIssueCount: 0, isLoading: false, error: null, fulfill: jest.fn(), cancel: jest.fn(), markIssueRead: jest.fn() };
 let mockOrders: UseOrdersResult = noOrders;
 const mockUseOrders = jest.fn();
 jest.mock('@/hooks/useOrders', () => ({
@@ -47,6 +47,12 @@ jest.mock('@/hooks/useOrders', () => ({
 }));
 jest.mock('@/hooks/useContactSubmissionCount', () => ({
   useContactSubmissionCount: () => ({ count: 0, isLoading: false }),
+}));
+// What useIssueCount returns, and the wallet it was asked about.
+let mockIssueCount = { unread: 0, open: 0 };
+const mockUseIssueCount = jest.fn();
+jest.mock('@/hooks/useIssueCount', () => ({
+  useIssueCount: (key: string | null) => { mockUseIssueCount(key); return mockIssueCount; },
 }));
 jest.mock('@/hooks/useNewsletterSubscriberCount', () => ({
   useNewsletterSubscriberCount: () => ({ count: 0, isLoading: false }),
@@ -287,6 +293,29 @@ describe('the Orders link in the toolbar', () => {
     render(<Home />);
     await row();
     expect(mockUseOrders).toHaveBeenLastCalledWith(KEY);
+  });
+});
+
+describe('the Issues link in the toolbar', () => {
+  const row = async () => (await screen.findByRole('heading', { name: 'Editing: Home' })).parentElement!;
+  afterEach(() => { mockIssueCount = { unread: 0, open: 0 }; });
+  test('shows the unread count right after Orders and opens the Issues filter', async () => {
+    mockIssueCount = { unread: 2, open: 3 };
+    layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)] });
+    render(<Home />);
+    const r = await row();
+    const link = within(r).getByRole('link', { name: 'Issues (2)' });
+    expect(link).toHaveAttribute('href', '/orders?filter=issues');
+    const links = within(r).getAllByRole('link');
+    expect(links[links.indexOf(within(r).getByRole('link', { name: /^Orders/ })) + 1]).toBe(link);
+    expect(mockUseIssueCount).toHaveBeenLastCalledWith(KEY);
+  });
+  test('is not shown when nothing is unread', async () => {
+    mockIssueCount = { unread: 0, open: 3 };
+    layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)] });
+    render(<Home />);
+    await row();
+    expect(screen.queryByRole('link', { name: /^Issues/ })).not.toBeInTheDocument();
   });
 });
 

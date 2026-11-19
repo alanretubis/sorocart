@@ -94,3 +94,27 @@ test("a change that finishes after the wallet changed does not touch the new wal
   expect(result.current.orders.map((o) => [o.number, o.status])).toEqual([[7, 'PENDING']]);
   expect(result.current.pendingCount).toBe(1);
 });
+
+test('carries the issue counts, 0 when missing', async () => {
+  fetchMock.mockImplementationOnce(() => json(200, { orders: [order(1)], pendingCount: 1, truncated: false, issueCount: 3, unreadIssueCount: 2 }));
+  const { result } = renderHook(() => useOrders('A'));
+  await waitFor(() => expect(result.current.orders).toHaveLength(1));
+  expect(result.current).toMatchObject({ issueCount: 3, unreadIssueCount: 2 });
+  fetchMock.mockImplementationOnce(() => json(200, { orders: [order(1)], pendingCount: 1, truncated: false }));
+  const other = renderHook(() => useOrders('B'));
+  await waitFor(() => expect(other.result.current.orders).toHaveLength(1));
+  expect(other.result.current).toMatchObject({ issueCount: 0, unreadIssueCount: 0 });
+});
+
+test('markIssueRead clears that order\'s unread flag and lowers the unread count once', async () => {
+  const unread = { ...order(2), issue: { status: 'OPEN' as const, closeReason: null, reason: 'REFUND' as const, unread: true } };
+  fetchMock.mockImplementationOnce(() => json(200, { orders: [unread, order(1)], pendingCount: 2, truncated: false, issueCount: 1, unreadIssueCount: 1 }));
+  const { result } = renderHook(() => useOrders('A'));
+  await waitFor(() => expect(result.current.orders).toHaveLength(2));
+  act(() => { result.current.markIssueRead(2); });
+  expect(result.current.orders[0].issue).toMatchObject({ status: 'OPEN', unread: false });
+  expect(result.current.unreadIssueCount).toBe(0);
+  act(() => { result.current.markIssueRead(2); });
+  expect(result.current.unreadIssueCount).toBe(0);
+  expect(result.current.orders[1].issue).toBeNull();
+});

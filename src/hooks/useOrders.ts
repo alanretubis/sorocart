@@ -1,14 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { OwnerOrderView } from '@/lib/ownerOrders';
 
 export interface UseOrdersResult {
   orders: OwnerOrderView[];
   pendingCount: number;
   truncated: boolean;
+  // Orders with a non-closed issue, and those with something unread for the owner.
+  issueCount: number;
+  unreadIssueCount: number;
   isLoading: boolean;
   error: string | null;
   fulfill: (number: number) => Promise<void>;
   cancel: (number: number) => Promise<void>;
+  // The owner opened that order's issue thread (the server marked it read): clear its marker here too.
+  markIssueRead: (number: number) => void;
 }
 
 // The signed-in owner's orders. Call this ONCE per page and pass the result down, like useProducts.
@@ -20,12 +25,14 @@ export function useOrders(publicKey: string | null): UseOrdersResult {
   ordersRef.current = orders;
   const [pendingCount, setPendingCount] = useState(0);
   const [truncated, setTruncated] = useState(false);
+  const [issueCount, setIssueCount] = useState(0);
+  const [unreadIssueCount, setUnreadIssueCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     // This hook outlives wallet switches, so the previous wallet's orders go at once.
-    setOrders([]); setPendingCount(0); setTruncated(false); setError(null);
+    setOrders([]); setPendingCount(0); setTruncated(false); setIssueCount(0); setUnreadIssueCount(0); setError(null);
     if (!publicKey) { setIsLoading(false); return; }
     let cancelled = false;
     setIsLoading(true);
@@ -39,6 +46,8 @@ export function useOrders(publicKey: string | null): UseOrdersResult {
         setOrders(data.orders);
         setPendingCount(typeof data.pendingCount === 'number' ? data.pendingCount : 0);
         setTruncated(data.truncated === true);
+        setIssueCount(typeof data.issueCount === 'number' ? data.issueCount : 0);
+        setUnreadIssueCount(typeof data.unreadIssueCount === 'number' ? data.unreadIssueCount : 0);
       } catch {
         if (!cancelled) setError("Couldn't load your orders.");
       } finally {
@@ -69,5 +78,18 @@ export function useOrders(publicKey: string | null): UseOrdersResult {
     setOrders((prev) => prev.map((o) => (o.number === number ? data.order : o)));
   };
 
-  return { orders, pendingCount, truncated, isLoading, error, fulfill: (n) => change(n, 'fulfill'), cancel: (n) => change(n, 'cancel') };
+  const markIssueRead = useCallback((number: number) => {
+    const before = ordersRef.current.find((o) => o.number === number)?.issue;
+    if (!before?.unread) return;
+    // The unread count covers only non-closed issues.
+    if (before.status !== 'CLOSED') setUnreadIssueCount((n) => Math.max(0, n - 1));
+    const read = { ...before, unread: false };
+    ordersRef.current = ordersRef.current.map((o) => (o.number === number ? { ...o, issue: read } : o));
+    setOrders((prev) => prev.map((o) => (o.number === number && o.issue ? { ...o, issue: { ...o.issue, unread: false } } : o)));
+  }, []);
+
+  return {
+    orders, pendingCount, truncated, issueCount, unreadIssueCount, isLoading, error,
+    fulfill: (n) => change(n, 'fulfill'), cancel: (n) => change(n, 'cancel'), markIssueRead,
+  };
 }

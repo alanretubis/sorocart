@@ -33,8 +33,9 @@ jest.mock('@/hooks/useStellarWallet', () => ({
   useStellarWallet: () => ({ connectFreighter: jest.fn(), handleDisconnect: mockDisconnect, isLoading: false, error: null, sessionReady: true, needsVerification: false }),
 }));
 jest.mock('@/hooks/useOrders', () => ({
-  useOrders: () => ({ orders: [], pendingCount: 0, truncated: false, isLoading: false, error: null, fulfill: jest.fn(), cancel: jest.fn() }),
+  useOrders: () => ({ orders: [], pendingCount: 0, truncated: false, issueCount: 0, unreadIssueCount: 0, isLoading: false, error: null, fulfill: jest.fn(), cancel: jest.fn(), markIssueRead: jest.fn() }),
 }));
+jest.mock('@/hooks/useIssueCount', () => ({ useIssueCount: () => ({ unread: 0, open: 0 }) }));
 jest.mock('@/hooks/useProducts', () => ({
   useProducts: () => ({ products: [], isLoading: false, addProduct: jest.fn(), removeProduct: jest.fn() }),
 }));
