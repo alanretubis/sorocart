@@ -130,7 +130,7 @@ test('when a store reply needs a look, My orders and the panel link show a dot a
   const link = await screen.findByRole('link', { name: 'My orders (new reply)' });
   expect(fetchMock).toHaveBeenCalledWith('/api/shopper/issues?store=GABC');
   expect(link.querySelector('[data-testid="issue-dot"]')).toHaveAttribute('aria-hidden', 'true');
-  const account = screen.getByRole('button', { name: 'Account: Alexandra Shopper' });
+  const account = screen.getByRole('button', { name: 'Account: Alexandra Shopper, new reply' });
   expect(account.querySelector('[data-testid="issue-dot"]')).toHaveAttribute('aria-hidden', 'true');
   await userEvent.click(account);
   const panel = document.getElementById(account.getAttribute('aria-controls')!)!;

@@ -360,3 +360,21 @@ test('the order page with an open and a proposed issue, and the Issues list, hav
     await scan(page, 'main', 'owner issues list');
   } finally { await placed.close(); }
 });
+
+test('a store with a sidebar navigation still shows the new-reply dot on My orders', async ({ owner, browser, baseURL }, testInfo) => {
+  test.setTimeout(120_000);
+  const { api, publicKey } = owner;
+  // With a sidebar the shopper's controls sit at the top of the page content, not in a header.
+  const mug = await api.addProduct(MUG);
+  await api.saveDraft({ components: ordered([productGrid()]), navigation: { style: 'sidebar', brand: 'Side shop', links: [] } });
+  await api.publish();
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1);
+  try {
+    const shopper = placed.page;
+    await openIssueByRequest(shopper, publicKey, placed.number);
+    const reply = await api.request.post(`/api/store/orders/${placed.number}/issue/messages`, { data: { body: 'Looking into it.' } });
+    expect(reply.status(), await reply.text()).toBe(200);
+    await shopper.goto(`/store/${publicKey}`);
+    await expect(shopperGroup(shopper).getByRole('link', { name: 'My orders (new reply)' })).toBeVisible();
+  } finally { await placed.close(); }
+});

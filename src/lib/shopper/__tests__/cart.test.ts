@@ -124,9 +124,12 @@ describe('account cart and merge', () => {
     const g = await addToCart(guest(), 'st-a', 'p1', 2);
     // The other merge read the same guest cart and deleted it first: this one's delete matches no row.
     const realDelete = db.prisma.cart.deleteMany;
-    db.prisma.cart.deleteMany = async () => ({ count: 0 });
-    await mergeGuestCart(g.newGuestToken!, 'acc-1', 'st-a');
-    db.prisma.cart.deleteMany = realDelete;
+    try {
+      db.prisma.cart.deleteMany = async () => ({ count: 0 });
+      await mergeGuestCart(g.newGuestToken!, 'acc-1', 'st-a');
+    } finally {
+      db.prisma.cart.deleteMany = realDelete;
+    }
     expect(db.carts.filter((c) => c.accountId === 'acc-1')).toHaveLength(0);
     expect(db.cartItems.filter((i) => i.productId === 'p1')).toHaveLength(1);
   });

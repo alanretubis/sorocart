@@ -52,7 +52,7 @@ Phase 16 (`feature/order-issues` with `feature/owner-issue-inbox`). Design: [ord
 - **On the order page**, after the Items and Delivery cards, **Problem with this order?** offers **Report a problem**: choose **What went wrong?** (Didn't arrive, Wrong or damaged item, Payment problem, Refund, Something else), write a **Message** and **Send**. The section then reads **Problem: {Reason} · {Status}** with the conversation oldest first (the shopper is "You", the store "Store", each with a date and time), a message box with **Send**, and **Withdraw issue** (asks "Withdraw this issue?" with **Keep issue** / **Withdraw issue**). Statuses: Open, Marked resolved, Resolved, Closed, unconfirmed, Withdrawn.
 - When the store marks it resolved, the shopper sees "The store marked this resolved: {Outcome}" (Refunded, Replaced or re-sent, Explained, no change, Other) with **That fixed it** (closes it as Resolved) and **Not fixed** (reopens it). Writing a message meanwhile does not answer: it stays Marked resolved, the store sees it as new, and the choice shows again. Proposals, answers and withdrawals appear in the conversation as short lines ("You said this fixed it", "Reopened: not fixed", "You withdrew this issue", "Closed automatically after 7 days").
 - A closed issue is read-only. Within the window the shopper can raise a new one on the same order; the older ones stay below it as **Earlier problem: …**.
-- **Markers, no notifications:** "New reply from the store" on the order page; on My orders a row shows **Issue open**, **Issue · new reply** or **Issue · awaiting your answer** (nothing once closed); in a store whose header or navbar holds the shopper's controls, **My orders** gets a red dot and is read as "My orders (new reply)" while a store reply is unread or a resolution is waiting. An open order page and the header check again every 30 seconds while the page is visible, and when the window regains focus.
+- **Markers, no notifications:** "New reply from the store" on the order page; on My orders a row shows **Issue open**, **Issue · new reply** or **Issue · awaiting your answer** (nothing once closed); in every store, whether the shopper's controls sit in the header or at the top of the page, **My orders** gets a red dot and is read as "My orders (new reply)" while a store reply is unread or a resolution is waiting. An open order page and the header check again every 30 seconds while the page is visible, and when the window regains focus.
 
 Rules (`src/lib/issues/rules.ts`, `src/lib/issues/store.ts`):
 
@@ -66,7 +66,7 @@ Rules (`src/lib/issues/rules.ts`, `src/lib/issues/store.ts`):
 
 | Route | Purpose |
 |---|---|
-| `GET /api/shopper/orders/{number}/issue?store=` | the order's issues, newest first, with `canOpen`; marks them read and saves a due auto-close (`&poll=1` does neither) |
+| `GET /api/shopper/orders/{number}/issue?store=` | the order's issues, newest first, with `canOpen`; marks them read and saves a due auto-close (`&poll=1` still marks them read but does not save the auto-close) |
 | `POST /api/shopper/orders/{number}/issue` | `{ store, reason, body }` → 201 with the thread |
 | `POST /api/shopper/orders/{number}/issue/messages` | `{ store, body }` |
 | `POST /api/shopper/orders/{number}/issue/answer` | `{ store, answer: "confirm" \| "reopen" \| "withdraw" }` |

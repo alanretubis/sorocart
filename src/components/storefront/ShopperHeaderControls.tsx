@@ -1,13 +1,13 @@
 'use client';
 
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { ArrowRightOnRectangleIcon, ChevronDownIcon, ClipboardDocumentListIcon, ShoppingCartIcon } from '@heroicons/react/24/outline';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { GoogleSignInButton } from '@/components/storefront/GoogleSignInButton';
 import { cn } from '@/lib/utils';
 import { useShopper } from '@/hooks/useShopper';
 import { useCart } from '@/hooks/useCart';
-import { useVisiblePoll } from '@/hooks/useVisiblePoll';
+import { useShopperIssueAlert } from '@/hooks/useShopperIssueAlert';
 
 // Fixed colours, like the Google button: they must read on any store colour.
 const CONTROL = cn(buttonVariants({ variant: 'outline' }), 'h-9 gap-2 border-slate-300 bg-white px-2.5 font-medium text-slate-900 hover:bg-slate-100 hover:text-slate-900 lg:px-3');
@@ -15,7 +15,6 @@ const CONTROL = cn(buttonVariants({ variant: 'outline' }), 'h-9 gap-2 border-sla
 const WORDS = 'sr-only lg:not-sr-only';
 // A store reply or proposal waiting on the shopper: a dot for the eye; the words go in the link's name.
 const DOT = 'h-2 w-2 shrink-0 rounded-full bg-red-600';
-const POLL_MS = 30_000;
 
 // The shopper's controls in the store header's top bar: an account button that opens a small panel (who is signed
 // in, My orders, Sign out) and Cart; from lg My orders is also a button of its own. Signed out: Sign in with Google
@@ -27,24 +26,8 @@ export function ShopperHeaderControls({ publicKey }: { publicKey: string }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();
-  const [issueAlert, setIssueAlert] = useState(false);
   const signedInNow = status === 'signedIn' && !!account;
-
-  // Whether any of this shopper's issues here has a store reply or proposal to look at. A failed check changes nothing.
-  const checkIssues = useCallback(async () => {
-    try {
-      const res = await fetch(`/api/shopper/issues?store=${encodeURIComponent(publicKey)}`);
-      const data: unknown = await res.json();
-      if (res.ok) setIssueAlert(typeof data === 'object' && data !== null && (data as { alert?: unknown }).alert === true);
-    } catch {
-      // Offline or signed out meanwhile: keep what is shown.
-    }
-  }, [publicKey]);
-  useEffect(() => {
-    if (signedInNow) void checkIssues();
-    else setIssueAlert(false);
-  }, [signedInNow, checkIssues]);
-  useVisiblePoll(() => { void checkIssues(); }, POLL_MS, signedInNow);
+  const issueAlert = useShopperIssueAlert(publicKey, signedInNow);
 
   // A press anywhere else closes the panel.
   useEffect(() => {
@@ -94,7 +77,7 @@ export function ShopperHeaderControls({ publicKey }: { publicKey: string }) {
             </span>
             {/* The name read out is "Account: {full name}", which contains the short name shown. */}
             <span aria-hidden="true" className="hidden max-w-[8rem] truncate lg:inline">{shortName}</span>
-            <span className="sr-only">{`Account: ${label}`}</span>
+            <span className="sr-only">{issueAlert ? `Account: ${label}, new reply` : `Account: ${label}`}</span>
             <ChevronDownIcon aria-hidden="true" className={cn('h-4 w-4 shrink-0 text-slate-500 transition-transform motion-reduce:transition-none', open && 'rotate-180')} />
           </button>
           {open && (

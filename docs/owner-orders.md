@@ -37,7 +37,7 @@ A signed-in shopper can raise a problem on their own order (see [shopper cart an
 
 | Route | Purpose |
 |---|---|
-| `GET /api/store/orders/{number}/issue` | the order's issues, newest first; marks them read and saves a due auto-close (`?poll=1` does neither) |
+| `GET /api/store/orders/{number}/issue` | the order's issues, newest first; marks them read and saves a due auto-close (`?poll=1` still marks them read but does not save the auto-close) |
 | `POST /api/store/orders/{number}/issue/messages` | `{ body }` |
 | `POST /api/store/orders/{number}/issue/propose` | `{ outcome, body }`, only while Open (else 409) |
 | `GET /api/store/issues` | `{ unread, open }` for the toolbar |

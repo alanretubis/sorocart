@@ -121,7 +121,7 @@ export async function listOwnerOrders(
 export async function changeOrderStatus(publicKey: string, number: number, action: 'fulfill' | 'cancel'): Promise<OwnerOrderView> {
   if (!Number.isInteger(number) || number < 1 || number > MAX_ORDER_NUMBER) throw new ApiError(404, 'Order not found');
   return prisma.$transaction(async (tx) => {
-    const order = await tx.order.findFirst({ where: { number, store: { user: { publicKey } } }, include: { items: true, issues: NEWEST_ISSUE } });
+    const order = await tx.order.findFirst({ where: { number, store: { user: { publicKey } } }, include: { items: { orderBy: { id: 'asc' } }, issues: NEWEST_ISSUE } });
     if (!order) throw new ApiError(404, 'Order not found');
     const status: OrderStatusName = action === 'fulfill' ? 'FULFILLED' : 'CANCELLED';
     // statusChangedAt starts the 15-day window for raising an issue; it moves only with the status.
