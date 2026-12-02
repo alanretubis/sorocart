@@ -92,6 +92,7 @@ test('a cancelled order shows Cancelled instead of the bar', async () => {
   fetchMock.mockImplementationOnce(() => json(200, { order: order({ status: 'CANCELLED' }) }));
   render(<OrderConfirmation publicKey="GABC" number="3" />);
   expect(await screen.findByText('Cancelled')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 1, name: 'Order #3' })).toBeInTheDocument();
   expect(screen.queryByRole('list', { name: 'Order progress' })).not.toBeInTheDocument();
 });
 

@@ -6,6 +6,8 @@ import { settleStoreOrders } from '@/lib/stellar/settle';
 import { closeLapsedIssues } from '@/lib/issues/store';
 import { historyBadge } from '@/lib/issues/rules';
 import type { OrderSummary } from './orderStatus';
+import { refundSummary } from '@/lib/refunds/summary';
+import { outstandingDuplicates } from '@/lib/refunds/types';
 
 export { orderLabel } from './orderStatus';
 export type { OrderFilter, OrderSummary } from './orderStatus';
@@ -23,7 +25,7 @@ export async function listShopperOrders(accountId: string, storeId: string, now:
     orderBy: [{ createdAt: 'desc' }, { number: 'desc' }],
     take: MAX_SHOPPER_ORDERS + 1,
     select: {
-      number: true, createdAt: true, status: true, paymentStatus: true, assetCode: true, total: true, paymentMemo: true, extraTxHashes: true,
+      number: true, createdAt: true, status: true, paymentStatus: true, assetCode: true, total: true, paymentMemo: true, extraTxHashes: true, paidTxHash: true, paidAmount: true, refunds: { orderBy: [{ refundedAt: 'asc' }, { id: 'asc' }] },
       items: { select: { name: true, quantity: true }, orderBy: { id: 'asc' } },
       issues: { orderBy: [{ openedAt: 'desc' }, { id: 'desc' }], take: 1, select: { status: true, shopperUnread: true } },
     },
@@ -39,7 +41,8 @@ export async function listShopperOrders(accountId: string, storeId: string, now:
       assetCode: r.assetCode,
       total: formatMoney(new Prisma.Decimal(r.total)),
       items: r.items.map((i) => ({ name: i.name, quantity: i.quantity })),
-      paidTwice: (r.extraTxHashes ?? []).length > 0,
+      paidTwice: outstandingDuplicates(r.extraTxHashes ?? [], refundSummary(r)).length > 0,
+      refunds: refundSummary(r),
       issueBadge: historyBadge(r.issues[0] ?? null),
     })),
   };

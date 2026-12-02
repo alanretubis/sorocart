@@ -99,7 +99,7 @@ test('PROPOSED: Reply stays, Mark resolved goes, and the owner is told who is ne
   expect(screen.getByText("Didn't arrive · Marked resolved")).toBeInTheDocument();
   await show();
   expect(screen.getByText('Waiting for the shopper to confirm.')).toBeInTheDocument();
-  expect(screen.getByText('You marked this resolved: Refunded')).toBeInTheDocument();
+  expect(screen.getByText('You marked this resolved: Refund reported by store')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Reply' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Mark resolved' })).not.toBeInTheDocument();
 });
@@ -160,7 +160,7 @@ test('Mark resolved needs an outcome and a message before it sends anything', as
   await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Refunded');
   await userEvent.click(screen.getByRole('button', { name: 'Mark resolved' }));
   expect(screen.getByRole('alert')).toHaveTextContent('Choose an outcome.');
-  await chooseOption('Outcome', 'Refunded');
+  await chooseOption('Outcome', 'Refund reported by store');
   await userEvent.clear(screen.getByRole('textbox', { name: 'Message' }));
   await userEvent.click(screen.getByRole('button', { name: 'Mark resolved' }));
   expect(screen.getByRole('alert')).toHaveTextContent('Write a message.');

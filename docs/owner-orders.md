@@ -9,7 +9,7 @@ Implementation: `feature/owner-orders` (slice 3 of 3). Design: [shopper sign-in,
 - An order with a delivery pin shows **Open in OpenStreetMap** (for directions) and **Show map**, which loads that order's map only when pressed (**Hide map** closes it), so the list never loads a map per order.
 - An order the shopper paid more than once shows "Paid more than once — refund due" with a **View transaction** link per extra payment.
 - **Mark fulfilled** moves a pending order to Fulfilled.
-- **Cancel order** (after a confirmation) moves a pending order to Cancelled and returns its items to stock.
+- **Cancel order** (after a confirmation) moves a pending order to Cancelled and returns its items to stock. It never returns money: for a paid order the confirmation says how much is still owed to the shopper and to record the refund afterwards.
 - Fulfilled and cancelled orders cannot be changed back.
 - Answer shoppers' problems with their orders: see [Order issues](#order-issues).
 - An order placed with a discount code shows `Subtotal`, `Discount (CODE) −amount` and then the `Total` (the discounted amount the shopper pays). **Cancelling** such an order gives the code its use back (the total uses cap and once-per-shopper), in the same transaction that returns the stock.
@@ -57,6 +57,26 @@ Both need a verified wallet session (401 otherwise). `PATCH` also needs the exac
 
 The change is a conditional update ("still pending"), in the same database transaction as the stock return. Of two requests racing for one order, exactly one changes a row; the other gets 409 "Only pending orders can be changed." and returns no stock. A cancel returns each item's quantity to its product; an item whose product was deleted since the order is skipped. The shopper's confirmation page shows the new status on its next load.
 
+## Verified refund records
+
+The `feature/issue-refund-record` branch adds a **Refund records** section to paid orders. Select the purchase payment or a recorded duplicate, then **Prepare refund details** to verify the original transfer on Stellar Testnet. Enter the refund amount first: it is checked against the remaining balance before **Continue to wallet checklist** shows where to send it. The checklist shows the amount and network, the sending account, original sending wallet to return to, asset/issuer, exact order memo and remaining balance. Confirm the shopper controls the original sending wallet; a pooled exchange address is not automatically safe to return funds to.
+
+The merchant sends the transfer independently in their wallet. SoroCart neither signs nor sends it. Paste the transaction hash, then **Verify and record refund**. A mismatch names the detail that differs. What was typed is kept per payment until it is recorded or the page is reloaded. A refund that was already sent is entered the same way, without sending again. If the session expires, **Verify wallet** appears beside the error and the owner carries on with what they typed. A fully refunded payment is no longer offered; when none is left, the form is replaced by "Fully refunded. There is nothing left to return." Only a successful matching on-chain transfer creates a verified record. Partial refunds accumulate against that particular incoming payment; returning a duplicate does not refund the purchase payment. An exact retry returns the existing record. If verification is unavailable, check the existing transaction before sending again.
+
+Records can be added after an issue closes and do not change fulfilment, stock, discount uses or issue status. A store-selected `Refunded` outcome now reads **Refund reported by store**; conversation claims are distinguished from verified transactions. The first version supports plain Testnet XLM/configured-USDC transfers between original classic accounts, with the exact order memo. Path payments, muxed accounts, alternate recipients, refunds without the memo and non-Stellar methods require handling outside automated verification.
+
+Routes (all owner-session scoped; POST additionally requires the exact app origin):
+
+| Route | Purpose |
+| --- | --- |
+| `GET /api/store/orders/{number}/refunds` | Stored records and per-payment balances, without Horizon requests |
+| `POST /api/store/orders/{number}/refunds/prepare` | `{ originalPaymentTxHash }`: verify original evidence and show return instructions |
+| `POST /api/store/orders/{number}/refunds` | `{ originalPaymentTxHash, amount, txHash }`: verify and record an independently sent transfer |
+
+Amount is a decimal string with up to seven fractional digits. New records return 201, identical retries 200, conflicts 409, unsupported/non-matching transfers 422 and unavailable evidence 503. Checks share the existing five-second per-store database throttle: a check waits up to six seconds for a free slot, so shoppers' polling order pages do not refuse it, and then answers 429 with `Retry-After: 5`. Responses, including errors, are private/no-store. Existing `/api/store/orders/*` network-only rules cover the new routes and their normalized forms.
+
+The additive `OrderRefund` table retains immutable ledger evidence and restricts deletion through its order relation. Apply its schema only to specifically approved targets; no deployment or production schema change follows from implementation approval. See the [approved plan and execution gates](superpowers/plans/2026-11-23-issue-refund-record.md).
+
 ## Privacy and caching
 
 Contact details are returned only by these owner routes and to the shopper who placed the order, and are shown as plain text. All responses are `private, no-store`. `/api/store/orders` is network-only in the service worker and `no-store` in `next.config.js`.
@@ -71,6 +91,6 @@ Browser tests for order issues (`tests/e2e/order-issues.spec.ts`, plus a case in
 
 - Payment is read from the Stellar network (see [Stellar payment](stellar-payment.md)); other payment methods have no Paid status yet. There is no email or other notification when an order arrives.
 - No search, date filter or export; the list is the newest 200.
-- No reopening a cancelled or fulfilled order, and no partial fulfilment or refunds.
+- No reopening a cancelled or fulfilled order, no partial fulfilment, and no in-app sending of refunds. Verified records of independently sent refunds are implemented; Testnet acceptance passed on 2026-12-03.
 - Issues have no email or push notifications; each side sees updates when it next looks (or within 30 seconds on an open page). The Contact block's messages are still only a count on the Dashboard.
 - Shopper personal data deletion and a shared rate limiter are still to do.

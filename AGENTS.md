@@ -27,6 +27,9 @@ Rules for AI agents working on SoroCart, for consistency, security and the estab
 - **PWA performance:** keep the offline cache minimal; no large binary files in IndexedDB.
 - **UI checks:** a change to what a user sees adds or updates a browser test, and `npm run test:ui` passes before every commit (the pre-commit hook enforces it once `npm run prepare` is run; see `docs/testing.md`). Never commit screenshots.
 
+## 🐳 Local runtime: Docker
+On the owner's machine, run the app and its checks (TypeScript, lint, Jest, `sorocart_test`) in the Docker Desktop stack `sorocart-local`, not on the host. Use `DOCKER_CONTEXT=desktop-linux` with `docker compose -p sorocart-local -f docker-compose.restore.local.yml`. Never run `down -v` or remove `sorocart-local_postgres_data`. Browser tests run in the Playwright container (`docker-compose.e2e.yml`). Commands and caveats: [docs/testing.md](docs/testing.md#owners-local-docker-stack-sorocart-local).
+
 ## Standing approval for low-risk agent actions
 
 The owner grants standing approval for routine, reversible actions needed for an already requested task. Proceed without asking again, and pass this approval to assigned workers within the same scope:

@@ -93,7 +93,7 @@ export default function OrdersPage() {
           <Suspense fallback={<div role="status" className="text-sm text-slate-600 dark:text-slate-400">Loading orders...</div>}>
             <OrdersList
               orders={orders.orders} isLoading={orders.isLoading} truncated={orders.truncated} onFulfill={orders.fulfill} onCancel={orders.cancel}
-              publicKey={publicKey} onIssueRead={orders.markIssueRead}
+              publicKey={publicKey} onIssueRead={orders.markIssueRead} onVerifyWallet={connectFreighter}
             />
           </Suspense>
         </div>

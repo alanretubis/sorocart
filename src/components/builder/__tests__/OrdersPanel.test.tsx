@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'sonner';
 import { OrdersPanel } from '@/components/builder/OrdersPanel';
@@ -75,6 +75,21 @@ test('Cancel asks first; confirming cancels and keeping does nothing', async () 
   await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel order' }));
   expect(props.onCancel).toHaveBeenCalledWith(2);
   expect(toast.success).toHaveBeenCalledWith('Order #2 cancelled');
+});
+
+test('cancelling a paid order says the refund is still owed, unless it was already returned', async () => {
+  const payments = (state: 'NONE' | 'PARTIAL' | 'FULL', remaining: string) => ({ payments: [{ hash: 'h1', kind: 'PRIMARY' as const, originalAmount: '5.00', refunded: '0.00', remaining, state }], records: [] });
+  const paid = { payable: true, paymentStatus: 'PAID' as const, paidTxHash: 'h1' };
+  setup([order(3, 'PENDING', paid), order(2, 'PENDING', { ...paid, refunds: payments('PARTIAL', '3.00') }), order(1, 'PENDING', { ...paid, refunds: payments('FULL', '0.00') })]);
+  const says = async (number: number) => {
+    await userEvent.click(screen.getByRole('button', { name: `Cancel order #${number}` }));
+    const text = screen.getByRole('alertdialog').textContent;
+    await userEvent.click(screen.getByRole('button', { name: 'Keep order' }));
+    return text;
+  };
+  expect(await says(3)).toContain('cancelling does not refund them. You will still owe 5.00 XLM');
+  expect(await says(2)).toContain('You will still owe 3.00 XLM');
+  expect(await says(1)).not.toContain('owe');
 });
 
 test('a failed action shows the message in an alert and keeps the order', async () => {
@@ -208,4 +223,30 @@ describe('issues', () => {
     expect(within(card).getByText('New message')).toBeInTheDocument();
     expect(within(screen.getByRole('article', { name: 'Order #1' })).queryByRole('heading', { name: 'Issue' })).not.toBeInTheDocument();
   });
+});
+
+test('a duplicate payment reported after a refund was recorded can be chosen', async () => {
+  const pay = (hash: string, kind: 'PRIMARY' | 'DUPLICATE') => ({ hash, kind, originalAmount: '5.00', refunded: '0.00', remaining: '5.00', state: 'NONE' as const });
+  const primary = pay('a'.repeat(64), 'PRIMARY'); const extra = pay('b'.repeat(64), 'DUPLICATE');
+  const recorded = { payments: [{ ...primary, refunded: '1.00', remaining: '4.00', state: 'PARTIAL' as const }], records: [{ id: 'r', originalPaymentTxHash: primary.hash, refundTxHash: 'c'.repeat(64), amount: '1.00', assetCode: 'XLM', refundedAt: '2026-11-23T00:00:00.000Z' }] };
+  const details = { originalPaymentTxHash: primary.hash, originalAmount: '5.00', refunded: '0.00', remaining: '5.00', assetCode: 'XLM', assetIssuer: null, fromAddress: 'm', toAddress: 'b', memo: 'SC' };
+  global.fetch = jest.fn().mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ details }) }).mockResolvedValueOnce({ ok: true, status: 201, json: async () => ({ refunds: recorded }) });
+  const paid = (refunds: OwnerOrderView['refunds'], extraTxHashes: string[] = []) => [order(1, 'PENDING', { payable: true, paymentStatus: 'PAID', paidTxHash: primary.hash, extraTxHashes, refunds })];
+  const props = { isLoading: false, truncated: false, onFulfill: jest.fn(), onCancel: jest.fn(), publicKey: 'owner' };
+  const view = render(<OrdersPanel {...props} orders={paid({ payments: [primary], records: [] })} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Record a refund' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Prepare refund details' }));
+  await userEvent.type(await screen.findByLabelText('Refund amount (XLM)'), '1');
+  await userEvent.click(screen.getByRole('button', { name: 'Continue to wallet checklist' }));
+  await userEvent.type(screen.getByLabelText('Refund transaction hash (after sending)'), 'c'.repeat(64));
+  await userEvent.click(screen.getByRole('button', { name: 'Verify and record refund' }));
+  expect(await screen.findByText(/Partially refunded: 1.00 of 5.00/)).toBeInTheDocument();
+  // Both a fresh answer with the same records and an older one without them keep the new payment.
+  for (const server of [{ ...recorded, payments: [...recorded.payments, extra] }, { payments: [primary, extra], records: [] }]) {
+    view.rerender(<OrdersPanel {...props} orders={paid(server, [extra.hash])} />);
+    expect(screen.getByText(/Partially refunded: 1.00 of 5.00/)).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Payment to refund' }), { key: 'ArrowDown' });
+    expect(await screen.findByRole('option', { name: `Duplicate payment ${extra.hash.slice(0, 8)}` })).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+  }
 });

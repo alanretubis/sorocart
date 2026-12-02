@@ -20,6 +20,7 @@ export function OrderConfirmation({ publicKey, number }: { publicKey: string; nu
   const [state, setState] = useState<'loading' | 'ready' | 'notFound'>('loading');
   // The latest payment view from the panel, so the progress bar follows the payment as it lands.
   const [payment, setPayment] = useState<OrderPaymentView | null>(null);
+  const [refresh, setRefresh] = useState(0);
   const base = `/store/${publicKey}`;
 
   useEffect(() => {
@@ -60,11 +61,11 @@ export function OrderConfirmation({ publicKey, number }: { publicKey: string; nu
   }
   return (
     <section className={shopperCard} aria-labelledby="order-heading">
-      <h1 id="order-heading" className="text-2xl font-semibold">{`Order #${order.number} placed`}</h1>
+      <h1 id="order-heading" className="text-2xl font-semibold">{order.status === 'CANCELLED' ? `Order #${order.number}` : `Order #${order.number} placed`}</h1>
       <OrderProgress status={order.status as Status} paymentStatus={payment?.paymentStatus ?? 'UNPAID'} payable={payment ? payment.payable : true} />
       <div className="mt-4 grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
         <div className="min-w-0">
-          <PaymentPanel publicKey={publicKey} number={String(order.number)} orderStatus={order.status} onPayment={setPayment} />
+          <PaymentPanel publicKey={publicKey} number={String(order.number)} orderStatus={order.status} onPayment={setPayment} refresh={refresh} />
         </div>
         <div className="flex min-w-0 flex-col gap-4">
           <section aria-labelledby="order-items-heading" className={subCard}>
@@ -93,7 +94,9 @@ export function OrderConfirmation({ publicKey, number }: { publicKey: string; nu
         </div>
       </div>
       <div className="mt-4">
-        <OrderIssuePanel publicKey={publicKey} number={String(order.number)} />
+        <OrderIssuePanel publicKey={publicKey} number={String(order.number)} hasVerifiedRefunds={payment?.refunds ? payment.refunds.records.length > 0 : undefined}
+          // A paid order's payment is not polled, so its refund records are re-read with each issue check.
+          onThread={() => { if (payment?.paymentStatus === 'PAID') setRefresh((n) => n + 1); }} />
       </div>
       <a href={base} className="mt-4 inline-block underline">Back to the store</a>
     </section>

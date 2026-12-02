@@ -8,6 +8,9 @@ import { isOrderPayable } from '@/lib/stellar/orderPayable';
 import { closeLapsedIssues, ownerIssueCounts } from '@/lib/issues/store';
 import type { IssueCloseReasonName, IssueReasonName, IssueStatusName } from '@/lib/issues/rules';
 import { type GeoPoint, storedLocation } from '@/lib/shopper/location';
+import { refundSummary } from '@/lib/refunds/summary';
+import type { RefundSummary } from '@/lib/refunds/types';
+import type { OrderRefund } from '@prisma/client';
 
 export const MAX_OWNER_ORDERS = 200;
 const MAX_ORDER_NUMBER = 2_147_483_647;
@@ -35,6 +38,7 @@ export interface OwnerOrderView {
   paidTxHash: string | null;
   // Payments after the first: the shopper paid more than once and is owed a refund.
   extraTxHashes: string[];
+  refunds?: RefundSummary;
   items: { name: string; quantity: number; unitPrice: string; lineTotal: string }[];
   // The order's newest issue; `unread` is the owner's unread flag on it.
   issue: { status: IssueStatusName; closeReason: IssueCloseReasonName | null; reason: IssueReasonName; unread: boolean } | null;
@@ -48,6 +52,8 @@ interface OrderRow {
   paymentMemo: string | null; paymentStatus: string; paidAt: Date | null; paidTxHash: string | null; extraTxHashes?: string[];
   items: { name: string; quantity: number; unitPrice: Prisma.Decimal | string }[];
   issues?: { status: IssueStatusName; closeReason: IssueCloseReasonName | null; reason: IssueReasonName; ownerUnread: boolean }[];
+  paidAmount?: Prisma.Decimal | string | null;
+  refunds?: OrderRefund[];
 }
 
 const NON_CLOSED = ['OPEN', 'PROPOSED'] as const;
@@ -73,6 +79,7 @@ function toView(order: OrderRow): OwnerOrderView {
     paidAt: order.paidAt ? order.paidAt.toISOString() : null,
     paidTxHash: order.paidTxHash,
     extraTxHashes: order.extraTxHashes ?? [],
+    refunds: refundSummary(order),
     items: order.items.map((i) => ({
       name: i.name, quantity: i.quantity, unitPrice: money(i.unitPrice), lineTotal: money(new Prisma.Decimal(i.unitPrice).times(i.quantity)),
     })),
@@ -94,7 +101,7 @@ export async function listOwnerOrders(
   try { await settleStoreOrders(store.id); } catch { /* the list is still useful without it */ }
   // A proposal nobody answered for 7 days is saved as closed by this look.
   try { await closeLapsedIssues({ storeId: store.id }, now); } catch { /* likewise */ }
-  const include = { items: { orderBy: { id: 'asc' } }, issues: NEWEST_ISSUE } satisfies Prisma.OrderInclude;
+  const include = { items: { orderBy: { id: 'asc' } }, issues: NEWEST_ISSUE, refunds: { orderBy: [{ refundedAt: 'asc' }, { id: 'asc' }] } } satisfies Prisma.OrderInclude;
   const [rows, pendingCount, issueCount, counts] = await Promise.all([
     prisma.order.findMany({ where: { storeId: store.id }, orderBy: [{ createdAt: 'desc' }, { number: 'desc' }], take: MAX_OWNER_ORDERS + 1, include }),
     prisma.order.count({ where: { storeId: store.id, status: 'PENDING' } }),
@@ -121,7 +128,7 @@ export async function listOwnerOrders(
 export async function changeOrderStatus(publicKey: string, number: number, action: 'fulfill' | 'cancel'): Promise<OwnerOrderView> {
   if (!Number.isInteger(number) || number < 1 || number > MAX_ORDER_NUMBER) throw new ApiError(404, 'Order not found');
   return prisma.$transaction(async (tx) => {
-    const order = await tx.order.findFirst({ where: { number, store: { user: { publicKey } } }, include: { items: { orderBy: { id: 'asc' } }, issues: NEWEST_ISSUE } });
+    const order = await tx.order.findFirst({ where: { number, store: { user: { publicKey } } }, include: { items: { orderBy: { id: 'asc' } }, issues: NEWEST_ISSUE, refunds: { orderBy: [{ refundedAt: 'asc' }, { id: 'asc' }] } } });
     if (!order) throw new ApiError(404, 'Order not found');
     const status: OrderStatusName = action === 'fulfill' ? 'FULFILLED' : 'CANCELLED';
     // statusChangedAt starts the 15-day window for raising an issue; it moves only with the status.

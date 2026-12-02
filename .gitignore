@@ -24,3 +24,7 @@ playwright/.cache/
 
 # Local compose override (copy of docker-compose.override.example.yml)
 docker-compose.override.yml
+
+# Local database backups contain private data.
+artifacts/backups/
+docker-compose.restore.local.yml

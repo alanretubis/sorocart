@@ -34,8 +34,36 @@ if [ "${SKIP_UI_CHECK:-}" = "1" ]; then
   exit 0
 fi
 
+# Opt-in per clone, for machines without host dependencies: run the same
+# `npm run test:ui` in the e2e container (docker-compose.e2e.yml).
+#   git config sorocart.uiCheckCompose "-p <project> -f <stack file> -f docker-compose.e2e.yml --profile e2e"
+#   git config sorocart.uiCheckDockerContext <context>   # optional
+# Any Docker failure blocks the commit; there is no fallback.
+run_ui_check() {
+  local compose context main_root i
+  compose="$(git config --get sorocart.uiCheckCompose || true)"
+  if [ -z "$compose" ]; then
+    npm run test:ui
+    return
+  fi
+  context="$(git config --get sorocart.uiCheckDockerContext || true)"
+  local -a args
+  read -r -a args <<<"$compose"
+  # A git-ignored stack file exists only in the main checkout; linked worktrees use that copy.
+  main_root="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
+  for ((i = 1; i < ${#args[@]}; i++)); do
+    if [ "${args[i - 1]}" = "-f" ] && [ ! -e "${args[i]}" ] && [ -e "$main_root/${args[i]}" ]; then
+      args[i]="$main_root/${args[i]}"
+    fi
+  done
+  # --project-directory pins the mounted checkout to this one, also in linked worktrees.
+  # --build keeps the image's dependencies and Prisma client in step with the checkout.
+  docker ${context:+--context "$context"} compose --project-directory "$ROOT" "${args[@]}" \
+    run --build --rm -T e2e npm run test:ui </dev/null
+}
+
 echo "UI files staged; running npm run test:ui (bypass in an emergency with SKIP_UI_CHECK=1)" >&2
-if ! npm run test:ui; then
+if ! run_ui_check; then
   echo "UI check failed; commit blocked. Fix the failures (see playwright-report/) and commit again." >&2
   exit 1
 fi

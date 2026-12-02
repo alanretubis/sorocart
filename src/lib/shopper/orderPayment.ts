@@ -5,6 +5,8 @@ import { buildPaymentUri, payableAsset } from '@/lib/stellar/payment';
 import { horizonBaseUrl, NETWORK_PASSPHRASE, paymentsEnabled, usdcIssuer } from '@/lib/stellar/paymentConfig';
 import { settleStoreOrders } from '@/lib/stellar/settle';
 import { settleOrderWithTransaction } from '@/lib/stellar/verifyTransaction';
+import { refundSummary } from '@/lib/refunds/summary';
+import type { RefundSummary } from '@/lib/refunds/types';
 
 export interface OrderPaymentView {
   payable: boolean;
@@ -20,12 +22,13 @@ export interface OrderPaymentView {
   txHash: string | null;
   // Further payments after the order was paid (the shopper is told to ask the store for a refund).
   extraTxHashes: string[];
+  refunds?: RefundSummary;
   uri: string | null;
   // Where the browser builds and sends a Freighter payment; the server's own choice, never the client's.
   horizonUrl: string | null;
 }
 
-const SELECT = { number: true, assetCode: true, total: true, paymentMemo: true, paymentStatus: true, paidAt: true, paidTxHash: true, extraTxHashes: true } as const;
+const SELECT = { number: true, assetCode: true, total: true, paymentMemo: true, paymentStatus: true, paidAt: true, paidTxHash: true, paidAmount: true, extraTxHashes: true, refunds: { orderBy: [{ refundedAt: 'asc' }, { id: 'asc' }] } } satisfies Prisma.OrderSelect;
 
 // What the shopper needs to pay an order, only for the shopper who placed it. Looking at an unpaid
 // order also checks the network for its payment first.
@@ -62,6 +65,7 @@ export async function getOrderPayment(accountId: string, storeId: string, number
     paidAt: order.paidAt ? order.paidAt.toISOString() : null,
     txHash: order.paidTxHash,
     extraTxHashes: order.extraTxHashes ?? [],
+    refunds: refundSummary(order),
     horizonUrl: ready ? horizonBaseUrl() : null,
     uri: ready ? buildPaymentUri({ destination: destination as string, amount: formatMoney(total), memo: order.paymentMemo as string, asset: asset as 'XLM' | 'USDC', usdcIssuer: issuer }) : null,
   };

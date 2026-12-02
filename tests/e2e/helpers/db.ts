@@ -27,6 +27,8 @@ export async function deleteOwner(publicKey: string): Promise<void> {
     // Shopper rows go first: the account's store relation restricts store deletes.
     prisma.oAuthState.deleteMany({ where: { storeId: store?.id ?? '' } }),
     prisma.orderItem.deleteMany({ where: { order: { store: { user: { publicKey } } } } }),
+    // Only these disposable test-owner records are removed, under the guarded sorocart_test URL.
+    prisma.orderRefund.deleteMany({ where: { order: { store: { user: { publicKey } } } } }),
     prisma.order.deleteMany({ where: { store: { user: { publicKey } } } }),
     prisma.cartItem.deleteMany({ where: { cart: { store: { user: { publicKey } } } } }),
     prisma.cart.deleteMany({ where: { store: { user: { publicKey } } } }),

@@ -18,7 +18,7 @@ export const REASONS: { value: IssueReasonName; label: string }[] = [
 ];
 
 export const OUTCOMES: { value: IssueOutcomeName; label: string }[] = [
-  { value: 'REFUNDED', label: 'Refunded' },
+  { value: 'REFUNDED', label: 'Refund reported by store' },
   { value: 'REPLACED', label: 'Replaced or re-sent' },
   { value: 'EXPLAINED', label: 'Explained, no change' },
   { value: 'OTHER', label: 'Other' },

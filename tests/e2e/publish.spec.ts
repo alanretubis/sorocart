@@ -42,6 +42,15 @@ test('a draft change shows in preview only, until Publish is clicked in the buil
   await api.publish();
 
   await openBuilder(page, 1);
+  const openStore = page.getByRole('link', { name: 'Open store', exact: true });
+  await expect(openStore).toHaveAttribute('href', live);
+  await expect(openStore).toHaveAttribute('target', '_blank');
+  const popupPromise = page.waitForEvent('popup');
+  await openStore.click();
+  const storefront = await popupPromise;
+  await expect(storefront).toHaveURL(live);
+  await expect(storefront.getByRole('heading', { name: v1, exact: true })).toBeVisible();
+  await storefront.close();
   await editHeroTitle(page, api, v2);
   await expectShows(page, preview, v2, [v1]);
   await expect(page.getByText('Preview — this is your draft.')).toBeVisible();
@@ -69,9 +78,11 @@ test('an edit made after publishing does not change the public page', async ({ o
 
   await openBuilder(page, 1);
   await expect(page.getByText('Not published yet')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open store', exact: true })).toHaveCount(0);
   await editHeroTitle(page, api, v2);
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
   await expect(page.getByText('Store published')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open store', exact: true })).toHaveAttribute('href', live);
   await expect.poll(async () => {
     const c = (await api.readPublic()).layout[0];
     return c?.type === 'HERO' ? c.props.title : undefined;

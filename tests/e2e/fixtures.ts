@@ -13,6 +13,8 @@ export function generatePublicKey(): string { return Keypair.random().publicKey(
 
 export interface Owner {
   publicKey: string;
+  /** The throwaway key behind publicKey, for tests that sign in again through the wallet stub. */
+  keypair: Keypair;
   page: Page;
   api: StoreApi;
 }
@@ -23,14 +25,14 @@ export interface Owner {
  */
 export async function withOwner<T>(
   env: { playwright: PlaywrightWorkerArgs['playwright']; baseURL: string },
-  fn: (owner: { publicKey: string; api: StoreApi; cookies: Awaited<ReturnType<typeof authenticate>> }) => Promise<T>,
+  fn: (owner: { publicKey: string; keypair: Keypair; api: StoreApi; cookies: Awaited<ReturnType<typeof authenticate>> }) => Promise<T>,
 ): Promise<T> {
   const keypair = Keypair.random();
   const publicKey = keypair.publicKey();
   const request: APIRequestContext = await env.playwright.request.newContext({ baseURL: env.baseURL, extraHTTPHeaders: { Origin: new URL(env.baseURL).origin } });
   try {
     const cookies = await authenticate(request, keypair, env.baseURL);
-    return await fn({ publicKey, api: new StoreApi(request, publicKey), cookies });
+    return await fn({ publicKey, keypair, api: new StoreApi(request, publicKey), cookies });
   } finally {
     await request.dispose();
     await deleteOwner(publicKey);
@@ -78,11 +80,11 @@ export const test = base.extend<{ owner: Owner; autoSave: boolean }, { dbLifecyc
   ],
   // One code path: the fixture is `withOwner` plus a seeded page, so cleanup is shared.
   owner: async ({ context, page, baseURL, playwright, autoSave }, use) => {
-    await withOwner({ playwright, baseURL: requireBaseUrl(baseURL) }, async ({ publicKey, api, cookies }) => {
+    await withOwner({ playwright, baseURL: requireBaseUrl(baseURL) }, async ({ publicKey, keypair, api, cookies }) => {
       await context.addCookies(cookies);
       await seedWallet(context, publicKey);
       await seedAutoSave(context, autoSave);
-      await use({ publicKey, page, api });
+      await use({ publicKey, keypair, page, api });
     });
   },
 });

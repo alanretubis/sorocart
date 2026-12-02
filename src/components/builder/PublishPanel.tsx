@@ -41,6 +41,16 @@ export const PublishPanel = ({ publicKey, flushDraft, canPublish, previewSlug }:
       >
         Preview
       </a>
+      {publishedAt && !isLoading && !statusError && (
+        <a
+          href={`/store/${publicKey}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={cn(buttonVariants({ variant: 'outline', size: 'sm' }))}
+        >
+          Open store
+        </a>
+      )}
       <Button
         type="button"
         size="sm"

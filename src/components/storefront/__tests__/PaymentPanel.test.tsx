@@ -93,6 +93,7 @@ test('a paid order links its transaction; a cancelled paid order says a refund i
   renderPanel({ orderStatus: 'CANCELLED' });
   await flush();
   expect(screen.getByText('This order was cancelled. Your payment was received, so contact the store about a refund.')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Payment and refunds' })).toBeInTheDocument();
   expect(screen.queryByText('Payment received. Thank you!')).not.toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'View transaction' })).toHaveAttribute('href', 'https://stellar.expert/explorer/testnet/tx/h1');
 });
@@ -133,6 +134,7 @@ test('a cancelled, unpaid order tells the shopper not to pay', async () => {
   renderPanel({ orderStatus: 'CANCELLED' });
   await flush();
   expect(screen.getByText('This order was cancelled. Please do not send a payment.')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Payment' })).toBeInTheDocument();
   expect(screen.queryByText('SC-ABC234DEFG')).not.toBeInTheDocument();
 });
 
@@ -400,4 +402,30 @@ describe('Pay with Varial', () => {
     await flush(5000);
     expect(screen.getByText('Payment received. Thank you!')).toBeInTheDocument();
   });
+});
+
+test('a cancelled, fully refunded order says so, and a refresh re-reads the records', async () => {
+  const refunds = (state: 'NONE' | 'FULL') => ({ payments: [{ hash: 'h1', kind: 'PRIMARY', originalAmount: '20.00', refunded: state === 'FULL' ? '20.00' : '0.00', remaining: state === 'FULL' ? '0.00' : '20.00', state }], records: [] });
+  fetchMock.mockImplementationOnce(() => json(200, { payment: payment({ paymentStatus: 'PAID', txHash: 'h1', refunds: refunds('NONE') }) }));
+  const view = render(<PaymentPanel publicKey="GABC" number="3" orderStatus="CANCELLED" />);
+  await flush();
+  expect(screen.getByText(/contact the store about a refund/)).toBeInTheDocument();
+  fetchMock.mockImplementation(() => json(200, { payment: payment({ paymentStatus: 'PAID', txHash: 'h1', refunds: refunds('FULL') }) }));
+  view.rerender(<PaymentPanel publicKey="GABC" number="3" orderStatus="CANCELLED" refresh={1} />);
+  await flush();
+  expect(screen.getByText('This order was cancelled and your payment was refunded.')).toBeInTheDocument();
+  expect(screen.queryByText('Payment received. Thank you!')).not.toBeInTheDocument();
+});
+
+test('a paid order says when its refund records could not be refreshed, and recovers', async () => {
+  const paid = () => json(200, { payment: payment({ paymentStatus: 'PAID', txHash: 'h1' }) });
+  fetchMock.mockImplementationOnce(paid).mockImplementationOnce(() => json(500, {})).mockImplementation(paid);
+  const view = render(<PaymentPanel publicKey="GABC" number="3" orderStatus="PENDING" />);
+  await flush();
+  view.rerender(<PaymentPanel publicKey="GABC" number="3" orderStatus="PENDING" refresh={1} />);
+  await flush();
+  expect(screen.getByText(/Couldn't refresh the refund records/)).toBeInTheDocument();
+  await act(async () => { screen.getByRole('button', { name: 'Try again' }).click(); });
+  await flush();
+  expect(screen.queryByText(/Couldn't refresh the refund records/)).not.toBeInTheDocument();
 });

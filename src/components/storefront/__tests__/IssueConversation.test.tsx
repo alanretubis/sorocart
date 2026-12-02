@@ -34,15 +34,16 @@ test('event rows show their line for the viewer, and a proposal also shows its e
     msg({ id: 'e2', author: 'SHOPPER', event: 'REOPENED', body: '' }),
     msg({ id: 'e3', author: 'SYSTEM', event: 'AUTO_CLOSED', body: '' }),
   ];
-  const { unmount } = render(<IssueConversation viewer="SHOPPER" shopperName="Ann" messages={messages} />);
+  const { unmount } = render(<IssueConversation viewer="SHOPPER" shopperName="Ann" messages={messages} hasVerifiedRefunds={false} />);
   const items = screen.getAllByRole('listitem');
-  expect(items[0]).toHaveTextContent('The store marked this resolved: Refunded');
+  expect(items[0]).toHaveTextContent('The store marked this resolved: Refund reported by store');
+  expect(items[0]).toHaveTextContent('Store reported a refund — no verified transaction recorded.');
   expect(items[0]).toHaveTextContent('Refund sent to your wallet.');
   expect(items[1]).toHaveTextContent('Reopened: not fixed');
   expect(items[2]).toHaveTextContent('Closed automatically after 7 days');
   unmount();
   render(<IssueConversation viewer="OWNER" shopperName="Ann" messages={messages} />);
-  expect(screen.getByText('You marked this resolved: Refunded')).toBeInTheDocument();
+  expect(screen.getByText('You marked this resolved: Refund reported by store')).toBeInTheDocument();
   expect(screen.getByText('The shopper reopened this: not fixed')).toBeInTheDocument();
 });
 
@@ -57,4 +58,12 @@ test('bodies with markup render as literal text and wrap', () => {
   expect(screen.getByText('<b>bold</b>')).toBeInTheDocument();
   expect(container.querySelector('img, b')).toBeNull();
   expect(screen.getByText(long)).toHaveClass('whitespace-pre-wrap', '[overflow-wrap:anywhere]');
+});
+
+test('nothing is claimed about verified refunds while the records are unknown', () => {
+  const messages = [msg({ id: 'e9', author: 'STORE', event: 'PROPOSED', outcome: 'REFUNDED', body: 'Sent.' })];
+  const view = render(<IssueConversation messages={messages} viewer="SHOPPER" shopperName="Ann" />);
+  expect(screen.queryByText(/no verified transaction recorded/)).not.toBeInTheDocument();
+  view.rerender(<IssueConversation messages={messages} viewer="SHOPPER" shopperName="Ann" hasVerifiedRefunds />);
+  expect(screen.getByText(/Check the order’s refund records/)).toBeInTheDocument();
 });
