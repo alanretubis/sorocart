@@ -44,6 +44,45 @@ docker compose up -d --no-deps app   # never plain `up`: it would start a second
 ```
 `docker-compose.override.yml` is git-ignored and local only; Compose loads it automatically, so while it exists it silently changes every `docker compose up`. Delete it to return to the default setup.
 
+### Owner's local Docker stack (`sorocart-local`)
+On the owner's machine the project runs in Docker. Use this stack. Do not start the plain `docker-compose.yml` stack, and do not try to install dependencies on the host: the host `node_modules` is an empty, root-owned folder left behind by Compose.
+
+- **Engine:** Docker Desktop, context `desktop-linux`. Start it with `systemctl --user start docker-desktop`. Starting Desktop makes `desktop-linux` the current context, and the owner's other projects run on the `default` engine. So prefix every SoroCart command with `DOCKER_CONTEXT=desktop-linux` and never change the global context.
+- **Project and files:** `-p sorocart-local -f docker-compose.restore.local.yml`. The compose file is git-ignored and local only. It holds the database password: read the password from the container with `printenv POSTGRES_PASSWORD` and never copy it into docs or commits.
+- **Data:** the `sorocart-local_postgres_data` volume, restored on 2026-12-02 from the checksum-verified `artifacts/backups/sorocart-20261124/postgres15-before-restore.tar.gz` (3 users, 3 stores, 12 products, 3 orders). Never run `docker compose down -v` or delete the volume; it is the only live copy.
+- **Code in the container:** only `src/` is mounted, read-only, at `/app/src`. Everything else (`tests/`, `scripts/`, `prisma/`, `package.json`) is copied into the image when it is built. After changing such a file, copy it in (`docker compose ... cp <file> app:/app/<file>`) or rebuild. After a dependency or Prisma schema change, rebuild: `up -d --build app`. Each app start runs `prisma db push` against `sorocart`, so starting it is a schema change to the dev database.
+
+```bash
+export DOCKER_CONTEXT=desktop-linux
+F="-p sorocart-local -f docker-compose.restore.local.yml"
+docker compose $F up -d db && docker compose $F up -d --build app    # app on http://localhost:3000
+docker compose $F exec -T app npx tsc --noEmit
+docker compose $F exec -T app npm run lint
+docker compose $F exec -T app npm run test:ci
+```
+
+**Isolated test database.** `sorocart_test` lives in the same `db` container. Create it and sync its schema from inside the stack, which you can do without psql on the host:
+```bash
+docker compose $F exec -T db psql -U postgres -d postgres -c 'CREATE DATABASE sorocart_test'   # once
+PW=$(docker compose $F exec -T db printenv POSTGRES_PASSWORD | tr -d '\r')
+URL="postgresql://postgres:${PW}@db:5432/sorocart_test?schema=public"
+docker compose $F exec -T -e DATABASE_URL="$URL" app npx prisma db push --skip-generate
+docker compose $F exec -T -e REFUND_DB_TEST_URL="$URL" app npx jest --runInBand src/lib/refunds/__tests__/concurrency.integration.test.ts
+```
+
+**Browser tests** run in a separate Playwright container (`Dockerfile.e2e`, `docker-compose.e2e.yml`), because the `app` image is Alpine, which Playwright's Chromium does not support. The checkout is mounted live, so do not edit source or tests during a run. The container runs as the host user (`UID`/`GID`, default 1000) and uses `sorocart_test` on the stack's `db`. Rebuild it after dependency or Prisma schema changes; `run --rm` discards the anonymous `node_modules` volume, so each run starts from the image. Keep the image tag in `Dockerfile.e2e` equal to the pinned `@playwright/test` version.
+```bash
+E="$F -f docker-compose.e2e.yml --profile e2e"
+docker compose $E build e2e
+docker compose $E run --rm e2e                                                   # the full `npm run test:ui`
+docker compose $E run --rm e2e npx playwright test tests/e2e/refund-records.spec.ts   # selected specs
+```
+Run lint in the `app` container instead (it needs to write to the host's root-owned `.next`). The pre-commit hook runs the same full check in this container once the clone opts in (local git config, set on the owner's machine). It blocks the commit if Docker or the stack is down; start the stack and commit again, do not bypass it.
+```bash
+git config sorocart.uiCheckCompose "-p sorocart-local -f docker-compose.restore.local.yml -f docker-compose.e2e.yml --profile e2e"
+git config sorocart.uiCheckDockerContext desktop-linux
+```
+
 ---
 
 ## Example: Product merchandising
@@ -284,7 +323,7 @@ npm run test:e2e:ui            # Playwright UI mode
 ### UI check before every commit and in CI
 Rule: every feature branch that changes what a user sees adds or updates a browser test, and the UI check passes before each commit. Screenshots are never committed. In plans, a task's browser-check step is "the browser spec passes", not a manual look at the app.
 
-- `npm run test:ui` is the UI check: `npx tsc --noEmit`, `npm run test:ci`, `scripts/test-db.sh` (Postgres must be reachable on `localhost:5432`; `docker compose up -d db` if you have none) and `npm run test:e2e`. Run it on the host.
+- `npm run test:ui` is the UI check: `npx tsc --noEmit`, `npm run test:ci`, `scripts/test-db.sh` (Postgres must be reachable on `localhost:5432`; `docker compose up -d db` if you have none) and `npm run test:e2e`. Run it on the host, or in the [Playwright container](#owners-local-docker-stack-sorocart-local).
 - Enable the pre-commit hook once per clone with `npm run prepare` (sets `git config core.hooksPath .githooks`; `npm install` also runs it). The setting is shared by all worktrees of the clone. The hook (`.githooks/pre-commit`) runs `scripts/ui-check.sh` from the root of the current checkout, so it works in linked worktrees.
 - `scripts/ui-check.sh` runs `npm run test:ui` only when the staged changes (including deletions and moves) touch `src/` outside `__tests__` folders, `tests/e2e/` or `playwright.config.ts`; any other commit (docs, unit tests only) passes immediately. A failure blocks the commit.
 - Emergency bypass: `SKIP_UI_CHECK=1 git commit ...` prints a warning and skips the check. Note the reason in the pull-request description; CI still runs the browser tests. Agents follow the same rule and do not bypass it.

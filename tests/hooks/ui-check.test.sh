@@ -24,8 +24,15 @@ cat >"$STUB_DIR/npm" <<'EOF'
 printf '%s|%s\n' "$PWD" "$*" >>"$NPM_LOG"
 exit "${NPM_STUB_EXIT:-1}"
 EOF
-chmod +x "$STUB_DIR/npm"
-export PATH="$STUB_DIR:$PATH" NPM_LOG
+# Same for docker ($DOCKER_STUB_EXIT, default 1).
+DOCKER_LOG="$WORK/docker.log"
+cat >"$STUB_DIR/docker" <<'EOF'
+#!/usr/bin/env bash
+printf '%s|%s\n' "$PWD" "$*" >>"$DOCKER_LOG"
+exit "${DOCKER_STUB_EXIT:-1}"
+EOF
+chmod +x "$STUB_DIR/npm" "$STUB_DIR/docker"
+export PATH="$STUB_DIR:$PATH" NPM_LOG DOCKER_LOG
 
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid
@@ -49,6 +56,7 @@ new_repo() {
   git -C "$REPO" add -A
   git -C "$REPO" commit -q --no-verify -m base
   : >"$NPM_LOG"
+  : >"$DOCKER_LOG"
 }
 
 # run_check <dir> [env assignments...]: runs ui-check.sh from <dir>, sets RC, ERR.
@@ -174,6 +182,49 @@ if [ -x "$REPO/.githooks/pre-commit" ]; then
 else
   fail "pre-commit hook exists and is executable"
 fi
+
+# 13. Opt-in container check: runs the full check in the e2e service, never npm on the host.
+new_repo k
+git -C "$REPO" config sorocart.uiCheckCompose "-p proj -f stack.yml -f docker-compose.e2e.yml --profile e2e"
+git -C "$REPO" config sorocart.uiCheckDockerContext ctx
+echo changed >"$REPO/src/app/page.tsx"
+git -C "$REPO" add -A
+EXPECTED="$REPO|--context ctx compose --project-directory $REPO -p proj -f stack.yml -f docker-compose.e2e.yml --profile e2e run --build --rm -T e2e npm run test:ui"
+run_check "$REPO"
+if [ "$RC" -ne 0 ] && ! npm_ran && grep -qxF -- "$EXPECTED" "$DOCKER_LOG"; then
+  pass "a failing container check blocks, without falling back to the host"
+else
+  fail "a failing container check blocks, without falling back to the host (rc=$RC, log: $(cat "$DOCKER_LOG"))"
+fi
+run_check "$REPO" DOCKER_STUB_EXIT=0
+if [ "$RC" -eq 0 ] && ! npm_ran; then pass "a passing container check exits zero"; else fail "a passing container check exits zero (rc=$RC)"; fi
+
+# 14. The Docker context is optional.
+git -C "$REPO" config --unset sorocart.uiCheckDockerContext
+: >"$DOCKER_LOG"
+run_check "$REPO" DOCKER_STUB_EXIT=0
+if [ "$RC" -eq 0 ] && grep -qF -- "|compose --project-directory" "$DOCKER_LOG"; then pass "no configured context uses the current one"; else fail "no configured context uses the current one (rc=$RC, log: $(cat "$DOCKER_LOG"))"; fi
+
+# 14b. A linked worktree uses the main checkout's git-ignored stack file, but checks its own code.
+echo stack >"$REPO/stack.yml"
+WTC="$WORK/linked container worktree"
+git -C "$REPO" worktree add -q "$WTC" -b wtc
+echo wt >"$WTC/src/app/page.tsx"
+git -C "$WTC" add -A
+: >"$DOCKER_LOG"
+run_check "$WTC" DOCKER_STUB_EXIT=0
+if [ "$RC" -eq 0 ] && grep -qF -- "$WTC|compose --project-directory $WTC -p proj -f $REPO/stack.yml -f docker-compose.e2e.yml" "$DOCKER_LOG"; then
+  pass "a linked worktree finds the main checkout's stack file"
+else
+  fail "a linked worktree finds the main checkout's stack file (rc=$RC, log: $(cat "$DOCKER_LOG"))"
+fi
+
+# 15. Without the opt-in, docker is never called.
+new_repo l
+echo changed >"$REPO/src/app/page.tsx"
+git -C "$REPO" add -A
+run_check "$REPO" NPM_STUB_EXIT=0
+if [ "$RC" -eq 0 ] && npm_ran && [ ! -s "$DOCKER_LOG" ]; then pass "without the opt-in the check runs on the host"; else fail "without the opt-in the check runs on the host (rc=$RC)"; fi
 
 echo "# $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
