@@ -8,6 +8,8 @@ import type { OrderPaymentView } from '@/lib/shopper/orderPayment';
 import { explorerTxUrl } from '@/lib/stellar/explorer';
 import { VARIAL_INSTALL_URL } from '@/lib/stellar/varial';
 import { useStoreTheme } from '@/components/storefront/storeTheme';
+import { RefundRecords } from '@/components/storefront/RefundRecords';
+import { duplicateLabel, outstandingDuplicates, primaryRefund } from '@/lib/refunds/types';
 
 const POLL_MS = 5_000;
 const POLL_FOR_MS = 15 * 60 * 1000;
@@ -33,9 +35,11 @@ function TxLink({ network, hash, children = 'View transaction' }: { network: Ord
 }
 
 // How to pay an order on Stellar: amount, address, memo and a QR code, kept up to date until it is paid.
-export function PaymentPanel({ publicKey, number, orderStatus, onPayment }: { publicKey: string; number: string; orderStatus: string; onPayment?: (view: OrderPaymentView) => void }) {
+export function PaymentPanel({ publicKey, number, orderStatus, onPayment, refresh = 0 }: { publicKey: string; number: string; orderStatus: string; onPayment?: (view: OrderPaymentView) => void; refresh?: number }) {
   const [payment, setPayment] = useState<OrderPaymentView | null>(null);
   const [failed, setFailed] = useState(false);
+  // The last re-read failed, so what is on screen may be out of date.
+  const [stale, setStale] = useState(false);
   const [gaveUp, setGaveUp] = useState(false);
   // Bumped by Check again, which restarts the polling window.
   const [pollRun, setPollRun] = useState(0);
@@ -61,14 +65,17 @@ export function PaymentPanel({ publicKey, number, orderStatus, onPayment }: { pu
       if (!res.ok || !data.payment) throw new Error('load failed');
       loaded.current = true;
       setFailed(false);
+      setStale(false);
       setPayment(data.payment);
     } catch {
       // A later poll that fails keeps what is already on screen.
       if (!loaded.current) setFailed(true);
+      else setStale(true);
     }
   }, [publicKey, number]);
 
-  useEffect(() => { void load(); }, [load]);
+  // `refresh` is bumped by the page when the refund records may have changed.
+  useEffect(() => { void load(); }, [load, refresh]);
 
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (retryTimer.current) clearTimeout(retryTimer.current); }, []);
@@ -132,7 +139,9 @@ export function PaymentPanel({ publicKey, number, orderStatus, onPayment }: { pu
 
   const card = `${shopperCard} border-t-4`;
   const accent = { borderTopColor: theme?.primaryColor ?? '#0f172a' };
-  const heading = <h2 id="pay-heading" className="text-xl font-semibold">Pay with Stellar</h2>;
+  // A cancelled order has nothing to pay.
+  const title = orderStatus !== 'CANCELLED' ? 'Pay with Stellar' : payment?.paymentStatus === 'PAID' ? 'Payment and refunds' : 'Payment';
+  const heading = <h2 id="pay-heading" className="text-xl font-semibold">{title}</h2>;
   if (failed && !payment) {
     return (
       <section className={card} style={accent} aria-labelledby="pay-heading">
@@ -144,23 +153,33 @@ export function PaymentPanel({ publicKey, number, orderStatus, onPayment }: { pu
   }
   if (!payment) return <div role="status" className={card} style={accent}>Loading payment details...</div>;
 
-  const extras = payment.extraTxHashes ?? [];
+  const extras = outstandingDuplicates(payment.extraTxHashes ?? [], payment.refunds);
   if (payment.paymentStatus === 'PAID') {
     const cancelled = orderStatus === 'CANCELLED';
     return (
       <section className={card} style={accent} aria-labelledby="pay-heading">
         {heading}
-        {cancelled ? (
-          <p className="mt-2 font-medium text-red-700">This order was cancelled. Your payment was received, so contact the store about a refund.</p>
+        {cancelled && primaryRefund(payment.refunds)?.state !== 'FULL' ? (
+          <p className="mt-2 font-medium text-red-700">{primaryRefund(payment.refunds)?.state === 'PARTIAL' ? `This order was cancelled. Refund remaining: ${primaryRefund(payment.refunds)?.remaining} ${payment.assetCode}.` : 'This order was cancelled. Your payment was received, so contact the store about a refund.'}</p>
+        ) : cancelled ? (
+          <p className="mt-2 font-medium">This order was cancelled and your payment was refunded.</p>
         ) : (
           <p className="mt-2 flex items-center gap-2 font-semibold text-green-800"><span aria-hidden="true">✓</span>Payment received. Thank you!</p>
         )}
         {payment.txHash && <p className="mt-1 text-sm"><TxLink network={payment.network} hash={payment.txHash} /></p>}
+        <h3 className="mt-3 font-semibold">Refund records</h3>
+        <RefundRecords summary={payment.refunds} />
+        {stale && (
+          <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+            <span>Couldn&apos;t refresh the refund records. These are the last ones confirmed.</span>
+            <Button type="button" size="sm" variant="outline" onClick={() => { void load(); }}>Try again</Button>
+          </div>
+        )}
         {extras.length > 0 && (
           <div role="alert" className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
             <p className="font-medium">It looks like you paid twice. Contact the store about a refund.</p>
-            <ul className="mt-1 flex flex-wrap gap-x-3">
-              {extras.map((h, i) => <li key={h}><TxLink network={payment.network} hash={h}>{extras.length > 1 ? `View transaction ${i + 1}` : 'View transaction'}</TxLink></li>)}
+            <ul className="mt-1 flex flex-col gap-1">
+              {extras.map((h) => <li key={h} className="[overflow-wrap:anywhere]">{duplicateLabel(h, payment.assetCode, payment.refunds)} · <TxLink network={payment.network} hash={h}>{(payment.extraTxHashes ?? []).length > 1 ? `View transaction ${(payment.extraTxHashes ?? []).indexOf(h) + 1}` : 'View transaction'}</TxLink></li>)}
             </ul>
           </div>
         )}

@@ -126,7 +126,7 @@ test('the discount check is never cached by the service worker', async ({ owner,
 
 // Issue threads carry the shopper's and the store's messages, and the counts say who has written: none of them may be
 // answered from a service-worker cache.
-test('order issue responses are never cached by the service worker', async ({ owner, browser, baseURL }) => {
+test('order issue and refund responses are never cached by the service worker', async ({ owner, browser, baseURL }) => {
   const { api, publicKey } = owner;
   const [mug] = await publishShop(api, [{ name: 'Probe Mug', priceAmount: 2.5, inventory: 5 }]);
   const context = await browser.newContext({ baseURL, serviceWorkers: 'allow' });
@@ -148,10 +148,11 @@ test('order issue responses are never cached by the service worker', async ({ ow
     await expect(page.getByText('Secret issue words')).toBeVisible();
 
     const urls = [`/api/shopper/orders/1/issue?store=${publicKey}`, `/api/shopper/orders/1/issue/?store=${publicKey}`,
-      `/api/shopper/issues?store=${publicKey}`, `/api/shopper/issues/?store=${publicKey}`, '/api/store/issues', '/api/store/issues/', '/api/store/orders/1/issue'];
+      `/api/shopper/issues?store=${publicKey}`, `/api/shopper/issues/?store=${publicKey}`, '/api/store/issues', '/api/store/issues/', '/api/store/orders/1/issue',
+      '/api/store/orders/1/refunds', '/api/store/orders/1/refunds/', '/api/store//orders/1/refunds'];
     const online = await page.evaluate(async (list) => Promise.all(list.map(async (url) => { const r = await fetch(url); return [r.status, r.headers.get('cache-control')]; })), urls);
-    expect(online.map(([s]) => s)).toEqual(Array(7).fill(200));
-    expect(online.map(([, c]) => c)).toEqual(Array(7).fill('private, no-store'));
+    expect(online.map(([s]) => s)).toEqual(Array(urls.length).fill(200));
+    expect(online.map(([, c]) => c)).toEqual(Array(urls.length).fill('private, no-store'));
 
     await context.setOffline(true);
     const offline = await page.evaluate(async (list) => Promise.all(list.map(async (url) => {
@@ -160,7 +161,7 @@ test('order issue responses are never cached by the service worker', async ({ ow
     expect(offline.filter((r) => r.status !== 0 || r.body)).toEqual([]);
     const cached = await page.evaluate(async () => {
       const keys = await Promise.all((await caches.keys()).map(async (name) => (await (await caches.open(name)).keys()).map((r) => new URL(r.url).pathname)));
-      return keys.flat().filter((p) => /^\/*api\/(shopper|store)\/.*issue/.test(p));
+      return keys.flat().filter((p) => /^\/*api\/(shopper|store)\/.*(?:issue|refund)/.test(p));
     });
     expect(cached).toEqual([]);
   } finally { await context.setOffline(false); await context.close(); }

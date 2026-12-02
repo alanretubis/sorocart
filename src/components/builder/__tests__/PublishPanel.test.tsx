@@ -36,6 +36,25 @@ test('Preview links to the active page when previewSlug is set', () => {
   expect(screen.getByRole('link', { name: 'Preview' })).toHaveAttribute('href', '/store/GABC/preview/about');
 });
 
+test('Open store links to the published storefront in a new tab, even when editing another page', () => {
+  mockHook({ publishedAt: '2026-01-01T00:00:00Z' });
+  renderPanel('about');
+  const link = screen.getByRole('link', { name: 'Open store' });
+  expect(link).toHaveAttribute('href', '/store/GABC');
+  expect(link).toHaveAttribute('target', '_blank');
+  expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+});
+
+test.each([
+  {},
+  { isLoading: true, publishedAt: '2026-01-01T00:00:00Z' },
+  { statusError: true, publishedAt: '2026-01-01T00:00:00Z' },
+])('Open store is hidden until publication is confirmed (%j)', (state) => {
+  mockHook(state);
+  renderPanel();
+  expect(screen.queryByRole('link', { name: 'Open store' })).not.toBeInTheDocument();
+});
+
 test('a successful publish shows a Store published toast', async () => {
   renderPanel();
   await userEvent.click(screen.getByRole('button', { name: 'Publish' }));

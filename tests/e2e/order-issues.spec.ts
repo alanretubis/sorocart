@@ -148,8 +148,8 @@ test('a message while marked resolved keeps the proposal, Not fixed reopens it, 
     await panel(shopper).getByRole('button', { name: 'Send' }).click();
     await expect(panel(shopper).getByRole('list', { name: 'Conversation' })).toContainText('Thanks, checking my account.');
     await expect(panelHeading(shopper)).toHaveText("Problem: Didn't arrive · Marked resolved");
-    await expect(proposal(shopper, 'Refunded').getByRole('button', { name: 'That fixed it' })).toBeVisible();
-    await expect(proposal(shopper, 'Refunded').getByRole('button', { name: 'Not fixed' })).toBeVisible();
+    await expect(proposal(shopper, 'Refund reported by store').getByRole('button', { name: 'That fixed it' })).toBeVisible();
+    await expect(proposal(shopper, 'Refund reported by store').getByRole('button', { name: 'Not fixed' })).toBeVisible();
     await page.reload();
     await expect(ownerIssue(page, n)).toContainText("Didn't arrive · Marked resolved");
     await expect(ownerIssue(page, n).getByText('New message')).toBeVisible();
@@ -157,7 +157,7 @@ test('a message while marked resolved keeps the proposal, Not fixed reopens it, 
     await expect(ownerIssue(page, n).getByText('New message')).toHaveCount(0);
 
     // Not fixed: open again, and the owner sees it as new.
-    await proposal(shopper, 'Refunded').getByRole('button', { name: 'Not fixed' }).click();
+    await proposal(shopper, 'Refund reported by store').getByRole('button', { name: 'Not fixed' }).click();
     await expect(panelHeading(shopper)).toHaveText("Problem: Didn't arrive · Open");
     await expect(panel(shopper).getByRole('list', { name: 'Conversation' })).toContainText('Reopened: not fixed');
     await expect(shopper.getByRole('button', { name: 'That fixed it' })).toHaveCount(0);

@@ -12,7 +12,7 @@ describe('constants and labels', () => {
   it('has the agreed values', () => {
     expect([ISSUE_WINDOW_DAYS, AUTO_CLOSE_DAYS, MESSAGE_LIMIT, MESSAGE_MAX]).toEqual([15, 7, 30, 1000]);
     expect(REASONS.map((r) => r.label)).toEqual(["Didn't arrive", 'Wrong or damaged item', 'Payment problem', 'Refund', 'Something else']);
-    expect(OUTCOMES.map((o) => o.label)).toEqual(['Refunded', 'Replaced or re-sent', 'Explained, no change', 'Other']);
+    expect(OUTCOMES.map((o) => o.label)).toEqual(['Refund reported by store', 'Replaced or re-sent', 'Explained, no change', 'Other']);
   });
 });
 
@@ -51,7 +51,7 @@ describe('statusLabel', () => {
 
 describe('eventLine', () => {
   const cases: [IssueEventName, IssueOutcomeName | null, string, string][] = [
-    ['PROPOSED', 'REFUNDED', 'The store marked this resolved: Refunded', 'You marked this resolved: Refunded'],
+    ['PROPOSED', 'REFUNDED', 'The store marked this resolved: Refund reported by store', 'You marked this resolved: Refund reported by store'],
     ['PROPOSED', 'REPLACED', 'The store marked this resolved: Replaced or re-sent', 'You marked this resolved: Replaced or re-sent'],
     ['PROPOSED', null, 'The store marked this resolved: Other', 'You marked this resolved: Other'],
     ['CONFIRMED', null, 'You said this fixed it', 'The shopper said this fixed it'],

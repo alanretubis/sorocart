@@ -7,8 +7,9 @@ import { settleStoreOrders } from '@/lib/stellar/settle';
 import type { HorizonPayment } from '@/lib/stellar/payment';
 
 jest.mock('@/lib/db/prisma', () => ({ prisma: {
+  $transaction: jest.fn(), $queryRaw: jest.fn(), orderRefund: { findUnique: jest.fn() },
   store: { updateMany: jest.fn(), findUnique: jest.fn() },
-  order: { findMany: jest.fn(), updateMany: jest.fn() },
+  order: { findFirst: jest.fn(), findMany: jest.fn(), updateMany: jest.fn() },
 } }));
 jest.mock('@/lib/stellar/horizon', () => ({ fetchRecentPayments: jest.fn() }));
 
@@ -26,6 +27,8 @@ const pay = (memo: string, over: Partial<HorizonPayment> = {}): HorizonPayment =
 
 beforeEach(() => {
   jest.resetAllMocks();
+  (prisma.$transaction as jest.Mock).mockImplementation((fn) => fn(prisma));
+  (prisma.order.findFirst as jest.Mock).mockImplementation((args) => args.where.OR ? null : { paymentStatus: 'UNPAID', extraTxHashes: [] });
   Object.assign(process.env, { NEXTAUTH_URL: 'http://localhost:3000', NEXT_PUBLIC_STELLAR_NETWORK: 'testnet', STELLAR_USDC_ISSUER: ISSUER });
   (prisma.store.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
   (prisma.store.findUnique as jest.Mock).mockResolvedValue({ paymentAddress: null, user: { publicKey: OWNER } });
@@ -53,7 +56,7 @@ test('does nothing when another check holds the throttle', async () => {
 test('settles a matching order, recording hash, time and amount, with a conditional update', async () => {
   await settleStoreOrders('st');
   expect(settled()).toEqual([{
-    where: { id: 'o1', paymentStatus: 'UNPAID' },
+    where: { id: 'o1', storeId: 'st', paymentStatus: 'UNPAID' },
     data: { paymentStatus: 'PAID', paidAt: new Date('2026-11-17T01:05:00Z'), paidTxHash: 'h-SC-AAAAAAAAAA', paidAmount: new Prisma.Decimal('10') },
   }]);
   expect(fetchRecentPayments).toHaveBeenCalledWith(OWNER, { sinceMs: new Date('2026-11-17T01:00:00Z').getTime() - 5 * 60 * 1000 });

@@ -7,6 +7,7 @@ import { MAX_EXTRA_PAYMENTS, settleOrderWithTransaction } from '@/lib/stellar/ve
 import type { HorizonPayment } from '@/lib/stellar/payment';
 
 jest.mock('@/lib/db/prisma', () => ({ prisma: {
+  $transaction: jest.fn(), $queryRaw: jest.fn(), orderRefund: { findUnique: jest.fn() },
   store: { findUnique: jest.fn() },
   order: { findFirst: jest.fn(), updateMany: jest.fn() },
 } }));
@@ -30,6 +31,7 @@ const findFirst = prisma.order.findFirst as jest.Mock;
 let clock = Date.parse('2026-11-18T00:00:00Z');
 beforeEach(() => {
   jest.resetAllMocks();
+  (prisma.$transaction as jest.Mock).mockImplementation((fn) => fn(prisma));
   clock += 60_000;
   jest.spyOn(Date, 'now').mockImplementation(() => clock);
   Object.assign(process.env, { NEXTAUTH_URL: 'http://localhost:3000', NEXT_PUBLIC_STELLAR_NETWORK: 'testnet', STELLAR_USDC_ISSUER: ISSUER });
@@ -218,7 +220,7 @@ test('a report that loses the race to another check (now paid by another transac
     // Read as unpaid first; by the time the write runs, polling has settled it with the QR payment.
     return reads === 1 ? order() : order({ paymentStatus: 'PAID', paidTxHash: FIRST, extraTxHashes: [] });
   });
-  (prisma.order.updateMany as jest.Mock).mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 });
+  (prisma.order.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
   expect(await settleOrderWithTransaction('o1', 'st', HASH)).toBe('extra');
   expect(prisma.order.updateMany).toHaveBeenLastCalledWith({
     where: { id: 'o1', storeId: 'st', paymentStatus: 'PAID', NOT: { extraTxHashes: { has: HASH } } },
@@ -236,5 +238,5 @@ test('losing the race to this same transaction (another check settled it with it
   });
   (prisma.order.updateMany as jest.Mock).mockResolvedValue({ count: 0 });
   expect(await settleOrderWithTransaction('o1', 'st', HASH)).toBe(false);
-  expect(prisma.order.updateMany).toHaveBeenCalledTimes(1);
+  expect(prisma.order.updateMany).not.toHaveBeenCalled();
 });

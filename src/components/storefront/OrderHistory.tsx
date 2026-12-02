@@ -7,6 +7,7 @@ import { shopperCard } from '@/components/storefront/CartPanel';
 import { useShopper } from '@/hooks/useShopper';
 import { cn } from '@/lib/utils';
 import { orderLabel, type OrderFilter, type OrderSummary } from '@/lib/shopper/orderStatus';
+import { refundLabels } from '@/lib/refunds/types';
 
 const subCard = 'rounded-lg border border-slate-200 bg-slate-50 p-4';
 const FILTERS: { key: OrderFilter | 'ALL'; name: string }[] = [
@@ -127,6 +128,7 @@ export function OrderHistory({ publicKey }: { publicKey: string }) {
                   </div>
                   <p className="mt-1 break-words text-sm">{itemSummary(o.items)}</p>
                   {o.paidTwice && <p className="mt-1 text-sm font-medium text-red-700">Paid twice — contact the store</p>}
+                  {refundLabels(o.refunds).map((label) => <p key={label} className="mt-1 text-sm font-medium text-slate-700">{label}</p>)}
                 </div>
                 <div className="flex shrink-0 flex-row items-center justify-between gap-3 sm:flex-col sm:items-end">
                   <span className="font-semibold">{`${o.total} ${o.assetCode}`}</span>

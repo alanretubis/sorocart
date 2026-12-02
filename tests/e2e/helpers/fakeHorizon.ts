@@ -3,6 +3,7 @@ import { FAKE_HORIZON_URL } from './test-stellar';
 
 export type FakeAsset = 'native' | { code: string; issuer: string };
 export interface FakePayment {
+  from?: string;
   to: string;
   amount: string;
   asset?: FakeAsset;
@@ -29,4 +30,6 @@ export const fakeHorizon = {
   submitTimeout: (request: APIRequestContext, address: string, on: boolean) => post(request, '/__submit-timeout', { address, on }),
   /** While on, every Horizon request for this address answers 500. */
   fail: (request: APIRequestContext, address: string, on: boolean) => post(request, '/__fail', { address, on }),
+  /** While on, looking up this transaction (and its operations) answers 500, as during a Horizon outage. */
+  failTransaction: (request: APIRequestContext, hash: string, on: boolean) => post(request, '/__fail', { address: hash, on }),
 };

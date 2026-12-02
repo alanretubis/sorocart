@@ -12,11 +12,13 @@ export function formatIssueTime(iso: string): string {
 }
 
 // One issue's conversation, oldest first; shared by the shopper's order page and the owner's order card.
-export function IssueConversation({ messages, viewer, shopperName, className }: {
+export function IssueConversation({ messages, viewer, shopperName, className, hasVerifiedRefunds }: {
   messages: IssueMessageView[];
   viewer: IssueViewer;
   shopperName: string;
   className?: string;
+  /** Undefined while the order's refund records are not known: nothing is claimed either way. */
+  hasVerifiedRefunds?: boolean;
 }) {
   return (
     <ol aria-label="Conversation" className={cn('flex flex-col gap-3', className)}>
@@ -26,6 +28,7 @@ export function IssueConversation({ messages, viewer, shopperName, className }: 
           return (
             <li key={m.id} className="min-w-0 border-l-2 border-slate-300 pl-3">
               <p className="text-sm font-medium [overflow-wrap:anywhere]">{eventLine(m.event, m.outcome, viewer)}</p>
+              {m.event === 'PROPOSED' && m.outcome === 'REFUNDED' && hasVerifiedRefunds !== undefined && <p className="mt-1 text-sm text-slate-600">{hasVerifiedRefunds ? 'Store reported a refund. Check the order’s refund records for verified amounts and transactions.' : 'Store reported a refund — no verified transaction recorded.'}</p>}
               {when}
               {m.event === 'PROPOSED' && m.body && <p className={cn(BODY, 'mt-1')}>{m.body}</p>}
             </li>

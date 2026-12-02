@@ -226,10 +226,34 @@ model Order {
   // When the status last changed (null for orders that never changed); the issue window runs from it.
   statusChangedAt DateTime?
   issues        OrderIssue[]
+  refunds       OrderRefund[]
 
   @@unique([storeId, number])
   @@index([accountId])
   @@index([discountCodeId, accountId])
+}
+
+// Immutable evidence of a transfer the merchant sent independently. No cascade deletion of audit data.
+model OrderRefund {
+  id                         String   @id @default(cuid())
+  orderId                    String
+  order                      Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  originalPaymentTxHash      String
+  originalPaymentOperationId String
+  originalAmount             Decimal  @db.Decimal(20, 7)
+  refundTxHash                String   @unique
+  refundOperationId           String   @unique
+  amount                      Decimal  @db.Decimal(20, 7)
+  assetCode                   String
+  assetIssuer                 String?
+  fromAddress                 String
+  toAddress                   String
+  memo                        String
+  refundedAt                  DateTime
+  verifiedAt                  DateTime @default(now())
+  recordedByPublicKey         String
+
+  @@index([orderId, originalPaymentOperationId])
 }
 
 enum DiscountKind {

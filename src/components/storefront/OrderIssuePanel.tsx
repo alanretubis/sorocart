@@ -40,10 +40,14 @@ const issueTitle = (issue: IssueView) => `${reasonLabel(issue.reason)} · ${stat
 
 // The shopper's side of an order's issues, on the order page: report a problem, talk it through with the store,
 // answer a proposed resolution or withdraw. Checks for replies every 30 s while the page is visible.
-export function OrderIssuePanel({ publicKey, number }: { publicKey: string; number: string }) {
+export function OrderIssuePanel({ publicKey, number, hasVerifiedRefunds, onThread }: { publicKey: string; number: string; hasVerifiedRefunds?: boolean; onThread?: (thread: IssueThread) => void }) {
   const id = useId();
   const base = `/api/shopper/orders/${encodeURIComponent(number)}/issue`;
   const [thread, setThread] = useState<IssueThread | null>(null);
+  // Tell the page about every thread it gets, polls included, so it can refresh the refund records.
+  const report = useRef(onThread);
+  report.current = onThread;
+  useEffect(() => { if (thread) report.current?.(thread); }, [thread]);
   const [load, setLoad] = useState<'loading' | 'ready' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0);
   const [reporting, setReporting] = useState(false);
@@ -203,7 +207,7 @@ export function OrderIssuePanel({ publicKey, number }: { publicKey: string; numb
         {newReply && <p className="mt-2 inline-flex rounded-full border border-sky-300 bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-900">New reply from the store</p>}
         {announce && <span className="sr-only">{announce}</span>}
       </div>
-      {current && <IssueConversation messages={current.messages} viewer="SHOPPER" shopperName={thread.shopperName} className="mt-3" />}
+      {current && <IssueConversation messages={current.messages} viewer="SHOPPER" shopperName={thread.shopperName} hasVerifiedRefunds={hasVerifiedRefunds} className="mt-3" />}
       {active?.status === 'PROPOSED' && (
         <section aria-labelledby={proposalId} className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-950">
           <p id={proposalId} className="font-medium">{`The store marked this resolved: ${outcome}`}</p>
@@ -281,7 +285,7 @@ export function OrderIssuePanel({ publicKey, number }: { publicKey: string; numb
           {earlier.map((issue) => (
             <details key={issue.id} className="rounded-md border border-slate-200 bg-white p-3">
               <summary className="cursor-pointer text-sm font-medium [overflow-wrap:anywhere]">{`Earlier problem: ${issueTitle(issue)}`}</summary>
-              <IssueConversation messages={issue.messages} viewer="SHOPPER" shopperName={thread.shopperName} className="mt-3" />
+              <IssueConversation messages={issue.messages} viewer="SHOPPER" shopperName={thread.shopperName} hasVerifiedRefunds={hasVerifiedRefunds} className="mt-3" />
             </details>
           ))}
         </div>

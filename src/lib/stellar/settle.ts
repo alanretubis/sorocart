@@ -3,6 +3,7 @@ import { prisma } from '@/lib/db/prisma';
 import { fetchRecentPayments } from './horizon';
 import { payableAsset, paymentSettles } from './payment';
 import { paymentsEnabled, usdcIssuer } from './paymentConfig';
+import { recordIncomingPayment } from './paymentClaims';
 
 const THROTTLE_MS = 5_000;
 const MAX_ORDERS = 20;
@@ -47,10 +48,7 @@ export async function settleStoreOrders(storeId: string): Promise<void> {
       try {
         // Conditional on still unpaid, so two checks racing record it once. A hash already recorded
         // on another order violates the unique index and is simply skipped.
-        await prisma.order.updateMany({
-          where: { id: order.id, paymentStatus: 'UNPAID' },
-          data: { paymentStatus: 'PAID', paidAt: new Date(match.createdAt), paidTxHash: match.transactionHash, paidAmount: new Prisma.Decimal(match.amount) },
-        });
+        await recordIncomingPayment({ orderId: order.id, storeId, hash: match.transactionHash, at: new Date(match.createdAt), amount: match.amount, allowExtra: false });
       } catch { /* leave it unpaid */ }
     }
   } catch {

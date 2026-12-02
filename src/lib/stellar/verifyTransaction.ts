@@ -3,6 +3,9 @@ import { prisma } from '@/lib/db/prisma';
 import { fetchTransactionPayments } from './horizon';
 import { payableAsset, paymentSettles } from './payment';
 import { paymentsEnabled, usdcIssuer } from './paymentConfig';
+import { recordIncomingPayment } from './paymentClaims';
+export { MAX_EXTRA_PAYMENTS } from './paymentClaims';
+import { MAX_EXTRA_PAYMENTS } from './paymentClaims';
 
 const THROTTLE_MS = 5_000;
 // When each order was last checked on Horizon. In memory, so per server instance: it bounds what one
@@ -16,8 +19,6 @@ function claimCheck(orderId: string): boolean {
   lastCheck.set(orderId, now);
   return true;
 }
-
-export const MAX_EXTRA_PAYMENTS = 10;
 
 // The Freighter shortcut: a shopper reports the hash of the transaction they just sent. The hash is only a
 // lookup key; the transaction is read from Horizon and must pass every rule in `paymentSettles` for this
@@ -49,25 +50,7 @@ export async function settleOrderWithTransaction(orderId: string, storeId: strin
     const total = new Prisma.Decimal(order.total);
     const match = payments.find((p) => p.transactionHash === txHash && paymentSettles(p, { paymentMemo: order.paymentMemo as string, total, asset }, ctx));
     if (!match) return false;
-    const recordExtra = async () => {
-      const result = await prisma.order.updateMany({
-        where: { id: order.id, storeId, paymentStatus: 'PAID', NOT: { extraTxHashes: { has: txHash } } },
-        data: { extraTxHashes: { push: txHash } },
-      });
-      return result.count === 1 ? 'extra' as const : false;
-    };
-    if (extra) return await recordExtra();
-    // Conditional on still unpaid, like settle-on-read; the unique index stops a hash settling two orders.
-    const result = await prisma.order.updateMany({
-      where: { id: order.id, storeId, paymentStatus: 'UNPAID' },
-      data: { paymentStatus: 'PAID', paidAt: new Date(match.createdAt), paidTxHash: match.transactionHash, paidAmount: new Prisma.Decimal(match.amount) },
-    });
-    if (result.count === 1) return 'settled';
-    // Another check settled the order meanwhile. If it did so with a different transaction, this one is a
-    // second payment of it and is recorded as such, so the shopper is warned and the store can refund.
-    const now = await prisma.order.findFirst({ where: { id: order.id, storeId }, select: { paymentStatus: true, paidTxHash: true } });
-    if (now?.paymentStatus === 'PAID' && now.paidTxHash !== txHash) return await recordExtra();
-    return false;
+    return await recordIncomingPayment({ orderId: order.id, storeId, hash: txHash, amount: match.amount, at: new Date(match.createdAt), allowExtra: true });
   } catch {
     return false;
   }

@@ -182,8 +182,9 @@ test('a cancelled order that is then paid shows the owner a refund warning', asy
     await page.goto('/orders');
     await expect(page.getByText('Cancelled but paid. Refund the shopper.')).toBeVisible();
     await placed.page.reload();
-    await expect(card(placed.page).getByText('This order was cancelled. Your payment was received, so contact the store about a refund.')).toBeVisible();
-    await expect(card(placed.page).getByRole('link', { name: 'View transaction' })).toBeVisible();
+    const settled = placed.page.getByRole('region', { name: 'Payment and refunds' });
+    await expect(settled.getByText('This order was cancelled. Your payment was received, so contact the store about a refund.')).toBeVisible();
+    await expect(settled.getByRole('link', { name: 'View transaction' })).toBeVisible();
   } finally { await placed.close(); }
 });
 

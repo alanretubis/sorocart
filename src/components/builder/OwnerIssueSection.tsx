@@ -49,11 +49,12 @@ const checkBody = (text: string): string | null => {
 
 // The owner's side of an order's issue, on the order's card: the reason and status, and on request the conversation,
 // a reply box and Mark resolved. Opening it marks it read; while open it checks for new messages every 30 s.
-export function OwnerIssueSection({ publicKey, number, summary, onRead }: {
+export function OwnerIssueSection({ publicKey, number, summary, onRead, hasVerifiedRefunds = false }: {
   publicKey: string | null;
   number: number;
   summary: Summary;
   onRead?: (number: number) => void;
+  hasVerifiedRefunds?: boolean;
 }) {
   const id = useId();
   const base = `/api/store/orders/${number}/issue`;
@@ -234,7 +235,7 @@ export function OwnerIssueSection({ publicKey, number, summary, onRead }: {
         )}
         {open && load === 'ready' && thread && (
           <>
-            {current && <IssueConversation messages={current.messages} viewer="OWNER" shopperName={thread.shopperName} className="mt-3" />}
+            {current && <IssueConversation messages={current.messages} viewer="OWNER" shopperName={thread.shopperName} hasVerifiedRefunds={hasVerifiedRefunds} className="mt-3" />}
             {active?.status === 'PROPOSED' && <p className="mt-3 text-sm font-medium">Waiting for the shopper to confirm.</p>}
             {showReply && (
               <div className="mt-3 flex flex-col gap-1">
@@ -272,6 +273,7 @@ export function OwnerIssueSection({ publicKey, number, summary, onRead }: {
                     {OUTCOMES.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
                   </SelectContent>
                 </Select>
+                {outcome === 'REFUNDED' && <p className="text-sm text-slate-600">This tells the shopper you refunded them. To show a verified refund, also record its transaction under Refund records.</p>}
                 <Label htmlFor={proposeId} className="mt-2">Message</Label>
                 <Textarea
                   ref={proposeRef}
@@ -302,7 +304,7 @@ export function OwnerIssueSection({ publicKey, number, summary, onRead }: {
                 {earlier.map((issue) => (
                   <details key={issue.id} className="rounded-md border border-slate-200 bg-white p-3">
                     <summary className="cursor-pointer text-sm font-medium [overflow-wrap:anywhere]">{`Earlier issue: ${issueLine(issue)}`}</summary>
-                    <IssueConversation messages={issue.messages} viewer="OWNER" shopperName={thread.shopperName} className="mt-3" />
+                    <IssueConversation messages={issue.messages} viewer="OWNER" shopperName={thread.shopperName} hasVerifiedRefunds={hasVerifiedRefunds} className="mt-3" />
                   </details>
                 ))}
               </div>
