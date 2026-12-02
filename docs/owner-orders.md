@@ -57,7 +57,7 @@ Both need a verified wallet session (401 otherwise). `PATCH` also needs the exac
 
 The change is a conditional update ("still pending"), in the same database transaction as the stock return. Of two requests racing for one order, exactly one changes a row; the other gets 409 "Only pending orders can be changed." and returns no stock. A cancel returns each item's quantity to its product; an item whose product was deleted since the order is skipped. The shopper's confirmation page shows the new status on its next load.
 
-## Verified refund records (implementation awaiting acceptance)
+## Verified refund records
 
 The `feature/issue-refund-record` branch adds a **Refund records** section to paid orders. Select the purchase payment or a recorded duplicate, then **Prepare refund details** to verify the original transfer on Stellar Testnet. Enter the refund amount first: it is checked against the remaining balance before **Continue to wallet checklist** shows where to send it. The checklist shows the amount and network, the sending account, original sending wallet to return to, asset/issuer, exact order memo and remaining balance. Confirm the shopper controls the original sending wallet; a pooled exchange address is not automatically safe to return funds to.
 
@@ -91,6 +91,6 @@ Browser tests for order issues (`tests/e2e/order-issues.spec.ts`, plus a case in
 
 - Payment is read from the Stellar network (see [Stellar payment](stellar-payment.md)); other payment methods have no Paid status yet. There is no email or other notification when an order arrives.
 - No search, date filter or export; the list is the newest 200.
-- No reopening a cancelled or fulfilled order, no partial fulfilment, and no in-app sending of refunds. Verified records of independently sent refunds are implemented on the feature branch, with acceptance checks pending.
+- No reopening a cancelled or fulfilled order, no partial fulfilment, and no in-app sending of refunds. Verified records of independently sent refunds are implemented; Testnet acceptance passed on 2026-12-03.
 - Issues have no email or push notifications; each side sees updates when it next looks (or within 30 seconds on an open page). The Contact block's messages are still only a count on the Dashboard.
 - Shopper personal data deletion and a shared rate limiter are still to do.

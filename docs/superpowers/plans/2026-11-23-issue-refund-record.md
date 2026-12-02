@@ -1,6 +1,6 @@
 # Verified refund records — implementation plan
 
-Status: **Implementation approved by the owner on 2026-11-23; acceptance checks pending**  
+Status: **Implementation approved by the owner on 2026-11-23; Testnet acceptance passed on 2026-12-03**  
 Date: 2026-11-23  
 Roadmap: [Phase 16: Order Issues and Appeals](../../git-strategy.md#phase-16-order-issues-and-appeals-partly-built)  
 Proposed branch: `feature/issue-refund-record`, from current `develop`
@@ -182,6 +182,24 @@ Extend `tests/e2e/helpers/fakeHorizonServer.mjs` to expose network identity and 
 ### Real Testnet acceptance
 
 Use disposable Testnet accounts and non-secret transaction identifiers. Demonstrate a purchase, partial refund and remaining refund through the UI; verify totals against Horizon. Include a configured-USDC case once issuer identity is verified, and a rejected mismatching transfer. Record original/refund transaction hashes, network, amounts and pass/fail in the implementation report. Never record seeds, wallet exports or session cookies. Successful Testnet evidence is a release gate, not something this planning task has already performed.
+
+### Testnet results (2026-12-03): pass
+
+Real Horizon Testnet, disposable accounts, production build of `763d271`, `sorocart_test`, desktop Chromium. The purchase and the refund recording went through the UI. The shopper's wallet extension was stubbed (its signatures were real), shopper sign-in used the fake Google, and the refunds were sent by script as the owner's wallet would.
+
+| Step | XLM | USDC | Result |
+| --- | --- | --- | --- |
+| Purchase, paid from the order page | 20 XLM [`6ed9a6c3…`](https://stellar.expert/explorer/testnet/tx/6ed9a6c3ed03364fff14d3f04ae3b377289319831dceab77a695f56109d56f74) | 2 USDC [`3852d6f0…`](https://stellar.expert/explorer/testnet/tx/3852d6f059cee8c65a802a771717edf83727303f628696841f033ea138ed92a8) | Paid |
+| Partial refund | 5 [`ddc874a5…`](https://stellar.expert/explorer/testnet/tx/ddc874a5a6296f614c4d00ec2bfa519e27e9aa71ff254ea1582c0c69a1439ba2) | 0.5 [`6ba853cb…`](https://stellar.expert/explorer/testnet/tx/6ba853cbed9ddcdc5e5e42a21551a2003341c8c392dd19455c35914f2ff06b2e) | Recorded; 15 XLM / 1.5 USDC remaining |
+| Wrong amount | 0.1 [`a0fd0fe6…`](https://stellar.expert/explorer/testnet/tx/a0fd0fe6c0aee71ecbcdb32ccffe37c364c7fb635c0d4a39ffead7acb0e61939) | 0.1 [`42f70497…`](https://stellar.expert/explorer/testnet/tx/42f70497d906875615e1a19c95a915087510e5e599f3136e224b86d9a35aab65) | Refused |
+| Wrong recipient | 0.1 [`7861b040…`](https://stellar.expert/explorer/testnet/tx/7861b0405add31d3279fb4f2ddde82930ac4c6d9448687290ad1a1dce6cf29e9) | 0.1 [`ee7c3e00…`](https://stellar.expert/explorer/testnet/tx/ee7c3e00cca119beb520d593251d61b47e5492f86102e837973d897f0aa7811f) | Refused |
+| Wrong memo | 0.1 [`0d7d2001…`](https://stellar.expert/explorer/testnet/tx/0d7d2001e6215e674470a90cc0c7fb2dbeb188d64c04f21968ed1c995da541db) | 0.1 [`c20fcb72…`](https://stellar.expert/explorer/testnet/tx/c20fcb72d6079f8d1a624f1bf1648f281c6b877f8170e0f266aa9254b3f133c4) | Refused |
+| Remaining refund | 15 [`4bd51a50…`](https://stellar.expert/explorer/testnet/tx/4bd51a50523aa3714dd518a6f53e63b2ce7ef271f27b8ae5de10930589eb18b5) | 1.5 [`b062a0c1…`](https://stellar.expert/explorer/testnet/tx/b062a0c1b28261eb6dc135779bd00d71feb3635345b8cdf7b06ffd23fb012f31) | Recorded; fully refunded |
+
+- For both assets, the recorded refunds read back from Horizon add up exactly to the amount paid, and the shopper's order page links both transactions.
+- The USDC issuer `GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5` was checked against [Circle's documentation](https://developers.circle.com/stablecoins/usdc-contract-addresses). The test USDC was bought on the Testnet exchange.
+- A first USDC run stopped before its last refund: the mismatched transfers had left the script's store account with 1.2 of the 1.5 USDC needed. The run above used new accounts with 1 extra USDC and the same checks.
+- Not covered on Testnet: duplicate payments and the real Varial extension.
 
 ## 10. Checks and approval boundaries
 
