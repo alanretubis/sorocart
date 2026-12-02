@@ -6,7 +6,7 @@
 
 **Architecture:** `Store.layout`/`Store.theme` stay the draft the builder reads/writes through the existing, unchanged `useStoreLayout` hook and `/api/store/layout` route. Two new nullable columns (`publishedLayout`, `publishedTheme`) plus `publishedAt` hold the published snapshot, read and written through one new route, `/api/store/published` (GET reads it, POST copies the current draft into it). The real storefront page and the new preview page both render through one new shared component, `StorefrontView`, so there is zero risk of the two ever looking different — the only difference between them is which data source feeds it (published vs. draft) and whether a "you're previewing a draft" banner wraps it.
 
-**This plan assumes `docs/superpowers/plans/2026-11-04-ui-ux-polish.md` has already merged** — Task 3 here extracts the storefront page into `StorefrontView`, and that extraction should carry over that plan's footer and skeleton loading state rather than duplicating or reverting them.
+**This plan assumes `docs/superpowers/archive/plans/2026-11-04-ui-ux-polish.md` has already merged** — Task 3 here extracts the storefront page into `StorefrontView`, and that extraction should carry over that plan's footer and skeleton loading state rather than duplicating or reverting them.
 
 **Tech Stack:** Next.js 14 App Router, Prisma/PostgreSQL, Tailwind. No new dependencies.
 

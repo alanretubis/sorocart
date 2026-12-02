@@ -1,6 +1,6 @@
 # Shopper sign-in controls: design (small change)
 
-Status: approved by the owner on 2026-11-17 and built on `feature/shopper-signin-ui`. Applies to the shopper controls at the top of every live store page, and the sign-in prompts on the checkout and order pages. Behaviour of sign-in itself is unchanged; see [shopper authentication](../../shopper-authentication.md).
+Status: approved by the owner on 2026-11-17 and built on `feature/shopper-signin-ui`. Applies to the shopper controls at the top of every live store page, and the sign-in prompts on the checkout and order pages. Behaviour of sign-in itself is unchanged; see [shopper authentication](../../../shopper-authentication.md).
 
 ## Why
 

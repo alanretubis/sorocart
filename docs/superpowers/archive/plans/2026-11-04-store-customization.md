@@ -251,7 +251,7 @@ Today a save is queued for every change, so typing would build a long backlog th
 
 - [ ] **Step 3: Rewrite the hook's save path**
 
-Hold the latest draft in a ref so patches never merge into stale values. Allow one POST in flight and one pending payload; a new edit replaces the pending payload. `flushSaves` keeps its contract from `docs/superpowers/plans/2026-11-04-store-publish-preview.md`, including the single retry and the load gate. `refreshDraft` compares the whole draft. Keep the existing `loadedKey`/`failedKey` logic and the comments explaining it.
+Hold the latest draft in a ref so patches never merge into stale values. Allow one POST in flight and one pending payload; a new edit replaces the pending payload. `flushSaves` keeps its contract from `docs/superpowers/archive/plans/2026-11-04-store-publish-preview.md`, including the single retry and the load gate. `refreshDraft` compares the whole draft. Keep the existing `loadedKey`/`failedKey` logic and the comments explaining it.
 
 - [ ] **Step 4: Update the callers.** `page.tsx` passes `updateDraft` through. The `ThemeEditor` test asserts `onChange` fires with the full new theme. Keep behavior otherwise unchanged: home blocks only until Task 6.
 

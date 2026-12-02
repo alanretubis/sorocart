@@ -1,6 +1,6 @@
 # Stellar payment (XLM and USDC): design
 
-Status: approved and built. Slice 1 (`feature/stellar-payment`) is merged; slice 2 (`feature/stellar-freighter-pay`, Pay with Freighter) is built, in review. Roadmap home: Phase 8 in [git-strategy.md](../../git-strategy.md) ("Stellar payment design"). Builds on [shopper cart and orders](../../shopper-cart-and-orders.md) and [owner orders](../../owner-orders.md). Later payment methods (manual GCash/Maya/PayPal QR, a gateway, an on-ramp) are separate designs that reuse the payment status defined here.
+Status: approved and built. Slice 1 (`feature/stellar-payment`) is merged; slice 2 (`feature/stellar-freighter-pay`, Pay with Freighter) is built, in review. Roadmap home: Phase 8 in [git-strategy.md](../../../git-strategy.md) ("Stellar payment design"). Builds on [shopper cart and orders](../../../shopper-cart-and-orders.md) and [owner orders](../../../owner-orders.md). Later payment methods (manual GCash/Maya/PayPal QR, a gateway, an on-ramp) are separate designs that reuse the payment status defined here.
 
 ## Intent
 

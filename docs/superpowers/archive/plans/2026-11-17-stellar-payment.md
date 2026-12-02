@@ -8,7 +8,7 @@
 
 **Tech Stack:** Next.js 14 route handlers, Prisma, `@stellar/stellar-sdk` (address validation only), `fetch` to Horizon, React, Jest, Playwright, plus one new dependency, a QR encoder (pinned), loaded on demand.
 
-**Spec:** `docs/superpowers/specs/2026-11-17-stellar-payment-design.md`. Builds on `docs/shopper-cart-and-orders.md` and `docs/owner-orders.md`. Branch: `feature/stellar-payment`, off `origin/develop`.
+**Spec:** `docs/superpowers/archive/specs/2026-11-17-stellar-payment-design.md`. Builds on `docs/shopper-cart-and-orders.md` and `docs/owner-orders.md`. Branch: `feature/stellar-payment`, off `origin/develop`.
 
 ## Global Constraints
 

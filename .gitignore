@@ -1,5 +1,9 @@
 node_modules/
 .next/
+# Old local build copies, Python caches and pre-pull backups (kept out of Git and out of agent searches)
+.next-before-*/
+__pycache__/
+*.pre-pull.bak
 .env
 .env*.local
 *.tsbuildinfo

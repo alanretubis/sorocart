@@ -1,6 +1,6 @@
 # Shopper sign-in (Google)
 
-Implementation: `feature/shopper-sign-in`. Design: [shopper sign-in, cart and orders](superpowers/specs/2026-11-17-shopper-sign-in-cart-orders-design.md). Plan: [shopper sign-in plan](superpowers/plans/2026-11-17-shopper-sign-in.md). Owner (wallet) sign-in is separate; see [wallet authentication](wallet-authentication.md).
+Implementation: `feature/shopper-sign-in`. Design: [shopper sign-in, cart and orders](superpowers/archive/specs/2026-11-17-shopper-sign-in-cart-orders-design.md). Plan: [shopper sign-in plan](superpowers/archive/plans/2026-11-17-shopper-sign-in.md). Owner (wallet) sign-in is separate; see [wallet authentication](wallet-authentication.md).
 
 ## What it does
 
@@ -12,7 +12,7 @@ A shopper on a published store can sign in with Google, stay signed in across re
 
 ## What the shopper sees
 
-At the top of every live store page: a **Cart** button (with a count badge), and either a **Sign in with Google** button with the line "Sign in to check out and track your order", or, once signed in, an initial avatar, "Signed in as {name}" and **Sign out**. Pressing Sign in shows "Redirecting to Google…" until Google opens; Sign out shows "Signing out…". A failed sign-in shows a message with **Try again**; a failed sign-out shows its own message and keeps Sign out available. The checkout and order pages use the same Google button. Design notes: [shopper sign-in controls](superpowers/specs/2026-11-17-shopper-signin-ui-design.md).
+At the top of every live store page: a **Cart** button (with a count badge), and either a **Sign in with Google** button with the line "Sign in to check out and track your order", or, once signed in, an initial avatar, "Signed in as {name}" and **Sign out**. Pressing Sign in shows "Redirecting to Google…" until Google opens; Sign out shows "Signing out…". A failed sign-in shows a message with **Try again**; a failed sign-out shows its own message and keeps Sign out available. The checkout and order pages use the same Google button. Design notes: [shopper sign-in controls](superpowers/archive/specs/2026-11-17-shopper-signin-ui-design.md).
 
 ## Flow
 

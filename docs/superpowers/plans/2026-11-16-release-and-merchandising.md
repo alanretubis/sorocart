@@ -4,7 +4,7 @@ Status: implementation plan, 2026-11-16. This request authorizes planning only. 
 
 ## Basis and dependencies
 
-Follow [AGENTS.md](../../../AGENTS.md), the [roadmap](../../git-strategy.md), [testing guidance](../../testing.md) and [agent workflow](../../agent-workflow.md). This plan supersedes the execution order in [the November 15 overview](2026-11-15-next-implementation.md); retain that file as historical context. The detailed [merchandising proposal](2026-11-15-product-merchandising.md) remains the feature specification, subject to the decisions below.
+Follow [AGENTS.md](../../../AGENTS.md), the [roadmap](../../git-strategy.md), [testing guidance](../../testing.md) and [agent workflow](../../agent-workflow.md). This plan supersedes the execution order in [the November 15 overview](../archive/plans/2026-11-15-next-implementation.md); retain that file as historical context. The detailed [merchandising proposal](2026-11-15-product-merchandising.md) remains the feature specification, subject to the decisions below.
 
 Recorded ownership delivery: PR [#41](https://github.com/alanretubis/sorocart/pull/41), branch `feature/wallet-ownership`, reviewed head `a799f141ee4df3d9d73c98156717f9fe3b273860`, original base `bf381919004824524d5656b16d22ff8680a43047`. Independent Sentinel cycle 2 passed at that head; the full commit hook recorded TypeScript, 1,217 unit tests and 404 browser passes, with 36 skips. These are historical results for that revision, not checks executed by this planning task. Recheck PR state, head and CI before integration.
 
