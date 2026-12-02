@@ -50,7 +50,9 @@ Detailed blueprints are available in the `/docs` folder:
 - [Deployment](./docs/deployment.md) - Local and production workflows.
 - [Soroban Logic](./docs/soroban-logic.md) - Smart contract design.
 - [Infrastructure](./docs/infrastructure.md) - Domain and PWA strategy.
-- [Git Strategy](./docs/git-strategy.md) - Branching and feature roadmap.
+- [Git Strategy](./docs/git-strategy.md) - Branching, roadmap status and merge criteria.
+- [Roadmap](./docs/roadmap.md) - Full scope of each phase.
+- [Testing](./docs/testing.md) - Test rules and commands.
 
 ## ⚖️ License
 Distributed under the MIT License. See `LICENSE` for more information.

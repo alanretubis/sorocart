@@ -8,7 +8,7 @@
 
 **Tech Stack:** Next.js 14 route handlers, Prisma, React, shadcn `AlertDialog`/`Button`/`Card`, Jest, Playwright. No new dependencies.
 
-**Spec:** `docs/superpowers/specs/2026-11-17-shopper-sign-in-cart-orders-design.md` (sections "Owner Orders", "Privacy and caching", "Testing"). Builds on `docs/shopper-cart-and-orders.md`. Branch: `feature/owner-orders`, off `origin/develop`.
+**Spec:** `docs/superpowers/archive/specs/2026-11-17-shopper-sign-in-cart-orders-design.md` (sections "Owner Orders", "Privacy and caching", "Testing"). Builds on `docs/shopper-cart-and-orders.md`. Branch: `feature/owner-orders`, off `origin/develop`.
 
 ## Global Constraints
 

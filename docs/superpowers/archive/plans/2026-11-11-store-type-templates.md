@@ -8,7 +8,7 @@
 
 **Tech Stack:** Next.js 14, TypeScript (strict, no `any`), Tailwind, shadcn/Radix UI, Jest + Testing Library, Playwright + axe.
 
-**Spec:** `docs/superpowers/specs/2026-11-11-store-type-templates-design.md` (including its "Calls the writer made"). Depends on the block plans already built (hero, product row, promo rail, feature strip, testimonials, FAQ, newsletter, footer, notice banner, gallery).
+**Spec:** `docs/superpowers/archive/specs/2026-11-11-store-type-templates-design.md` (including its "Calls the writer made"). Depends on the block plans already built (hero, product row, promo rail, feature strip, testimonials, FAQ, newsletter, footer, notice banner, gallery).
 
 ## Global Constraints
 

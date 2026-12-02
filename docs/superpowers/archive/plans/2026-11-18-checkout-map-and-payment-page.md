@@ -14,7 +14,7 @@ progress bar from `status` + `paymentStatus`; `PaymentPanel` keeps its data flow
 **Tech Stack:** Next.js 14 App Router, Prisma/Postgres (`prisma db push`, no migration history), Tailwind/Shadcn,
 Leaflet 1.9.4 (+ `@types/leaflet` 1.9.x, dev), Jest, Playwright (desktop + mobile).
 
-**Spec:** `docs/superpowers/specs/2026-11-18-checkout-map-and-payment-page-design.md`
+**Spec:** `docs/superpowers/archive/specs/2026-11-18-checkout-map-and-payment-page-design.md`
 
 ## Global Constraints
 
@@ -55,7 +55,7 @@ Leaflet 1.9.4 (+ `@types/leaflet` 1.9.x, dev), Jest, Playwright (desktop + mobil
 **Files:**
 - Modify: `prisma/schema.prisma` (`Order`), `src/lib/shopper/checkout.ts`, `src/app/api/shopper/checkout/route.ts`, `src/lib/ownerOrders.ts`
 - Create: `src/lib/shopper/location.ts`
-- Add: `docs/superpowers/specs/2026-11-18-checkout-map-and-payment-page-design.md`, this plan
+- Add: `docs/superpowers/archive/specs/2026-11-18-checkout-map-and-payment-page-design.md`, this plan
 - Test: `src/lib/shopper/__tests__/location.test.ts`, `src/lib/shopper/__tests__/checkout.test.ts`, `src/lib/__tests__/ownerOrders.test.ts`, `src/app/api/shopper/__tests__/checkout-routes.test.ts`
 
 **Interfaces:**

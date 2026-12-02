@@ -8,7 +8,7 @@
 
 **Tech Stack:** Next.js 14, TypeScript (strict, no `any`), Tailwind, shadcn/Radix UI, heroicons and lucide-react, Zustand (existing auth store), Jest + Testing Library, Playwright + axe.
 
-**Spec:** `docs/superpowers/specs/2026-11-12-landing-and-wallet-nav-design.md`.
+**Spec:** `docs/superpowers/archive/specs/2026-11-12-landing-and-wallet-nav-design.md`.
 
 ## Global Constraints
 

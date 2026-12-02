@@ -8,7 +8,7 @@
 
 **Tech Stack:** Next.js 14 App Router, Prisma (Postgres), Prisma.Decimal money, Tailwind/Shadcn, Jest, Playwright.
 
-**Spec:** `docs/superpowers/specs/2026-11-18-discount-codes-design.md`
+**Spec:** `docs/superpowers/archive/specs/2026-11-18-discount-codes-design.md`
 
 ## Global Constraints
 
