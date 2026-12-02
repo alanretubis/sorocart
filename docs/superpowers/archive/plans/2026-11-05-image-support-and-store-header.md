@@ -19,7 +19,7 @@
 - Conventional commits (`feat:`, `fix:`, `test:`, `docs:`). Strict TypeScript, no `any`. Tailwind utility classes only, every class a literal so the scanner emits it. Use the existing shadcn primitives in `src/components/ui`.
 - Image addresses must be `http://` or `https://` with a literal `scheme://host`. No `data:`, `javascript:`, `mailto:`, protocol-relative or relative addresses. Maximum 2048 characters.
 - Owner text is rendered only as React text children, never as HTML.
-- `AGENTS.md`: every change to what a user sees adds or updates a browser test in `tests/e2e/`; `npm run test:ui` passes before each commit (needs `docs/superpowers/plans/2026-11-05-tooling-cleanup.md` Task 2, or `SKIP_UI_CHECK=1` with the reason in the PR). Screenshots are never committed.
+- `AGENTS.md`: every change to what a user sees adds or updates a browser test in `tests/e2e/`; `npm run test:ui` passes before each commit (needs `docs/superpowers/archive/plans/2026-11-05-tooling-cleanup.md` Task 2, or `SKIP_UI_CHECK=1` with the reason in the PR). Screenshots are never committed.
 - Store content limits stay as in `src/lib/storeContent.ts`; new limits: `MAX_URL = 2048`, `MAX_ALT = 200`, `MAX_CAPTION = 200`, search query `MAX_QUERY = 100`.
 - Existing stores must keep rendering exactly as before: a missing `imageUrl` or navigation style behaves as today, and a stored page whose slug is `products` stays valid and wins over the results page.
 - Docs never name any outside website or product used as a visual reference.

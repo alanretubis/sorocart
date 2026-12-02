@@ -6,7 +6,7 @@ Status: Planning only. These files propose work; they do not authorize applicati
 
 Reviewed the root guidance, README, roadmap, concept, stack, infrastructure, deployment, testing and agent-workflow docs, plus the goals, constraints and task structure of the historical plans/specs. Checked the current schema, wallet hook, store routes, product rendering, test fixtures and build scripts against those documents. Baseline: local HEAD `bf38191` on 2026-11-15; this is a source review, not a fresh application QA run.
 
-Several older plans describe the state before their implementation. Their unchecked boxes and statements such as “no test framework” are historical, not a current backlog. Jest, Playwright and the shared Shadcn components now exist. Follow [AGENTS.md](../../../AGENTS.md) and [current testing guidance](../../testing.md) when an older plan conflicts with them.
+Several older plans describe the state before their implementation. Their unchecked boxes and statements such as “no test framework” are historical, not a current backlog. Jest, Playwright and the shared Shadcn components now exist. Follow [AGENTS.md](../../../../AGENTS.md) and [current testing guidance](../../../testing.md) when an older plan conflicts with them.
 
 Existing parent edits to the agent workflow and the untracked rich-UI plan were present before this review. Preserve them; do not bundle them into a later feature by accident.
 
@@ -27,9 +27,9 @@ The latest history includes the Image/Hero picker merge (`e1e197c`, PR #39). Its
 
 ## Recommended order
 
-1. **Wallet ownership and draft privacy.** Close the explicit [Phase 6 deployment blocker](../../git-strategy.md). Use the [ownership implementation proposal](2026-11-15-wallet-ownership.md). This takes priority for release readiness even though it is not a numbered new phase.
-2. **Choose the next product increment.** For visual finish, use the existing [rich-UI polish plan](2026-11-13-rich-ui-polish.md). For catalog usefulness, use the new [merchandising plan](2026-11-15-product-merchandising.md). Keep them separate branches; both touch product cards and should integrate sequentially.
-3. **Store identity.** Refine the [Phase 14 proposal](2026-11-11-richer-ui-templates-and-identity-proposal.md) into a plan that distinguishes existing `Store.name` from new fields. Define draft and published identity separately so an unsaved or unpublished logo/name cannot leak into live metadata. Decide install scope and manifest behavior before coding.
+1. **Wallet ownership and draft privacy.** Close the explicit [Phase 6 deployment blocker](../../../git-strategy.md). Use the [ownership implementation proposal](../../plans/2026-11-15-wallet-ownership.md). This takes priority for release readiness even though it is not a numbered new phase.
+2. **Choose the next product increment.** For visual finish, use the existing [rich-UI polish plan](../../plans/2026-11-13-rich-ui-polish.md). For catalog usefulness, use the new [merchandising plan](../../plans/2026-11-15-product-merchandising.md). Keep them separate branches; both touch product cards and should integrate sequentially.
+3. **Store identity.** Refine the [Phase 14 proposal](../../plans/2026-11-11-richer-ui-templates-and-identity-proposal.md) into a plan that distinguishes existing `Store.name` from new fields. Define draft and published identity separately so an unsaved or unpublished logo/name cannot leak into live metadata. Decide install scope and manifest behavior before coding.
 4. **Further media pickers.** Reuse the existing starter picker for Product Manager, gallery and promo settings one surface at a time. Preserve authored alt text and pending selection semantics. Keep uploads separate until storage/provider scope is chosen.
 5. **Catalog depth and transactions.** Variants precede variant selection. Reconcile the escrow and direct-pay roadmap branches, asset identity, amount representation, inventory reservation and order lifecycle before planning checkout. Do not build payments on the current display-price Float alone.
 

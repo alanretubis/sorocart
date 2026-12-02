@@ -1,6 +1,6 @@
 # Owner orders
 
-Implementation: `feature/owner-orders` (slice 3 of 3). Design: [shopper sign-in, cart and orders](superpowers/specs/2026-11-17-shopper-sign-in-cart-orders-design.md). Plan: [owner orders plan](superpowers/plans/2026-11-17-owner-orders.md). Orders are created by shoppers at checkout; see [shopper cart and orders](shopper-cart-and-orders.md).
+Implementation: `feature/owner-orders` (slice 3 of 3). Design: [shopper sign-in, cart and orders](superpowers/archive/specs/2026-11-17-shopper-sign-in-cart-orders-design.md). Plan: [owner orders plan](superpowers/archive/plans/2026-11-17-owner-orders.md). Orders are created by shoppers at checkout; see [shopper cart and orders](shopper-cart-and-orders.md).
 
 ## What the owner can do
 
@@ -24,7 +24,7 @@ Implementation: `feature/owner-orders` (slice 3 of 3). Design: [shopper sign-in,
 | `POST /api/store/discounts` | creates a code → 201 `{ discount }` |
 | `PATCH /api/store/discounts/{id}` | body `{ "active": boolean }` → `{ discount }` |
 
-Like the orders routes they need a verified wallet session (401 otherwise) and, for writes, the exact app origin; another owner's code id is a 404. Responses are `private, no-store`, and `/discounts` and these routes are network-only in the service worker. The design is in [discount codes](superpowers/specs/2026-11-18-discount-codes-design.md); the table's new columns and how to apply them are in [shopper cart and orders](shopper-cart-and-orders.md#database).
+Like the orders routes they need a verified wallet session (401 otherwise) and, for writes, the exact app origin; another owner's code id is a 404. Responses are `private, no-store`, and `/discounts` and these routes are network-only in the service worker. The design is in [discount codes](superpowers/archive/specs/2026-11-18-discount-codes-design.md); the table's new columns and how to apply them are in [shopper cart and orders](shopper-cart-and-orders.md#database).
 
 ## Order issues
 

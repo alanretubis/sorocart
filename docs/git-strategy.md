@@ -1,10 +1,13 @@
 # Git Branching & Feature Strategy: SoroCart
 
+This is the short file every agent reads. Full phase scope, decisions and notes are in [roadmap.md](roadmap.md); open only the phase you are working on. Finished plans and specs are in `docs/superpowers/archive/`.
+
 ## Branching Model
 
 **Testing Requirement**
 
-Every feature branch must include automated tests before merging. Add unit/integration tests for new components or APIs, and ensure the test suite passes on CI. Include both passing and failing test examples in the documentation (see `docs/testing.md`). Every feature branch that changes what a user sees adds or updates a browser test (`tests/e2e/`), and the UI check (`npm run test:ui`, enforced by the pre-commit hook) passes before each commit. Screenshots are never committed.
+Every feature branch must include automated tests before merging. Add unit/integration tests for new components or APIs, and ensure the test suite passes on CI. Include both passing and failing test examples in the documentation (see [testing examples](testing/examples.md)). Every feature branch that changes what a user sees adds or updates a browser test (`tests/e2e/`), and the UI check (`npm run test:ui`, enforced by the pre-commit hook) passes before each commit. Screenshots are never committed. Details: [testing.md](testing.md).
+
 SoroCart follows a **Feature-Branch Workflow** based on GitFlow principles but optimized for rapid PWA development.
 
 ### 1. Core Branches
@@ -16,177 +19,36 @@ SoroCart follows a **Feature-Branch Workflow** based on GitFlow principles but o
 - `fix/\{bug-name\}`: Created from `develop` (or `main` for hotfixes) to resolve issues.
 - `contract/\{contract-name\}`: Dedicated branches for Soroban Rust contract development, testing, and deployment.
 
-## Feature Branching Roadmap
+## Roadmap status
 
-To ensure stability, features will be developed and merged in the following sequence:
+"Merged" means merged into `develop` (checked against `origin/develop` on 2026-12-02), not released to `main`. Pending verification is listed where the roadmap records it.
 
-### Phase 1: Infrastructure & Foundation
-- `feature/docker-scaffold`: Base Docker Compose setup, Next.js init, and PostgreSQL connection.
-- `feature/pwa-shell`: Manifest, Service Worker, and basic installable app structure.
-- `feature/stellar-auth`: Wallet connection (Freighter/Albedo) and public key authentication.
+| Phase | Status | Open items |
+| --- | --- | --- |
+| 1 Infrastructure & Foundation | Merged: `docker-scaffold`, `pwa-shell`, `stellar-auth` | — |
+| 2 Store Builder | Merged: `dnd-canvas`, `layout-persistence` | `feature/theme-engine` has 5 commits not in `develop`; status not recorded |
+| 3 Blockchain Commerce (Soroban) | Not started | Escrow and loyalty contracts; reconcile with Phase 8 first |
+| 4 Networking & Routing | Not started | Now ordered after the store handle (Phase 15) |
+| 5 Optimization & PWA | Merged: `collapsible-sidebar` | `offline-cache`, `mobile-ux-polish` status not recorded |
+| 6 Public Storefront & Shopping MVP | Merged: public storefront, publish/preview | **Deployment blocker** below |
+| 7 Catalog Depth | Not started | Variants, variant picker, reviews, bulk editing |
+| 8 Transactions | Merged: shopper sign-in, cart/checkout, owner orders, Stellar payment (QR and Freighter), checkout map, My orders, discount codes | Later payment methods unscheduled; Phase 3 reconciliation |
+| 9 AI-Assisted Tools (optional) | Not started | Needs an LLM provider and cost decision |
+| 10 Store Customization | Merged | — |
+| 11 UI Framework, Layout Controls, Templates | Merged: `shadcn-ui`, `layout-controls`, `default-template` | — |
+| 12 Browser UI Testing | Done | — |
+| 13 Marketplace Components | Mostly merged | `product-merchandising` merged, QA pending; `products-page` status not recorded; `promo-cards`, `footer` proposals |
+| 14 Richer UI, Templates, Store Identity | Partly built | Image/Hero picker merged, QA pending; `rich-ui-polish`, `store-identity`, other media pickers are proposals |
+| 15 Store Handles, Short Links, Subdomains | Proposed | Handle → redirects → `/s/{handle}` → subdomains → custom domains |
+| 16 Order Issues and Appeals | `order-issues` merged | `issue-refund-record` built on its branch (approved 2026-11-23), Testnet acceptance pending; `issue-notifications` later |
 
-### Phase 2: The Store Builder (The Editor)
-- `feature/dnd-canvas`: The core drag-and-drop engine and component placement logic.
-- `feature/layout-persistence`: Saving and loading store JSON configurations to PostgreSQL.
-- `feature/theme-engine`: Real-time CSS variable updates for store branding.
-
-### Phase 3: Blockchain Commerce (Soroban)
-- `contract/escrow-logic`: Rust implementation of the payment locking and release system.
-- `contract/loyalty-tokens`: Logic for custom asset issuance and loyalty minting.
-- `feature/checkout-flow`: Frontend integration with the Escrow contract.
-
-### Phase 4: Networking & Routing
-- `feature/subdomain-routing`: Next.js middleware for `{store}.sorocart.com`.
-- `feature/custom-domain-api`: Integration for CNAME mapping and SSL termination.
-
-### Phase 5: Optimization & PWA
-- `feature/offline-cache`: IndexedDB implementation for store snapshots.
-- `feature/mobile-ux-polish`: Mobile-first UI adjustments and PWA performance tuning.
-- `feature/collapsible-sidebar`: The builder's component palette joins the left sidebar as its last section, and the whole sidebar collapses to a single toggle icon (open by default, remembered per browser).
-
-### Phase 6: Public Storefront & Shopping MVP
-- `feature/public-storefront`: `/store/{publicKey}` route rendering a store's published snapshot read-only for shoppers. Gates every feature below — no public shopping surface exists yet.
-- `feature/store-publish-preview`: Draft/publish split. Builder edits are saved to a draft (auto-save is off by default; the owner can switch it on, or press Save changes), `/store/{publicKey}` shows only the explicitly published snapshot, and `/store/{publicKey}/preview` shows the draft with a Publish action.
-- `feature/product-search-filter`: Client-side search/filter over the storefront's product grid.
-- `feature/low-stock-indicator`: Inventory threshold field plus a visual low-stock badge in the Product Manager.
-- `feature/theme-presets`: One-click starter theme presets in the Theme Editor, as an alternative to configuring colors from scratch.
-- `feature/builder-dashboard`: Basic counts dashboard (products, contact submissions) in the builder.
-
-**Deployment blocker introduced by this phase:** `feature/public-storefront` makes storefront links shareable by design — but every `/api/store/*` write endpoint (`layout` POST, `published` POST, `products` POST/PATCH/DELETE, `contact` POST) still trusts a bare `publicKey` or record id with no ownership check, the same trust model these endpoints had before this phase. Before this phase, an attacker needed to discover those ids themselves; a shared storefront link now hands over the `publicKey` and every product id directly. `/store/{publicKey}/preview` also shows the unpublished draft and a working Publish button to anyone with the link, and `POST /api/store/published` accepts any caller who knows the `publicKey`, so anyone can push the current draft live. **Do not publicly deploy or encourage merchants to share `/store/{publicKey}` links until `/api/store/*` writes require proof of wallet ownership** (e.g. a signed-challenge or session scheme tied to the connected Freighter wallet). Testnet/internal use is unaffected.
-
-### Phase 7: Catalog Depth
-- `feature/product-variants`: Size/color/etc. variants, extending the `Product` model with a variant relation.
-- `feature/variant-picker`: Variant selector on storefront product cards (depends on `product-variants`).
-- `feature/product-reviews`: Customer ratings and reviews on products.
-- `feature/bulk-product-editing`: Bulk price/stock updates across multiple products at once in the Product Manager.
-
-### Phase 8: Transactions
-- `feature/shopper-sign-in` (built, in review): Google sign-in for shoppers, scoped per store (first slice; see `docs/shopper-authentication.md`; design: `docs/superpowers/specs/2026-11-17-shopper-sign-in-cart-orders-design.md`).
-- `feature/cart-checkout` (built, in review): Server-side cart tied to the signed-in shopper, checkout and new `Order`/`OrderItem` models (depends on `shopper-sign-in`; see `docs/shopper-cart-and-orders.md`).
-- `feature/owner-orders` (built, in review): Owner Orders list in the builder with Mark fulfilled and Cancel (depends on `cart-checkout`; see `docs/owner-orders.md`).
-- `feature/stellar-payment` (slice 1 built, in review): Stellar payment at checkout for XLM and USDC on Testnet, detected by checking the network when an order is looked at (QR code and copyable address and memo; see `docs/stellar-payment.md`). `feature/stellar-freighter-pay` (slice 2 built) adds the Pay with Freighter button. `feature/checkout-map-payment-page` (built, in review) adds an optional delivery map pin at checkout (OpenStreetMap), a two-column checkout and order page with a progress bar in the store's colour, and the double-payment warning (see `docs/superpowers/specs/2026-11-18-checkout-map-and-payment-page-design.md`). Design below and in `docs/superpowers/specs/2026-11-17-stellar-payment-design.md`.
-- `feature/shopper-order-history` (built, in review): A **My orders** page for signed-in shoppers, with status labels, filters and Pay now for unpaid orders (see `docs/shopper-cart-and-orders.md`; design: `docs/superpowers/specs/2026-11-18-shopper-order-history-design.md`).
-- `feature/discount-codes` (built, in review): Discount codes: owners create percent or fixed codes on a **Discounts** page (expiry, uses cap, once per shopper, minimum order) and shoppers apply one at checkout (depends on `cart-checkout`; see `docs/shopper-cart-and-orders.md` and `docs/owner-orders.md`; design: `docs/superpowers/specs/2026-11-18-discount-codes-design.md`).
-
-#### Stellar payment design (proposed, not built)
-
-Stellar cannot receive fiat directly, so "fiat" here means a fiat-pegged asset (USDC) priced from a fiat amount. Testnet first, per the project rules.
-
-- **Pricing:** products are priced in a fiat amount (USD to start; more currencies are a later decision). The accepted asset is USDC, with XLM optional. The amount to pay is computed when the order is created and stored on it.
-- **Receiving address:** the owner sets it in a payment settings tab (default: the wallet they sign in with). The store never holds funds: payment goes straight to the owner.
-- **Two ways to pay at checkout:**
-  - A wallet button using Freighter (desktop).
-  - A QR code carrying a SEP-7 `web+stellar:pay` link (destination, asset, amount, memo) for any SEP-7 wallet on mobile. Whether Varial supports SEP-7 is unverified; check before promising it.
-- **Matching a payment to an order:** every order gets a unique memo. The server watches the store's address on Horizon and marks the order paid when a payment with that memo, asset and amount arrives. An order that is not paid before an expiry time is cancelled.
-- **Order status:** `Order` carries a status (pending, paid, expired) and the payment method. The status is the same whichever method confirmed it, so later methods reuse it.
-- **Costs:** no custody and no fees beyond the network fee. Shoppers need USDC already.
-- **Checks to run before building:** the Phase 8 / Phase 3 reconciliation below, the SEP-7 wallet support above, and wallet ownership (payment settings and order status changes are owner-only writes, so they use the existing wallet session; see `docs/wallet-authentication.md`).
-
-Later methods build on the same `Order` and "paid" status (not scheduled):
-
-- `feature/payment-manual-qr`: the owner uploads a GCash, Maya or PayPal.me QR or link. The shopper pays and enters the reference number, and the owner marks the order paid. No fees and no integration, but it relies on trust.
-- `feature/payment-gateway`: a Philippines-focused gateway (for example PayMongo or Xendit, coverage and fees to verify) for GCash, Maya and cards, with automatic confirmation by webhook. Each owner brings their own gateway account and keys, stored encrypted, so SoroCart never handles buyer funds. SoroCart holding the merchant account is rejected: it would make SoroCart a payment handler with compliance burden.
-- `feature/payment-onramp`: a SEP-24 anchor flow so a shopper with only a bank or card can buy the asset, then pay as above. Needs a partner anchor.
-
-Note: this phase's cart/checkout work overlaps with Phase 3's `feature/checkout-flow` and escrow contracts. Phase 3 scopes a Soroban-escrow-based checkout; this phase scopes a simpler cart-and-pay flow. Reconcile the two before starting Phase 8 — they may turn out to be the same work, or Phase 8 may become the frontend half of Phase 3's `checkout-flow`.
-
-### Phase 9: AI-Assisted Tools (optional)
-- `feature/ai-product-copy`: LLM-assisted drafting of product descriptions/titles. Requires a separate decision on LLM provider and API cost before scoping — not just a feature choice like the others on this list.
-
-### Phase 10: Store Customization
-- `feature/store-customization`: Owner-configurable storefronts. Editable settings for every block (text, headings, buttons and links, alignment), multiple pages per store (`/store/{publicKey}/{slug}`), and a configurable navbar or sidebar linking to those pages or to outside addresses. All of it goes through the existing draft, preview and publish flow. Plan: `docs/superpowers/plans/2026-11-04-store-customization.md`.
-
-Note: numbered after Phase 9 but independent of Phases 7–9, so it can be built first. It adds pages and links to the same unauthenticated `/api/store/*` write endpoints, so the Phase 6 deployment blocker still applies.
-
-### Phase 11: UI Framework, Layout Controls and Templates
-- `feature/shadcn-ui`: Adopt shadcn/ui (Radix primitives on Tailwind) for the builder's forms, dialogs, alerts and toasts, and for the storefront's controls without changing the storefront's look. No data changes.
-- `feature/layout-controls`: Per-block size and appearance (width on a 12-column grid, minimum height, padding, background, corners) and drag-and-drop to place, resize and insert blocks and to reorder pages and navigation links. Depends on `feature/shadcn-ui`. Plan: `docs/superpowers/plans/2026-11-04-ui-framework-and-layout-controls.md`.
-- `feature/default-template`: Starter templates (a Marketplace layout as the default, and Blank), offered when a store is empty and through a confirmed "Start from template" action. Depends on `feature/layout-controls`.
-
-Note: depends on Phase 10 (`feature/store-customization`). Layout settings live inside the existing block JSON, so there is no schema change. The Phase 6 deployment blocker still applies.
-
-### Phase 12: Browser UI Testing (done)
-- `feature/browser-ui-tests` (done): Real-browser tests (Playwright on Chromium) that check what a shopper or owner actually sees: layout geometry, interactions with real pointer and keyboard input and accessibility scans, against an isolated test database. Screenshots are review artifacts and are never committed. UI checking runs before every commit and in CI. Plan: `docs/superpowers/plans/2026-11-05-browser-ui-testing.md`.
-
-Note: implemented and merged before Phase 13, so the marketplace components are built with browser tests from the start (see `docs/testing.md`).
-
-### Phase 13: Marketplace Components (in progress)
-- `feature/image-support` (done): Image addresses on the hero and a standalone Image block.
-- `feature/product-merchandising` (implemented; full UI gate and independent QA pending): Product `category`, `featured` and `compareAtPrice` (additive schema); an edit action in the Product Manager; a text "Sale" badge with accessible Was/Now amounts on the shared product card; and product grid source (all, featured or one category), sort and limit. Product changes stay live; grid settings follow draft and publish. Plans: `docs/superpowers/plans/2026-11-16-release-and-merchandising.md` and `docs/superpowers/plans/2026-11-15-product-merchandising.md`. Target-database rollout of the new columns is a separate, authorized step.
-- `feature/products-page`: Product management moves out of the cramped builder side column onto its own `/products` page (owner-only, reached from a compact "Manage Products" card). The page adds search over name, description and category, filters for category, stock, featured and on-sale, a result count, and a multi-line Description field with a character count. Also fixes the contrast issues recorded as `A11Y-007` and `A11Y-008` and the low/out-of-stock label colours, so those exceptions are removed.
-- `feature/builder-toolbar`: Removes the builder's right pane. Preview and Publish (with the publish status) move into the Editing row beside Start from template, with a Products link and a Store settings dialog (Pages, Navigation, Theme, Dashboard tabs). Page switching stays one click away in a row above the canvas, and block settings always open inline under their block. The left library keeps floating at xl, and inline settings start to its right so nothing is covered.
-- `feature/store-header` (done): A header navigation style with product search and a product results page with sorting; the Marketplace template now uses it. Deferred to later branches: the department strip and "All" menu (they need product categories), filters and the "newest" sort, and the notice banner.
-- `feature/promo-cards`: Promo cards (2×2 tile cards and link cards).
-- `feature/footer`: Store-level footer and optional hero slides. A Footer block already exists from `feature/display-blocks`; this branch is the footer shared by every page of a store.
-- `feature/display-blocks` (done): Eight blocks that need no new data: Button, Divider, Feature strip, FAQ, Testimonials, Notice banner, Image gallery and Footer, with a shared list editor for their settings.
-- `feature/promo-rail-and-product-row` (done): A promo card rail and a product row, both scrolling sideways.
-- `feature/wide-builder-layout` (done): The builder fills the width with a searchable component library on the left and a settings panel on the right.
-- `feature/marketplace-template-v2`: Rebuild the default template from the new components. (Done: the Marketplace template was rebuilt on the new blocks by `feature/store-type-templates`.)
-- `feature/newsletter-signup` (done): A Newsletter block that stores visitor sign-ups per store, with the subscriber count on the builder Dashboard.
-
-Note: `feature/image-support`, `feature/store-header`, `feature/wide-builder-layout`, `feature/display-blocks`, `feature/promo-rail-and-product-row` and `feature/newsletter-signup` are implemented; `feature/product-merchandising` is implemented and awaiting verification and review; `feature/promo-cards` and `feature/footer` are still a proposal only, pending approval; `feature/marketplace-template-v2` is done (the Marketplace template was rebuilt on the new blocks by `feature/store-type-templates`). Depends on Phase 11. Review and plan: `docs/superpowers/plans/2026-11-05-marketplace-components-recommendation.md`.
-
-### Phase 14: Richer UI, Templates and Store Identity (partly built)
-- `feature/media-library-image-picker` (implemented; required UI verification passed; ready for independent QA): The limited Image/Hero inline picker uses the existing 65 bundled hero, promo and product pictures. Plan: `docs/superpowers/plans/2026-11-12-starter-image-picker.md`. Uploads, product/gallery/promo/identity pickers and automatic images for new blocks remain pending.
-- `feature/landing-wallet-nav` (done): A visitor landing page with template previews and a shared site header for wallet connection, address copying and disconnecting. Stored sessions load before visitor controls appear; blocked or corrupt storage falls back to the landing page. Plan: `docs/superpowers/plans/2026-11-12-landing-and-wallet-nav.md`.
-- `feature/rich-ui-polish`: A shared set of visual tokens for the storefront and the builder: an elevation scale (shadows), hover, focus and press effects on cards, buttons and links (lift, soft shadow, gentle scale), image zoom on product cards and a soft reveal as blocks scroll into view. An "Effects" choice in Store Theme (None, Subtle, Lively) lets the owner tone it down. Every effect respects `prefers-reduced-motion` and keeps text contrast.
-- `feature/store-identity`: Store name, logo, tagline, favicon and a share image per store, shown in the header navigation, the browser tab title, the published page's metadata and the web app manifest. The logo starts as an image address; uploads follow when file storage lands.
-- `feature/media-library`: Default media for new stores: a bundled set of original illustrations, and an image picker in the builder (choose from the starter set or paste an address), used by the templates and the image-based blocks.
-- `feature/store-type-templates` (built): Templates for specific kinds of store (for example fashion, electronics, food and grocery, home and living, beauty, digital goods and art), each a ready-to-edit store with its own theme, pages, blocks, copy and sample products, plus a template picker with previews and categories.
-
-Note: `feature/store-type-templates` is built (see Progress below), including the bundled starter pictures it needed, so it did not wait for `feature/media-library`. The limited Image/Hero picker is implemented; additional media pickers, uploads, `feature/rich-ui-polish` and `feature/store-identity` remain proposals, pending approval. Depends on Phase 13 (the new blocks and the wide builder). Store identity adds fields to `Store` (a schema change). Scope, open decisions and constraints: `docs/superpowers/plans/2026-11-11-richer-ui-templates-and-identity-proposal.md`.
-
-Progress: `feature/store-type-templates` delivers the template collection (Retail, Clothing, Cosmetics, Sports, the rebuilt Marketplace and Blank) in a picker with category chips, a first set of bundled starter pictures (original SVG art generated by `npm run media:generate`) and optional sample products that can be removed again. The Image/Hero starter picker uses that artwork; the other media pickers and uploads, `feature/rich-ui-polish` and `feature/store-identity` remain proposals. Design: `docs/superpowers/specs/2026-11-11-store-type-templates-design.md`.
-
-### Phase 15: Store Handles, Short Links and Subdomains (proposed)
-
-Today a store's address is `/store/{publicKey}`: a 56-character Stellar address that is long to share, publishes the owner's wallet address in every link and is not a name. A subdomain alone does not fix that (`GABC…` would not fit a 63-character DNS label either), so the unique store handle comes first and everything else is a way of showing it. Build in this order; each step is useful on its own and costs nothing extra to run until the last.
-
-- `feature/store-handle`: A unique, owner-chosen handle per store (additive `Store.handle`, nullable at first so existing stores keep working). Rules: lowercase `a-z`, `0-9` and `-` only (no Unicode, which avoids look-alike names), 3 to 63 characters, no leading or trailing hyphen, unique ignoring case. A reserved list (at least `www`, `api`, `admin`, `app`, `mail`, `static`, `store`, `s`, plus the brand name) is refused. Claiming and changing it is an owner-only, session-checked write like the other `/api/store/*` writes, with a clear "taken" or "reserved" message. Part of `feature/store-identity` (Phase 14), which can share the Store settings screen.
-- `feature/handle-redirects`: Renaming a handle must not break shared links. Keep the old handle reserved for its previous owner and redirect it to the current one (permanent redirect), and rate-limit renames. Until this lands, the first handle choice is final.
-- `feature/short-store-links`: Serve the public storefront at `/s/{handle}` (and its pages and results page under it). The `/store/{publicKey}` address keeps working, so no existing link breaks, but the builder, Preview and Publish panels show the handle address once one is set, and the wallet address stops appearing in links the owner is encouraged to share. No DNS or certificate work, so this is free to run on a single host and single certificate.
-- `feature/subdomain-routing` (the Phase 4 item, now a routing layer over the handle): Next.js middleware maps `{handle}.{root-domain}` to the same storefront. It serves only public storefront routes. The builder and every owner API stay on the main domain. Local development uses `*.localhost`, which needs no setup in current browsers.
-- `feature/custom-domain-api` (Phase 4, unchanged and last): a store's own domain by CNAME. Only start it when someone needs it.
-
-**Security rules to settle before the subdomain step**
-- **Cookies:** the wallet session cookie stays host-only. Never set `Domain=.{root-domain}`, which would let every store subdomain read an owner's session. Subdomains must not receive or set it.
-- **Origin checks:** the write routes accept only the configured app origin (`NEXTAUTH_URL`), and the contact and newsletter sign-ups use the same check, so storefront forms on a subdomain would get 403s. Add an explicit, narrow allowance for shopper-facing writes from a verified store origin (the host must match an existing handle). Owner writes get no such allowance.
-- **Squatting and impersonation:** handles are first come, first served, so someone can register a brand they do not own. Before launch, decide the reservation list, a way to report and reclaim a handle, and keep a manual review step; automated moderation is not needed at this size.
-- **Per-origin storage:** each subdomain is its own origin for the service worker, cache and local storage. Check that the offline cache and the private-API exclusions still hold per origin, and keep the offline cache minimal.
-
-**Hosting online only: certificates at minimal cost.** The only unavoidable recurring cost for the subdomain step is the domain name itself; the options below add no certificate fee.
-- **`/s/{handle}`:** one ordinary certificate for the root domain. Free (Let's Encrypt or the host's own). Do this first and stop here if subdomains are not needed yet.
-- **Wildcard subdomains, simplest:** put the domain's DNS on a free DNS and proxy service that supplies a free wildcard certificate for the root and its first-level subdomains. Nothing to renew, but it ties DNS to that provider and covers only one subdomain level (`{handle}.example.com`, not `a.b.example.com`).
-- **Wildcard subdomains, self-managed:** a free Let's Encrypt wildcard certificate is issued with the DNS-01 challenge, which needs a DNS provider with an API so renewal can be automated (about every 60 days). One certificate covers every handle, so there is no per-store issuing and no rate-limit exposure per new store.
-- **Per-store certificates on demand** (for example Caddy's on-demand TLS) issue a certificate the first time a hostname is requested. Free, but Let's Encrypt rate-limits new certificates per registered domain (about 50 a week at the time of writing; check the current limits), and the server must verify that the hostname is a real handle before issuing, or anyone could force issuance. Prefer this only for custom domains, not handles.
-- **Not worth the cost now:** paid wildcard certificates, and per-store custom-domain services, until custom domains have real demand.
-- Everything above assumes the app runs behind a reverse proxy that terminates TLS and forwards the original `Host` header. See `docs/infrastructure.md` for the domain model.
-
-Note: depends on Phase 14's `feature/store-identity` for the settings screen; the handle itself needs only an additive schema change and the existing owner-session writes. It does not remove the Phase 6 requirement that owner writes are session-checked, and the wallet-address URL remains public by design (it is a public key, not a secret). Schema rollout needs the same authorized, backed-up process as other schema changes.
-
-### Phase 16: Order Issues and Appeals (partly built)
-
-Today a shopper with a problem on an order has no way to raise it in SoroCart: there is no contact from the order page, the owner can only mark an order fulfilled or cancel it, and refunds are out of scope (`docs/owner-orders.md`). Orders already reach states that need one, such as "Paid twice — contact the store" and "Cancelled but paid. Refund the shopper." This phase lets a signed-in shopper appeal an issue on their own order and the owner answer and resolve it, all inside the store. Build in this order; each step is useful on its own.
-
-- `feature/order-issues` and `feature/owner-issue-inbox` (built, in review; designed together: `docs/superpowers/specs/2026-11-19-order-issues-design.md`): A shopper opens an issue on their own order (reasons: Didn't arrive, Wrong or damaged item, Payment problem, Refund, Something else) any time until 15 days after it is fulfilled or cancelled, and the shopper and the store hold a conversation on it. The owner proposes a resolution with an outcome; the shopper confirms or reopens it, and an unanswered proposal closes itself after 7 days as unconfirmed. Statuses: Open, Proposed, Closed (confirmed, unconfirmed or withdrawn). Private to the shopper and the owner, with new-reply markers on both sides (no notifications). Orders gains an Issues filter and the toolbar an Issues count. Additive schema.
-- `feature/issue-refund-record` (implementation approved; branch in progress, acceptance pending): Owners record independently sent partial/full Testnet refunds against specific original payments. The server verifies ledger evidence; immutable records, per-payment balances and transaction links appear to owner and shopper, separately from issue outcomes and fulfilment. SoroCart never sends funds itself. Plan and execution gates: `docs/superpowers/plans/2026-11-23-issue-refund-record.md`.
-- `feature/issue-notifications` (later): tell the other side when an issue is opened or answered. Needs an email or notification channel the app does not have yet; until then both sides see updates when they next open the order.
-
-**To settle before designing**
-- **Who decides:** the store resolves its own issues. SoroCart acting as the judge between shopper and store is out of scope, for the same reason SoroCart does not hold funds (see the payment notes in Phase 8). If an outside appeal is ever wanted, it belongs with Phase 3's escrow, where held funds could be released or returned on an outcome.
-- **Time limits:** how long after an order (or after fulfilment) an issue can be opened, and whether a resolved issue can be reopened.
-- **Evidence:** photos would help (a damaged item) but the app cannot store uploads yet; text only at first, or an upload store decided first.
-- **Abuse:** limit how many issues an account can open, and keep messages plain text with length limits.
-
-Progress: the first bullet is built (see `docs/shopper-cart-and-orders.md#order-issues` and `docs/owner-orders.md#order-issues`); the questions above were settled in its design (the store decides, a 15-day window after fulfilment or cancellation, text only, one open issue per order and 30 messages a day). `feature/issue-refund-record` and `feature/issue-notifications` remain proposals.
-
-Note: depends on Phase 8 (shopper sign-in, orders, My orders, owner Orders). Schema rollout needs the same authorized process as other schema changes.
+**Deployment blocker (Phase 6):** do not publicly deploy or encourage sharing `/store/{publicKey}` links until every `/api/store/*` write requires proof of wallet ownership. `feature/wallet-ownership` implements this (see below), but the blocker stays until its verification and review are complete. Testnet/internal use is unaffected. Full text: [roadmap.md](roadmap.md#phase-6-public-storefront--shopping-mvp).
 
 ## Merge Criteria
 Every feature branch must meet the following before merging into `develop`:
 1. **Linting:** Pass TypeScript and ESLint checks.
 2. **Testnet Verification:** For blockchain features, a successful transaction on Stellar Testnet.
-3. **Docker Validation:** Ensure the feature doesn't break the  flow.
+3. **Docker Validation:** Ensure the feature doesn't break the Docker Compose flow.
 4. **Peer Review:** Approved Pull Request with documented changes.
 
 ## Wallet ownership follow-up (verification pending)

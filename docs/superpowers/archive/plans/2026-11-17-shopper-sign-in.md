@@ -8,7 +8,7 @@
 
 **Tech Stack:** Next.js 14 App Router route handlers, Prisma/Postgres, Jest, Playwright. No new dependencies.
 
-**Spec:** `docs/superpowers/specs/2026-11-17-shopper-sign-in-cart-orders-design.md` (sections "Shopper sign-in (Google)", "Data model", "Privacy and caching", "Testing"). Branch for this slice: `feature/shopper-sign-in`, off `origin/develop`.
+**Spec:** `docs/superpowers/archive/specs/2026-11-17-shopper-sign-in-cart-orders-design.md` (sections "Shopper sign-in (Google)", "Data model", "Privacy and caching", "Testing"). Branch for this slice: `feature/shopper-sign-in`, off `origin/develop`.
 
 ## Global Constraints
 

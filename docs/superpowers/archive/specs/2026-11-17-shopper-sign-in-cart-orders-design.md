@@ -1,6 +1,6 @@
 # Shopper sign-in, server cart and orders: design
 
-Status: approved by the owner on 2026-11-17. Nothing is built yet. Roadmap home: Phase 8 in [git-strategy.md](../../git-strategy.md). Payment is a separate later design (see "Stellar payment design" in the same file).
+Status: approved by the owner on 2026-11-17. Nothing is built yet. Roadmap home: Phase 8 in [git-strategy.md](../../../git-strategy.md). Payment is a separate later design (see "Stellar payment design" in the same file).
 
 ## Intent
 

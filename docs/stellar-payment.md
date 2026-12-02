@@ -1,6 +1,6 @@
 # Stellar payment (XLM and USDC, Testnet)
 
-Implementation: `feature/stellar-payment` (slice 1: QR code, address and memo, settle on read) and `feature/stellar-freighter-pay` (slice 2: the Pay with Freighter button). Design: [Stellar payment design](superpowers/specs/2026-11-17-stellar-payment-design.md). Plans: [slice 1](superpowers/plans/2026-11-17-stellar-payment.md), [slice 2](superpowers/plans/2026-11-18-stellar-freighter-pay.md). Orders are described in [shopper cart and orders](shopper-cart-and-orders.md) and [owner orders](owner-orders.md).
+Implementation: `feature/stellar-payment` (slice 1: QR code, address and memo, settle on read) and `feature/stellar-freighter-pay` (slice 2: the Pay with Freighter button). Design: [Stellar payment design](superpowers/archive/specs/2026-11-17-stellar-payment-design.md). Plans: [slice 1](superpowers/archive/plans/2026-11-17-stellar-payment.md), [slice 2](superpowers/archive/plans/2026-11-18-stellar-freighter-pay.md). Orders are described in [shopper cart and orders](shopper-cart-and-orders.md) and [owner orders](owner-orders.md).
 
 ## What shoppers and owners see
 
@@ -23,7 +23,7 @@ Settling is a conditional update on "still unpaid", so two checks racing record 
 
 ## Pay with Varial (formerly Freighter)
 
-The Stellar Development Foundation renamed the Freighter wallet **Varial** on 2026-10-29 ([announcement](https://stellar.org/blog/foundation-news/freighter-is-now-varial)); everything shown to people says Varial. The browser library is still `@stellar/freighter-api` 6.0.1 (pinned, working), and code names (`payWithFreighter`) keep the old name; moving to `@stellar/varial-sdk` is a separate change once its publication is confirmed. Design: [Varial rename and install prompt](superpowers/specs/2026-11-18-varial-rename-and-install-prompt-design.md).
+The Stellar Development Foundation renamed the Freighter wallet **Varial** on 2026-10-29 ([announcement](https://stellar.org/blog/foundation-news/freighter-is-now-varial)); everything shown to people says Varial. The browser library is still `@stellar/freighter-api` 6.0.1 (pinned, working), and code names (`payWithFreighter`) keep the old name; moving to `@stellar/varial-sdk` is a separate change once its publication is confirmed. Design: [Varial rename and install prompt](superpowers/archive/specs/2026-11-18-varial-rename-and-install-prompt-design.md).
 
 
 The unpaid card also has a **Pay with Varial** button. Pressing it, in the shopper's browser:

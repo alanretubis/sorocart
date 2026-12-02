@@ -8,7 +8,7 @@
 
 **Tech Stack:** Next.js 14 App Router, TypeScript, Prisma, `@stellar/stellar-sdk@17.4.0`, `@stellar/freighter-api@6.0.1` (both already dependencies), Jest, Playwright with the fake Horizon on port 3102.
 
-**Spec:** [docs/superpowers/specs/2026-11-17-stellar-payment-design.md](../specs/2026-11-17-stellar-payment-design.md) (slice 2, "Shopper side" last bullet, `verifyTransaction`, anti-goals). Slice 1 plan: [2026-11-17-stellar-payment.md](2026-11-17-stellar-payment.md).
+**Spec:** [docs/superpowers/archive/specs/2026-11-17-stellar-payment-design.md](../specs/2026-11-17-stellar-payment-design.md) (slice 2, "Shopper side" last bullet, `verifyTransaction`, anti-goals). Slice 1 plan: [2026-11-17-stellar-payment.md](2026-11-17-stellar-payment.md).
 
 ## Global Constraints
 
@@ -233,7 +233,7 @@ Expected: FAIL on the new tests.
 
 **Files:**
 - Create: `tests/e2e/stellar-freighter-pay.spec.ts`
-- Modify: `docs/stellar-payment.md`, `docs/superpowers/specs/2026-11-17-stellar-payment-design.md` (status line: slice 2 built), `docs/git-strategy.md` (Phase 8: Freighter shortcut done)
+- Modify: `docs/stellar-payment.md`, `docs/superpowers/archive/specs/2026-11-17-stellar-payment-design.md` (status line: slice 2 built), `docs/git-strategy.md` (Phase 8: Freighter shortcut done)
 
 **Interfaces:**
 - Consumes: everything above; `placeShopperOrderKeepingSession`, `publishShop` (`helpers/shopper.ts`); `fakeHorizon`; `installWallet`; `TEST_USDC_ISSUER`.

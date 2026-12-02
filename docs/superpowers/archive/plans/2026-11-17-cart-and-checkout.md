@@ -8,7 +8,7 @@
 
 **Tech Stack:** Next.js 14 route handlers, Prisma `Decimal` (Postgres), React context, Jest, Playwright. No new dependencies.
 
-**Spec:** `docs/superpowers/specs/2026-11-17-shopper-sign-in-cart-orders-design.md` (sections "Data model", "Cart and checkout", "Privacy and caching", "Testing"). Builds on the merged shopper sign-in (`docs/shopper-authentication.md`). Branch: `feature/cart-checkout`, off `origin/develop`.
+**Spec:** `docs/superpowers/archive/specs/2026-11-17-shopper-sign-in-cart-orders-design.md` (sections "Data model", "Cart and checkout", "Privacy and caching", "Testing"). Builds on the merged shopper sign-in (`docs/shopper-authentication.md`). Branch: `feature/cart-checkout`, off `origin/develop`.
 
 ## Global Constraints
 
