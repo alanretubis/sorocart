@@ -1,5 +1,6 @@
 import { StrKey } from '@stellar/stellar-sdk';
 import { prisma } from '@/lib/db/prisma';
+import { retryUpsert } from '@/lib/db/upsertRetry';
 import { ApiError } from '@/lib/auth/http';
 import { fetchAccountStatus } from '@/lib/stellar/horizon';
 import { paymentsEnabled } from '@/lib/stellar/paymentConfig';
@@ -33,12 +34,12 @@ export async function setPaymentAddress(publicKey: string, address: unknown): Pr
   const trimmed = value.trim();
   if (trimmed !== '' && !StrKey.isValidEd25519PublicKey(trimmed)) throw invalid();
   const paymentAddress = trimmed === '' ? null : trimmed;
-  const user = await prisma.user.upsert({ where: { publicKey }, update: {}, create: { publicKey } });
-  await prisma.store.upsert({
+  const user = await retryUpsert(() => prisma.user.upsert({ where: { publicKey }, update: {}, create: { publicKey } }));
+  await retryUpsert(() => prisma.store.upsert({
     where: { userId: user.id },
     update: { paymentAddress },
     create: { userId: user.id, layout: [], theme: {}, paymentAddress },
-  });
+  }));
   return { address: paymentAddress ?? publicKey, isDefault: paymentAddress === null };
 }
 

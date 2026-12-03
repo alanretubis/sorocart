@@ -3,6 +3,7 @@ import { requireStoreOwner } from '@/lib/auth/session';
 import { productInput } from '@/lib/productInput';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
+import { retryUpsert } from '@/lib/db/upsertRetry';
 import { toProductDTO } from '@/lib/productDto';
 
 async function get(request: Request) {
@@ -41,8 +42,8 @@ export const POST = apiRoute(async (request: Request) => {
   const body = await readJson(request, 16384);
   const publicKey = await requireStoreOwner(request, body.publicKey);
   const data = productInput(body, true);
-  const user = await prisma.user.upsert({ where: { publicKey }, update: {}, create: { publicKey } });
-  const store = await prisma.store.upsert({ where: { userId: user.id }, update: {}, create: { userId: user.id, layout: [], theme: {} } });
+  const user = await retryUpsert(() => prisma.user.upsert({ where: { publicKey }, update: {}, create: { publicKey } }));
+  const store = await retryUpsert(() => prisma.store.upsert({ where: { userId: user.id }, update: {}, create: { userId: user.id, layout: [], theme: {} } }));
   const product = await prisma.product.create({ data: { ...data, name: data.name!, priceAmount: data.priceAmount!, storeId: store.id } });
   return NextResponse.json({ product: toProductDTO(product) }, { status: 201 });
 });

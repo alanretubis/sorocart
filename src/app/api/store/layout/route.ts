@@ -3,6 +3,7 @@ import { requireStoreOwner } from '@/lib/auth/session';
 import { NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
+import { retryUpsert } from '@/lib/db/upsertRetry';
 import { normalizeNavigation, normalizePages, validateContent } from '@/lib/storeContent';
 
 async function get(request: Request) {
@@ -61,14 +62,14 @@ async function post(request: Request) {
 
   try {
     // Ensure user exists
-    const user = await prisma.user.upsert({
+    const user = await retryUpsert(() => prisma.user.upsert({
       where: { publicKey: publicKey as string },
       update: {},
       create: { publicKey: publicKey as string },
-    });
+    }));
 
     // Update or create store
-    const store = await prisma.store.upsert({
+    const store = await retryUpsert(() => prisma.store.upsert({
       where: { userId: user.id },
       update: { layout, theme: theme as Prisma.InputJsonValue, ...extra },
       create: {
@@ -77,7 +78,7 @@ async function post(request: Request) {
         theme: theme as Prisma.InputJsonValue,
         ...extra,
       },
-    });
+    }));
 
     return NextResponse.json({ success: true, storeId: store.id });
   } catch (error) {
