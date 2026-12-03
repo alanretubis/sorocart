@@ -38,6 +38,7 @@ type Load = { state: 'loading' } | { state: 'error' } | { state: 'ready'; orders
 // The signed-in shopper's orders in this store, to track them and to pay one still owed.
 export function OrderHistory({ publicKey }: { publicKey: string }) {
   const shopper = useShopper(publicKey);
+  const { recheck } = shopper;
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [filter, setFilter] = useState<OrderFilter | 'ALL'>('ALL');
   const [attempt, setAttempt] = useState(0);
@@ -51,6 +52,7 @@ export function OrderHistory({ publicKey }: { publicKey: string }) {
       try {
         const res = await fetch(`/api/shopper/orders?store=${encodeURIComponent(publicKey)}`);
         const data = await res.json();
+        if (res.status === 401) await recheck();
         if (cancelled) return;
         if (res.ok && Array.isArray(data.orders)) setLoad({ state: 'ready', orders: data.orders, truncated: !!data.truncated });
         else setLoad({ state: 'error' });
@@ -59,7 +61,7 @@ export function OrderHistory({ publicKey }: { publicKey: string }) {
       }
     })();
     return () => { cancelled = true; };
-  }, [shopper.status, publicKey, attempt]);
+  }, [shopper.status, publicKey, attempt, recheck]);
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   const heading = <h1 id="orders-heading" className="text-2xl font-semibold">My orders</h1>;
@@ -69,7 +71,9 @@ export function OrderHistory({ publicKey }: { publicKey: string }) {
     return (
       <section className={shopperCard} aria-labelledby="orders-heading">
         {heading}
-        <p className="mt-3">Sign in to see your orders.</p>
+        {shopper.expired
+          ? <p role="alert" className="mt-3">Your session ended. Sign in again to see your orders.</p>
+          : <p className="mt-3">Sign in to see your orders.</p>}
         <GoogleSignInButton busy={shopper.isSigningIn} onClick={() => { void shopper.signIn(); }} className="mt-4 w-full sm:w-auto" />
       </section>
     );

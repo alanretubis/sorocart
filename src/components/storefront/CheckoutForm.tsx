@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 import { useCart } from '@/hooks/useCart';
 import { useShopper } from '@/hooks/useShopper';
 import { goTo } from '@/lib/navigate';
-import { shopperCard } from '@/components/storefront/CartPanel';
+import { CartLoadError, CartLoadNotice, shopperCard } from '@/components/storefront/CartPanel';
 import { GoogleSignInButton } from '@/components/storefront/GoogleSignInButton';
 import type { CartIssue } from '@/lib/shopper/cartPricing';
 import type { GeoPoint } from '@/lib/shopper/location';
@@ -63,13 +63,13 @@ export function CheckoutForm({ publicKey }: { publicKey: string }) {
     }
   }, [applied, cartTotal]);
 
-  if (!cartApi || shopper.status === 'loading' || !cartApi.cart) return <div role="status" className={shopperCard}>Loading...</div>;
-  const cart = cartApi.cart;
+  if (!cartApi || shopper.status === 'loading') return <div role="status" className={shopperCard}>Loading...</div>;
 
   if (shopper.status === 'signedOut') {
     return (
       <section className={shopperCard} aria-labelledby="checkout-heading">
         <h1 id="checkout-heading" className="text-2xl font-semibold">Checkout</h1>
+        {shopper.expired && <p role="alert" className="mt-3 text-sm font-medium text-red-700">Your session ended, so no order was placed. Sign in again, then enter your details. Your cart is saved.</p>}
         <p className="mt-3">Sign in to check out.</p>
         <p className="mt-1 text-sm text-slate-600">We use your Google account so your cart follows you to any device.</p>
         <GoogleSignInButton busy={shopper.isSigningIn} onClick={() => { void shopper.signIn(); }} className="mt-4 w-full sm:w-auto" />
@@ -77,10 +77,15 @@ export function CheckoutForm({ publicKey }: { publicKey: string }) {
       </section>
     );
   }
+  const { cart } = cartApi;
+  if (!cart && cartApi.loadFailed) return <CartLoadError title="Checkout" onRetry={cartApi.refresh} />;
+  if (!cart) return <div role="status" className={shopperCard}>Loading...</div>;
+  const loadNotice = cartApi.loadFailed && <CartLoadNotice stale onRetry={cartApi.refresh} />;
   if (cart.lines.length === 0) {
     return (
       <section className={shopperCard} aria-labelledby="checkout-heading">
         <h1 id="checkout-heading" className="text-2xl font-semibold">Checkout</h1>
+        {loadNotice}
         <p className="mt-3">Your cart is empty.</p>
         <a href={base} className={cn(buttonVariants({ variant: 'outline' }), 'mt-4 inline-flex')}>Continue shopping</a>
       </section>
@@ -97,6 +102,7 @@ export function CheckoutForm({ publicKey }: { publicKey: string }) {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy || cartApi.loadFailed) return;
     const found = validate(value);
     setErrors(found);
     if (Object.keys(found).length > 0) return;
@@ -110,6 +116,8 @@ export function CheckoutForm({ publicKey }: { publicKey: string }) {
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 201 && typeof data.number === 'number') { goTo(`${base}/order/${data.number}`); return; }
+      // The session ended: once confirmed, the sign-in view replaces the form.
+      if (res.status === 401) await shopper.recheck();
       // A refused code is not a cart change: drop it, say why, and keep everything the shopper typed.
       const refusedCode = res.status === 409 && typeof data.discount === 'string';
       if (refusedCode) { setApplied(null); setNotice(null); }
@@ -119,7 +127,7 @@ export function CheckoutForm({ publicKey }: { publicKey: string }) {
         cartChanged: res.status === 409 && !refusedCode,
       });
       // Either way the cart may have changed under the shopper, so show the current total.
-      if (res.status === 409) void cartApi.refresh();
+      if (res.status === 409) await cartApi.refresh();
     } catch {
       setProblem({ message: "We couldn't place your order. Please try again.", issues: [], cartChanged: false });
     } finally {
@@ -173,6 +181,7 @@ export function CheckoutForm({ publicKey }: { publicKey: string }) {
   return (
     <section className={shopperCard} aria-labelledby="checkout-heading">
       <h1 id="checkout-heading" className="text-2xl font-semibold">Checkout</h1>
+      {loadNotice}
       <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
         <aside aria-labelledby="checkout-summary-heading" className="order-first min-w-0 self-start rounded-lg border border-slate-200 bg-slate-50 p-4 md:order-last">
           <h2 id="checkout-summary-heading" className="text-lg font-semibold">Your order</h2>
@@ -198,7 +207,7 @@ export function CheckoutForm({ publicKey }: { publicKey: string }) {
               {problem.cartChanged && <a href={`${base}/cart`} className="mt-2 inline-block font-medium underline">Review your cart</a>}
             </div>
           )}
-          <Button type="submit" disabled={busy} className="w-full sm:w-auto sm:self-start">{busy ? 'Placing order...' : 'Place order'}</Button>
+          <Button type="submit" disabled={busy || cartApi.loadFailed} className="w-full sm:w-auto sm:self-start">{busy ? 'Placing order...' : 'Place order'}</Button>
         </form>
       </div>
     </section>

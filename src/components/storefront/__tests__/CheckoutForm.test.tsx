@@ -19,13 +19,14 @@ const cart = (over: Record<string, unknown> = {}) => ({
   total: '5.00', assetCode: 'XLM', itemCount: 2, issues: [], ...over,
 });
 const refreshMock = jest.fn();
-const setup = (opts: { cart?: unknown; shopper?: Record<string, unknown> } = {}) => {
-  (useCart as jest.Mock).mockReturnValue({ cart: opts.cart === undefined ? cart() : opts.cart, itemCount: 2, refresh: refreshMock, error: null, busyId: null });
-  (useShopper as jest.Mock).mockReturnValue({ status: 'signedIn', account: { name: 'Ann', email: 'ann@example.com' }, error: null, signIn: jest.fn(), signOut: jest.fn(), ...opts.shopper });
+const recheck = jest.fn();
+const setup = (opts: { loadFailed?: boolean; cart?: unknown; shopper?: Record<string, unknown> } = {}) => {
+  (useCart as jest.Mock).mockReturnValue({ cart: opts.cart === undefined ? cart() : opts.cart, itemCount: 2, refresh: refreshMock, error: null, busyId: null, loadFailed: opts.loadFailed ?? false });
+  (useShopper as jest.Mock).mockReturnValue({ status: 'signedIn', account: { name: 'Ann', email: 'ann@example.com' }, error: null, signIn: jest.fn(), signOut: jest.fn(), recheck, expired: false, ...opts.shopper });
 };
 const json = (status: number, body: unknown) => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) } as Response);
 let fetchMock: jest.Mock;
-beforeEach(() => { refreshMock.mockReset(); fetchMock = jest.fn(); global.fetch = fetchMock; (goTo as jest.Mock).mockReset(); });
+beforeEach(() => { refreshMock.mockReset().mockResolvedValue(undefined); recheck.mockReset(); fetchMock = jest.fn(); global.fetch = fetchMock; (goTo as jest.Mock).mockReset(); });
 const fill = async (over: Record<string, string> = {}) => {
   const v = { phone: '+63 917 123 4567', address: '12 Mango St, Cebu City', ...over };
   await userEvent.clear(screen.getByLabelText('Phone'));
@@ -301,4 +302,34 @@ test('the order summary reassures that problems can be raised from the order pag
   setup();
   render(<CheckoutForm publicKey="GABC" />);
   expect(within(screen.getByRole('complementary', { name: 'Your order' })).getByText('Problems with an order? You can raise them from your order page.')).toBeInTheDocument();
+});
+
+test('a cart that could not load offers Try again instead of loading for ever', async () => {
+  setup({ cart: null, loadFailed: true });
+  render(<CheckoutForm publicKey="GABC" />);
+  expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load your cart.");
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(refreshMock).toHaveBeenCalled();
+});
+
+test('a signed-out shopper can sign in even when the cart has not loaded', () => {
+  setup({ cart: null, loadFailed: true, shopper: { status: 'signedOut', account: null } });
+  render(<CheckoutForm publicKey="GABC" />);
+  expect(screen.getByText('Sign in to check out.')).toBeInTheDocument();
+});
+
+test('an order refused because the session ended re-checks the session', async () => {
+  setup();
+  fetchMock.mockImplementationOnce(() => json(401, { error: 'Sign in to check out.' }));
+  render(<CheckoutForm publicKey="GABC" />);
+  await fill();
+  await userEvent.click(screen.getByRole('button', { name: 'Place order' }));
+  expect(recheck).toHaveBeenCalledTimes(1);
+});
+
+test('after the session ends, checkout explains it and what to do', () => {
+  setup({ shopper: { status: 'signedOut', account: null, expired: true } });
+  render(<CheckoutForm publicKey="GABC" />);
+  expect(screen.getByRole('alert')).toHaveTextContent('Your session ended, so no order was placed. Sign in again, then enter your details. Your cart is saved.');
+  expect(screen.getByRole('button', { name: 'Sign in with Google' })).toBeInTheDocument();
 });

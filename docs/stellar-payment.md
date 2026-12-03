@@ -84,7 +84,7 @@ Unit tests cover the config rules, memo and asset helpers, the SEP-7 link, every
 
 Pay with Freighter adds unit tests for the transaction lookup, the one-order settle, the POST route, the browser payment (every error kind, on real built transactions) and the button's states, and browser tests (`tests/e2e/stellar-freighter-pay.spec.ts`) that run the real app code against the fake Horizon, which now accepts signed transactions (`POST /transactions`, checking signature, sequence, trustlines, balance and destination like Horizon), serves them by hash, and answers browsers with CORS. Only Freighter's message bridge is stubbed (`tests/e2e/helpers/wallet.ts`); the shopper's key stays in Node. They cover XLM and USDC payments turning Paid at once and for the owner, a declined signature then a retry, an unfunded wallet, no trustline, too little balance, the wrong network, a switched account, a submission timeout settled later by polling, a hash reported for the wrong order, a made-up hash, another shopper and a foreign origin, and accessibility and overflow with the button and with an error.
 
-## Refund verification (in review)
+## Refund verification
 
 Refund recording uses a separate, fail-closed Testnet evidence reader. It checks the Horizon network identity, successful transaction, complete bounded operation set, exact order memo, original sender/recipient, asset and issuer, exact refund amount, and ledger/operation ordering. Original transfer addresses come from historical ledger evidence, not the store's current payment settings. Verification does not sign or submit a transaction.
 

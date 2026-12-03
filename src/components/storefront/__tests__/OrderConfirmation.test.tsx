@@ -7,24 +7,26 @@ import { useShopper } from '@/hooks/useShopper';
 jest.mock('@/hooks/useShopper');
 // The panel reports each payment view it gets; this stand-in reports a paid one on request.
 jest.mock('@/components/storefront/PaymentPanel', () => ({
-  PaymentPanel: ({ number, orderStatus, onPayment }: { number: string; orderStatus: string; onPayment?: (v: unknown) => void }) => (
+  PaymentPanel: ({ number, orderStatus, onPayment, onDenied }: { number: string; orderStatus: string; onPayment?: (v: unknown) => void; onDenied?: () => void }) => (
     <div>
       {`Payment panel for #${number} (${orderStatus})`}
       <button type="button" onClick={() => onPayment?.({ paymentStatus: 'PAID', payable: true })}>report paid</button>
+      <button type="button" onClick={() => onDenied?.()}>report denied</button>
       <button type="button" onClick={() => onPayment?.({ paymentStatus: 'UNPAID', payable: false })}>report not payable</button>
     </div>
   ),
 }));
 jest.mock('@/components/storefront/OrderIssuePanel', () => ({ OrderIssuePanel: ({ publicKey, number }: { publicKey: string; number: string }) => <section aria-label="Issue panel">{`Issues for ${publicKey} #${number}`}</section> }));
 jest.mock('@/components/map/LocationMap', () => ({ LocationMap: ({ point, label }: { point: { lat: number; lng: number }; label: string }) => <div>{`${label}: ${point.lat},${point.lng}`}</div> }));
-const shopper = (over: Record<string, unknown> = {}) => (useShopper as jest.Mock).mockReturnValue({ status: 'signedIn', account: { name: 'Ann', email: 'a@b.co' }, error: null, signIn: jest.fn(), signOut: jest.fn(), ...over });
+const recheck = jest.fn();
+const shopper = (over: Record<string, unknown> = {}) => (useShopper as jest.Mock).mockReturnValue({ status: 'signedIn', account: { name: 'Ann', email: 'a@b.co' }, error: null, signIn: jest.fn(), signOut: jest.fn(), recheck, expired: false, ...over });
 const json = (status: number, body: unknown) => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) } as Response);
 const order = (over = {}) => ({
   number: 3, status: 'PENDING', assetCode: 'XLM', total: '5.00', createdAt: '2026-11-17T00:00:00.000Z',
   name: 'Ann', email: 'ann@example.com', phone: '+63 917 123 4567', address: '12 Mango St', location: null, items: [{ name: 'Mug', unitPrice: '2.50', quantity: 2, lineTotal: '5.00' }], ...over,
 });
 let fetchMock: jest.Mock;
-beforeEach(() => { fetchMock = jest.fn(); global.fetch = fetchMock; shopper(); });
+beforeEach(() => { fetchMock = jest.fn(); global.fetch = fetchMock; recheck.mockReset().mockResolvedValue('signedIn'); shopper(); });
 
 test('shows the order number, Pending status, lines, total, details and the payment panel', async () => {
   fetchMock.mockImplementationOnce(() => json(200, { order: order() }));
@@ -133,4 +135,36 @@ test('the issue panel sits after the Items and Delivery cards, before Back to th
   const back = screen.getByRole('link', { name: 'Back to the store' });
   expect(delivery.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(panel.compareDocumentPosition(back) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test.each([
+  ['a server error', () => json(500, { error: 'x' })],
+  ['a network failure', () => Promise.reject(new Error('offline'))],
+])('%s is not called a missing order, and Try again loads it', async (_name, answer) => {
+  fetchMock.mockImplementationOnce(answer).mockImplementationOnce(() => json(200, { order: order() }));
+  render(<OrderConfirmation publicKey="GABC" number="3" />);
+  expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load your order.");
+  expect(screen.queryByText("We couldn't find that order.")).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByRole('heading', { name: 'Order #3 placed' })).toBeInTheDocument();
+});
+
+test('a 404 is only called missing once the session is known to hold', async () => {
+  recheck.mockResolvedValue('unknown');
+  fetchMock.mockImplementationOnce(() => json(404, { error: 'Order not found' }));
+  render(<OrderConfirmation publicKey="GABC" number="3" />);
+  expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load your order.");
+});
+
+test('a denied payment read re-checks the session', async () => {
+  fetchMock.mockImplementationOnce(() => json(200, { order: order() }));
+  render(<OrderConfirmation publicKey="GABC" number="3" />);
+  await userEvent.click(await screen.findByRole('button', { name: 'report denied' }));
+  expect(recheck).toHaveBeenCalledTimes(1);
+});
+
+test('an ended session says not to send a payment twice', () => {
+  shopper({ status: 'signedOut', account: null, expired: true });
+  render(<OrderConfirmation publicKey="GABC" number="3" />);
+  expect(screen.getByRole('alert')).toHaveTextContent("Your session ended. Sign in again to see your order. If you already sent a payment, don't send it again.");
 });

@@ -2,7 +2,6 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { openBuilder } from './helpers/blocks';
 import { formatViolations, unexpectedViolations } from './helpers/axe';
-import { KNOWN_EXCEPTIONS } from './helpers/a11yExceptions';
 import { noHorizontalOverflow } from './helpers/layout';
 import type { StoreApi } from './helpers/store';
 
@@ -18,13 +17,6 @@ const TEMPLATES: readonly { id: string; name: string; heroTitle: string }[] = [
   { id: 'cosmetics', name: 'Cosmetics', heroTitle: 'Care for your skin, every day' },
   { id: 'sports', name: 'Sports', heroTitle: 'Gear up and get moving' },
 ];
-
-/**
- * The one known exception a published template Home may show: A11Y-001 (the app-wide viewport meta).
- * Each template applies with its samples, so its product grids and rows are never empty and A11Y-004
- * (the empty product grid) must not be accepted here; the rest are builder-only.
- */
-const STOREFRONT_EXCEPTIONS = KNOWN_EXCEPTIONS.filter((e) => e.id === 'A11Y-001');
 
 // Retail's eight sample names (src/lib/templates.ts), stated here rather than imported.
 const RETAIL_SAMPLES = [
@@ -119,7 +111,7 @@ async function expectTemplateApplies(page: Page, api: StoreApi, templateId: stri
     await expect(page.getByText(/^Loading (store|products)\.\.\.$/)).toHaveCount(0);
     // Tailwind's dark variant follows the `dark` class (darkMode: 'class'), so set it as a11y.spec.ts does.
     await page.evaluate((s) => document.documentElement.classList.toggle('dark', s === 'dark'), scheme);
-    const violations = await unexpectedViolations(page, 'storefront', STOREFRONT_EXCEPTIONS);
+    const violations = await unexpectedViolations(page, 'storefront', []);
     expect(formatViolations(violations), `axe (${scheme})`).toEqual([]);
   }
 
