@@ -1,12 +1,13 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { OrderHistory, itemSummary } from '@/components/storefront/OrderHistory';
 import { useShopper } from '@/hooks/useShopper';
 import type { OrderSummary } from '@/lib/shopper/orderStatus';
 
 jest.mock('@/hooks/useShopper');
+const recheck = jest.fn().mockResolvedValue('signedOut');
 const shopper = (over: Record<string, unknown> = {}) =>
-  (useShopper as jest.Mock).mockReturnValue({ status: 'signedIn', account: { name: 'Ann', email: 'a@b.co' }, error: null, isSigningIn: false, signIn: jest.fn(), signOut: jest.fn(), ...over });
+  (useShopper as jest.Mock).mockReturnValue({ status: 'signedIn', account: { name: 'Ann', email: 'a@b.co' }, error: null, isSigningIn: false, signIn: jest.fn(), signOut: jest.fn(), recheck, expired: false, ...over });
 const json = (status: number, body: unknown) => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) } as Response);
 const order = (over: Partial<OrderSummary> = {}): OrderSummary => ({
   number: 12, createdAt: '2026-11-18T01:00:00.000Z', status: 'PENDING', paymentStatus: 'UNPAID', payable: true, assetCode: 'XLM', total: '36.50',
@@ -145,4 +146,14 @@ test('an issue badge shows on its own row, and rows without one show none', asyn
   expect(within(items[1]).getByText('Issue · new reply')).toBeInTheDocument();
   expect(within(items[2]).getByText('Issue · awaiting your answer')).toBeInTheDocument();
   expect(items[3]).not.toHaveTextContent('Issue');
+});
+
+test('a 401 re-checks the session, and an ended session is explained', async () => {
+  shopper();
+  fetchMock.mockImplementationOnce(() => json(401, { error: 'Sign in to see your orders.' }));
+  const { rerender } = render(<OrderHistory publicKey="GABC" />);
+  await waitFor(() => expect(recheck).toHaveBeenCalled());
+  shopper({ status: 'signedOut', account: null, expired: true });
+  rerender(<OrderHistory publicKey="GABC" />);
+  expect(screen.getByRole('alert')).toHaveTextContent('Your session ended. Sign in again to see your orders.');
 });

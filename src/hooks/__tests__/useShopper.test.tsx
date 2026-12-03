@@ -151,3 +151,71 @@ test('a failed sign-in reports errorAction signIn', async () => {
   await act(() => result.current.signIn());
   expect(result.current.errorAction).toBe('signIn');
 });
+
+describe('one session for the whole page', () => {
+  const ann = { name: 'Ann', email: 'a@b.co' };
+  const two = async () => {
+    fetchMock.mockImplementation(() => json(200, { account: ann }));
+    const header = renderHook(() => useShopper('GABC'));
+    const page = renderHook(() => useShopper('GABC'));
+    const other = renderHook(() => useShopper('GOTHER'));
+    for (const r of [header, page, other]) await waitFor(() => expect(r.result.current.status).toBe('signedIn'));
+    return { header, page, other };
+  };
+
+  test('signing out in one place signs the others out, without calling it expired', async () => {
+    const { header, page } = await two();
+    fetchMock.mockImplementation(() => json(200, { success: true }));
+    await act(() => header.result.current.signOut());
+    expect(page.result.current.status).toBe('signedOut');
+    expect(page.result.current.account).toBeNull();
+    expect(page.result.current.expired).toBe(false);
+  });
+
+  test('a session read that started before sign-out cannot restore the account', async () => {
+    const { page } = await two();
+    let release!: (response: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => { release = resolve; }));
+    const header = renderHook(() => useShopper('GABC'));
+    expect(header.result.current.status).toBe('loading');
+
+    fetchMock.mockImplementationOnce(() => json(200, { success: true }));
+    await act(() => page.result.current.signOut());
+    const stale = await json(200, { account: ann });
+    await act(async () => { release(stale); });
+
+    expect(header.result.current).toMatchObject({ status: 'signedOut', account: null, expired: false });
+  });
+
+  test('recheck finds an expired session and tells every part of this store\'s page', async () => {
+    const { header, page, other } = await two();
+    fetchMock.mockImplementation(() => json(200, { account: null }));
+    let answer: string | undefined;
+    await act(async () => { answer = await page.result.current.recheck(); });
+    expect(answer).toBe('signedOut');
+    expect(page.result.current).toMatchObject({ status: 'signedOut', expired: true });
+    expect(header.result.current).toMatchObject({ status: 'signedOut', expired: true });
+    expect(other.result.current.status).toBe('signedIn');
+  });
+
+  test('recheck keeps a session that still holds', async () => {
+    const { page } = await two();
+    let answer: string | undefined;
+    await act(async () => { answer = await page.result.current.recheck(); });
+    expect(answer).toBe('signedIn');
+    expect(page.result.current).toMatchObject({ status: 'signedIn', expired: false });
+  });
+
+  test.each([
+    ['offline', () => Promise.reject(new Error('offline'))],
+    ['a server error', () => json(500, { error: 'x' })],
+    ['a response missing the account field', () => json(200, {})],
+  ])('recheck changes nothing when it cannot tell: %s', async (_name, reply) => {
+    const { page } = await two();
+    fetchMock.mockImplementation(reply);
+    let answer: string | undefined;
+    await act(async () => { answer = await page.result.current.recheck(); });
+    expect(answer).toBe('unknown');
+    expect(page.result.current.status).toBe('signedIn');
+  });
+});

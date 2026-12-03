@@ -12,14 +12,6 @@ const SMALL_TEXT = 'Small text (12-14px, normal weight) needs 4.5:1 (WCAG 1.4.3)
  */
 export const KNOWN_EXCEPTIONS: A11yException[] = [
   {
-    id: 'A11Y-001',
-    rule: 'meta-viewport',
-    scope: 'document',
-    pages: ALL_PAGES,
-    reason: 'src/app/layout.tsx sets `maximumScale: 1`, so the viewport meta has maximum-scale=1 and pinch-zoom is blocked (WCAG 1.4.4).',
-    fix: 'Remove maximumScale from the viewport export (or set it to at least 5).',
-  },
-  {
     id: 'A11Y-004',
     rule: 'color-contrast',
     scope: 'element',

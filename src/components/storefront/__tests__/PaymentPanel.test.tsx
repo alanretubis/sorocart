@@ -429,3 +429,42 @@ test('a paid order says when its refund records could not be refreshed, and reco
   await flush();
   expect(screen.queryByText(/Couldn't refresh the refund records/)).not.toBeInTheDocument();
 });
+
+describe('polling an unpaid order that cannot be read', () => {
+  const setupDenied = (answer: () => Promise<Response>) => {
+    const onDenied = jest.fn();
+    fetchMock.mockImplementationOnce(() => json(200, { payment: payment() })).mockImplementation(answer);
+    render(<PaymentPanel publicKey="GABC" number="3" orderStatus="PENDING" onDenied={onDenied} />);
+    return onDenied;
+  };
+
+  test('a 404 asks the page to check the session', async () => {
+    const onDenied = setupDenied(() => json(404, { error: 'Order not found' }));
+    await flush();
+    expect(onDenied).not.toHaveBeenCalled();
+    await flush(5000);
+    expect(onDenied).toHaveBeenCalled();
+  });
+
+  test('a temporary failure says so without asking for another payment, and clears when it works again', async () => {
+    const onDenied = setupDenied(() => json(500, {}));
+    await flush();
+    await flush(5000);
+    expect(screen.getByRole('status')).toHaveTextContent('Watching for your payment…'); // one miss is no alarm
+    await flush(10_000);
+    expect(onDenied).not.toHaveBeenCalled();
+    expect(screen.getByRole('status')).toHaveTextContent("Couldn't check for your payment. Still trying. If you already paid, don't pay again.");
+    fetchMock.mockImplementation(() => json(200, { payment: payment() }));
+    await flush(5000);
+    expect(screen.getByRole('status')).toHaveTextContent('Watching for your payment…');
+  });
+
+  test('the session is not checked while the wallet is open', async () => {
+    (payWithFreighter as jest.Mock).mockReturnValue(new Promise(() => undefined));
+    const onDenied = setupDenied(() => json(404, {}));
+    await flush();
+    await act(async () => { screen.getByRole('button', { name: 'Pay with Varial' }).click(); });
+    await flush(5000);
+    expect(onDenied).not.toHaveBeenCalled();
+  });
+});

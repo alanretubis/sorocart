@@ -40,7 +40,7 @@ SoroCart follows a **Feature-Branch Workflow** based on GitFlow principles but o
 | 13 Marketplace Components | Mostly merged | `product-merchandising` merged, QA pending; `products-page` status not recorded; `promo-cards`, `footer` proposals |
 | 14 Richer UI, Templates, Store Identity | Partly built | Image/Hero picker merged, QA pending; `rich-ui-polish`, `store-identity`, other media pickers are proposals |
 | 15 Store Handles, Short Links, Subdomains | Proposed | Handle → redirects → `/s/{handle}` → subdomains → custom domains |
-| 16 Order Issues and Appeals | `order-issues` merged | `issue-refund-record` built on its branch (approved 2026-11-23), Testnet acceptance passed 2026-12-03, in review; `issue-notifications` later |
+| 16 Order Issues and Appeals | `order-issues`, `issue-refund-record` merged (PR #65; Testnet acceptance passed 2026-12-03) | `issue-notifications` later |
 
 **Deployment blocker (Phase 6):** do not publicly deploy or encourage sharing `/store/{publicKey}` links until every `/api/store/*` write requires proof of wallet ownership. `feature/wallet-ownership` implements this (see below), but the blocker stays until its verification and review are complete. Testnet/internal use is unaffected. Full text: [roadmap.md](roadmap.md#phase-6-public-storefront--shopping-mvp).
 

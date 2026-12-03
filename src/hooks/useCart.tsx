@@ -9,6 +9,8 @@ export interface CartApi {
   add: (productId: string) => Promise<void>;
   setQuantity: (productId: string, quantity: number) => Promise<void>;
   refresh: () => Promise<void>;
+  // The last read failed. With no cart yet, there is nothing to show but a retry.
+  loadFailed: boolean;
   // The last failed change, and the product it was for, so a card shows only its own error.
   error: string | null;
   errorProductId: string | null;
@@ -26,15 +28,22 @@ const FAILED = "Couldn't update your cart. Please try again.";
 export function CartProvider({ publicKey, children }: { publicKey: string; children: React.ReactNode }) {
   const [cart, setCart] = useState<CartView | null>(null);
   const [error, setError] = useState<{ message: string; productId: string | null } | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  // Apply only the latest read, and discard reads that started before a successful write.
+  const readVersion = useRef(0);
 
   const refresh = useCallback(async () => {
+    const version = ++readVersion.current;
     try {
       const res = await fetch(`/api/shopper/cart?store=${encodeURIComponent(publicKey)}`);
       const data = await res.json();
-      if (data?.cart) setCart(data.cart);
+      if (!res.ok || !data?.cart) throw new Error('Cart load failed');
+      if (version !== readVersion.current) return;
+      setCart(data.cart);
+      setLoadFailed(false);
     } catch {
-      /* the cart stays as it was; the next action retries */
+      if (version === readVersion.current) setLoadFailed(true);
     }
   }, [publicKey]);
 
@@ -51,7 +60,11 @@ export function CartProvider({ publicKey, children }: { publicKey: string; child
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.cart) setError({ message: typeof data.error === 'string' ? data.error : FAILED, productId });
-      else setCart(data.cart);
+      else {
+        readVersion.current += 1;
+        setCart(data.cart);
+        setLoadFailed(false);
+      }
     } catch {
       setError({ message: FAILED, productId });
     } finally {
@@ -75,10 +88,11 @@ export function CartProvider({ publicKey, children }: { publicKey: string; child
     add: (productId) => change('POST', productId, 1),
     setQuantity: (productId, quantity) => change('PATCH', productId, quantity),
     refresh,
+    loadFailed,
     error: error?.message ?? null,
     errorProductId: error?.productId ?? null,
     busyId,
-  }), [cart, error, busyId, change, refresh]);
+  }), [cart, error, busyId, change, refresh, loadFailed]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

@@ -2,6 +2,11 @@
 
 Worked passing and failing examples for SoroCart tests. Rules and commands: [testing.md](../testing.md).
 
+## Shopper recovery
+
+- Successful retry. In [the shopper recovery spec](../../tests/e2e/shopper-recovery.spec.ts), the first cart refresh after a checkout conflict returns HTTP 503. Once the cart endpoint responds again, **Try again** clears the warning, preserves the delivery address and enables **Place order**.
+- Failure case. While the refresh still returns HTTP 503, the page must flag the visible total as potentially out of date and keep **Place order** disabled. An enabled submit button at this point fails the test.
+
 ## Example: Product merchandising
 
 Coverage for `feature/product-merchandising` (category, featured, compare-at price, grid collections, sale display). Test files: `src/lib/__tests__/productInput.test.ts`, `productCollections.test.ts`, `src/app/api/store/__tests__/merchandising.test.ts`, `src/hooks/__tests__/useProducts.test.tsx`, the `ProductCard`, `ProductGridBlock`, `ProductGridSettings` and `ProductManager` component tests, and `tests/e2e/merchandising.spec.ts`.

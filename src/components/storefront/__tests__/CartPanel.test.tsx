@@ -85,3 +85,13 @@ test('a cart whose only product was deleted shows the message instead of an empt
   render(<CartPanel publicKey="GABC" />);
   expect(screen.getByRole('alert')).toHaveTextContent('This product is no longer available.');
 });
+
+test('a cart that could not load says so and Try again loads it', async () => {
+  const refresh = jest.fn().mockResolvedValue(undefined);
+  api(null, { loadFailed: true, refresh });
+  render(<CartPanel publicKey="GABC" />);
+  expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load your cart.");
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(await screen.findByRole('alert')).toBeInTheDocument();
+});

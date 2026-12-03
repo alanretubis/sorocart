@@ -12,6 +12,8 @@ import { RefundRecords } from '@/components/storefront/RefundRecords';
 import { duplicateLabel, outstandingDuplicates, primaryRefund } from '@/lib/refunds/types';
 
 const POLL_MS = 5_000;
+// One missed check is normal; only a run of them is worth telling the shopper.
+const MISSES_SHOWN = 3;
 const POLL_FOR_MS = 15 * 60 * 1000;
 // When the server's answer does not yet account for a sent payment (Horizon slow, the per-order limit, a
 // dropped request), the report is sent again after these gaps. Polling settles a first payment anyway; a
@@ -35,11 +37,12 @@ function TxLink({ network, hash, children = 'View transaction' }: { network: Ord
 }
 
 // How to pay an order on Stellar: amount, address, memo and a QR code, kept up to date until it is paid.
-export function PaymentPanel({ publicKey, number, orderStatus, onPayment, refresh = 0 }: { publicKey: string; number: string; orderStatus: string; onPayment?: (view: OrderPaymentView) => void; refresh?: number }) {
+export function PaymentPanel({ publicKey, number, orderStatus, onPayment, onDenied, refresh = 0 }: { publicKey: string; number: string; orderStatus: string; onPayment?: (view: OrderPaymentView) => void; onDenied?: () => void; refresh?: number }) {
   const [payment, setPayment] = useState<OrderPaymentView | null>(null);
   const [failed, setFailed] = useState(false);
   // The last re-read failed, so what is on screen may be out of date.
   const [stale, setStale] = useState(false);
+  const [misses, setMisses] = useState(0);
   const [gaveUp, setGaveUp] = useState(false);
   // Bumped by Check again, which restarts the polling window.
   const [pollRun, setPollRun] = useState(0);
@@ -56,21 +59,27 @@ export function PaymentPanel({ publicKey, number, orderStatus, onPayment, refres
   // Tell the page about every payment view, so its progress bar follows the payment.
   const report = useRef(onPayment);
   report.current = onPayment;
+  // The order was readable when the page loaded, so a 404 now may mean the session ended. The page checks.
+  const denied = useRef(onDenied);
+  denied.current = onDenied;
   useEffect(() => { if (payment) report.current?.(payment); }, [payment]);
 
   const load = useCallback(async () => {
     try {
       const res = await fetch(`/api/shopper/orders/${encodeURIComponent(number)}/payment?store=${encodeURIComponent(publicKey)}`);
       const data = await res.json();
+      // Not while the wallet is open: the sign-in view would replace this panel in the middle of a payment.
+      if (res.status === 404 && !inFlight.current) denied.current?.();
       if (!res.ok || !data.payment) throw new Error('load failed');
       loaded.current = true;
       setFailed(false);
       setStale(false);
+      setMisses(0);
       setPayment(data.payment);
     } catch {
       // A later poll that fails keeps what is already on screen.
       if (!loaded.current) setFailed(true);
-      else setStale(true);
+      else { setStale(true); setMisses((n) => n + 1); }
     }
   }, [publicKey, number]);
 
@@ -253,7 +262,8 @@ export function PaymentPanel({ publicKey, number, orderStatus, onPayment, refres
       ) : (
         <p role="status" className="mt-3 flex items-center gap-2 text-sm">
           <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-amber-500 ring-4 ring-amber-200 motion-safe:animate-pulse" />
-          {sent ? 'Payment sent. Waiting for the network to confirm it…' : 'Watching for your payment…'}
+          {misses >= MISSES_SHOWN ? `${sent ? 'Payment sent. ' : ''}Couldn't check for your payment. Still trying. If you already paid, don't pay again.`
+            : sent ? 'Payment sent. Waiting for the network to confirm it…' : 'Watching for your payment…'}
         </p>
       )}
     </section>
