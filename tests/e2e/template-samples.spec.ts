@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { openBuilder } from './helpers/blocks';
+import { openBuilder, textBlock } from './helpers/blocks';
 import { openProductManager } from './helpers/builder';
 import { formatViolations, WCAG_TAGS } from './helpers/axe';
 import { noHorizontalOverflow } from './helpers/layout';
@@ -54,4 +54,19 @@ test('the Remove sample products button deletes only "Sample: " products and kee
   await page.reload();
   await expect(page.getByRole('heading', { level: 1, name: 'Products' })).toBeVisible();
   await expect.poll(() => productNames(page.getByRole('main'))).toEqual(OWNERS);
+});
+
+// Applying a template saves the draft and adds the samples at the same time. On a brand-new store every one of
+// these requests finds no store yet, and none may fail or overwrite the saved draft.
+test('a new owner\'s first draft save and first products can arrive together', async ({ owner }) => {
+  const { request, publicKey } = owner.api;
+  const layout = [textBlock('t', 'Saved with the samples')];
+  const responses = await Promise.all([
+    request.post('/api/store/layout', { data: { publicKey, layout, theme: {} } }),
+    ...SAMPLES.map((name) => request.post('/api/store/products', { data: { publicKey, name, priceAmount: 5, inventory: 1 } })),
+  ]);
+  expect(responses.map((r) => r.status())).toEqual([200, 201, 201, 201]);
+  expect((await owner.api.readDraft()).components).toHaveLength(1);
+  const { products } = await (await request.get('/api/store/products', { params: { publicKey } })).json() as { products: { name: string }[] };
+  expect(products.map((p) => p.name).sort()).toEqual([...SAMPLES].sort());
 });
