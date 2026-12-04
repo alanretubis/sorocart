@@ -12,7 +12,8 @@ import {
   navbar,
   navigationPanel,
   openStoreSettings,
-  pageChips,
+  pageRows,
+  pageTitles,
   pageLink,
   pagesPanel,
   scrollToCentre,
@@ -120,19 +121,19 @@ test('dragging a nav link grip reorders the links in the builder and on the publ
   await expect(await publishedNavLinks(page, api, publicKey)).toHaveText(expected);
 });
 
-test('dragging a page chip grip reorders the pages in the builder and on the published store', async ({ owner }, info) => {
+test('dragging a page row grip reorders the pages in the builder and on the published store', async ({ owner }, info) => {
   test.skip(!isDesktop(info), MOBILE_DRAG);
   const { page, api, publicKey } = owner;
   await seedPagesAndLinks(api);
   await openBuilder(page, 1);
   await openStoreSettings(page, 'Pages');
-  await expect(pageChips(page)).toHaveText(['Alpha page', 'Beta page', 'Gamma page']);
+  await expect(pageTitles(page)).toHaveText(['Alpha page', 'Beta page', 'Gamma page']);
 
   const grip = pagesPanel(page).getByRole('button', { name: 'Drag to reorder Gamma page' });
-  await dragGripOnto(page, grip, pageChips(page).nth(0));
+  await dragGripOnto(page, grip, pageRows(page).nth(0));
 
   const expected = ['Gamma page', 'Alpha page', 'Beta page'];
-  await expect(pageChips(page)).toHaveText(expected);
+  await expect(pageTitles(page)).toHaveText(expected);
   await expect.poll(() => draftPageTitles(api)).toEqual(expected);
   // The storefront shows pages only through links, so the published order is read from the snapshot;
   // the nav links (which follow their own order) are unchanged.
@@ -161,16 +162,32 @@ test('the keyboard reorders nav links and pages (Space, arrow, Space)', async ({
   const pageGrip = pagesPanel(page).getByRole('button', { name: 'Drag to reorder Gamma page' });
   await pageGrip.focus();
   await page.keyboard.press('Space');
-  await page.keyboard.press('ArrowLeft');
-  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
   await page.keyboard.press('Space');
   await expect(pageGrip).toBeFocused();
   const pages = ['Gamma page', 'Alpha page', 'Beta page'];
-  await expect(pageChips(page)).toHaveText(pages);
+  await expect(pageTitles(page)).toHaveText(pages);
   await expect.poll(() => draftPageTitles(api)).toEqual(pages);
 
   await expect(await publishedNavLinks(page, api, publicKey)).toHaveText(links);
   expect((await api.readPublic()).pages.map((p) => p.title)).toEqual(pages);
+});
+
+test('page rows keep Home first and let owners move and rename a page in place', async ({ owner }) => {
+  const { page, api } = owner;
+  await seedPagesAndLinks(api);
+  await openBuilder(page, 1);
+  await openStoreSettings(page, 'Pages');
+  await expect(pagesPanel(page).getByText('Fixed first')).toBeVisible();
+  await expect(pageRows(page).nth(1)).toContainText('/beta');
+  await pageRows(page).nth(1).getByRole('button', { name: 'Move up Beta page' }).click();
+  await expect(pageTitles(page)).toHaveText(['Beta page', 'Alpha page', 'Gamma page']);
+  const row = pageRows(page).first();
+  await row.getByRole('button', { name: 'Beta page', exact: true }).click();
+  await row.getByLabel('Page title').fill('New Beta page');
+  await expect(row).toContainText('/beta');
+  await expect.poll(() => draftPageTitles(api)).toEqual(['New Beta page', 'Alpha page', 'Gamma page']);
 });
 
 test('deleting a page asks first: Cancel and Escape keep it, Confirm removes it and its nav links', async ({ owner }) => {
@@ -196,7 +213,7 @@ test('deleting a page asks first: Cancel and Escape keep it, Confirm removes it 
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();
   await expect(trigger).toBeFocused();
-  await expect(pageChips(page)).toHaveText(['About', 'FAQ']);
+  await expect(pageTitles(page)).toHaveText(['About', 'FAQ']);
 
   // Escape cancels the same way.
   await trigger.click();
@@ -204,14 +221,14 @@ test('deleting a page asks first: Cancel and Escape keep it, Confirm removes it 
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(trigger).toBeFocused();
-  await expect(pageChips(page)).toHaveText(['About', 'FAQ']);
+  await expect(pageTitles(page)).toHaveText(['About', 'FAQ']);
   expect((await api.readDraft()).pages.map((p) => p.title)).toEqual(['About', 'FAQ']);
 
   // Confirm: the page and both links to it go; the builder goes back to Home.
   await trigger.click();
   await dialog.getByRole('button', { name: 'Confirm delete' }).click();
   await expect(dialog).toBeHidden();
-  await expect(pageChips(page)).toHaveText(['FAQ']);
+  await expect(pageTitles(page)).toHaveText(['FAQ']);
   await expect(pages.getByRole('button', { name: 'Home', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await openStoreSettings(page, 'Navigation');
   await expect.poll(() => navLabels(page)).toEqual(['Home link', 'FAQ link']);

@@ -1,3 +1,4 @@
+import { openOrderDetails } from './helpers/owner-orders';
 import { Keypair } from '@stellar/stellar-sdk';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, withOwner } from './fixtures';
@@ -39,6 +40,7 @@ test('an owner records partial then full refunds; shopper history and cancellati
     await expect.poll(async () => (await (await placed.page.request.get(endpoint)).json()).payment.paymentStatus, { intervals: [5500], timeout: 20_000 }).toBe('PAID');
     await api.request.patch(`/api/store/orders/${placed.number}`, { data: { action: 'cancel' } });
     await page.goto('/orders');
+    await openOrderDetails(page, placed.number);
     const card = page.getByRole('article', { name: `Order #${placed.number}` });
     await card.getByRole('button', { name: 'Record a refund' }).click();
     for (let index = 0; index < 2; index++) {
@@ -118,6 +120,7 @@ test('USDC duplicate refunds remain separate from the purchase and can be record
     expect((await api.request.post(`/api/store/orders/${placed.number}/issue/propose`, { data: { outcome: 'REFUNDED', body: 'Returning the duplicate transfer.' } })).status()).toBe(200);
     expect((await placed.page.request.post(`/api/shopper/orders/${placed.number}/issue/answer`, { headers: origin, data: { store: publicKey, answer: 'confirm' } })).status()).toBe(200);
     await page.goto('/orders');
+    await openOrderDetails(page, placed.number);
     const card = page.getByRole('article', { name: `Order #${placed.number}` });
     await card.getByRole('button', { name: 'Show conversation' }).click();
     await expect(card.getByText('Store reported a refund — no verified transaction recorded.')).toBeVisible();
@@ -178,10 +181,18 @@ test('partial refunds of one duplicate survive a Horizon outage and an expired s
 
     await installWallet(page, keypair);
     await page.goto('/orders');
+    await openOrderDetails(page, placed.number);
     const card = page.getByRole('article', { name: `Order #${placed.number}` });
     const records = card.getByRole('list', { name: 'Verified refund transactions' }).getByRole('listitem');
     const amountField = card.getByLabel('Refund amount (XLM)');
     const hashField = card.getByLabel('Refund transaction hash (after sending)');
+    const verify = card.getByRole('button', { name: 'Verify and record refund' });
+    const verifyUntilRecorded = async (count: number) => {
+      await expect(async () => {
+        if ((await records.count()) < count && await verify.isVisible()) await verify.click({ timeout: 2_000 });
+        await expect(records).toHaveCount(count);
+      }).toPass({ intervals: [5500], timeout: 20_000 });
+    };
     const toggle = card.getByRole('button', { name: 'Record a refund' });
     await toggle.focus(); await page.keyboard.press('Enter');
     await expect(card.getByRole('button', { name: 'Hide refund form' })).toHaveAttribute('aria-expanded', 'true');
@@ -214,10 +225,7 @@ test('partial refunds of one duplicate survive a Horizon outage and an expired s
 
     // Horizon recovers: the same submission records exactly once and is announced.
     await fakeHorizon.failTransaction(api.request, first, false);
-    await expect(async () => {
-      await card.getByRole('button', { name: 'Verify and record refund' }).click();
-      await expect(records).toHaveCount(1);
-    }).toPass({ intervals: [5500], timeout: 20_000 });
+    await verifyUntilRecorded(1);
     await expect(card.getByRole('status').filter({ hasText: 'Refund transaction verified and recorded.' })).toBeVisible();
     await expect(card.getByText(`Duplicate payment ${extra.slice(0, 8)}: Partially refunded: 5.00 of 20.00 (15.00 remaining)`)).toBeVisible();
     await expect(card.getByText('Paid more than once — refund due')).toBeVisible();
@@ -228,10 +236,7 @@ test('partial refunds of one duplicate survive a Horizon outage and an expired s
     const second = hash();
     await fakeHorizon.addPayment(api.request, { from: publicKey, to: buyer, hash: second, memo: payment.memo, amount: '7' });
     await hashField.fill(second);
-    await expect(async () => {
-      await card.getByRole('button', { name: 'Verify and record refund' }).click();
-      await expect(records).toHaveCount(2);
-    }).toPass({ intervals: [5500], timeout: 20_000 });
+    await verifyUntilRecorded(2);
     await expect(card.getByText(`Duplicate payment ${extra.slice(0, 8)}: Partially refunded: 12.00 of 20.00 (8.00 remaining)`)).toBeVisible();
     await placed.page.goto(`/store/${publicKey}/orders`);
     await expect(placed.page.getByText('Duplicate payment partially refunded', { exact: true })).toBeVisible();

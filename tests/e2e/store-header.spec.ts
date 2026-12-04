@@ -26,6 +26,22 @@ const search = async (page: Page, q: string, submit = true): Promise<void> => {
 
 const cardNames = (page: Page) => page.locator('p[title]');
 
+test('at 320px keyboard shoppers skip the header to the store content', async ({ owner }) => {
+  const { page, api, publicKey } = owner;
+  await seedStore(api);
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto(`/store/${publicKey}`);
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { name: 'Home hero' })).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(main).toBeFocused();
+  const search = page.getByRole('button', { name: 'Search', exact: true });
+  expect((await search.boundingBox())?.height).toBeGreaterThanOrEqual(48);
+  expect(await noHorizontalOverflow(page)).toBe(true);
+});
+
 test('searching from the header shows matching products', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   await seedStore(api);

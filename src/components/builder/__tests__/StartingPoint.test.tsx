@@ -96,9 +96,10 @@ test('cancelling the dialog returns focus to Start from template and does not to
   expect(mockToast).not.toHaveBeenCalled();
 });
 
-test('a store is empty only with no Home blocks and no extra pages', () => {
+test('a store is empty only before its blocks, pages, navigation or theme are customized', () => {
   expect(isEmptyDraft(empty)).toBe(true);
-  expect(isEmptyDraft({ ...empty, navigation: { style: 'navbar', brand: 'B', links: [] } })).toBe(true);
+  expect(isEmptyDraft({ ...empty, navigation: { style: 'navbar', brand: 'B', links: [] } })).toBe(false);
+  expect(isEmptyDraft({ ...empty, theme: { ...DEFAULT_THEME, fontFamily: 'Roboto' } })).toBe(false);
   expect(isEmptyDraft(withHome)).toBe(false);
   expect(isEmptyDraft(withPage)).toBe(false);
 });

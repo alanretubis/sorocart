@@ -1,3 +1,4 @@
+import { openBuilderStoreMenu } from './helpers/builder';
 import AxeBuilder from '@axe-core/playwright';
 import { test as bare, expect as bareExpect } from '@playwright/test';
 import { expect, test } from './fixtures';
@@ -19,6 +20,7 @@ test('the builder toolbar links to a separate products page and back', async ({ 
   const { page, api } = owner;
   await seed(api);
   await openBuilder(page, 0);
+  await openBuilderStoreMenu(page);
   await expect(page.getByRole('link', { name: 'Products (4)' })).toBeVisible();
   await expect(page.getByLabel('Price Amount')).toHaveCount(0);
   await openProductManager(page);

@@ -105,9 +105,9 @@ export function StoreNavigation({ navigation, pages, basePath, activeSlug, theme
                 name="q"
                 maxLength={MAX_QUERY}
                 placeholder="Search products"
-                className="min-w-0 flex-1 bg-white text-slate-900 placeholder:text-slate-600"
+                className="h-12 min-w-0 flex-1 bg-white text-slate-900 placeholder:text-slate-600 md:h-9"
               />
-              <Button type="submit" className="bg-[#ffd814] text-slate-900 hover:bg-[#f7ca00]">
+              <Button type="submit" className="h-12 bg-[#ffd814] text-slate-900 hover:bg-[#f7ca00] md:h-9">
                 Search
               </Button>
             </form>
@@ -116,7 +116,7 @@ export function StoreNavigation({ navigation, pages, basePath, activeSlug, theme
         </div>
       )}
       {links.length > 0 && (
-        <div className="bg-black/20 px-3 py-1 md:px-5">
+        <div className="border-t border-current/30 px-3 py-1 md:px-5">
           {linkList}
         </div>
       )}

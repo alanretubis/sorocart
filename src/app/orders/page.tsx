@@ -14,7 +14,7 @@ import { SiteHeader } from '@/components/site/SiteHeader';
 import type { WalletState } from '@/components/site/WalletButton';
 import { OrdersPanel, type OrdersFilter } from '@/components/builder/OrdersPanel';
 import { Toaster } from '@/components/ui/sonner';
-import { buttonVariants } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 
 // The list, starting on the filter the link asked for: the builder's Issues link opens /orders?filter=issues.
 // useSearchParams needs a Suspense boundary for the static build, so this part sits in one.
@@ -29,6 +29,7 @@ function OrdersList(props: Omit<React.ComponentProps<typeof OrdersPanel>, 'initi
 export default function OrdersPage() {
   const { publicKey, isConnected } = useAuthStore();
   const [darkMode, setDarkMode] = useState(false);
+  const [showPaymentSettings, setShowPaymentSettings] = useState(false);
 
   useEffect(() => {
     const root = window.document.documentElement;
@@ -86,9 +87,16 @@ export default function OrdersPage() {
               <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Orders</h1>
               <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Orders placed in your store.</p>
             </div>
-            <Link href="/" className={buttonVariants({ variant: 'outline' })}>Back to builder</Link>
+            <div className="flex flex-wrap gap-2">
+              <Link href="/" className={buttonVariants({ variant: 'outline' })}>Back to builder</Link>
+              <Button type="button" variant="outline" aria-expanded={showPaymentSettings} aria-controls="orders-payment-settings" onClick={() => setShowPaymentSettings(!showPaymentSettings)}>
+                Payment settings
+              </Button>
+            </div>
           </div>
-          <PaymentSettingsCard settings={paymentSettings.settings} isLoading={paymentSettings.isLoading} error={paymentSettings.error} onSave={paymentSettings.save} />
+          <div id="orders-payment-settings" hidden={!showPaymentSettings}>
+            <PaymentSettingsCard settings={paymentSettings.settings} isLoading={paymentSettings.isLoading} error={paymentSettings.error} onSave={paymentSettings.save} />
+          </div>
           {orders.error && <p role="alert" className="mb-4 text-sm font-medium text-red-700 dark:text-red-400">{orders.error}</p>}
           <Suspense fallback={<div role="status" className="text-sm text-slate-600 dark:text-slate-400">Loading orders...</div>}>
             <OrdersList

@@ -10,7 +10,7 @@ import { useCart } from '@/hooks/useCart';
 import { useShopperIssueAlert } from '@/hooks/useShopperIssueAlert';
 
 // Fixed colours, like the Google button: they must read on any store colour.
-const CONTROL = cn(buttonVariants({ variant: 'outline' }), 'h-9 gap-2 border-slate-300 bg-white px-2.5 font-medium text-slate-900 hover:bg-slate-100 hover:text-slate-900 lg:px-3');
+const CONTROL = cn(buttonVariants({ variant: 'outline' }), 'h-12 min-w-12 gap-2 border-slate-300 bg-white px-2.5 font-medium text-slate-900 hover:bg-slate-100 hover:text-slate-900 md:h-9 md:min-w-0 lg:px-3');
 // Below lg only the icon shows; the words stay as the control's accessible name.
 const WORDS = 'sr-only lg:not-sr-only';
 // A store reply or proposal waiting on the shopper: a dot for the eye; the words go in the link's name.
@@ -37,7 +37,7 @@ export function ShopperHeaderControls({ publicKey }: { publicKey: string }) {
     return () => document.removeEventListener('pointerdown', onPointerDown);
   }, [open]);
 
-  if (status === 'loading') return <div role="group" aria-label="Shopper account" aria-busy="true" className="h-9" />;
+  if (status === 'loading') return <div role="group" aria-label="Shopper account" aria-busy="true" className="h-12 md:h-9" />;
 
   const signedIn = status === 'signedIn' && account;
   const label = account ? account.name ?? account.email : '';
@@ -97,7 +97,7 @@ export function ShopperHeaderControls({ publicKey }: { publicKey: string }) {
           )}
         </>
       ) : (
-        <GoogleSignInButton compact busy={isSigningIn} onClick={() => { void signIn(); }} className="h-9 px-2.5 lg:px-3" />
+        <GoogleSignInButton compact busy={isSigningIn} onClick={() => { void signIn(); }} className="h-12 px-2.5 md:h-9 lg:px-3" />
       )}
       {cart && (
         <a href={`/store/${publicKey}/cart`} className={CONTROL}>

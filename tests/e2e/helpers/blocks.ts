@@ -53,7 +53,7 @@ export const canvasTitles = (page: Page): Locator => canvasCells(page).locator('
 
 /** Closes the floating library sidebar through its visible toggle before pointer input. */
 export async function hideSidebar(page: Page): Promise<void> {
-  const hide = page.getByRole('button', { name: 'Hide sidebar', exact: true });
+  const hide = page.getByRole('button', { name: /^Hide blocks$/i });
   if (await hide.isVisible()) await hide.click();
 }
 
@@ -63,10 +63,14 @@ export async function clickEdit(page: Page, button: Locator): Promise<void> {
 }
 
 /** Opens the builder and waits until the saved blocks are on the canvas. */
-export async function openBuilder(page: Page, blockCount: number): Promise<void> {
+export async function openBuilder(page: Page, blockCount: number, { openBlocks = true } = {}): Promise<void> {
   await page.goto('/');
   await page.getByRole('heading', { name: /^Editing:/ }).waitFor();
   if (blockCount > 0) await canvasCells(page).nth(blockCount - 1).waitFor();
+  if (openBlocks) {
+    const blocks = page.getByRole('button', { name: 'Blocks', exact: true });
+    if (await blocks.isVisible()) await blocks.click();
+  }
 }
 
 // ---- Public storefront ----

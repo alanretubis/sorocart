@@ -5,7 +5,7 @@ Implementation: `feature/owner-orders` (slice 3 of 3). Design: [shopper sign-in,
 ## What the owner can do
 
 - Open **Orders** from the builder toolbar. The link shows the number of **pending** orders, for example `Orders (2)`, and plain `Orders` when none are pending or while loading.
-- On `/orders`, see the store's orders newest first: order number, date, status, items, total, and the shopper's name, email, phone and address as plain text. A filter narrows the list by status (All, Pending, Fulfilled, Cancelled, each with a count). At most the newest 200 orders are listed, and the page says so when more exist.
+- On `/orders`, scan order numbers, dates, statuses, totals and refund or issue notices, newest first. Select **View order** for the items, contact details, transactions and actions. Opening another order closes the current details. The status filters show counts, and the page reports when the list is limited to the newest 200 orders. The receiving address and network warnings are under **Payment settings** in the header.
 - An order with a delivery pin shows **Open in OpenStreetMap** (for directions) and **Show map**, which loads that order's map only when pressed (**Hide map** closes it), so the list never loads a map per order.
 - An order the shopper paid more than once shows "Paid more than once — refund due" with a **View transaction** link per extra payment.
 - **Mark fulfilled** moves a pending order to Fulfilled.

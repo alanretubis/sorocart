@@ -12,6 +12,7 @@ import { StoreNavigation } from '@/components/storefront/StoreNavigation';
 import { ShopperSignIn } from '@/components/storefront/ShopperSignIn';
 import { ShopperHeaderControls } from '@/components/storefront/ShopperHeaderControls';
 import { CartProvider } from '@/hooks/useCart';
+import { SkipLink } from '@/components/ui/skip-link';
 
 interface Props {
   components: StoreComponent[];
@@ -40,51 +41,56 @@ function StorefrontFrame({ components, theme, publicKey, products, productsLoadi
   // with a sidebar or no navigation they stay at the top of the page. The owner's preview has none.
   const inTopBar = !!navigation && navigation.style !== 'sidebar';
   const shopper = preview ? null : inTopBar ? <ShopperHeaderControls publicKey={publicKey} /> : <ShopperSignIn publicKey={publicKey} />;
+  const Content = preview ? 'div' : 'main';
+  const stateTextColor = readableTextOn(theme.backgroundColor);
   return (
     <div
       className={`min-h-screen w-full transition-colors duration-300 ${navigation?.style === 'sidebar' ? 'flex flex-col md:flex-row' : ''}`}
       style={{ backgroundColor: theme.backgroundColor, color: theme.textColor }}
     >
+      {!preview && <SkipLink target="store-content" />}
       <StoreNavigation navigation={navigation} pages={pages} basePath={basePath} activeSlug={activeSlug} theme={theme} actions={inTopBar ? shopper : undefined} />
       <div className="flex w-full min-w-0 flex-col" style={{ fontFamily: fontStack(theme) }}>
-      <div className="mx-auto w-full max-w-7xl min-w-0 flex-1 break-words p-3 md:p-6">
-        {!inTopBar && shopper}
-        {custom ? (
-          custom
-        ) : listing ? (
-          <ProductListing products={products} isLoading={productsLoading} query={listing.query} sort={listing.sort} basePath={basePath} />
-        ) : pageNotFound ? (
-          <div className="text-center p-10 text-slate-500">
-            <p>We couldn&apos;t find that page.</p>
-            <a href={basePath} className="mt-4 inline-block font-medium underline">
-              Back to home
-            </a>
-          </div>
-        ) : components.length === 0 ? (
-          <div className="text-center p-10 text-slate-500">
-            {activeSlug === null ? "This store hasn't been set up yet." : "This page doesn't have any content yet."}
-          </div>
-        ) : (
-          <div className="grid grid-cols-12 gap-4">
-            {components.map((component) => (
-              <ComponentRenderer
-                key={component.id}
-                component={component}
-                theme={theme}
-                publicKey={publicKey}
-                products={products}
-                productsLoading={productsLoading}
-                pages={pages}
-                basePath={basePath}
-                preview={preview}
-              />
-            ))}
-          </div>
-        )}
-      </div>
-      <footer className="mt-8 px-4 py-6 text-center text-xs" style={{ backgroundColor: theme.primaryColor, color: readableTextOn(theme.primaryColor) }}>
-        Powered by SoroCart · Built on Stellar
-      </footer>
+        <div className="mx-auto w-full max-w-7xl min-w-0 flex-1 break-words p-3 md:p-6">
+          {!inTopBar && shopper}
+          <Content id={preview ? undefined : 'store-content'} tabIndex={preview ? undefined : -1}>
+            {custom ? (
+              custom
+            ) : listing ? (
+              <ProductListing products={products} isLoading={productsLoading} query={listing.query} sort={listing.sort} basePath={basePath} />
+            ) : pageNotFound ? (
+              <div className="p-10 text-center" style={{ color: stateTextColor }}>
+                <p>We couldn&apos;t find that page.</p>
+                <a href={basePath} className="mt-4 inline-block font-medium underline">
+                  Back to home
+                </a>
+              </div>
+            ) : components.length === 0 ? (
+              <div className="p-10 text-center" style={{ color: stateTextColor }}>
+                {activeSlug === null ? "This store hasn't been set up yet." : "This page doesn't have any content yet."}
+              </div>
+            ) : (
+              <div className="grid grid-cols-12 gap-4">
+                {components.map((component) => (
+                  <ComponentRenderer
+                    key={component.id}
+                    component={component}
+                    theme={theme}
+                    publicKey={publicKey}
+                    products={products}
+                    productsLoading={productsLoading}
+                    pages={pages}
+                    basePath={basePath}
+                    preview={preview}
+                  />
+                ))}
+              </div>
+            )}
+          </Content>
+        </div>
+        <footer className="mt-8 px-4 py-6 text-center text-xs" style={{ backgroundColor: theme.primaryColor, color: readableTextOn(theme.primaryColor) }}>
+          Powered by SoroCart · Built on Stellar
+        </footer>
       </div>
     </div>
   );

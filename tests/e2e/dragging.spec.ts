@@ -51,7 +51,7 @@ test('a mouse drag of the grip moves a block to a new position', async ({ owner 
   const { page, api } = owner;
   await api.saveDraft({ components: ordered([hero('a', 'Block Alpha'), hero('b', 'Block Beta'), hero('c', 'Block Gamma')]) });
   await openBuilder(page, 3);
-  await page.getByRole('button', { name: 'Hide sidebar', exact: true }).click();
+  await page.getByRole('button', { name: /^Hide blocks$/i }).click();
   await scrollElementTo(canvasGrid(page), 170);
   const grip = page.getByRole('button', { name: 'Drag to reorder hero block 1' });
   const beta = canvasCell(page, 'Block Beta');
@@ -72,7 +72,7 @@ test('a touch drag reorders blocks on a phone', async ({ owner }, info) => {
   const { page, api } = owner;
   await api.saveDraft({ components: ordered([hero('a', 'Alpha'), hero('b', 'Beta'), hero('c', 'Gamma')]) });
   await openBuilder(page, 3);
-  await page.getByRole('button', { name: 'Hide sidebar', exact: true }).click();
+  await page.getByRole('button', { name: /^Hide blocks$/i }).click();
   const grid = canvasGrid(page);
   await grid.evaluate((element) => window.scrollTo(0, element.getBoundingClientRect().top + window.scrollY - 140));
   const grip = page.getByRole('button', { name: 'Drag to reorder hero block 1', exact: true });

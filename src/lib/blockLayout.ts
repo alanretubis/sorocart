@@ -105,10 +105,12 @@ const SPAN_CLASSES: Record<string, string> = {
 // cell itself is always a flex column, as the old block list was, so blocks keep
 // their width behaviour (the contact form shrinks to its content).
 const MIN_HEIGHT_CLASSES: Record<string, string> = {
-  sm: 'min-h-48 [&>*]:flex-1',
-  md: 'min-h-80 [&>*]:flex-1',
-  lg: 'min-h-[32rem] [&>*]:flex-1',
+  sm: 'min-h-48',
+  md: 'min-h-80',
+  lg: 'min-h-[32rem]',
 };
+
+export const blockMinHeightClass = (minHeight: BlockLayout['minHeight']): string => MIN_HEIGHT_CLASSES[minHeight] ?? '';
 
 const PADDING_CLASSES: Record<string, string> = {
   none: 'p-0',
@@ -125,8 +127,8 @@ const CORNER_CLASSES: Record<string, string> = {
 // validation (an unknown span, say) still renders as a full-width block.
 export function blockClasses(layout: BlockLayout): string {
   const span = SPAN_CLASSES[String(layout.span)] ?? SPAN_CLASSES['12'];
-  const height = MIN_HEIGHT_CLASSES[String(layout.minHeight)] ?? '';
-  return `flex flex-col min-w-0 ${span} ${height}`.trim();
+  const height = blockMinHeightClass(layout.minHeight);
+  return `flex flex-col min-w-0 ${span}${height ? ` ${height} [&>*]:flex-1` : ''}`;
 }
 
 export function paddingClass(layout: BlockLayout, fallback: string): string {

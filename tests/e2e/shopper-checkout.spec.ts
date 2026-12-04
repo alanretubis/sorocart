@@ -50,11 +50,30 @@ test('invalid details show field errors and create no order', async ({ owner }) 
   await page.getByLabel('Name').fill('');
   await page.getByLabel('Phone').fill('abc');
   await page.getByRole('button', { name: 'Place order' }).click();
+  await expect(page.getByLabel('Name')).toBeFocused();
+  await expect(page.getByLabel('Name')).toHaveAttribute('required', '');
   await expect(page.getByText('Enter your name.')).toBeVisible();
   await expect(page.getByText('Enter a valid phone number.')).toBeVisible();
   await expect(page.getByText('Enter your delivery address.')).toBeVisible();
   expect(await orderCount(publicKey)).toBe(0);
   expect(await productInventory(mug.id)).toBe(5);
+});
+
+test('mobile checkout keeps the total visible with expandable items', async ({ owner }) => {
+  const { page, api, publicKey } = owner;
+  await publishShop(api, [MUG]);
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto(`/store/${publicKey}`);
+  await addToCartButton(page, 'Mug').click();
+  await signInShopper(page, newIdentity());
+  await page.goto(`/store/${publicKey}/checkout`);
+  const summary = page.getByRole('complementary', { name: 'Your order' });
+  await expect(summary.getByText('Total: 2.50 XLM')).toBeVisible();
+  await expect(summary.getByText('1 × Mug — 2.50 XLM')).toBeHidden();
+  await summary.getByRole('button', { name: 'Show order items (1)' }).click();
+  await expect(summary.getByText('1 × Mug — 2.50 XLM')).toBeVisible();
+  await summary.getByRole('button', { name: 'Hide order items' }).click();
+  await expect(summary.getByText('Total: 2.50 XLM')).toBeVisible();
 });
 
 test('a signed-out shopper is asked to sign in at checkout and comes back to it', async ({ owner }) => {

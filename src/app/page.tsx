@@ -34,7 +34,8 @@ import { useOrders } from '@/hooks/useOrders';
 import { useIssueCount } from '@/hooks/useIssueCount';
 import { useAutoSavePreference } from '@/hooks/useAutoSavePreference';
 import { SaveControls } from '@/components/builder/SaveControls';
-import { SidebarToggle } from '@/components/builder/SidebarToggle';
+import { StoreMenu } from '@/components/builder/StoreMenu';
+import { BuilderWorkspace } from '@/components/builder/BuilderWorkspace';
 import { useSidebarCollapsedPreference } from '@/hooks/useSidebarCollapsedPreference';
 import { useWideLayout } from '@/hooks/useWideLayout';
 import { useContactSubmissionCount } from '@/hooks/useContactSubmissionCount';
@@ -85,7 +86,9 @@ export default function Home() {
   const [sidebarCollapsed, setSidebarCollapsed] = useSidebarCollapsedPreference();
   // The element at the end of the sidebar that the canvas renders its palette into.
   const [paletteSlot, setPaletteSlot] = useState<HTMLElement | null>(null);
-  // From xl, floating library and settings panels sit above the workspace.
+  const [outlineSlot, setOutlineSlot] = useState<HTMLDivElement | null>(null);
+  const [inspectorSlot, setInspectorSlot] = useState<HTMLDivElement | null>(null);
+  // Wide layouts have room for a separate block inspector.
   const wide = useWideLayout();
   const layoutHook = useStoreLayout(hydrated && isConnected ? publicKey : null, { autoSave });
   // Single owner of products state, shared by ProductManager (sidebar) and
@@ -229,6 +232,7 @@ export default function Home() {
       flushDraft={layoutHook.flushSaves}
       canPublish={!layoutHook.isLoading && !layoutHook.loadError}
       previewSlug={activePage?.slug}
+      hasUnsavedChanges={layoutHook.hasUnsavedChanges}
     />
   );
   // Hidden until the saved layout has loaded: saving a theme or pages before
@@ -236,6 +240,10 @@ export default function Home() {
   const settingsReady = !layoutHook.isLoading && !layoutHook.loadError;
   const storeSettings = settingsReady ? (
     <StoreSettingsDialog
+      editingHeading={editingHeading}
+      canSave={layoutHook.hasUnsavedChanges && !layoutHook.isSaving}
+      onSave={() => { void layoutHook.flushSaves(); }}
+      saveError={layoutHook.saveError}
       pages={<PageManager draft={draft} activePageId={activePageId} onSelect={setSelectedPageId} onChange={layoutHook.updateDraft} />}
       navigation={<NavigationEditor navigation={layoutHook.navigation} pages={layoutHook.pages} onChange={(navigation) => layoutHook.updateDraft({ navigation })} />}
       theme={<ThemeEditor theme={layoutHook.theme} onChange={(theme) => layoutHook.updateDraft({ theme })} />}
@@ -285,106 +293,84 @@ export default function Home() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-900 transition-colors duration-300">
+    <div className="min-h-screen bg-slate-100 dark:bg-slate-950">
       {header}
-      <main
-        id="main"
-        ref={mainRef}
-        tabIndex={-1}
-        className={`py-12 px-4 focus:outline-none${wide ? ' xl:px-6' : ''}`}
-      >
-      <div className={wide ? 'max-w-6xl xl:max-w-none mx-auto' : 'max-w-6xl mx-auto'}>
+      <main id="main" ref={mainRef} tabIndex={-1} className="mx-auto max-w-[112rem] px-3 py-3 focus:outline-none sm:px-5">
         <h1 className="sr-only">SoroCart builder</h1>
-        {layoutHook && (
-          <div>
-          <div className={wide ? 'pointer-events-none fixed left-6 top-[4.5rem] z-30 [&>button]:pointer-events-auto' : 'mb-4'}>
-            <SidebarToggle collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed(!sidebarCollapsed)} controls="builder-sidebar" />
-          </div>
-          <div data-builder-workspace className={wide ? 'relative' : 'grid grid-cols-1 lg:grid-cols-12 gap-8'}>
-            {/* Hidden panels cannot be tabbed into. Desktop panels float above the
-                workspace and scroll independently below the persistent toggles. */}
-            <div
-              id="builder-sidebar"
-              hidden={sidebarCollapsed}
-              className={wide
-                ? `${sidebarCollapsed ? 'hidden' : 'flex'} fixed bottom-4 left-6 top-[7.5rem] z-20 w-72 min-w-0 flex-col overflow-y-auto overscroll-y-contain rounded-xl bg-card shadow-xl shadow-slate-900/15 ring-1 ring-slate-900/10`
-                : `${sidebarCollapsed ? 'hidden' : 'flex'} lg:col-span-3 flex-col gap-8 lg:sticky lg:top-4 lg:self-start lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto`}
-            >
-              <div ref={setPaletteSlot} />
-            </div>
-            <div className={wide ? 'min-w-0' : sidebarCollapsed ? 'lg:col-span-12' : 'lg:col-span-9'}>
-              {layoutHook.loadError ? (
-                <Alert variant="destructive" className="w-full max-w-4xl mx-auto text-center">
-                  <p className="mb-4">We couldn&apos;t load your store. Your saved draft hasn&apos;t been changed.</p>
-                  <Button type="button" onClick={layoutHook.retryLoad}>
-                    Try again
-                  </Button>
-                </Alert>
-              ) : (
-                <>
-                <SaveErrorBanner message={layoutHook.saveError} onRetry={() => { void layoutHook.flushSaves(); }} />
-                {!layoutHook.isLoading && (
-                  <>
-                    <SaveControls
-                      autoSave={autoSave}
-                      onAutoSaveChange={setAutoSave}
-                      hasUnsavedChanges={layoutHook.hasUnsavedChanges}
-                      isSaving={layoutHook.isSaving}
-                      onSave={() => { void layoutHook.flushSaves(); }}
-                    />
-                    {storeIsEmpty && <StartingPoint ready={draftReady} isEmpty onApply={applyTemplate} canAddSamples={canAddSamples} focusAfterApply={editingHeading} />}
-                    <div className={`mb-3 flex flex-wrap items-center justify-between gap-2${wide && !sidebarCollapsed ? ' pl-[19rem]' : ''}`}>
-                      <h3 ref={editingHeading} tabIndex={-1} className="text-lg font-semibold text-slate-800 dark:text-white focus:outline-none">
-                        Editing: {activePage ? activePage.title : 'Home'}
-                      </h3>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {!storeIsEmpty && (
-                          <StartingPoint ready={draftReady} isEmpty={false} onApply={applyTemplate} canAddSamples={canAddSamples} focusAfterApply={editingHeading} />
-                        )}
-                        {storeSettings}
-                        <Link href="/products" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-                          Products{!productsHook.isLoading ? ` (${productsHook.products.length})` : ''}
-                        </Link>
-                        <Link href="/orders" title="Pending orders" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-                          Orders{!ordersHook.isLoading && ordersHook.pendingCount > 0 ? ` (${ordersHook.pendingCount})` : ''}
-                        </Link>
-                        {unreadIssues > 0 && (
-                          <Link href="/orders?filter=issues" title="Issues with new messages" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-                            {`Issues (${unreadIssues})`}
-                          </Link>
-                        )}
-                        <Link href="/discounts" className={buttonVariants({ variant: 'outline', size: 'sm' })}>Discounts</Link>
-                        {publishPanel}
-                      </div>
-                    </div>
-                    <PageSwitcher pages={layoutHook.pages} activePageId={activePageId} onSelect={setSelectedPageId} />
-                  </>
-                )}
-                <Canvas
-                  key={activePageId}
-                  publicKey={publicKey!}
-                  components={activeComponents}
-                  onChange={handleCanvasChange}
-                  theme={layoutHook.theme}
-                  pages={layoutHook.pages}
-                  isLoading={layoutHook.isLoading}
-                  products={productsHook.products}
-                  productsLoading={productsHook.isLoading}
-                  paletteSlot={paletteSlot}
-                  selectedId={selection}
-                  insetPanelLeft={wide && !sidebarCollapsed}
-                  onSelect={(id) => {
-                    setSelectedId(id);
-                  }}
-                />
-                </>
-              )}
-            </div>
-          </div>
-          </div>
+        {layoutHook.loadError ? (
+          <Alert variant="destructive" className="mx-auto max-w-4xl text-center">
+            <p className="mb-4">We couldn&apos;t load your store. Your saved draft hasn&apos;t been changed.</p>
+            <Button type="button" onClick={layoutHook.retryLoad}>Try again</Button>
+          </Alert>
+        ) : (
+          <BuilderWorkspace
+            wide={wide}
+            sidebarCollapsed={sidebarCollapsed}
+            onToggleSidebar={() => setSidebarCollapsed(!sidebarCollapsed)}
+            paletteRef={setPaletteSlot}
+            outlineRef={setOutlineSlot}
+            inspectorRef={setInspectorSlot}
+            inspectorOpen={wide && selection !== null}
+            toolbar={!layoutHook.isLoading && (
+              <section aria-label="Builder controls" className="relative flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                <PageSwitcher pages={layoutHook.pages} activePageId={activePageId} onSelect={setSelectedPageId} />
+                <StoreMenu>
+                  <div role="group" aria-label="Store design" className="flex flex-col gap-1 [&>button]:justify-start">
+                    {storeSettings}
+                    {!storeIsEmpty && (
+                      <StartingPoint ready={draftReady} isEmpty={false} onApply={applyTemplate} canAddSamples={canAddSamples} focusAfterApply={editingHeading} />
+                    )}
+                  </div>
+                  <nav aria-label="Store operations" className="flex flex-col gap-1 border-t border-slate-200 pt-2 [&>a]:justify-start">
+                    <Link href="/products" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
+                      Products{!productsHook.isLoading ? ` (${productsHook.products.length})` : ''}
+                    </Link>
+                    <Link href="/orders" title="Pending orders" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
+                      Orders{!ordersHook.isLoading && ordersHook.pendingCount > 0 ? ` (${ordersHook.pendingCount})` : ''}
+                    </Link>
+                    {unreadIssues > 0 && (
+                      <Link href="/orders?filter=issues" title="Issues with new messages" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
+                        {`Issues (${unreadIssues})`}
+                      </Link>
+                    )}
+                    <Link href="/discounts" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>Discounts</Link>
+                  </nav>
+                </StoreMenu>
+                <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
+                  <SaveControls
+                    autoSave={autoSave}
+                    onAutoSaveChange={setAutoSave}
+                    hasUnsavedChanges={layoutHook.hasUnsavedChanges}
+                    isSaving={layoutHook.isSaving}
+                    onSave={() => { void layoutHook.flushSaves(); }}
+                  />
+                  {publishPanel}
+                </div>
+              </section>
+            )}
+          >
+            <SaveErrorBanner message={layoutHook.saveError} onRetry={() => { void layoutHook.flushSaves(); }} />
+            {storeIsEmpty && <StartingPoint ready={draftReady} isEmpty onApply={applyTemplate} canAddSamples={canAddSamples} focusAfterApply={editingHeading} />}
+            <Canvas
+              key={activePageId}
+              publicKey={publicKey!}
+              components={activeComponents}
+              onChange={handleCanvasChange}
+              theme={layoutHook.theme}
+              pages={layoutHook.pages}
+              isLoading={layoutHook.isLoading}
+              products={productsHook.products}
+              productsLoading={productsHook.isLoading}
+              heading={`Editing: ${activePage?.title ?? 'Home'}`}
+              headingRef={editingHeading}
+              paletteSlot={paletteSlot}
+              outlineSlot={outlineSlot}
+              inspectorSlot={wide ? inspectorSlot : undefined}
+              selectedId={selection}
+              onSelect={setSelectedId}
+            />
+          </BuilderWorkspace>
         )}
-
-      </div>
       </main>
       <Toaster />
     </div>

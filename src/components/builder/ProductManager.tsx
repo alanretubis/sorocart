@@ -79,6 +79,7 @@ const sampleCount = (n: number) => `${n} sample ${n === 1 ? 'product' : 'product
 
 export const ProductManagerPanel = ({ products, isLoading, addProduct, updateProduct, removeProduct }: Props) => {
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const editHeadingRef = useRef<HTMLHeadingElement>(null);
   const removingSamples = useRef(false);
   // Shown state for the same run, so the trigger is disabled while it lasts.
   const [removing, setRemoving] = useState(false);
@@ -110,6 +111,9 @@ export const ProductManagerPanel = ({ products, isLoading, addProduct, updatePro
   const [compareAtError, setCompareAtError] = useState<string | null>(null);
   // The product being edited; null means the form adds a new product.
   const [editingId, setEditingId] = useState<string | null>(null);
+  useEffect(() => {
+    if (editingId !== null) editHeadingRef.current?.focus();
+  }, [editingId]);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const [priceError, setPriceError] = useState<string | null>(null);
@@ -436,7 +440,7 @@ export const ProductManagerPanel = ({ products, isLoading, addProduct, updatePro
         <p className="text-xs text-slate-500">
           Product changes are live: edits to a price, category or stock appear on your published store without publishing. Publish only controls layout and collection settings.
         </p>
-        {editing && <p className="text-sm font-medium text-slate-800" role="status">Editing {editing.name}</p>}
+        {editing && <h2 ref={editHeadingRef} tabIndex={-1} className="break-words text-base font-semibold text-slate-900">Editing {editing.name}</h2>}
         <div>
           <Label htmlFor="product-name" className={labelClass}>Name</Label>
           <Input
@@ -470,6 +474,8 @@ export const ProductManagerPanel = ({ products, isLoading, addProduct, updatePro
             <Label htmlFor="product-price" className={labelClass}>Price Amount</Label>
             <Input
               id="product-price"
+              aria-invalid={priceError ? true : undefined}
+              aria-describedby={priceError ? 'product-price-error' : undefined}
               type="number"
               value={priceAmount}
               onChange={(e) => setPriceAmount(e.target.value)}
@@ -489,7 +495,7 @@ export const ProductManagerPanel = ({ products, isLoading, addProduct, updatePro
             />
           </div>
         </div>
-        {priceError && <p className="text-xs text-red-500">{priceError}</p>}
+        {priceError && <p id="product-price-error" className="text-sm text-red-700">{priceError}</p>}
 
         <div>
           <Label htmlFor="product-image-url" className={labelClass}>Image URL</Label>
@@ -506,6 +512,8 @@ export const ProductManagerPanel = ({ products, isLoading, addProduct, updatePro
           <Label htmlFor="product-inventory" className={labelClass}>Inventory</Label>
           <Input
             id="product-inventory"
+            aria-invalid={inventoryError ? true : undefined}
+            aria-describedby={inventoryError ? 'product-inventory-error' : undefined}
             type="number"
             value={inventory}
             onChange={(e) => setInventory(e.target.value)}
@@ -513,12 +521,14 @@ export const ProductManagerPanel = ({ products, isLoading, addProduct, updatePro
             className={fieldClass}
           />
         </div>
-        {inventoryError && <p className="text-xs text-red-500">{inventoryError}</p>}
+        {inventoryError && <p id="product-inventory-error" className="text-sm text-red-700">{inventoryError}</p>}
 
         <div>
           <Label htmlFor="product-low-stock" className={labelClass}>Low Stock Threshold</Label>
           <Input
             id="product-low-stock"
+            aria-invalid={lowStockThresholdError ? true : undefined}
+            aria-describedby={lowStockThresholdError ? 'product-low-stock-error' : undefined}
             type="number"
             value={lowStockThreshold}
             onChange={(e) => setLowStockThreshold(e.target.value)}
@@ -526,7 +536,7 @@ export const ProductManagerPanel = ({ products, isLoading, addProduct, updatePro
             className={fieldClass}
           />
         </div>
-        {lowStockThresholdError && <p className="text-xs text-red-500">{lowStockThresholdError}</p>}
+        {lowStockThresholdError && <p id="product-low-stock-error" className="text-sm text-red-700">{lowStockThresholdError}</p>}
 
         <div>
           <Label htmlFor="product-category" className={labelClass}>Category</Label>
@@ -557,14 +567,14 @@ export const ProductManagerPanel = ({ products, isLoading, addProduct, updatePro
             className={fieldClass}
           />
         </div>
-        {compareAtError && <p id="product-compare-at-error" className="text-xs text-red-500">{compareAtError}</p>}
+        {compareAtError && <p id="product-compare-at-error" className="text-sm text-red-700">{compareAtError}</p>}
 
         <div className="flex items-center gap-2">
           <Switch id="product-featured" checked={featured} onCheckedChange={setFeatured} aria-label="Featured product" />
           <Label htmlFor="product-featured" className="text-sm text-slate-700">Featured product</Label>
         </div>
 
-        {submitError && <p className="text-xs text-red-500" role="alert">{submitError}</p>}
+        {submitError && <p className="text-sm text-red-700" role="alert">{submitError}</p>}
 
         <Button type="submit" disabled={submitting} className="mt-1 w-full">
           {submitting ? 'Saving...' : editing ? 'Save changes' : 'Add Product'}

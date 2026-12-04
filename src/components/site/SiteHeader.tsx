@@ -4,6 +4,7 @@ import React from 'react';
 import { SunIcon, MoonIcon } from '@heroicons/react/24/outline';
 
 import { WalletButton, type WalletState } from '@/components/site/WalletButton';
+import { SkipLink } from '@/components/ui/skip-link';
 
 interface Props {
   wallet: WalletState;
@@ -20,15 +21,18 @@ const navLink =
 // The site header: skip link, brand, section links (visitors only), dark-mode
 // toggle and the wallet control. Static, not sticky.
 export function SiteHeader({ wallet, darkMode, onToggleDarkMode, wide = false, ready = true }: Props) {
+  const sectionLinks = ready && !wallet.isConnected && (
+    <>
+      <a href="#how-it-works" className={navLink}>How it works</a>
+      <a href="#templates" className={navLink}>Templates</a>
+      <a href="#features" className={navLink}>Features</a>
+    </>
+  );
+
   return (
     <>
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-slate-900 focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-blue-500 dark:focus:bg-slate-800 dark:focus:text-white"
-      >
-        Skip to content
-      </a>
-      <header className="border-b border-slate-200 dark:border-slate-800">
+      <SkipLink target="main" />
+      <header className="relative z-40 border-b border-slate-200 dark:border-slate-800">
         <div
           className={`mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3${wide ? ' xl:max-w-none xl:px-6' : ''}`}
         >
@@ -52,11 +56,9 @@ export function SiteHeader({ wallet, darkMode, onToggleDarkMode, wide = false, r
               </svg>
               <span className="truncate">SoroCart</span>
             </a>
-            {ready && !wallet.isConnected && (
+            {sectionLinks && (
               <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
-                <a href="#how-it-works" className={navLink}>How it works</a>
-                <a href="#templates" className={navLink}>Templates</a>
-                <a href="#features" className={navLink}>Features</a>
+                {sectionLinks}
               </nav>
             )}
           </div>
@@ -66,7 +68,7 @@ export function SiteHeader({ wallet, darkMode, onToggleDarkMode, wide = false, r
               onClick={onToggleDarkMode}
               aria-label="Toggle dark mode"
               aria-pressed={darkMode}
-              className="rounded-full bg-slate-200 p-2 transition hover:bg-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:bg-slate-700 dark:hover:bg-slate-600"
+              className="grid size-12 place-items-center rounded-full bg-slate-200 transition hover:bg-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:bg-slate-700 dark:hover:bg-slate-600 md:size-9"
             >
               {darkMode ? (
                 <SunIcon className="h-5 w-5 text-yellow-400" aria-hidden="true" />
@@ -79,6 +81,11 @@ export function SiteHeader({ wallet, darkMode, onToggleDarkMode, wide = false, r
             )}
           </div>
         </div>
+        {sectionLinks && (
+          <nav aria-label="Primary" className="flex flex-wrap justify-center gap-x-1 px-2 pb-1 md:hidden">
+            {sectionLinks}
+          </nav>
+        )}
       </header>
     </>
   );

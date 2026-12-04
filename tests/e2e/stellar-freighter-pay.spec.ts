@@ -14,7 +14,7 @@ import type { PlacedOrder } from './helpers/shopper';
 // Horizon. Only Freighter's message bridge is stubbed; the shopper's key stays in Node.
 const XLM_MUG = { name: 'Mug', priceAmount: 2.5, inventory: 20 }; // 2 mugs = 5.00 XLM
 const USDC_HAT = { name: 'Hat', priceAmount: 4, priceAssetCode: 'USDC', inventory: 20 }; // 1 hat = 4.00 USDC
-const card = (page: Page) => page.getByRole('region', { name: 'Pay with Stellar' });
+const card = (page: Page) => page.getByRole('region', { name: /^(Pay with Stellar|Payment and refunds)$/ });
 const payButton = (page: Page) => card(page).getByRole('button', { name: 'Pay with Varial' });
 
 type View = { paymentStatus: string; memo: string; txHash: string | null };

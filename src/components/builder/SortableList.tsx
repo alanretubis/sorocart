@@ -14,6 +14,7 @@ import {
   useSensors,
 } from '@dnd-kit/core';
 import { SortableContext, arrayMove, rectSortingStrategy, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { ReorderActions } from './ReorderActions';
 import { CSS } from '@dnd-kit/utilities';
 import { Bars3Icon } from '@heroicons/react/24/outline';
 import { HandleProps, KEYBOARD_REORDER_INSTRUCTIONS, useKeyboardReorder } from '@/hooks/useKeyboardReorder';
@@ -102,6 +103,7 @@ export function SortableList<T extends { id: string }>({
   // the hook for why. The list is reported once, on the drop.
   const keyboard = useKeyboardReorder({ items, onReorder, label });
   const shown = keyboard.shown;
+  const [moveMessage, setMoveMessage] = React.useState('');
 
   const nameOf = (id: UniqueIdentifier) => {
     const item = items.find((i) => i.id === id);
@@ -128,6 +130,15 @@ export function SortableList<T extends { id: string }>({
     onReorder(arrayMove(items, from, to));
   };
 
+  const move = (item: T, direction: -1 | 1) => {
+    const from = items.findIndex((candidate) => candidate.id === item.id);
+    const to = from + direction;
+    if (from < 0 || to < 0 || to >= items.length) return;
+    keyboard.cancel();
+    onReorder(arrayMove(items, from, to));
+    setMoveMessage(`${label(item)} moved to position ${to + 1} of ${items.length}.`);
+  };
+
   return (
     <>
       <DndContext
@@ -141,7 +152,7 @@ export function SortableList<T extends { id: string }>({
       >
         <SortableContext items={shown} strategy={strategy === 'rect' ? rectSortingStrategy : verticalListSortingStrategy}>
           <ul className={className} data-sortable-strategy={strategy}>
-            {shown.map((item) => (
+            {shown.map((item, index) => (
               <SortableRow
                 key={item.id}
                 id={item.id}
@@ -149,7 +160,14 @@ export function SortableList<T extends { id: string }>({
                 className={itemClassName}
                 lifted={keyboard.liftedId === item.id}
                 handleProps={keyboard.handleProps(item)}
-                render={(handle) => renderItem(item, handle)}
+                render={(handle) => (
+                  <>
+                    {renderItem(item, handle)}
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <ReorderActions name={label(item)} canMoveUp={index > 0} canMoveDown={index < shown.length - 1} onMove={(direction) => move(item, direction)} />
+                    </div>
+                  </>
+                )}
               />
             ))}
           </ul>
@@ -158,6 +176,7 @@ export function SortableList<T extends { id: string }>({
       <div aria-live="assertive" aria-atomic="true" className="sr-only">
         {keyboard.message}
       </div>
+      <div role="status" className="sr-only">{moveMessage}</div>
     </>
   );
 }

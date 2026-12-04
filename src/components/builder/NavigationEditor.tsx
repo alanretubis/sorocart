@@ -2,7 +2,7 @@
 
 import React, { useId } from 'react';
 import { NavLink, StoreNavigation, StorePage } from '@/types/store';
-import { HOME_PAGE_ID, LISTING_SLUG, MAX_LABEL, MAX_LINKS, linkTargetName } from '@/lib/storeContent';
+import { HOME_PAGE_ID, LISTING_SLUG, MAX_LABEL, MAX_LINKS, linkTargetName, newDraftId } from '@/lib/storeContent';
 import { LinkPicker } from '@/components/builder/LinkPicker';
 import { SortableList } from '@/components/builder/SortableList';
 import { Card } from '@/components/ui/card';
@@ -54,7 +54,7 @@ export const NavigationEditor = ({ navigation, pages, onChange }: Props) => {
   const linkName = (l: NavLink) => l.label.trim() || `link ${(navigation?.links.indexOf(l) ?? 0) + 1}`;
   const addLink = () => {
     if (!navigation || atLimit) return;
-    setLinks([...navigation.links, { id: crypto.randomUUID(), label: '', target: { kind: 'page', pageId: HOME_PAGE_ID } }]);
+    setLinks([...navigation.links, { id: newDraftId(), label: '', target: { kind: 'page', pageId: HOME_PAGE_ID } }]);
   };
 
   return (
@@ -137,7 +137,7 @@ export const NavigationEditor = ({ navigation, pages, onChange }: Props) => {
                       if (target) updateLink(l.id, { target });
                     }}
                   />
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <Button type="button" variant="outline" size="sm" disabled={i === 0} aria-label={`Move ${name} up`} onClick={() => move(i, -1)}>
                       Move up
                     </Button>

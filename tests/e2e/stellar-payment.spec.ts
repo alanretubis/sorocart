@@ -1,3 +1,4 @@
+import { openOrderDetails } from './helpers/owner-orders';
 import AxeBuilder from '@axe-core/playwright';
 import { Keypair } from '@stellar/stellar-sdk';
 import { expect, requireBaseUrl, seedWallet, test, withOwner } from './fixtures';
@@ -27,6 +28,7 @@ test('the owner sets a receiving address, sees warnings, and can go back to the 
   const custom = Keypair.random().publicKey();
   await fakeHorizon.setAccount(request, custom, { exists: false });
   await page.goto('/orders');
+  await page.getByRole('button', { name: 'Payment settings' }).click();
   const input = page.getByLabel('Receiving address');
   await expect(input).toHaveValue(publicKey);
   await expect(page.getByText('This is the wallet you sign in with.')).toBeVisible();
@@ -35,9 +37,11 @@ test('the owner sets a receiving address, sees warnings, and can go back to the 
   await expect(page.getByText('Payment address saved')).toBeVisible();
   await expect(page.getByText('This account does not exist on the network yet. Fund it before taking payments.')).toBeVisible();
   await page.reload();
+  await page.getByRole('button', { name: 'Payment settings' }).click();
   await expect(page.getByLabel('Receiving address')).toHaveValue(custom);
   await fakeHorizon.setAccount(request, custom, { exists: true });
   await page.reload();
+  await page.getByRole('button', { name: 'Payment settings' }).click();
   await expect(page.getByText('This account has no USDC trustline, so it cannot receive USDC.')).toBeVisible();
   await page.getByRole('button', { name: 'Use my sign-in wallet' }).click();
   await expect(page.getByText('Payment address reset')).toBeVisible();
@@ -51,6 +55,7 @@ test('an invalid or secret-key-shaped address is refused and never echoed by the
   expect(res.status()).toBe(400);
   expect(await res.text()).not.toContain(secret);
   await page.goto('/orders');
+  await page.getByRole('button', { name: 'Payment settings' }).click();
   await page.getByLabel('Receiving address').fill('not-an-address');
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'Enter a valid Stellar address' })).toBeVisible();
@@ -103,9 +108,10 @@ test('a matching XLM payment marks the order Paid for the shopper (no reload) an
     await placed.page.goto(`/store/${publicKey}/order/${placed.number}`);
     await expect(card(placed.page).getByRole('status')).toBeVisible();
     await fakeHorizon.addPayment(request, { to: publicKey, amount: '5.0000000', memo, hash: 'a'.repeat(64) });
-    await expect(card(placed.page).getByText('Payment received. Thank you!')).toBeVisible({ timeout: 30_000 });
-    await expect(card(placed.page).getByRole('link', { name: 'View transaction' })).toHaveAttribute('href', `https://stellar.expert/explorer/testnet/tx/${'a'.repeat(64)}`);
+    await expect(placed.page.getByRole('region', { name: 'Payment and refunds' }).getByText('Payment received. Thank you!')).toBeVisible({ timeout: 30_000 });
+    await expect(placed.page.getByRole('region', { name: 'Payment and refunds' }).getByRole('link', { name: 'View transaction' })).toHaveAttribute('href', `https://stellar.expert/explorer/testnet/tx/${'a'.repeat(64)}`);
     await page.goto('/orders');
+    await openOrderDetails(page, placed.number);
     const article = page.getByRole('article', { name: `Order #${placed.number}` });
     await expect(article.getByText('Paid', { exact: true })).toBeVisible();
     await expect(article).toContainText('a'.repeat(64));
@@ -199,6 +205,7 @@ test('Horizon failing leaves the order unpaid and every page still loads', async
     expect(await status(placed, publicKey)).toBe('UNPAID');
     await page.goto('/orders');
     await expect(page.getByRole('article', { name: `Order #${placed.number}` }).getByText('Unpaid')).toBeVisible();
+    await page.getByRole('button', { name: 'Payment settings' }).click();
     await expect(page.getByLabel('Receiving address')).toBeVisible();
   } finally { await fakeHorizon.fail(request, publicKey, false); await placed.close(); }
 });
@@ -279,9 +286,11 @@ test('the payment settings and payment APIs are never served from a service-work
     await seedWallet(context, publicKey);
     const page = await context.newPage();
     await page.goto('/orders');
+    await page.getByRole('button', { name: 'Payment settings' }).click();
     await expect(page.getByLabel('Receiving address')).toHaveValue(publicKey);
     await page.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; });
     await page.reload();
+    await page.getByRole('button', { name: 'Payment settings' }).click();
     await expect(page.getByLabel('Receiving address')).toHaveValue(publicKey);
     const urls = ['/api/store/payment-settings', '/api/store/payment-settings/', '/api/store/payment-settings//'];
     const online = await page.evaluate(async (list) => Promise.all(list.map(async (u) => { const r = await fetch(u); return [r.status, r.headers.get('cache-control')]; })), urls);

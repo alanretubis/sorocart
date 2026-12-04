@@ -149,7 +149,8 @@ export function PaymentPanel({ publicKey, number, orderStatus, onPayment, onDeni
   const card = `${shopperCard} border-t-4`;
   const accent = { borderTopColor: theme?.primaryColor ?? '#0f172a' };
   // A cancelled order has nothing to pay.
-  const title = orderStatus !== 'CANCELLED' ? 'Pay with Stellar' : payment?.paymentStatus === 'PAID' ? 'Payment and refunds' : 'Payment';
+  const title = payment?.paymentStatus === 'PAID' ? 'Payment and refunds'
+    : orderStatus === 'CANCELLED' || payment?.payable === false ? 'Payment' : 'Pay with Stellar';
   const heading = <h2 id="pay-heading" className="text-xl font-semibold">{title}</h2>;
   if (failed && !payment) {
     return (

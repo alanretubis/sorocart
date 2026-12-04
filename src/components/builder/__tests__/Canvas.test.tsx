@@ -553,13 +553,13 @@ describe('selection', () => {
     expect(edit).toHaveFocus();
   });
 
-  test('clicking a block itself does not select it', async () => {
+  test('clicking the preview of a block selects it', async () => {
     const onSelect = jest.fn();
     const { container } = render(<Canvas {...props(mk())} onSelect={onSelect} />);
     const cell = screen.getByRole('button', { name: 'Edit hero block' }).closest('[data-block-cell]') as HTMLElement;
     await userEvent.click(within(cell).getByRole('heading'));
-    expect(onSelect).not.toHaveBeenCalled();
-    expect(panel(container)).toBeNull();
+    expect(onSelect).toHaveBeenCalledWith('h', 'edit');
+    expect(panel(container)).toContainElement(screen.getByLabelText('Title'));
   });
 
   test('selecting another block moves the panel to it', async () => {
@@ -586,7 +586,7 @@ describe('selection', () => {
     const { container } = render(<Canvas {...props(mk(), onChange)} />);
     await userEvent.click(screen.getByRole('button', { name: 'Edit hero block' }));
     const cell = screen.getByRole('button', { name: 'Edit hero block' }).closest('[data-block-cell]') as HTMLElement;
-    await userEvent.click(within(cell).getByRole('button', { name: 'Remove component' }));
+    await userEvent.click(within(cell).getByRole('button', { name: /^Remove / }));
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(panel(container)).toBeNull();
   });
@@ -610,6 +610,17 @@ describe('selection', () => {
     expect(onSelect).toHaveBeenLastCalledWith('new-id', 'add');
   });
 
+  test('choosing a block in the outline focuses its settings', async () => {
+    function Harness() {
+      const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+      return <><div ref={setSlot} /><Canvas {...props(mk())} outlineSlot={slot} /></>;
+    }
+    const { container } = render(<Harness />);
+    await userEvent.click(screen.getByRole('button', { name: /^2\. text block/ }));
+    expect(panel(container)?.querySelector('h3')).toHaveFocus();
+    expect(screen.getByLabelText('Heading')).toBeVisible();
+  });
+
   test("the selected block's cell is marked", async () => {
     const { container } = render(<Canvas {...props(mk())} />);
     const cells = () => Array.from(container.querySelectorAll('[data-block-cell]'));
@@ -618,12 +629,6 @@ describe('selection', () => {
     expect(cells()[0]).not.toHaveAttribute('data-selected');
     expect(cells()[1]).toHaveAttribute('data-selected');
     expect(cells()[1]).toHaveClass('ring-2');
-  });
-
-  test('the panel is indented past the floating library when insetPanelLeft is set', async () => {
-    const { container } = render(<Canvas {...props(mk())} insetPanelLeft />);
-    await userEvent.click(screen.getByRole('button', { name: 'Edit hero block' }));
-    expect(panel(container)).toHaveClass('pl-[19rem]');
   });
 
   test('typing in a settings field keeps focus after the draft updates', async () => {

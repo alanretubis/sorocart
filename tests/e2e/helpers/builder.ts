@@ -27,10 +27,20 @@ export const navbar = (links: NavLink[], brand = 'Test brand'): StoreNavigation 
 
 type SettingsTab = 'Pages' | 'Navigation' | 'Theme' | 'Dashboard';
 
+export async function openBuilderStoreMenu(page: Page): Promise<void> {
+  const menu = page.locator('[data-builder-store-menu]');
+  await expect(menu).toBeVisible();
+  if (await menu.getAttribute('open') === null) await menu.locator('summary').click();
+}
+
 /** Opens Store settings (if closed) on the given tab and returns the dialog. The page behind it is hidden from the accessibility tree while it is open. */
 export async function openStoreSettings(page: Page, tab: SettingsTab): Promise<Locator> {
   const dialog = page.getByRole('dialog', { name: 'Store settings' });
-  if (!(await dialog.isVisible())) await page.getByRole('button', { name: 'Store settings', exact: true }).click();
+  if (!(await dialog.isVisible())) {
+    await openBuilderStoreMenu(page);
+    const trigger = tab === 'Pages' ? 'Manage pages' : tab === 'Navigation' ? 'Store navigation' : 'Store settings';
+    await page.getByRole('button', { name: trigger, exact: true }).click();
+  }
   await dialog.getByRole('tab', { name: tab, exact: true }).click();
   return dialog;
 }
@@ -50,8 +60,9 @@ const panel = (page: Page, heading: string): Locator =>
 export const pagesPanel = (page: Page): Locator => panel(page, 'Pages');
 export const navigationPanel = (page: Page): Locator => panel(page, 'Navigation');
 
-/** The extra page chips in the Pages tab (Home is fixed and not in the list), in DOM order. */
-export const pageChips = (page: Page): Locator => pagesPanel(page).locator('[data-sortable-item]');
+/** The sortable page rows (Home is fixed above them). */
+export const pageRows = (page: Page): Locator => pagesPanel(page).locator('[data-sortable-item]');
+export const pageTitles = (page: Page): Locator => pageRows(page).locator('button[aria-pressed]');
 
 /** The rows of the navigation editor, in DOM order. */
 export const navRows = (page: Page): Locator => navigationPanel(page).locator('[data-sortable-item]');
@@ -93,6 +104,7 @@ export const isShifted = (item: Locator): Promise<boolean> =>
 
 /** Follows the toolbar Products link to the products page (as an owner would) and returns its main region. */
 export async function openProductManager(page: Page): Promise<Locator> {
+  await openBuilderStoreMenu(page);
   const link = page.getByRole('link', { name: /^Products/ });
   await link.scrollIntoViewIfNeeded();
   await link.click();

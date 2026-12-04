@@ -1,8 +1,9 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { clickEdit, hero, openBuilder, ordered } from './helpers/blocks';
-import { storePage } from './helpers/builder';
+import { openStoreSettings, storePage } from './helpers/builder';
 import type { StoreApi } from './helpers/store';
+import { DEFAULT_THEME } from '../../src/lib/themePresets';
 
 // Titles carry part of the owner's key, so a version seen on a page can only be this test's.
 const titles = (publicKey: string) => {
@@ -32,6 +33,44 @@ async function expectShows(page: Page, path: string, shown: string, hidden: stri
   await expect(page.getByRole('heading', { name: shown, exact: true })).toBeVisible();
   for (const h of hidden) await expect(page.getByText(h, { exact: true })).toHaveCount(0);
 }
+
+test.describe('with manual saving', () => {
+  test.use({ autoSave: false });
+
+  test('Store settings saves theme changes when auto-save is off', async ({ owner }) => {
+    const { page, api } = owner;
+    await api.saveDraft({ components: ordered([hero('h', 'Saved draft title')]), theme: DEFAULT_THEME });
+    await openBuilder(page, 1);
+    const dialog = await openStoreSettings(page, 'Theme');
+    await dialog.getByRole('button', { name: 'Forest', exact: true }).click();
+    expect((await api.readDraft()).theme.fontFamily).toBe('Inter');
+    await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();
+    await expect.poll(async () => (await api.readDraft()).theme.fontFamily).toBe('Roboto');
+  });
+
+  test('preview identifies the saved draft when the editor has unsaved changes', async ({ owner }) => {
+    const { page, api, publicKey } = owner;
+    await api.saveDraft({ components: ordered([hero('h', 'Saved draft title')]) });
+    await openBuilder(page, 1);
+    await clickEdit(page, page.getByRole('button', { name: 'Edit hero block' }));
+    await page.getByLabel('Title', { exact: true }).fill('Unsaved draft title');
+    const preview = page.getByRole('link', { name: 'Preview saved draft' });
+    await expect(preview).toHaveAttribute('href', `/store/${publicKey}/preview`);
+    await expect(page.getByText('Save changes to include them in the preview.')).toBeVisible();
+    const popup = page.waitForEvent('popup');
+    await preview.click();
+    const previewPage = await popup;
+    await expect(previewPage.getByRole('complementary', { name: 'Draft preview' })).toBeVisible();
+    await expect(previewPage.getByRole('heading', { name: 'Saved draft title' })).toBeVisible();
+    await expect(previewPage.getByRole('heading', { name: 'Unsaved draft title' })).toHaveCount(0);
+    await previewPage.close();
+    await page.getByRole('button', { name: 'Save and publish', exact: true }).click();
+    await expect(page.getByRole('link', { name: 'Open store', exact: true })).toBeVisible();
+    await page.goto(`/store/${publicKey}`);
+    await expect(page.getByRole('heading', { name: 'Unsaved draft title' })).toBeVisible();
+    await expect(page.getByRole('complementary', { name: 'Draft preview' })).toHaveCount(0);
+  });
+});
 
 test('a draft change shows in preview only, until Publish is clicked in the builder', async ({ owner }) => {
   const { page, api, publicKey } = owner;
