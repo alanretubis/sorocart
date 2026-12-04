@@ -6,6 +6,7 @@ import { ChevronDownIcon } from '@heroicons/react/24/outline';
 import { Button } from '@/components/ui/button';
 import { shortAddress } from '@/lib/shortAddress';
 import { VARIAL_INSTALL_URL, WALLET_NOT_FOUND } from '@/lib/stellar/varial';
+import { WalletChooser, type WalletChoice } from './WalletChooser';
 
 export interface WalletState {
   isConnected: boolean;
@@ -13,6 +14,8 @@ export interface WalletState {
   isLoading: boolean;
   error: string | null;
   onConnect: () => void;
+  choices?: WalletChoice[];
+  onVerify?: () => void;
   onDisconnect: () => void;
   needsVerification?: boolean;
 }
@@ -26,7 +29,8 @@ const itemClass =
 // The wallet control: a Connect button, or, once connected, a chip with the
 // short address that opens copy, disconnect and verification/switch actions.
 export function WalletButton({ wallet }: { wallet: WalletState }) {
-  const { isConnected, publicKey, isLoading, error, onConnect, onDisconnect, needsVerification } = wallet;
+  const { isConnected, publicKey, isLoading, error, onConnect, onDisconnect, needsVerification, choices } = wallet;
+  const multipleWallets = (choices?.length ?? 0) > 1;
   const menuId = useId();
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState('');
@@ -184,19 +188,28 @@ export function WalletButton({ wallet }: { wallet: WalletState }) {
                   Disconnect
                 </button>
               </li>
-              <li role="none">
-                <button type="button" role="menuitem" disabled={isLoading} onClick={() => { close(true); onConnect(); }} className={itemClass}>
-                  {needsVerification ? 'Verify wallet' : 'Switch wallet'}
-                </button>
-              </li>
+              {(needsVerification || !multipleWallets) && (
+                <li role="none">
+                  <button type="button" role="menuitem" disabled={isLoading} onClick={() => { close(true); (needsVerification ? wallet.onVerify ?? onConnect : onConnect)(); }} className={itemClass}>
+                    {needsVerification ? 'Verify wallet' : 'Switch wallet'}
+                  </button>
+                </li>
+              )}
+              {multipleWallets && choices?.map(({ name, select }) => (
+                <li key={name} role="none">
+                  <button type="button" role="menuitem" onClick={() => { close(true); select(); }} className={itemClass}>
+                    Connect with {name}
+                  </button>
+                </li>
+              ))}
             </ul>
           )}
         </>
       ) : (
-        <>
+        <WalletChooser wallets={choices} purpose="connect">
           <Button
             type="button"
-            onClick={onConnect}
+            onClick={multipleWallets ? undefined : onConnect}
             disabled={isLoading}
             aria-busy={isLoading}
             className="h-9 rounded-full bg-blue-600 px-4 font-semibold text-white shadow hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:bg-blue-400 disabled:opacity-100 dark:focus-visible:ring-offset-slate-900"
@@ -204,7 +217,7 @@ export function WalletButton({ wallet }: { wallet: WalletState }) {
             {isLoading ? 'Connecting...' : 'Connect wallet'}
           </Button>
 
-        </>
+        </WalletChooser>
       )}
       {error && !open && (
         <div role="alert" className="absolute right-0 top-full z-40 mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 shadow dark:border-red-900 dark:bg-red-950 dark:text-red-300">

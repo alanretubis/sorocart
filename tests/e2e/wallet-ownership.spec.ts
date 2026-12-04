@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { Keypair } from '@stellar/stellar-sdk';
 import { test, expect, requireBaseUrl, seedWallet, withOwner } from './fixtures';
 import { deleteOwner, expireOwnerSessions } from './helpers/db';
-import { installWallet } from './helpers/wallet';
+import { installHana, installWallet, installXBull } from './helpers/wallet';
 import { hero } from './helpers/blocks';
 import { closeStoreSettings, openStoreSettings } from './helpers/builder';
 import { noHorizontalOverflow } from './helpers/layout';
@@ -25,6 +25,25 @@ test('forged localStorage does not unlock private requests or the builder', asyn
     expect((await fresh.request.get(`/api/store/layout?publicKey=${owner.publicKey}`)).status()).toBe(401);
   } finally { await fresh.close(); }
 });
+
+for (const name of ['Hana', 'xBull'] as const) {
+  test(`merchants can choose ${name} and sign in with their Stellar address`, async ({ page }) => {
+    const key = Keypair.random();
+    try {
+      await installHana(page, key);
+      await installXBull(page, key);
+      await page.goto('/');
+      await page.getByRole('banner').getByRole('button', { name: 'Connect wallet' }).click();
+      const chooser = page.getByRole('dialog', { name: 'Connect a Stellar wallet' });
+      await expect(chooser.getByRole('button', { name: /^Connect with/ })).toHaveText(['Connect with Varial', 'Connect with Hana', 'Connect with xBull']);
+      await chooser.getByRole('button', { name: `Connect with ${name}` }).click();
+      await expect(page.getByRole('heading', { name: 'Editing: Home' })).toBeVisible();
+      await page.reload();
+      await expect(page.getByRole('banner').getByRole('button', { name: shortAddress(key.publicKey()) })).toBeVisible();
+      expect((await (await page.request.get('/api/auth/session')).json()).publicKey).toBe(key.publicKey());
+    } finally { await deleteOwner(key.publicKey()); }
+  });
+}
 
 test('another owner cannot read drafts/counts, edit products or publish a store', async ({ owner, playwright, baseURL }) => {
   await owner.api.saveDraft({ components: [hero('private', 'Unpublished private title')] });

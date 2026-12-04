@@ -26,14 +26,16 @@ export default function ProductsPage() {
   }, [darkMode]);
 
   const storageReady = useAuthHydrated();
-  const { connectFreighter, handleDisconnect, isLoading, error, sessionReady, needsVerification } = useStellarWallet(storageReady);
+  const { connectFreighter, connectWallet, wallets, verifyWallet, handleDisconnect, isLoading, error, sessionReady, needsVerification } = useStellarWallet(storageReady);
   const hydrated = storageReady && sessionReady;
   const wallet: WalletState = {
     isConnected,
     publicKey,
     isLoading,
     error,
-    onConnect: () => { void connectFreighter(); },
+    onConnect: connectFreighter,
+    choices: wallets?.map((name) => ({ name, select: () => { void connectWallet(name); } })),
+    onVerify: verifyWallet,
     onDisconnect: () => { void handleDisconnect(); },
     needsVerification,
   };

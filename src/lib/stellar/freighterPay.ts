@@ -1,4 +1,5 @@
 import type { OrderPaymentView } from '@/lib/shopper/orderPayment';
+import { connectWallet, WalletError, type StellarWallet } from './wallets';
 
 export type FreighterPayErrorKind =
   | 'not-installed' | 'cancelled' | 'wrong-network' | 'wrong-account' | 'unfunded'
@@ -23,9 +24,9 @@ export class FreighterPayError extends Error {
   constructor(message: string, readonly kind: FreighterPayErrorKind) { super(message); this.name = 'FreighterPayError'; }
 }
 
-const fail = (kind: FreighterPayErrorKind, assetCode = ''): FreighterPayError => new FreighterPayError(MESSAGES[kind].replace('{assetCode}', assetCode), kind);
+const fail = (kind: FreighterPayErrorKind, wallet: StellarWallet, assetCode = '') =>
+  new FreighterPayError(MESSAGES[kind].replace('Varial', wallet).replace('{assetCode}', assetCode), kind);
 const hex = (bytes: Uint8Array): string => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-const REJECTED = -4; // Freighter's code for "the user declined"
 const TX_TIMEOUT_SECONDS = 180;
 
 interface HorizonFailure { response?: { status?: number; data?: { extras?: { result_codes?: { transaction?: string; operations?: string[] } } } } }
@@ -33,67 +34,64 @@ interface HorizonFailure { response?: { status?: number; data?: { extras?: { res
 // Horizon's refusal codes, mapped to what the shopper can do about them. Only a definite refusal (result
 // codes, or a 4xx) means nothing was sent; anything else (a 5xx, a dropped connection, a client timeout)
 // may have reached the network, so it is treated like a timeout: no second payment is offered.
-function submissionFailure(error: unknown, assetCode: string): FreighterPayError {
+function submissionFailure(error: unknown, assetCode: string, wallet: StellarWallet): FreighterPayError {
   const response = (error as HorizonFailure)?.response;
   const codes = response?.data?.extras?.result_codes;
   const status = response?.status;
   const definite = !!codes || (typeof status === 'number' && status >= 400 && status < 500);
-  if (!definite) return fail('timeout');
+  if (!definite) return fail('timeout', wallet);
   const ops = codes?.operations ?? [];
-  if (ops.includes('op_underfunded') || codes?.transaction === 'tx_insufficient_balance') return fail('underfunded', assetCode);
-  if (ops.includes('op_no_destination')) return fail('no-destination');
-  if (ops.includes('op_no_trust')) return fail('no-trustline');
-  return fail('failed');
+  if (ops.includes('op_underfunded') || codes?.transaction === 'tx_insufficient_balance') return fail('underfunded', wallet, assetCode);
+  if (ops.includes('op_no_destination')) return fail('no-destination', wallet);
+  if (ops.includes('op_no_trust')) return fail('no-trustline', wallet);
+  return fail('failed', wallet);
 }
 
-// Pays an order from the shopper's Varial wallet (formerly Freighter; the library keeps the old name): build one payment with the order's memo, have
-// Freighter sign it for Testnet, and submit it to the Horizon the server named. Resolves only once Horizon
-// accepted it. The SDK and the Freighter API load here, on demand, never with the page.
-export async function payWithFreighter(payment: OrderPaymentView): Promise<{ txHash: string }> {
+export async function payWithWallet(payment: OrderPaymentView, wallet: StellarWallet): Promise<{ txHash: string }> {
   const { destination, memo, horizonUrl, networkPassphrase, assetCode } = payment;
   const usdc = assetCode === 'USDC';
-  if (!payment.payable || payment.paymentStatus !== 'UNPAID' || !destination || !memo || !horizonUrl || (usdc && !payment.usdcIssuer)) throw fail('failed');
-  if (!usdc && assetCode !== 'XLM') throw fail('failed');
+  if (!payment.payable || payment.paymentStatus !== 'UNPAID' || !destination || !memo || !horizonUrl || (usdc && !payment.usdcIssuer)) throw fail('failed', wallet);
+  if (!usdc && assetCode !== 'XLM') throw fail('failed', wallet);
 
   try {
-    const freighter = await import('@stellar/freighter-api');
-    const connection = await freighter.isConnected();
-    if (connection.error || !connection.isConnected) throw fail('not-installed');
-    const access = await freighter.requestAccess();
-    if (access.error || !access.address) throw fail(access.error?.code === REJECTED ? 'cancelled' : 'failed');
-    const network = await freighter.getNetworkDetails();
-    if (network.error) throw fail('failed');
-    if (network.networkPassphrase !== networkPassphrase) throw fail('wrong-network');
-
     const sdk = await import('@stellar/stellar-sdk');
+    const { address, signTransaction } = await connectWallet(wallet, networkPassphrase, 'pay');
     const server = new sdk.Horizon.Server(horizonUrl, { allowHttp: horizonUrl.startsWith('http://') });
     let account: Awaited<ReturnType<typeof server.loadAccount>>;
-    try { account = await server.loadAccount(access.address); }
-    catch (error) { throw fail(error instanceof sdk.NotFoundError ? 'unfunded' : 'failed'); }
+    try { account = await server.loadAccount(address); }
+    catch (error) { throw fail(error instanceof sdk.NotFoundError ? 'unfunded' : 'failed', wallet); }
 
     const asset = usdc ? new sdk.Asset('USDC', payment.usdcIssuer as string) : sdk.Asset.native();
-    if (usdc && !account.balances.some((b) => 'asset_code' in b && b.asset_code === 'USDC' && 'asset_issuer' in b && b.asset_issuer === payment.usdcIssuer)) throw fail('no-trustline');
+    if (usdc && !account.balances.some((b) => 'asset_code' in b && b.asset_code === 'USDC' && 'asset_issuer' in b && b.asset_issuer === payment.usdcIssuer)) throw fail('no-trustline', wallet);
 
     const tx = new sdk.TransactionBuilder(account, { fee: sdk.BASE_FEE, networkPassphrase })
       .addOperation(sdk.Operation.payment({ destination, asset, amount: payment.amount }))
       .addMemo(sdk.Memo.text(memo))
       .setTimeout(TX_TIMEOUT_SECONDS)
       .build();
-    const signed = await freighter.signTransaction(tx.toXDR(), { networkPassphrase, address: access.address });
-    if (signed.error || !signed.signedTxXdr) throw fail(signed.error?.code === REJECTED ? 'cancelled' : 'failed');
-    if (signed.signerAddress !== access.address) throw fail('wrong-account');
-
-    const signedTx = sdk.TransactionBuilder.fromXDR(signed.signedTxXdr, networkPassphrase);
-    // Freighter must hand back the transaction we built, not another one.
-    if (hex(signedTx.hash()) !== hex(tx.hash())) throw fail('wrong-account');
+    const signedTx = sdk.TransactionBuilder.fromXDR(await signTransaction(tx.toXDR()), networkPassphrase);
+    const hash = tx.hash();
+    if (hex(signedTx.hash()) !== hex(hash)) throw fail('wrong-account', wallet);
+    // Verify each alternate wallet signature with the selected account and Testnet hash.
+    if (wallet !== 'Varial') {
+      const signer = sdk.Keypair.fromPublicKey(address);
+      if (!signedTx.signatures.some(({ signature }) => signer.verify(hash, signature))) {
+        throw fail('wrong-account', wallet);
+      }
+    }
     try {
       const result = await server.submitTransaction(signedTx);
       return { txHash: result.hash };
     } catch (error) {
-      throw submissionFailure(error, assetCode);
+      throw submissionFailure(error, assetCode, wallet);
     }
   } catch (error) {
     if (error instanceof FreighterPayError) throw error;
-    throw fail('failed');
+    if (error instanceof WalletError) throw fail(error.kind, wallet);
+    throw fail('failed', wallet);
   }
+}
+
+export function payWithFreighter(payment: OrderPaymentView) {
+  return payWithWallet(payment, 'Varial');
 }

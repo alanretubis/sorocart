@@ -55,7 +55,7 @@ export default function Home() {
   // landing page flash.
   const storageReady = useAuthHydrated();
 
-  const { connectFreighter, handleDisconnect, isLoading, error, sessionReady, needsVerification } = useStellarWallet(storageReady);
+  const { connectFreighter, connectWallet, wallets, verifyWallet, handleDisconnect, isLoading, error, sessionReady, needsVerification } = useStellarWallet(storageReady);
   const hydrated = storageReady && sessionReady;
   // One wallet state for the header and the landing page's calls to action, so
   // a loading state or an error shows in both.
@@ -64,7 +64,9 @@ export default function Home() {
     publicKey,
     isLoading,
     error,
-    onConnect: () => { void connectFreighter(); },
+    onConnect: connectFreighter,
+    choices: wallets?.map((name) => ({ name, select: () => { void connectWallet(name); } })),
+    onVerify: verifyWallet,
     onDisconnect: () => { void handleDisconnect(); },
     needsVerification,
   };

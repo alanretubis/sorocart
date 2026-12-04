@@ -61,3 +61,74 @@ export async function installWallet(page: Page, key: Keypair, opts: boolean | Wa
     set(next: WalletOptions) { Object.assign(options, next); },
   };
 }
+
+export async function installHana(page: Page, key: Keypair) {
+  let signOn = TESTNET;
+  await page.exposeFunction('hanaTestSignMessage', (message: string) =>
+    Buffer.from(key.sign(createHash('sha256').update(`Stellar Signed Message:\n${message}`).digest())).toString('hex'));
+  await page.exposeFunction('hanaTestSignTransaction', (xdr: string, networkPassphrase: string) => {
+    if (networkPassphrase !== TESTNET) throw new Error('Hana must be asked to sign for Testnet');
+    const tx = TransactionBuilder.fromXDR(xdr, signOn);
+    tx.sign(key);
+    return tx.toXDR();
+  });
+  await page.addInitScript((address) => {
+    const bridge = window as unknown as {
+      hanaTestSignMessage(message: string): Promise<string>;
+      hanaTestSignTransaction(xdr: string, network: string): Promise<string>;
+    };
+    Object.assign(window, { hanaWallet: { stellar: {
+      getPublicKey: () => Promise.resolve(address),
+      signMessage: ({ message, accountToSign }: { message: string; accountToSign: string }) => {
+        if (accountToSign !== address) throw new Error('Wrong Hana account');
+        return bridge.hanaTestSignMessage(message);
+      },
+      signTransaction: ({ xdr, accountToSign, networkPassphrase }: { xdr: string; accountToSign: string; networkPassphrase: string }) => {
+        if (accountToSign !== address) throw new Error('Wrong Hana account');
+        return bridge.hanaTestSignTransaction(xdr, networkPassphrase);
+      },
+    } } });
+  }, key.publicKey());
+  return { signOn(network: string) { signOn = network; } };
+}
+
+export async function installXBull(page: Page, key: Keypair) {
+  let signOn = TESTNET;
+  let reject = false;
+  let signer = key;
+  await page.exposeFunction('xbullTestSignMessage', (message: string) =>
+    Buffer.from(key.sign(createHash('sha256').update(`Stellar Signed Message:\n${message}`).digest())).toString('base64'));
+  await page.exposeFunction('xbullTestSignTransaction', (xdr: string, networkPassphrase: string) => {
+    if (networkPassphrase !== TESTNET) throw new Error('xBull must be asked to sign for Testnet');
+    if (reject) return { error: { code: -4, message: 'Request rejected' } };
+    const tx = TransactionBuilder.fromXDR(xdr, signOn);
+    tx.sign(signer);
+    return { signedTxXdr: tx.toXDR() };
+  });
+  await page.addInitScript(({ address, passphrase }) => {
+    const bridge = window as unknown as {
+      xbullTestSignMessage(message: string): Promise<string>;
+      xbullTestSignTransaction(xdr: string, network: string): Promise<unknown>;
+    };
+    type Options = { address: string; networkPassphrase: string };
+    function verifyOptions(opts: Options) {
+      if (opts.address !== address || opts.networkPassphrase !== passphrase) throw new Error('Wrong xBull signing options');
+    }
+    Object.assign(window, { xBullSDK: {
+      getAddress: () => Promise.resolve({ address }),
+      signMessage: async (message: string, opts: Options) => {
+        verifyOptions(opts);
+        return { signedMessage: await bridge.xbullTestSignMessage(message), signerAddress: address };
+      },
+      signTransaction: ({ xdr, opts }: { xdr: string; opts: Options }) => {
+        verifyOptions(opts);
+        return bridge.xbullTestSignTransaction(xdr, opts.networkPassphrase);
+      },
+    } });
+  }, { address: key.publicKey(), passphrase: TESTNET });
+  return {
+    signOn(network: string) { signOn = network; },
+    signWith(next: Keypair) { signer = next; },
+    rejectSign(next: boolean) { reject = next; },
+  };
+}

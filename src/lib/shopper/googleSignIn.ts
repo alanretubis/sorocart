@@ -80,19 +80,23 @@ export async function completeGoogleSignIn(params: CallbackParams, browserToken:
     if (typeof body.id_token !== 'string') throw new SignInFailure(publicKey);
     const parts = body.id_token.split('.');
     if (parts.length !== 3) throw new SignInFailure(publicKey);
-    const identity = validateGoogleClaims(JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')), {
+    const claims: unknown = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+    const identity = validateGoogleClaims(claims, {
       audience: config.clientId, issuers: config.issuers, nonce: row.nonce,
     });
 
     let account = await prisma.shopperAccount.findUnique({ where: { storeId_googleSub: { storeId: row.storeId, googleSub: identity.sub } } });
     if (!account) {
-      const byEmail = await prisma.shopperAccount.findUnique({ where: { storeId_email: { storeId: row.storeId, email: identity.email } } });
-      // Only an account with no Google id yet (made another way) is linked by email. One already
-      // tied to a different Google user is never reassigned, even to the same address.
-      if (byEmail?.googleSub) throw new SignInFailure(publicKey);
+      const email = identity.email.toLowerCase();
+      const hostedDomain = (claims as { hd?: unknown }).hd;
+      const googleOwnsAddress = email.endsWith('@gmail.com') || (typeof hostedDomain === 'string' && hostedDomain.length > 0);
+      const byEmail = await prisma.shopperAccount.findUnique({ where: { storeId_email: { storeId: row.storeId, email } } });
+      // Google can vouch for current mailbox ownership for Gmail and Workspace addresses.
+      // An account linked to another Google subject cannot be reassigned by email.
+      if (byEmail && (byEmail.googleSub || !googleOwnsAddress)) throw new SignInFailure(publicKey);
       account = byEmail
-        ? await prisma.shopperAccount.update({ where: { id: byEmail.id }, data: { googleSub: identity.sub, name: byEmail.name ?? identity.name } })
-        : await prisma.shopperAccount.create({ data: { storeId: row.storeId, googleSub: identity.sub, email: identity.email, name: identity.name } });
+        ? await prisma.shopperAccount.update({ where: { id: byEmail.id, googleSub: null }, data: { googleSub: identity.sub, name: byEmail.name ?? identity.name } })
+        : await prisma.shopperAccount.create({ data: { storeId: row.storeId, googleSub: identity.sub, email, name: identity.name } });
     }
     const session = await createShopperSession(account.id);
     return { sessionToken: session.token, expiresAt: session.expiresAt, returnPath: row.returnPath, publicKey: publicKey ?? '' };

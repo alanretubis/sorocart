@@ -15,6 +15,7 @@ import {
 
 import { Button } from '@/components/ui/button';
 import type { WalletState } from '@/components/site/WalletButton';
+import { WalletChooser } from '@/components/site/WalletChooser';
 import { STORE_TEMPLATES } from '@/lib/templates';
 import { VARIAL_INSTALL_URL } from '@/lib/stellar/varial';
 
@@ -75,23 +76,25 @@ const sectionLead = 'mt-3 text-base text-slate-600 sm:text-lg dark:text-slate-30
 // The landing page has two of these areas (hero and closing band). Only the
 // hero's error is an alert, so a screen reader announces it once.
 function ConnectArea({ wallet, onBand }: { wallet: WalletState; onBand: boolean }) {
-  const { isLoading, error, onConnect } = wallet;
+  const { isLoading, error, onConnect, choices } = wallet;
   return (
     <div data-cta className="flex flex-col items-center gap-3 sm:items-start">
-      <Button
-        type="button"
-        onClick={onConnect}
-        disabled={isLoading}
-        aria-busy={isLoading}
-        className={
-          onBand
-            ? 'h-12 rounded-full bg-white px-7 text-base font-semibold text-blue-700 shadow-lg hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-blue-600 disabled:opacity-80 dark:bg-white dark:text-blue-800 dark:focus-visible:ring-offset-blue-700'
-            : 'h-12 rounded-full bg-blue-600 px-7 text-base font-semibold text-white shadow-lg shadow-blue-600/25 hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:bg-blue-400 disabled:opacity-100 dark:shadow-blue-900/40 dark:focus-visible:ring-offset-slate-950'
-        }
-      >
-        <WalletIcon className="h-5 w-5" aria-hidden="true" />
-        {isLoading ? 'Connecting...' : 'Connect wallet'}
-      </Button>
+      <WalletChooser wallets={choices} purpose="connect">
+        <Button
+          type="button"
+          onClick={(choices?.length ?? 0) > 1 ? undefined : onConnect}
+          disabled={isLoading}
+          aria-busy={isLoading}
+          className={
+            onBand
+              ? 'h-12 rounded-full bg-white px-7 text-base font-semibold text-blue-700 shadow-lg hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-blue-600 disabled:opacity-80 dark:bg-white dark:text-blue-800 dark:focus-visible:ring-offset-blue-700'
+              : 'h-12 rounded-full bg-blue-600 px-7 text-base font-semibold text-white shadow-lg shadow-blue-600/25 hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:bg-blue-400 disabled:opacity-100 dark:shadow-blue-900/40 dark:focus-visible:ring-offset-slate-950'
+          }
+        >
+          <WalletIcon className="h-5 w-5" aria-hidden="true" />
+          {isLoading ? 'Connecting...' : 'Connect wallet'}
+        </Button>
+      </WalletChooser>
       {error && (
         <p
           role={onBand ? undefined : 'alert'}

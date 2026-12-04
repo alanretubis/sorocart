@@ -10,6 +10,10 @@ SoroCart verifies possession of a classic Ed25519 address's private key using a 
 
 `NEXTAUTH_SECRET` is not used by this opaque-session module. No new signing secret is required. Do not commit wallet seeds, session cookies or private environment files. The public `NEXT_PUBLIC_STELLAR_NETWORK` setting defaults to `testnet`; other values are rejected by authentication.
 
+## Browser wallets
+
+Varial uses the Freighter browser API. **Connect wallet** offers Varial alongside detected Hana and xBull browser extensions. The connected wallet menu can switch between available providers. The last verified provider is remembered on that browser for session renewal. Each wallet can authorize the same store if it controls the same Stellar address. xBull uses the injected Stellar signing interface exposed by its browser extension. See the [Hana Stellar integration guide](https://support.hanawallet.io/en/articles/11045736-hana-wallet-stellar-integration-guide) and [xBull connector reference](https://github.com/Creit-Tech/xBull-Wallet-Connect).
+
 ## Proof and session lifecycle
 
 1. POST `/api/auth/challenge` with `{ publicKey }`. The server creates a five-minute challenge with address, canonical origin, purpose, Testnet context, random nonce and timestamps. An HttpOnly browser-binding cookie accompanies it.
