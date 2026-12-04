@@ -19,7 +19,7 @@ const withPWA = require('next-pwa')({
           ['/api/store/layout', '/api/store/contact', '/api/store/newsletter'].includes(path) ||
           path === '/api/store/orders' || path.startsWith('/api/store/orders/') ||
           path === '/api/store/issues' ||
-          path === '/api/store/payment-settings' ||
+          ['/api/store/payment-settings', '/api/store/google-sign-in'].includes(path) ||
           path === '/discounts' ||
           path === '/api/store/discounts' || path.startsWith('/api/store/discounts/') ||
           /^\/store\/[^/]+\/(?:preview|cart|checkout|orders|order)(?:\/|$)/.test(path);
@@ -48,7 +48,7 @@ const withPWA = require('next-pwa')({
 const nextConfig = {
   reactStrictMode: true,
   async headers() {
-    return ['/', '/store/:publicKey/preview/:path*', '/store/:publicKey/cart', '/store/:publicKey/checkout', '/store/:publicKey/order/:number', '/store/:publicKey/orders', '/api/auth/:path*', '/api/shopper/:path*', '/api/store/layout', '/api/store/contact', '/api/store/newsletter', '/api/store/orders', '/api/store/orders/:path*', '/api/store/issues', '/api/store/payment-settings', '/discounts', '/api/store/discounts', '/api/store/discounts/:path*'].map((source) => ({
+    return ['/', '/store/:publicKey/preview/:path*', '/store/:publicKey/cart', '/store/:publicKey/checkout', '/store/:publicKey/order/:number', '/store/:publicKey/orders', '/api/auth/:path*', '/api/shopper/:path*', '/api/store/layout', '/api/store/contact', '/api/store/newsletter', '/api/store/orders', '/api/store/orders/:path*', '/api/store/issues', '/api/store/payment-settings', '/api/store/google-sign-in', '/discounts', '/api/store/discounts', '/api/store/discounts/:path*'].map((source) => ({
       source, headers: [{ key: 'Cache-Control', value: 'private, no-store' }],
     }));
   },

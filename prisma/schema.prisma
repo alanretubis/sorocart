@@ -36,6 +36,7 @@ model Store {
   newsletterSubscriptions NewsletterSubscription[]
   shopperAccounts ShopperAccount[]
   shopperEmailCodes ShopperEmailCode[]
+  googleSignIn StoreGoogleSignIn?
   carts           Cart[]
   orders          Order[]
   discountCodes   DiscountCode[]
@@ -154,6 +155,14 @@ model ShopperEmailCode {
   @@index([sentAt])
 }
 
+// A missing row inherits the deployment's Google connection. An empty row disables it for this store.
+model StoreGoogleSignIn {
+  storeId          String @id
+  store            Store  @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  clientId         String?
+  secretCiphertext String?
+}
+
 // One in-flight Google sign-in; consumed (deleted) when the callback arrives.
 model OAuthState {
   id           String   @id @default(cuid())
@@ -161,6 +170,7 @@ model OAuthState {
   stateHash    String   @unique
   nonce        String
   codeVerifier String
+  googleClientBinding String?
   returnPath   String
   browserHash  String
   expiresAt    DateTime

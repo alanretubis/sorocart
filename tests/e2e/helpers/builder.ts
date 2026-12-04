@@ -25,7 +25,7 @@ export const navbar = (links: NavLink[], brand = 'Test brand'): StoreNavigation 
 
 // ---- Store settings dialog: each tab holds one card under its h3 ----
 
-type SettingsTab = 'Pages' | 'Navigation' | 'Theme' | 'Dashboard';
+type SettingsTab = 'Pages' | 'Navigation' | 'Theme' | 'Sign-in' | 'Dashboard';
 
 export async function openBuilderStoreMenu(page: Page): Promise<void> {
   const menu = page.locator('[data-builder-store-menu]');

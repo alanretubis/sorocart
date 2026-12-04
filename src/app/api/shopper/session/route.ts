@@ -3,17 +3,26 @@ import { prisma } from '@/lib/db/prisma';
 import { apiRoute } from '@/lib/auth/http';
 import { getShopperSession } from '@/lib/shopper/shopperSession';
 import { shopperEmailEnabled } from '@/lib/shopper/emailDelivery';
+import { storeGoogleCredentials, storeGoogleSelect } from '@/lib/shopper/storeGoogleSettings';
 
 export const dynamic = 'force-dynamic';
 
 // An account belongs to one store, so a session for another store reads as signed out.
 export const GET = apiRoute(async (request: Request) => {
   const publicKey = new URL(request.url).searchParams.get('store');
-  const session = publicKey && publicKey.length <= 128 ? await getShopperSession(request) : null;
-  const methods = shopperEmailEnabled() ? { emailSignInEnabled: true } : {};
-  const signedOut = () => NextResponse.json({ account: null, ...methods });
-  if (!session || !publicKey) return signedOut();
-  const store = await prisma.store.findFirst({ where: { user: { publicKey } }, select: { id: true } });
-  if (!store || store.id !== session.account.storeId) return signedOut();
-  return NextResponse.json({ account: { name: session.account.name, email: session.account.email }, ...methods });
+  const store = publicKey && publicKey.length <= 128
+    ? await prisma.store.findFirst({
+      where: { user: { publicKey }, publishedAt: { not: null } },
+      select: { id: true, googleSignIn: { select: storeGoogleSelect } },
+    })
+    : null;
+  const session = store ? await getShopperSession(request) : null;
+  const account = session && store?.id === session.account.storeId
+    ? { name: session.account.name, email: session.account.email }
+    : null;
+  return NextResponse.json({
+    account,
+    googleSignInEnabled: Boolean(store && storeGoogleCredentials(store.id, store.googleSignIn)),
+    ...(store && shopperEmailEnabled() ? { emailSignInEnabled: true } : {}),
+  });
 });

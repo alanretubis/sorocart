@@ -75,9 +75,13 @@ export function CheckoutForm({ publicKey }: { publicKey: string }) {
       <section className={shopperCard} aria-labelledby="checkout-heading">
         <h1 id="checkout-heading" className="text-2xl font-semibold">Checkout</h1>
         {shopper.expired && <p role="alert" className="mt-3 text-sm font-medium text-red-700">Your session ended, so no order was placed. Sign in again, then enter your details. Your cart is saved.</p>}
-        <p className="mt-3">Sign in to check out.</p>
-        <p className="mt-1 text-sm text-slate-600">{shopper.emailSignInEnabled ? "Sign in to keep your cart across devices." : "We use your Google account so your cart follows you to any device."}</p>
-        <ShopperSignInOptions publicKey={publicKey} emailEnabled={shopper.emailSignInEnabled} busy={shopper.isSigningIn} onGoogleSignIn={() => { void shopper.signIn(); }} className="mt-4 w-full sm:w-auto" />
+        {(shopper.googleSignInEnabled !== false || shopper.emailSignInEnabled) && (
+          <>
+            <p className="mt-3">Sign in to check out.</p>
+            <p className="mt-1 text-sm text-slate-600">{shopper.emailSignInEnabled ? 'Sign in to keep your cart across devices.' : 'We use your Google account so your cart follows you to any device.'}</p>
+          </>
+        )}
+        <ShopperSignInOptions publicKey={publicKey} emailEnabled={shopper.emailSignInEnabled} googleEnabled={shopper.googleSignInEnabled} busy={shopper.isSigningIn} onGoogleSignIn={() => { void shopper.signIn(); }} className="mt-4 w-full sm:w-auto" />
         {shopper.error && <p role="alert" className="mt-3 text-sm font-medium text-red-700">{shopper.error}</p>}
       </section>
     );

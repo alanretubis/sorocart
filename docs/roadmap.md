@@ -168,3 +168,12 @@ Today a shopper with a problem on an order has no way to raise it in SoroCart: t
 Progress: the first bullet is built (see `docs/shopper-cart-and-orders.md#order-issues` and `docs/owner-orders.md#order-issues`); the questions above were settled in its design (the store decides, a 15-day window after fulfilment or cancellation, text only, one open issue per order and 30 messages a day). `feature/issue-refund-record` and `feature/issue-notifications` remain proposals.
 
 Note: depends on Phase 8 (shopper sign-in, orders, My orders, owner Orders). Schema rollout needs the same authorized process as other schema changes.
+
+### Phase 17: Platform Admin and Merchant Billing (priority, proposed)
+
+- **Platform admin dashboard.** Give platform admins a separate dashboard and server-verified platform role. List merchants and stores, billing plans, subscriptions, invoices, credits, and commission records. Store ownership alone grants no platform access. Record the admin, reason, and time of each billing or access change.
+- **Optional merchant subscriptions.** Business owners can view and opt into a plan from their own dashboard. Platform admins can create and archive plans, configure price and cadence, review enrollment and renewal dates, manage cancellations and pauses, and record credits and payment adjustments with an audit trail. Keep historical invoices and plan terms available after changes.
+- **Platform billing mode.** Start with three platform-wide modes: billing off, optional subscriptions, and commissions on qualifying paid orders. Admins preview a mode change and choose its effective date. Show affected merchants what will apply and when. Record the rate and billing mode used for each charge, and preserve existing records. Define how active subscriptions are settled before a commission switch so the same period or order cannot be billed twice.
+- **Commission collection.** Design reconciliation, reversals, and the collection method before implementing charges. The current checkout pays the store directly, so begin with an auditable fee ledger and choose merchant invoicing or a payment-provider integration before moving funds.
+
+Build order: admin identity and dashboard, subscription management, then commission configuration and collection. Before launch, verify owner and admin access boundaries, repeat payment events, effective-date transitions, and refund and invoice adjustments.

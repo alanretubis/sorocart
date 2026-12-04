@@ -66,7 +66,9 @@ createServer(async (req, res) => {
       const form = new URLSearchParams(await readBody(req));
       const entry = codes.get(form.get('code') ?? '');
       codes.delete(form.get('code') ?? ''); // a code works once
-      if (!entry) return send(res, 400, { error: 'invalid_grant' });
+      if (!entry || form.get('client_id') !== entry.clientId) return send(res, 400, { error: 'invalid_grant' });
+      const clientSecret = entry.clientId === 'test-client' ? 'test-secret' : 'store-test-secret';
+      if (form.get('client_secret') !== clientSecret) return send(res, 401, { error: 'invalid_client' });
       const verifier = form.get('code_verifier') ?? '';
       if (createHash('sha256').update(verifier).digest('base64url') !== entry.challenge) return send(res, 400, { error: 'invalid_grant' });
       if (entry.mode === 'slow-token') await new Promise((r) => setTimeout(r, 12_000));

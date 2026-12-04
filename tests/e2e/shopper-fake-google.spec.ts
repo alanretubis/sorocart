@@ -37,7 +37,7 @@ test('the fake rejects a wrong PKCE verifier', async ({ request }) => {
     params: { client_id: 'test-client', redirect_uri: 'http://localhost:9/cb', state: 's', nonce: 'n', code_challenge: challenge, code_challenge_method: 'S256' }, maxRedirects: 0,
   });
   const code = new URL(authorize.headers()['location']).searchParams.get('code')!;
-  const token = await request.post(`${FAKE_GOOGLE_URL}/token`, { form: { code, client_id: 'test-client', code_verifier: 'w'.repeat(43) } });
+  const token = await request.post(`${FAKE_GOOGLE_URL}/token`, { form: { code, client_id: 'test-client', client_secret: 'test-secret', code_verifier: 'w'.repeat(43) } });
   expect(token.status()).toBe(400);
 });
 

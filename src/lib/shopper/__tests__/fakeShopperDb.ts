@@ -113,11 +113,11 @@ export function createFakeShopperDb() {
     store: {
       findFirst: async ({ where }: Row) => {
         const hit = stores.find((s) => s.publicKey === where.user.publicKey && (!where.publishedAt || s.publishedAt !== null));
-        return hit ? { id: hit.id } : null;
+        return hit ? { id: hit.id, googleSignIn: hit.googleSignIn } : null;
       },
       findUnique: async ({ where }: Row) => {
         const hit = stores.find((s) => s.id === where.id);
-        return hit ? { user: { publicKey: hit.publicKey } } : null;
+        return hit ? { publishedAt: hit.publishedAt, googleSignIn: hit.googleSignIn, user: { publicKey: hit.publicKey } } : null;
       },
       update: async ({ where, data }: Row) => {
         const hit = stores.find((s) => s.id === where.id)!;

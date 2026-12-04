@@ -75,11 +75,11 @@ test('session reports the signed-in account for its own store only', async () =>
   const { cb } = await signIn();
   const c = `${cookieName('shopper')}=${cookieFrom(cb, 'shopper').value}`;
   const own = await status(new Request(`${ORIGIN}/api/shopper/session?store=GA`, { headers: { Cookie: c } }));
-  expect(await own.json()).toEqual({ account: { name: 'Ann', email: 'ann@example.com' } });
+  expect(await own.json()).toEqual({ account: { name: 'Ann', email: 'ann@example.com' }, googleSignInEnabled: true });
   const other = await status(new Request(`${ORIGIN}/api/shopper/session?store=GB`, { headers: { Cookie: c } }));
-  expect(await other.json()).toEqual({ account: null });
+  expect(await other.json()).toEqual({ account: null, googleSignInEnabled: true });
   const anon = await status(new Request(`${ORIGIN}/api/shopper/session?store=GA`));
-  expect(await anon.json()).toEqual({ account: null });
+  expect(await anon.json()).toEqual({ account: null, googleSignInEnabled: true });
   expect(own.headers.get('Cache-Control')).toBe('private, no-store');
 });
 

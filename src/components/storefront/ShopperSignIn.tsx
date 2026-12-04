@@ -16,7 +16,7 @@ const LIGHT = 'border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover
 
 // Sign in or out as a shopper on this store, with links to their orders and the cart. The name is Google's, shown as plain text.
 export function ShopperSignIn({ publicKey }: { publicKey: string }) {
-  const { status, account, emailSignInEnabled, error, errorAction, isSigningIn, isSigningOut, signIn, signOut } = useShopper(publicKey);
+  const { status, account, emailSignInEnabled, googleSignInEnabled, error, errorAction, isSigningIn, isSigningOut, signIn, signOut } = useShopper(publicKey);
   const cart = useCart();
   const issueAlert = useShopperIssueAlert(publicKey, status === 'signedIn' && !!account);
   if (status === 'loading') return null;
@@ -55,7 +55,7 @@ export function ShopperSignIn({ publicKey }: { publicKey: string }) {
             </Button>
           </>
         ) : (
-          <ShopperSignInOptions publicKey={publicKey} emailEnabled={emailSignInEnabled} busy={isSigningIn} onGoogleSignIn={() => { void signIn(); }} className="w-full sm:w-auto" />
+          <ShopperSignInOptions publicKey={publicKey} emailEnabled={emailSignInEnabled} googleEnabled={googleSignInEnabled} busy={isSigningIn} onGoogleSignIn={() => { void signIn(); }} className="w-full sm:w-auto" />
         )}
       </div>
       {status !== 'signedIn' && <p className="text-xs">Sign in to check out and track your order.</p>}

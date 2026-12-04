@@ -55,6 +55,12 @@ All `/api/shopper/*` responses send `Cache-Control: private, no-store`, are netw
 
 Step-by-step console instructions (consent screen, OAuth client, redirect URIs, local and production setup, troubleshooting) are in the [deployment guide](deployment.md#google-sign-in-for-shoppers-oauth-client). Before launch, check Google's current consent-screen and verification requirements for the app, and whether the app can be used by shoppers who are not listed test users.
 
+## Google credentials for an individual store
+
+An owner opens **Store settings → Sign-in**, copies the authorized redirect URI into their Google OAuth web client, and saves the client ID and client secret. Saving takes effect on the published store. Running shoppers keep their sessions after credential changes. A pending Google sign-in uses the store that initiated it and must restart if that store changes its credentials. Turning off Google clears the saved secret and hides the Google sign-in option. [Google OAuth web application setup](https://developers.google.com/identity/protocols/oauth2/web-server#creatingcred)
+
+SoroCart needs `SHOPPER_GOOGLE_CREDENTIAL_KEY` set to the same 32-byte Base64 key across app instances before an owner can save credentials. Keep the key in the deployment's secret store and keep a secure backup with the database recovery procedure. Secrets are encrypted with AES-256-GCM and bound to their store. The owner settings API returns the client ID, callback URL, and configuration status. The shopper session endpoint exposes only provider availability. Existing stores use the deployment's Google connection until their owner saves store credentials or turns Google sign-in off.
+
 ## Live Testnet pilot
 
 Use an isolated test app with `NEXTAUTH_URL` set to its browser origin, its own test database synced to the current schema, and the real Stellar Testnet endpoint. Set `SHOPPER_EMAIL_FROM` and `RESEND_API_KEY` in that app's local environment and omit `SHOPPER_EMAIL_TEST_URL`. Use a verified Resend sender and a test inbox controlled by the pilot operator. Keep keys and sign-in codes out of the test record.
