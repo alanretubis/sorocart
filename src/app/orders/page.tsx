@@ -37,11 +37,13 @@ export default function OrdersPage() {
   }, [darkMode]);
 
   const storageReady = useAuthHydrated();
-  const { connectFreighter, handleDisconnect, isLoading, error, sessionReady, needsVerification } = useStellarWallet(storageReady);
+  const { connectFreighter, connectWallet, wallets, verifyWallet, handleDisconnect, isLoading, error, sessionReady, needsVerification } = useStellarWallet(storageReady);
   const hydrated = storageReady && sessionReady;
   const wallet: WalletState = {
     isConnected, publicKey, isLoading, error,
-    onConnect: () => { void connectFreighter(); },
+    onConnect: connectFreighter,
+    choices: wallets?.map((name) => ({ name, select: () => { void connectWallet(name); } })),
+    onVerify: verifyWallet,
     onDisconnect: () => { void handleDisconnect(); },
     needsVerification,
   };
@@ -101,7 +103,7 @@ export default function OrdersPage() {
           <Suspense fallback={<div role="status" className="text-sm text-slate-600 dark:text-slate-400">Loading orders...</div>}>
             <OrdersList
               orders={orders.orders} isLoading={orders.isLoading} truncated={orders.truncated} onFulfill={orders.fulfill} onCancel={orders.cancel}
-              publicKey={publicKey} onIssueRead={orders.markIssueRead} onVerifyWallet={connectFreighter}
+              publicKey={publicKey} onIssueRead={orders.markIssueRead} onVerifyWallet={verifyWallet ?? connectFreighter}
             />
           </Suspense>
         </div>

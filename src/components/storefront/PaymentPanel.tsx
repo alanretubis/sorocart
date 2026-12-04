@@ -3,7 +3,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { shopperCard } from '@/components/storefront/CartPanel';
-import { FREIGHTER_FAILED_MESSAGE, FreighterPayError, payWithFreighter } from '@/lib/stellar/freighterPay';
+import { FREIGHTER_FAILED_MESSAGE, FreighterPayError, payWithFreighter, payWithWallet } from '@/lib/stellar/freighterPay';
+import { useAvailableWallets } from '@/hooks/useAvailableWallets';
+import { WalletChooser } from '@/components/site/WalletChooser';
+import type { StellarWallet } from '@/lib/stellar/wallets';
 import type { OrderPaymentView } from '@/lib/shopper/orderPayment';
 import { explorerTxUrl } from '@/lib/stellar/explorer';
 import { VARIAL_INSTALL_URL } from '@/lib/stellar/varial';
@@ -48,7 +51,8 @@ export function PaymentPanel({ publicKey, number, orderStatus, onPayment, onDeni
   const [pollRun, setPollRun] = useState(0);
   const theme = useStoreTheme();
   const [qr, setQr] = useState<string | null>(null);
-  const [paying, setPaying] = useState(false);
+  const [paying, setPaying] = useState<StellarWallet | null>(null);
+  const wallets = useAvailableWallets();
   const [payError, setPayError] = useState<string | null>(null);
   // No wallet found when the shopper pressed Pay: show how to install it instead of an error.
   const [noWallet, setNoWallet] = useState(false);
@@ -102,26 +106,26 @@ export function PaymentPanel({ publicKey, number, orderStatus, onPayment, onDeni
     retryTimer.current = setTimeout(() => { void reportPayment(txHash, attempt + 1); }, REPORT_RETRY_MS[attempt]);
   }, [publicKey, number]);
 
-  const payNow = async () => {
+  const payNow = async (wallet: StellarWallet) => {
     if (inFlight.current || !payment) return;
     inFlight.current = true;
-    setPaying(true);
+    setPaying(wallet);
     setPayError(null);
     setNoWallet(false);
     try {
-      const { txHash } = await payWithFreighter(payment);
+      const { txHash } = await (wallet === 'Varial' ? payWithFreighter(payment) : payWithWallet(payment, wallet));
       setSent(true);
       // The server checks the transaction on Horizon and answers with the order's payment as it now stands.
       await reportPayment(txHash, 0);
     } catch (error) {
       if (error instanceof FreighterPayError) {
         if (error.kind === 'timeout') setSent(true);
-        if (error.kind === 'not-installed') setNoWallet(true);
+        if (error.kind === 'not-installed' && wallet === 'Varial') setNoWallet(true);
         else setPayError(error.message);
       } else setPayError(FREIGHTER_FAILED_MESSAGE);
     } finally {
       inFlight.current = false;
-      setPaying(false);
+      setPaying(null);
     }
   };
 
@@ -219,9 +223,11 @@ export function PaymentPanel({ publicKey, number, orderStatus, onPayment, onDeni
       <p className="mt-3 text-sm font-medium text-slate-600">Amount to pay</p>
       <p className="text-3xl font-bold tracking-tight">{`${payment.amount} ${payment.assetCode}`}</p>
       {!sent && (
-        <Button type="button" className="mt-3 w-full sm:w-auto" disabled={paying} aria-busy={paying} onClick={() => { void payNow(); }}>
-          {paying ? 'Waiting for Varial…' : 'Pay with Varial'}
-        </Button>
+        <WalletChooser wallets={wallets.map((name) => ({ name, select: () => { void payNow(name); } }))} purpose="pay">
+          <Button type="button" className="mt-3 w-full sm:w-auto" disabled={paying !== null} aria-busy={paying !== null} onClick={wallets.length > 1 ? undefined : () => { void payNow('Varial'); }}>
+            {paying ? `Waiting for ${paying}…` : wallets.length > 1 ? 'Pay with wallet' : 'Pay with Varial'}
+          </Button>
+        </WalletChooser>
       )}
       {payError && <p role="alert" className="mt-2 text-sm font-medium text-red-700">{payError}</p>}
       {noWallet && (

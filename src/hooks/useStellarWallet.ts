@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { WALLET_NOT_FOUND } from '@/lib/stellar/varial';
-import { isConnected, requestAccess, signMessage } from '@stellar/freighter-api';
 import { useAuthStore } from '@/store/authStore';
 import { walletSignature } from '@/lib/walletSignature';
+import { availableWallets, connectWallet, TESTNET_PASSPHRASE, type StellarWallet } from '@/lib/stellar/wallets';
+import { useAvailableWallets } from '@/hooks/useAvailableWallets';
+
+const WALLET_PREFERENCE = 'sorocart-owner-wallet';
 
 async function authRequest(path: string, data?: unknown) {
   const response = await fetch(`/api/auth/${path}`, {
@@ -19,6 +21,7 @@ export function useStellarWallet(ready = true) {
   const [sessionReady, setSessionReady] = useState(false);
   const [needsVerification, setNeedsVerification] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const wallets = useAvailableWallets();
   const { setPublicKey, disconnect } = useAuthStore();
   const busy = useRef(false);
   const generation = useRef(0);
@@ -50,41 +53,44 @@ export function useStellarWallet(ready = true) {
     return () => window.removeEventListener('sorocart-session-expired', expired);
   }, []);
 
-  const connectFreighter = async () => {
+  const connect = async (wallet: StellarWallet) => {
     if (busy.current) return null;
     busy.current = true;
     generation.current += 1;
     setIsLoading(true);
     setError(null);
     try {
-      const connection = await isConnected();
-      if (connection.error) throw new Error(connection.error.message);
-      if (!connection.isConnected) throw new Error(WALLET_NOT_FOUND);
-      const access = await requestAccess();
-      if (access.error) throw new Error(access.error.message);
+      const { address, signMessage } = await connectWallet(wallet, TESTNET_PASSPHRASE, 'verify');
       const prior = useAuthStore.getState().publicKey;
-      if (prior && prior !== access.address) {
+      if (prior && prior !== address) {
         await authRequest('logout', {});
         disconnect();
       }
-      const challenge = await authRequest('challenge', { publicKey: access.address });
+      const challenge = await authRequest('challenge', { publicKey: address });
       if (!challenge.id || !challenge.message) throw new Error('Invalid wallet challenge.');
-      const signed = await signMessage(challenge.message, { address: access.address, networkPassphrase: 'Test SDF Network ; September 2015' });
-      if (signed.error) throw new Error(signed.error.message);
-      if (!signed.signedMessage || signed.signerAddress !== access.address) throw new Error('The wallet signed with a different account.');
-      const session = await authRequest('verify', { id: challenge.id, signature: walletSignature(signed.signedMessage) });
-      if (session.publicKey !== access.address) throw new Error('Wallet verification returned a different account.');
+      const session = await authRequest('verify', { id: challenge.id, signature: walletSignature(await signMessage(challenge.message)) });
+      if (session.publicKey !== address) throw new Error('Wallet verification returned a different account.');
       setPublicKey(session.publicKey);
       setNeedsVerification(false);
+      try { localStorage.setItem(WALLET_PREFERENCE, wallet); } catch { /* The session still works without storage. */ }
       return session.publicKey;
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Varial verification failed.');
+      setError(err instanceof Error ? err.message : `${wallet} verification failed.`);
       return null;
     } finally {
       setSessionReady(true);
       setIsLoading(false);
       busy.current = false;
     }
+  };
+
+  const verifyWallet = () => {
+    let wallet: StellarWallet = 'Varial';
+    try {
+      const preferred = availableWallets().find((name) => name === localStorage.getItem(WALLET_PREFERENCE));
+      if (preferred) wallet = preferred;
+    } catch { /* Use Varial when the preference is unavailable. */ }
+    return connect(wallet);
   };
 
   const handleDisconnect = async () => {
@@ -102,5 +108,8 @@ export function useStellarWallet(ready = true) {
     } finally { busy.current = false; setIsLoading(false); }
   };
 
-  return { connectFreighter, handleDisconnect, isLoading, error, sessionReady, needsVerification };
+  return {
+    connectFreighter: () => connect('Varial'), connectWallet: connect, wallets,
+    verifyWallet, handleDisconnect, isLoading, error, sessionReady, needsVerification,
+  };
 }

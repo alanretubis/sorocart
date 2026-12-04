@@ -10,7 +10,7 @@ import { useCart } from '@/hooks/useCart';
 import { useShopper } from '@/hooks/useShopper';
 import { goTo } from '@/lib/navigate';
 import { CartLoadError, CartLoadNotice, shopperCard } from '@/components/storefront/CartPanel';
-import { GoogleSignInButton } from '@/components/storefront/GoogleSignInButton';
+import { ShopperSignInOptions } from '@/components/storefront/ShopperSignInOptions';
 import type { CartIssue } from '@/lib/shopper/cartPricing';
 import type { GeoPoint } from '@/lib/shopper/location';
 import type { Applied } from '@/components/storefront/DiscountField';
@@ -76,8 +76,8 @@ export function CheckoutForm({ publicKey }: { publicKey: string }) {
         <h1 id="checkout-heading" className="text-2xl font-semibold">Checkout</h1>
         {shopper.expired && <p role="alert" className="mt-3 text-sm font-medium text-red-700">Your session ended, so no order was placed. Sign in again, then enter your details. Your cart is saved.</p>}
         <p className="mt-3">Sign in to check out.</p>
-        <p className="mt-1 text-sm text-slate-600">We use your Google account so your cart follows you to any device.</p>
-        <GoogleSignInButton busy={shopper.isSigningIn} onClick={() => { void shopper.signIn(); }} className="mt-4 w-full sm:w-auto" />
+        <p className="mt-1 text-sm text-slate-600">{shopper.emailSignInEnabled ? "Sign in to keep your cart across devices." : "We use your Google account so your cart follows you to any device."}</p>
+        <ShopperSignInOptions publicKey={publicKey} emailEnabled={shopper.emailSignInEnabled} busy={shopper.isSigningIn} onGoogleSignIn={() => { void shopper.signIn(); }} className="mt-4 w-full sm:w-auto" />
         {shopper.error && <p role="alert" className="mt-3 text-sm font-medium text-red-700">{shopper.error}</p>}
       </section>
     );

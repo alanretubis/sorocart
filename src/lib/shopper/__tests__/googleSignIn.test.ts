@@ -75,12 +75,19 @@ describe('completeGoogleSignIn', () => {
     }
     expect(db.accounts).toHaveLength(1);
   });
-  test('links an existing email-only account on the same store', async () => {
+  test('links an existing email-only account when Google is authoritative for it', async () => {
     db.accounts.push({ id: 'pre', storeId: 'st-a', googleSub: null, email: 'ann@example.com', name: null });
-    const s = await begin(); respondWith(claimsFor(s.nonce));
+    const s = await begin(); respondWith(claimsFor(s.nonce, { hd: 'example.com' }));
     await completeGoogleSignIn({ code: 'c', state: s.state, error: null }, s.browserToken);
     expect(db.accounts).toHaveLength(1);
     expect(db.accounts[0]).toMatchObject({ id: 'pre', googleSub: 'g-1', name: 'Ann' });
+  });
+  test('keeps an email-only account separate from a Google account with a third-party mailbox', async () => {
+    db.accounts.push({ id: 'pre', storeId: 'st-a', googleSub: null, email: 'ann@example.com', name: null });
+    const s = await begin(); respondWith(claimsFor(s.nonce));
+    await expect(completeGoogleSignIn({ code: 'c', state: s.state, error: null }, s.browserToken)).rejects.toThrow('Google sign-in failed');
+    expect(db.accounts[0].googleSub).toBeNull();
+    expect(db.sessions.size).toBe(0);
   });
   test('does not hand an account linked to one Google user to a different Google user with the same email', async () => {
     // Workspace addresses can be reassigned: a new person can hold an old person's email with a different Google id.

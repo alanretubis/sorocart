@@ -7,6 +7,7 @@ const PORT = 3101;
 const ISSUER = `http://localhost:${PORT}`;
 const sessions = new Map(); // test session id -> { identity, mode }
 const codes = new Map(); // code -> { clientId, nonce, challenge, identity, mode }
+const inboxes = new Map(); // unique test email address -> latest shopper code
 
 const parseCookies = (header = '') => Object.fromEntries(header.split(';').map((p) => p.trim().split('=')).filter((p) => p[0]));
 const readBody = (req) => new Promise((resolve) => { let b = ''; req.on('data', (c) => { b += c; }); req.on('end', () => resolve(b)); });
@@ -26,6 +27,20 @@ createServer(async (req, res) => {
   const session = sessionFor(req, res);
   try {
     if (url.pathname === '/__health') return send(res, 200, { ok: true });
+    if (req.method === 'POST' && url.pathname === '/email') {
+      if (req.headers.authorization !== 'Bearer test-email-key') return send(res, 401, {});
+      const { to, text } = JSON.parse(await readBody(req));
+      const code = text?.match(/\b\d{8}\b/)?.[0];
+      if (!Array.isArray(to) || to.length !== 1 || !code) return send(res, 400, {});
+      inboxes.set(to[0], code);
+      return send(res, 200, { id: 'test-email' });
+    }
+    if (req.method === 'GET' && url.pathname === '/__email') {
+      const address = url.searchParams.get('to');
+      const code = inboxes.get(address);
+      inboxes.delete(address);
+      return code ? send(res, 200, { code }) : send(res, 404, {});
+    }
     if (req.method === 'POST' && url.pathname === '/__identity') {
       session.identity = JSON.parse((await readBody(req)) || '{}');
       return send(res, 200, { ok: true });

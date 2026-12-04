@@ -35,6 +35,7 @@ model Store {
   contactSubmissions ContactSubmission[]
   newsletterSubscriptions NewsletterSubscription[]
   shopperAccounts ShopperAccount[]
+  shopperEmailCodes ShopperEmailCode[]
   carts           Cart[]
   orders          Order[]
   discountCodes   DiscountCode[]
@@ -135,6 +136,22 @@ model ShopperSession {
   createdAt DateTime       @default(now())
 
   @@index([expiresAt])
+}
+
+model ShopperEmailCode {
+  browserHash String    @id
+  storeId     String
+  store       Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  email       String
+  codeHash    String
+  sentAt      DateTime
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  attempts    Int       @default(0)
+
+  @@index([email, sentAt])
+  @@index([storeId, sentAt])
+  @@index([sentAt])
 }
 
 // One in-flight Google sign-in; consumed (deleted) when the callback arrives.

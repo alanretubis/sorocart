@@ -3,7 +3,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { ArrowRightOnRectangleIcon, ChevronDownIcon, ClipboardDocumentListIcon, ShoppingCartIcon } from '@heroicons/react/24/outline';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { GoogleSignInButton } from '@/components/storefront/GoogleSignInButton';
+import { ShopperSignInOptions } from '@/components/storefront/ShopperSignInOptions';
 import { cn } from '@/lib/utils';
 import { useShopper } from '@/hooks/useShopper';
 import { useCart } from '@/hooks/useCart';
@@ -20,7 +20,7 @@ const DOT = 'h-2 w-2 shrink-0 rounded-full bg-red-600';
 // in, My orders, Sign out) and Cart; from lg My orders is also a button of its own. Signed out: Sign in with Google
 // and Cart. One compact row at every width.
 export function ShopperHeaderControls({ publicKey }: { publicKey: string }) {
-  const { status, account, error, errorAction, isSigningIn, isSigningOut, signIn, signOut } = useShopper(publicKey);
+  const { status, account, emailSignInEnabled, error, errorAction, isSigningIn, isSigningOut, signIn, signOut } = useShopper(publicKey);
   const cart = useCart();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -97,7 +97,7 @@ export function ShopperHeaderControls({ publicKey }: { publicKey: string }) {
           )}
         </>
       ) : (
-        <GoogleSignInButton compact busy={isSigningIn} onClick={() => { void signIn(); }} className="h-12 px-2.5 md:h-9 lg:px-3" />
+        <ShopperSignInOptions publicKey={publicKey} emailEnabled={emailSignInEnabled} compact busy={isSigningIn} onGoogleSignIn={() => { void signIn(); }} className="h-12 px-2.5 md:h-9 lg:px-3" />
       )}
       {cart && (
         <a href={`/store/${publicKey}/cart`} className={CONTROL}>

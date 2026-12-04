@@ -184,7 +184,7 @@ test('the checkout page explains why to sign in and offers the same button', asy
   const { page, api, publicKey } = owner;
   await publishStore(api);
   await page.goto(`/store/${publicKey}/checkout`);
-  await expect(page.getByText('We use your Google account so your cart follows you to any device.')).toBeVisible();
+  await expect(page.getByText('Sign in to keep your cart across devices.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Sign in with Google' })).toHaveCount(2); // the page's header control and the checkout prompt
 });
 

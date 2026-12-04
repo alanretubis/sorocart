@@ -26,7 +26,7 @@ export default function DiscountsPage() {
   }, [darkMode]);
 
   const storageReady = useAuthHydrated();
-  const { connectFreighter, handleDisconnect, isLoading, error, sessionReady, needsVerification } = useStellarWallet(storageReady);
+  const { connectFreighter, connectWallet, wallets, verifyWallet, handleDisconnect, isLoading, error, sessionReady, needsVerification } = useStellarWallet(storageReady);
   const hydrated = storageReady && sessionReady;
   // Product currencies feed the currency choices; XLM and USDC are offered while they load.
   const { products } = useProducts(hydrated && isConnected ? publicKey : null);
@@ -35,7 +35,9 @@ export default function DiscountsPage() {
     publicKey,
     isLoading,
     error,
-    onConnect: () => { void connectFreighter(); },
+    onConnect: connectFreighter,
+    choices: wallets?.map((name) => ({ name, select: () => { void connectWallet(name); } })),
+    onVerify: verifyWallet,
     onDisconnect: () => { void handleDisconnect(); },
     needsVerification,
   };

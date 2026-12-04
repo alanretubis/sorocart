@@ -5,6 +5,7 @@ export interface ShopperAccount { name: string | null; email: string }
 export interface UseShopperResult {
   status: 'loading' | 'signedOut' | 'signedIn';
   account: ShopperAccount | null;
+  emailSignInEnabled?: boolean;
   error: string | null;
   // True from pressing Sign in until sign-in fails to start; on success the page is leaving, so it stays true.
   isSigningIn: boolean;
@@ -31,6 +32,7 @@ const announceEnd = (detail: SessionEnded) => window.dispatchEvent(new CustomEve
 export function useShopper(publicKey: string): UseShopperResult {
   const [status, setStatus] = useState<UseShopperResult['status']>('loading');
   const [account, setAccount] = useState<ShopperAccount | null>(null);
+  const [emailSignInEnabled, setEmailSignInEnabled] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
@@ -61,6 +63,7 @@ export function useShopper(publicKey: string): UseShopperResult {
       const data = await res.json();
       if (!res.ok) return 'unknown' as const;
       if (version !== sessionVersion.current) return 'signedOut' as const;
+      setEmailSignInEnabled(data?.emailSignInEnabled === true);
       if (data?.account) return 'signedIn' as const;
       if (data?.account !== null) return 'unknown' as const;
       announceEnd({ publicKey, expired: true });
@@ -86,6 +89,7 @@ export function useShopper(publicKey: string): UseShopperResult {
         const res = await fetch(`/api/shopper/session?store=${encodeURIComponent(publicKey)}`);
         const data = await res.json();
         if (cancelled || version !== sessionVersion.current) return;
+        setEmailSignInEnabled(res.ok && data?.emailSignInEnabled === true);
         const currentAccount = res.ok ? data?.account ?? null : null;
         statusRef.current = currentAccount ? 'signedIn' : 'signedOut';
         setAccount(currentAccount);
@@ -142,5 +146,5 @@ export function useShopper(publicKey: string): UseShopperResult {
     }
   }, [publicKey]);
 
-  return { status, account, expired, recheck, error, errorAction, isSigningIn, isSigningOut, signIn, signOut };
+  return { status, account, emailSignInEnabled, expired, recheck, error, errorAction, isSigningIn, isSigningOut, signIn, signOut };
 }

@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { useShopper } from '@/hooks/useShopper';
 import { shopperCard } from '@/components/storefront/CartPanel';
 import { PaymentPanel } from '@/components/storefront/PaymentPanel';
-import { GoogleSignInButton } from '@/components/storefront/GoogleSignInButton';
+import { ShopperSignInOptions } from '@/components/storefront/ShopperSignInOptions';
 import { OrderProgress } from '@/components/storefront/OrderProgress';
 import { OrderIssuePanel } from '@/components/storefront/OrderIssuePanel';
 import { LocationMap } from '@/components/map/LocationMap';
@@ -54,7 +54,7 @@ export function OrderConfirmation({ publicKey, number }: { publicKey: string; nu
         {shopper.expired
           ? <p role="alert" className="mt-3">Your session ended. Sign in again to see your order. If you already sent a payment, don&apos;t send it again.</p>
           : <p className="mt-3">Sign in to see your order.</p>}
-        <GoogleSignInButton busy={shopper.isSigningIn} onClick={() => { void shopper.signIn(); }} className="mt-4 w-full sm:w-auto" />
+        <ShopperSignInOptions publicKey={publicKey} emailEnabled={shopper.emailSignInEnabled} busy={shopper.isSigningIn} onGoogleSignIn={() => { void shopper.signIn(); }} className="mt-4 w-full sm:w-auto" />
       </section>
     );
   }

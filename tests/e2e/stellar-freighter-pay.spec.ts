@@ -1,12 +1,12 @@
 import AxeBuilder from '@axe-core/playwright';
-import { Keypair } from '@stellar/stellar-sdk';
+import { Keypair, Networks } from '@stellar/stellar-sdk';
 import { expect, test } from './fixtures';
 import { fakeHorizon } from './helpers/fakeHorizon';
 import { TEST_USDC_ISSUER } from './helpers/test-stellar';
 import { formatViolations, WCAG_TAGS } from './helpers/axe';
 import { noHorizontalOverflow, setColorScheme } from './helpers/layout';
 import { DEFAULT_CONTACT, newIdentity, newShopperContext, placeShopperOrderKeepingSession, publishShop, signInShopper } from './helpers/shopper';
-import { installWallet, type WalletOptions } from './helpers/wallet';
+import { installHana, installWallet, installXBull, type WalletOptions } from './helpers/wallet';
 import type { APIRequestContext, Page } from '@playwright/test';
 import type { PlacedOrder } from './helpers/shopper';
 
@@ -16,6 +16,10 @@ const XLM_MUG = { name: 'Mug', priceAmount: 2.5, inventory: 20 }; // 2 mugs = 5.
 const USDC_HAT = { name: 'Hat', priceAmount: 4, priceAssetCode: 'USDC', inventory: 20 }; // 1 hat = 4.00 USDC
 const card = (page: Page) => page.getByRole('region', { name: /^(Pay with Stellar|Payment and refunds)$/ });
 const payButton = (page: Page) => card(page).getByRole('button', { name: 'Pay with Varial' });
+async function payFromChooser(page: Page, name: 'Hana' | 'xBull') {
+  await card(page).getByRole('button', { name: 'Pay with wallet' }).click();
+  await page.getByRole('dialog', { name: 'Pay with a Stellar wallet' }).getByRole('button', { name: `Pay with ${name}` }).click();
+}
 
 type View = { paymentStatus: string; memo: string; txHash: string | null };
 async function view(placed: PlacedOrder, publicKey: string): Promise<View> {
@@ -66,6 +70,59 @@ test('USDC: pays in the configured USDC when both sides trust the issuer', async
   try {
     await openWithWallet(placed, publicKey, request, { account: { exists: true, usdcIssuer: TEST_USDC_ISSUER } });
     await payButton(placed.page).click();
+    await expect(card(placed.page).getByText('Payment received. Thank you!')).toBeVisible({ timeout: 15_000 });
+    expect((await view(placed, publicKey)).paymentStatus).toBe('PAID');
+  } finally { await placed.close(); }
+});
+
+test('Hana pays on Testnet and rejects an envelope signed for another network', async ({ owner, browser, baseURL, request }, testInfo) => {
+  test.setTimeout(90_000);
+  const { api, publicKey } = owner;
+  const [mug] = await publishShop(api, [XLM_MUG]);
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 2);
+  try {
+    const shopper = Keypair.random();
+    await fakeHorizon.setAccount(request, shopper.publicKey(), { exists: true });
+    const wallet = await installHana(placed.page, shopper);
+    wallet.signOn(Networks.PUBLIC);
+    await placed.page.goto(`/store/${publicKey}/order/${placed.number}`);
+    await payFromChooser(placed.page, 'Hana');
+    await expect(card(placed.page).getByRole('alert')).toContainText('Nothing was sent');
+    expect(await paymentsTo(request, publicKey)).toEqual([]);
+    wallet.signOn(Networks.TESTNET);
+    await payFromChooser(placed.page, 'Hana');
+    await expect(card(placed.page).getByText('Payment received. Thank you!')).toBeVisible({ timeout: 15_000 });
+    const [recorded] = await paymentsTo(request, publicKey);
+    expect(recorded.amount).toBe('5.0000000');
+    expect((await view(placed, publicKey)).txHash).toBe(recorded.transaction_hash);
+  } finally { await placed.close(); }
+});
+
+test('xBull can retry after cancellation, another signer, or a signature for another network', async ({ owner, browser, baseURL, request }, testInfo) => {
+  test.setTimeout(90_000);
+  const { api, publicKey } = owner;
+  const [mug] = await publishShop(api, [XLM_MUG]);
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 2);
+  try {
+    const shopper = Keypair.random();
+    await fakeHorizon.setAccount(request, shopper.publicKey(), { exists: true });
+    const wallet = await installXBull(placed.page, shopper);
+    await placed.page.goto(`/store/${publicKey}/order/${placed.number}`);
+    const alert = card(placed.page).getByRole('alert');
+    wallet.rejectSign(true);
+    await payFromChooser(placed.page, 'xBull');
+    await expect(alert).toContainText('You cancelled the payment in xBull');
+    wallet.rejectSign(false);
+    wallet.signWith(Keypair.random());
+    await payFromChooser(placed.page, 'xBull');
+    await expect(alert).toContainText('Nothing was sent');
+    wallet.signWith(shopper);
+    wallet.signOn(Networks.PUBLIC);
+    await payFromChooser(placed.page, 'xBull');
+    await expect(alert).toContainText('Nothing was sent');
+    expect(await paymentsTo(request, publicKey)).toEqual([]);
+    wallet.signOn(Networks.TESTNET);
+    await payFromChooser(placed.page, 'xBull');
     await expect(card(placed.page).getByText('Payment received. Thank you!')).toBeVisible({ timeout: 15_000 });
     expect((await view(placed, publicKey)).paymentStatus).toBe('PAID');
   } finally { await placed.close(); }

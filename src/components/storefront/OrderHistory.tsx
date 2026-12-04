@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { GoogleSignInButton } from '@/components/storefront/GoogleSignInButton';
+import { ShopperSignInOptions } from '@/components/storefront/ShopperSignInOptions';
 import { shopperCard } from '@/components/storefront/CartPanel';
 import { useShopper } from '@/hooks/useShopper';
 import { cn } from '@/lib/utils';
@@ -74,7 +74,7 @@ export function OrderHistory({ publicKey }: { publicKey: string }) {
         {shopper.expired
           ? <p role="alert" className="mt-3">Your session ended. Sign in again to see your orders.</p>
           : <p className="mt-3">Sign in to see your orders.</p>}
-        <GoogleSignInButton busy={shopper.isSigningIn} onClick={() => { void shopper.signIn(); }} className="mt-4 w-full sm:w-auto" />
+        <ShopperSignInOptions publicKey={publicKey} emailEnabled={shopper.emailSignInEnabled} busy={shopper.isSigningIn} onGoogleSignIn={() => { void shopper.signIn(); }} className="mt-4 w-full sm:w-auto" />
       </section>
     );
   }
