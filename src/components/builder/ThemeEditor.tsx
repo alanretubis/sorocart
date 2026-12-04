@@ -73,15 +73,12 @@ export const ThemeEditor = ({ theme, onChange }: Props) => {
             <SelectTrigger id="theme-fontFamily" className="bg-slate-50 text-slate-800">
               <SelectValue />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent className="data-[state=closed]:!animate-none">
               {FONTS.map((font) => (
                 <SelectItem key={font} value={font}>{font}</SelectItem>
               ))}
             </SelectContent>
           </Select>
-          <Button type="button" onClick={() => onChange(theme)} className="mt-4 w-full">
-            Save Theme
-          </Button>
         </div>
       </div>
     </Card>

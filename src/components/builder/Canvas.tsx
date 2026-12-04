@@ -1,7 +1,7 @@
 'use client';
 
 import { fontStack } from '@/lib/themePresets';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Announcements,
@@ -23,12 +23,15 @@ import { CSS } from '@dnd-kit/utilities';
 import { Bars3Icon } from '@heroicons/react/24/outline';
 import { BlockSpan, StoreComponent, ComponentType, StorePage, StoreTheme } from '@/types/store';
 import { ProductDTO } from '@/types/product';
-import { blockClasses, layoutOf, rowEnd, withLayout } from '@/lib/blockLayout';
-import { createComponent, MAX_BLOCKS } from '@/lib/storeContent';
+import { blockClasses, blockMinHeightClass, layoutOf, rowEnd, withLayout } from '@/lib/blockLayout';
+import { createComponent, MAX_BLOCKS, newDraftId } from '@/lib/storeContent';
 import { ComponentRenderer } from './ComponentRenderer';
 import { ComponentPalette, isPaletteDrag, PALETTE_ITEMS } from './ComponentPalette';
 import { BlockSettings } from './BlockSettings';
 import { ResizeHandle } from './ResizeHandle';
+import { ReorderActions } from './ReorderActions';
+import { Button } from '@/components/ui/button';
+import { Trash2 } from 'lucide-react';
 import { HandleProps, KEYBOARD_REORDER_INSTRUCTIONS, useKeyboardReorder } from '@/hooks/useKeyboardReorder';
 
 const BLOCK_NAMES: Record<ComponentType, string> = {
@@ -149,12 +152,16 @@ interface SortableItemProps extends PreviewProps {
   lifted: boolean;
   handleProps: HandleProps;
   isOpen: boolean;
+  onSelect: (id: string) => void;
   onToggle: (id: string) => void;
   onResize: (component: StoreComponent, span: BlockSpan) => void;
   onRemove: (id: string) => void;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+  onMove: (direction: -1 | 1) => void;
 }
 
-const SortableItem = ({ id, name, lifted, handleProps, isOpen, onToggle, onResize, onRemove, ...preview }: SortableItemProps) => {
+const SortableItem = ({ id, name, lifted, handleProps, isOpen, onSelect, onToggle, onResize, onRemove, canMoveUp, canMoveDown, onMove, ...preview }: SortableItemProps) => {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver, active } = useSortable({ id });
   // A palette item over this block will be inserted before it.
   const insertBefore = isOver && active !== null && isPaletteDrag(active.data.current);
@@ -164,6 +171,7 @@ const SortableItem = ({ id, name, lifted, handleProps, isOpen, onToggle, onResiz
     transition,
   };
   const { component } = preview;
+  const layout = layoutOf(component);
 
   // Drag listeners/attributes and the keyboard reorder keys live ONLY on the
   // handle button below, not on the whole item, so pointer and Space/Enter key
@@ -176,17 +184,17 @@ const SortableItem = ({ id, name, lifted, handleProps, isOpen, onToggle, onResiz
       data-block-cell=""
       data-lifted={lifted ? '' : undefined}
       data-selected={isOpen ? '' : undefined}
-      className={`relative ${blockClasses(layoutOf(component))} ${isDragging ? 'opacity-50' : ''} ${
+      className={`group relative ${blockClasses({ ...layout, minHeight: 'auto' })} ${isDragging ? 'opacity-50' : ''} ${
         lifted ? 'z-10 rounded-lg ring-2 ring-blue-400 shadow-lg' : isOpen ? 'rounded-lg ring-2 ring-blue-500' : ''
       }`.trim()}
     >
       {insertBefore && <div data-insert-marker="" className="absolute -left-2 top-0 bottom-0 w-1 rounded bg-blue-500" />}
-      <div className="flex items-start gap-2 flex-1">
+      <div className={`flex flex-wrap items-center gap-1 rounded-t-md px-1 py-1 text-slate-900 ${isOpen ? 'bg-blue-100' : 'bg-slate-100'}`}>
         <button
           type="button"
           ref={handleProps.ref}
           aria-label={`Drag to reorder ${name}`}
-          className={`mt-4 p-1 text-slate-400 hover:text-slate-600 cursor-grab active:cursor-grabbing touch-none select-none rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+          className={`grid size-8 shrink-0 place-items-center rounded text-slate-600 hover:bg-slate-200 hover:text-slate-900 cursor-grab active:cursor-grabbing touch-none select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
             lifted ? 'bg-blue-50 text-blue-600 ring-2 ring-blue-400' : ''
           }`.trim()}
           {...attributes}
@@ -196,26 +204,30 @@ const SortableItem = ({ id, name, lifted, handleProps, isOpen, onToggle, onResiz
         >
           <Bars3Icon className="h-5 w-5" />
         </button>
-        <BlockPreview {...preview} />
         <button
           type="button"
           aria-expanded={isOpen}
           aria-label={`Edit ${name}`}
-          className="mt-4 px-2 py-1 text-xs font-medium text-blue-600 hover:text-blue-700 border border-blue-200 rounded"
+          className="min-h-8 rounded px-2 text-xs font-semibold text-slate-800 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
           onClick={() => onToggle(id)}
         >
           Edit
         </button>
-        <button
-          type="button"
-          aria-label="Remove component"
-          className="text-red-400 hover:text-red-600 text-sm ml-2"
-          onClick={() => onRemove(id)}
-        >
-          ×
-        </button>
+        {isOpen && (
+          <>
+            <ReorderActions name={name} canMoveUp={canMoveUp} canMoveDown={canMoveDown} onMove={onMove} />
+            <Button type="button" variant="outline" size="icon" className="size-12 text-red-700 md:size-8" aria-label={`Remove ${name}`} onClick={() => onRemove(id)}>
+              <Trash2 aria-hidden="true" />
+            </Button>
+          </>
+        )}
       </div>
-      <ResizeHandle span={layoutOf(component).span} label={name} onResize={(span) => onResize(component, span)} />
+      <div className={`flex flex-1 flex-col ${blockMinHeightClass(layout.minHeight)}`} onClick={(event) => {
+        if (event.target instanceof Element && !event.target.closest('a,button,input,textarea,select,[role="button"]')) onSelect(id);
+      }}>
+        <BlockPreview {...preview} />
+      </div>
+      <ResizeHandle span={layout.span} label={name} onResize={(span) => onResize(component, span)} />
     </div>
   );
 };
@@ -228,6 +240,8 @@ const SortableItem = ({ id, name, lifted, handleProps, isOpen, onToggle, onResiz
 export type SelectReason = 'edit' | 'add' | 'clear';
 
 interface CanvasProps {
+  heading?: string;
+  headingRef?: React.RefObject<HTMLHeadingElement>;
   publicKey: string;
   components: StoreComponent[];
   onChange: (components: StoreComponent[]) => void;
@@ -241,14 +255,14 @@ interface CanvasProps {
   // nothing renders until the element exists (null). It stays inside the canvas'
   // drag context, so its items can still be dropped among the blocks.
   paletteSlot?: HTMLElement | null;
+  outlineSlot?: HTMLElement | null;
+  inspectorSlot?: HTMLElement | null;
   // Which block is selected (its settings are open). Given, the owner controls
   // it and hears changes through onSelect; left out, the canvas keeps its own.
   selectedId?: string | null;
   // Why the selection changed: Edit button, a block added from the library, or
   // cleared (Close, Escape, removal).
   onSelect?: (id: string | null, reason: SelectReason) => void;
-  // True while a floating pane covers the left of the canvas: inline settings then start to its right, so their controls stay reachable.
-  insetPanelLeft?: boolean;
 }
 
 export const Canvas = ({
@@ -260,10 +274,13 @@ export const Canvas = ({
   isLoading,
   products,
   productsLoading,
+  heading = 'Page canvas',
+  headingRef,
   paletteSlot,
+  outlineSlot,
+  inspectorSlot,
   selectedId,
   onSelect,
-  insetPanelLeft = false,
 }: CanvasProps) => {
   // Only one block's settings are open at a time. The block keeps its key, so
   // editing never remounts it and typing keeps focus and cursor position.
@@ -282,20 +299,43 @@ export const Canvas = ({
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
   const atLimit = components.length >= MAX_BLOCKS;
+  const [removed, setRemoved] = useState<{ block: StoreComponent; index: number; name: string } | null>(null);
+  const [moveMessage, setMoveMessage] = useState('');
+  const undoButton = useRef<HTMLButtonElement>(null);
+  const internalHeading = useRef<HTMLHeadingElement>(null);
+  const canvasHeading = headingRef ?? internalHeading;
+  const settingsHeading = useRef<HTMLHeadingElement>(null);
+  const [focusSettingsFor, setFocusSettingsFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (removed) undoButton.current?.focus();
+  }, [removed]);
+  useEffect(() => {
+    if (!focusSettingsFor || focusSettingsFor !== openId || !settingsHeading.current) return;
+    settingsHeading.current.focus();
+    setFocusSettingsFor(null);
+  }, [focusSettingsFor, openId, components, inspectorSlot]);
 
   // Add and a palette drop share this path. A new block's position is the index
   // it lands at, as Add has always done; the array order is what is saved.
   const insertAt = (type: ComponentType, index: number) => {
     if (atLimit) return;
-    const newComponent = createComponent(type, crypto.randomUUID(), index);
+    const newComponent = createComponent(type, newDraftId(), index);
     const updated = [...components.slice(0, index), newComponent, ...components.slice(index)];
     setOpenId(newComponent.id, 'add');
     onChange(updated);
+    return newComponent.id;
   };
 
-  const handleAdd = (type: ComponentType) => insertAt(type, components.length);
+  const handleAdd = (type: ComponentType) => {
+    const added = insertAt(type, components.length);
+    if (added) setFocusSettingsFor(added);
+  };
 
   const handleRemove = (id: string) => {
+    const index = components.findIndex((component) => component.id === id);
+    if (index === -1) return;
+    const block = components[index];
+    setRemoved({ block, index, name: nameOf(block) });
     const updated = components.filter((c) => c.id !== id);
     if (openId === id) setOpenId(null, 'clear');
     onChange(updated);
@@ -318,14 +358,45 @@ export const Canvas = ({
     names.set(c.id, components.filter((o) => o.type === c.type).length > 1 ? `${base} ${n}` : base);
   }
   const nameOf = (c: StoreComponent) => names.get(c.id) ?? `${BLOCK_NAMES[c.type]} block`;
+  const outlineLabel = (component: StoreComponent) => {
+    const { props } = component;
+    const title = 'title' in props ? props.title : 'heading' in props ? props.heading : '';
+    return typeof title === 'string' && title.trim() ? `${nameOf(component)} — ${title.trim().slice(0, 80)}` : nameOf(component);
+  };
 
   const keyboard = useKeyboardReorder({ items: components, onReorder: onChange, label: nameOf });
+  const move = (component: StoreComponent, direction: -1 | 1) => {
+    const from = components.findIndex((item) => item.id === component.id);
+    const to = from + direction;
+    if (from < 0 || to < 0 || to >= components.length) return;
+    keyboard.cancel();
+    onChange(arrayMove(components, from, to));
+    setMoveMessage(`${nameOf(component)} moved to position ${to + 1} of ${components.length}.`);
+  };
   // The order on screen: a block lifted by keyboard is shown where it is moving.
   const shown = keyboard.shown;
 
   const openIndex = shown.findIndex((c) => c.id === openId);
   const open = openIndex === -1 ? undefined : shown[openIndex];
   const panelAfter = openIndex === -1 ? -1 : rowEnd(shown.map((c) => layoutOf(c).span), openIndex);
+  const selectFromOutline = (id: string) => {
+    setOpenId(id, 'edit');
+    setFocusSettingsFor(id);
+  };
+  const blockPanel = open ? (
+    <div data-block-panel="" className={inspectorSlot === undefined ? 'col-span-12 sm:pl-9' : 'min-w-0'}>
+      <div className="flex items-start justify-between gap-2 rounded-md bg-white px-2 py-1 text-slate-900">
+        <h3 ref={settingsHeading} tabIndex={-1} className="min-w-0 break-words text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500">
+          {outlineLabel(open)}
+        </h3>
+        <Button type="button" size="sm" variant="ghost" aria-label="Close block settings" onClick={() => {
+          canvasHeading.current?.focus();
+          setOpenId(null, 'clear');
+        }}>Close</Button>
+      </div>
+      <BlockSettings component={open} pages={pages} products={products} onChange={handleUpdate} />
+    </div>
+  ) : null;
 
   const handleToggle = (id: string) => {
     if (openId === id) {
@@ -408,12 +479,40 @@ export const Canvas = ({
 
   return (
     <div 
-      className="w-full p-8 shadow-xl rounded-xl border border-slate-200 transition-colors duration-300"
+      className="w-full rounded-xl border border-slate-200 p-2 shadow-sm transition-colors duration-300 sm:p-4"
       style={{ backgroundColor: theme.backgroundColor, color: theme.textColor }}
     >
-      <div className="flex justify-between items-center mb-6">
-        <h2 className="text-2xl font-bold" style={{ color: theme.textColor }}>Store Preview</h2>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <h2 ref={canvasHeading} tabIndex={-1} className="scroll-mt-24 break-words rounded-md bg-white px-2 py-1 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">{heading}</h2>
       </div>
+      {outlineSlot && createPortal(
+        components.length === 0
+          ? <p className="p-3 text-sm text-slate-600">Add a block from the library to get started.</p>
+          : <ol aria-label="Page blocks" className="space-y-1 p-2">
+            {components.map((component, index) => (
+              <li key={component.id}>
+                <button type="button" aria-current={component.id === openId ? 'true' : undefined}
+                  className="w-full break-words rounded-md px-2 py-2 text-left text-sm text-slate-800 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 aria-[current=true]:bg-blue-100 aria-[current=true]:font-semibold"
+                  onClick={() => selectFromOutline(component.id)}>
+                  {`${index + 1}. ${outlineLabel(component)}`}
+                </button>
+              </li>
+            ))}
+          </ol>,
+        outlineSlot,
+      )}
+      {inspectorSlot && createPortal(blockPanel, inspectorSlot)}
+      {removed && (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-md bg-white p-2 text-slate-900">
+          <p role="status">{`Removed ${removed.name}.`}</p>
+          <Button ref={undoButton} type="button" variant="outline" disabled={atLimit} onClick={() => {
+            onChange([...components.slice(0, removed.index), removed.block, ...components.slice(removed.index)]);
+            setMoveMessage(`Restored ${removed.name}.`);
+            canvasHeading.current?.focus();
+            setRemoved(null);
+          }}>Undo removal</Button>
+        </div>
+      )}
       {/* The palette shares the blocks' drag context so its items can be
           dropped among them; each has its own grip, apart from the blocks'. */}
       <DndContext
@@ -454,18 +553,20 @@ export const Canvas = ({
                   handleProps={keyboard.handleProps(comp)}
                   isOpen={openId === comp.id}
                   onToggle={handleToggle}
+                  onSelect={(id) => setOpenId(id, 'edit')}
                   onResize={handleResize}
                   onRemove={handleRemove}
+                  canMoveUp={index > 0}
+                  canMoveDown={index < shown.length - 1}
+                  onMove={(direction) => move(comp, direction)}
                 />,
                 // The settings panel is its own full-width grid row after the last
                 // block of the open block's row, so it never splits a shared row and
                 // narrow blocks still get a roomy editor. It is not a sortable cell,
                 // so it can never be dragged.
-                open && index === panelAfter ? (
-                  <div key={`settings-${open.id}`} data-block-panel="" className={`col-span-12 ${insetPanelLeft ? 'pl-[19rem]' : 'pl-9'}`}>
-                    <BlockSettings component={open} pages={pages} products={products} onChange={handleUpdate} />
-                  </div>
-                ) : null,
+                inspectorSlot === undefined && open && index === panelAfter
+                  ? <React.Fragment key={`settings-${open.id}`}>{blockPanel}</React.Fragment>
+                  : null,
               ])}
             </div>
           </SortableContext>
@@ -499,6 +600,7 @@ export const Canvas = ({
       <div aria-live="assertive" aria-atomic="true" className="sr-only">
         {keyboard.message}
       </div>
+      <div role="status" className="sr-only">{moveMessage}</div>
     </div>
   );
 };

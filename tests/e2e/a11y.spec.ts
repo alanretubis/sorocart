@@ -1,3 +1,4 @@
+import { openBuilderStoreMenu } from './helpers/builder';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { canvasCell, clickEdit, hero, isDesktop, openBuilder, ordered, textBlock } from './helpers/blocks';
@@ -197,6 +198,7 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
       await page.emulateMedia({ colorScheme: scheme });
       await openBuilder(page, 5);
       await page.evaluate((s) => document.documentElement.classList.toggle('dark', s === 'dark'), scheme);
+      await openBuilderStoreMenu(page);
       await page.getByRole('button', { name: 'Start from template' }).click();
       const dialog = page.getByRole('alertdialog', { name: 'Replace your current store?' });
       await expect(dialog).toBeVisible();

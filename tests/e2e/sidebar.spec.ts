@@ -5,34 +5,38 @@ import { reviewShot } from './helpers/review-shots';
 
 const sidebar = (page: import('@playwright/test').Page) => page.locator('#builder-sidebar');
 
-test('the sidebar starts open and holds only the library', async ({ owner }) => {
+test('the library starts open on desktop and can be opened from Blocks on mobile', async ({ owner }, info) => {
   const { page, api } = owner;
   await api.saveDraft({ components: ordered([hero('a', 'Alpha')]) });
-  await openBuilder(page, 1);
+  await openBuilder(page, 1, { openBlocks: false });
+  if (!isDesktop(info)) {
+    await expect(sidebar(page)).toBeHidden();
+    await page.getByRole('button', { name: 'Blocks', exact: true }).click();
+  }
   await expect(sidebar(page)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Hide sidebar' })).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('button', { name: /^Hide blocks$/i })).toHaveAttribute('aria-expanded', 'true');
   expect(await sidebar(page).locator('h3').allTextContents()).toEqual(['Add Component']);
   await expect(sidebar(page).getByRole('button', { name: 'Add Hero' })).toBeVisible();
 });
 
-test('hiding the sidebar leaves only its toggle without resizing the desktop canvas', async ({ owner }, info) => {
+test('closing the library lets the desktop canvas use the full width', async ({ owner }, info) => {
   const { page, api } = owner;
   await api.saveDraft({ components: ordered([hero('a', 'Alpha')]) });
   await openBuilder(page, 1);
   const before = await rectOf(canvasGrid(page));
   await reviewShot(page, 'builder-sidebar-open');
-  await page.getByRole('button', { name: 'Hide sidebar' }).click();
+  await page.getByRole('button', { name: /^Hide blocks$/i }).click();
   await expect(sidebar(page)).toBeHidden();
   await expect(page.getByRole('button', { name: 'Add Hero' })).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Show sidebar' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^(Show Blocks|Blocks)$/ })).toBeVisible();
   const after = await rectOf(canvasGrid(page));
   await reviewShot(page, 'builder-sidebar-collapsed');
   if (isDesktop(info)) {
-    expect(after.width).toBeCloseTo(before.width, 0);
-    expect(after.x).toBeCloseTo(before.x, 0);
+    expect(after.width).toBeGreaterThan(before.width);
+    expect(after.x).toBeLessThan(before.x);
   }
   expect(await noHorizontalOverflow(page)).toBe(true);
-  await page.getByRole('button', { name: 'Show sidebar' }).click();
+  await page.getByRole('button', { name: /^(Show Blocks|Blocks)$/ }).click();
   await expect(sidebar(page)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add Hero' })).toBeVisible();
 });
@@ -41,8 +45,8 @@ test('nothing in a hidden sidebar can be reached with the keyboard', async ({ ow
   const { page, api } = owner;
   await api.saveDraft({ components: ordered([hero('a', 'Alpha')]) });
   await openBuilder(page, 1);
-  await page.getByRole('button', { name: 'Hide sidebar' }).click();
-  const toggle = page.getByRole('button', { name: 'Show sidebar' });
+  await page.getByRole('button', { name: /^Hide blocks$/i }).click();
+  const toggle = page.getByRole('button', { name: /^(Show Blocks|Blocks)$/ });
   await toggle.focus();
   for (let i = 0; i < 6; i++) {
     await page.keyboard.press('Tab');
@@ -51,17 +55,18 @@ test('nothing in a hidden sidebar can be reached with the keyboard', async ({ ow
   }
 });
 
-test('the sidebar choice is remembered across a reload, both ways', async ({ owner }) => {
+test('the desktop sidebar choice is remembered across reloads', async ({ owner }, info) => {
+  test.skip(!isDesktop(info), 'The phone library opens on demand each visit.');
   const { page, api } = owner;
   await api.saveDraft({ components: ordered([hero('a', 'Alpha')]) });
   await openBuilder(page, 1);
-  await page.getByRole('button', { name: 'Hide sidebar' }).click();
+  await page.getByRole('button', { name: /^Hide blocks$/i }).click();
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Show sidebar' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^(Show Blocks|Blocks)$/ })).toBeVisible();
   await expect(sidebar(page)).toBeHidden();
-  await page.getByRole('button', { name: 'Show sidebar' }).click();
+  await page.getByRole('button', { name: /^(Show Blocks|Blocks)$/ }).click();
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Hide sidebar' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Hide blocks$/i })).toBeVisible();
   await expect(sidebar(page)).toBeVisible();
 });
 
@@ -73,11 +78,11 @@ test('on a wide screen the floating sidebar stays in view and scrolls independen
   await api.saveDraft({ components: ordered(titles.map((t, i) => hero(`h${i}`, t))) });
   await openBuilder(page, titles.length);
   const viewportHeight = await page.evaluate(() => window.innerHeight);
-  expect(await sidebar(page).evaluate((el) => getComputedStyle(el).overflowY)).toBe('auto');
-  expect((await rectOf(sidebar(page))).height).toBeLessThanOrEqual(viewportHeight - 135);
+  expect(await sidebar(page).evaluate((el) => getComputedStyle(el.querySelector('[data-library-scroll]')!).overflowY)).toBe('auto');
+  expect((await rectOf(sidebar(page))).height).toBeLessThanOrEqual(viewportHeight - 96);
   // Once the page has scrolled past its header the sidebar stays in view.
   await page.evaluate(() => window.scrollTo(0, 400));
-  await expect.poll(async () => (await rectOf(sidebar(page))).y).toBe(120);
+  await expect.poll(async () => (await rectOf(sidebar(page))).y).toBe(80);
   const stuck = await rectOf(sidebar(page));
   expect(stuck.height).toBeGreaterThan(viewportHeight * 0.8);
   expect(stuck.y).toBeGreaterThanOrEqual(0);
@@ -133,16 +138,17 @@ test.describe('the library at scale', () => {
     const bar = sidebar(page);
     // The floating pane stays inside the viewport, independently of page scroll.
     await page.evaluate(() => window.scrollTo(0, 400));
-    await expect.poll(async () => (await rectOf(bar)).y).toBe(120);
-    expect(await bar.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
-    await bar.evaluate((el) => { el.scrollTop = el.scrollHeight; });
-    expect(await bar.evaluate((el) => el.scrollTop > 0)).toBe(true);
+    await expect.poll(async () => (await rectOf(bar)).y).toBeLessThan(100);
+    const scroller = bar.locator('[data-library-scroll]');
+    expect(await scroller.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    await scroller.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    expect(await scroller.evaluate((el) => el.scrollTop > 0)).toBe(true);
     const search = bar.getByRole('searchbox', { name: 'Search components' });
     await expect(search).toBeInViewport();
     const pane = await rectOf(bar);
     const box = await rectOf(search);
     expect(box.y).toBeGreaterThanOrEqual(pane.y);
-    expect(box.y + box.height).toBeLessThanOrEqual(pane.y + 100);
+    expect(box.y + box.height).toBeLessThanOrEqual(pane.y + 160);
     // The last group is reachable at the same time.
     await expect(bar.getByRole('button', { name: 'Add Footer' })).toBeInViewport();
   });

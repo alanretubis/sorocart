@@ -1,3 +1,5 @@
+import { openBuilderStoreMenu } from './helpers/builder';
+import { openOrderDetails } from './helpers/owner-orders';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, requireBaseUrl, seedWallet, test, withOwner } from './fixtures';
 import { productInventory } from './helpers/db';
@@ -19,7 +21,11 @@ test('the owner sees orders placed by shoppers, newest first, with contact detai
   await expect(page.getByRole('heading', { level: 1, name: 'Orders' })).toBeVisible();
   await expect(page.getByRole('article')).toHaveCount(2);
   await expect(page.getByRole('article').first()).toHaveAccessibleName('Order #2');
+  await expect(card(page, 2).getByText('Second Buyer')).toHaveCount(0);
+  await openOrderDetails(page, 2);
   await expect(card(page, 2)).toContainText('Second Buyer');
+  await openOrderDetails(page, 1);
+  await expect(card(page, 2).getByText('Second Buyer')).toHaveCount(0);
   await expect(card(page, 1)).toContainText('First Buyer');
   await expect(card(page, 1)).toContainText('2 × Mug — 5.00 XLM');
   await expect(card(page, 1)).toContainText('Total: 5.00 XLM');
@@ -34,6 +40,7 @@ test('Mark fulfilled changes the status, survives a reload and removes the actio
   const [mug] = await publishShop(api, [MUG]);
   await placeShopperOrder(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1);
   await page.goto('/orders');
+  await openOrderDetails(page, 1);
   await page.getByRole('button', { name: 'Mark fulfilled: order #1' }).click();
   await expect(page.getByText('Order #1 fulfilled')).toBeVisible();
   await expect(card(page, 1).getByText('Fulfilled')).toBeVisible();
@@ -50,6 +57,7 @@ test('Cancel asks first, then cancels and returns the stock; keeping the order c
   await placeShopperOrder(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 3);
   expect(await productInventory(mug.id)).toBe(7);
   await page.goto('/orders');
+  await openOrderDetails(page, 1);
   await page.getByRole('button', { name: 'Cancel order #1' }).click();
   const dialog = page.getByRole('alertdialog', { name: 'Cancel order #1?' });
   await expect(dialog).toContainText('The items go back into stock.');
@@ -173,6 +181,7 @@ test('contact details with markup render as text and the list never overflows', 
     name: '<img src=x onerror=alert(1)>', address: `<b>${'Very long street name '.repeat(20)}</b>`.slice(0, 480),
   });
   await page.goto('/orders');
+  await openOrderDetails(page, 1);
   await expect(page.getByText('<img src=x onerror=alert(1)>')).toBeVisible();
   await expect(page.locator('main img, main b')).toHaveCount(0);
   expect(await noHorizontalOverflow(page)).toBe(true);
@@ -200,12 +209,16 @@ test('the builder toolbar shows Orders with the pending count', async ({ owner, 
   await placeShopperOrder(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1);
   await placeShopperOrder(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1);
   await openBuilder(page, 1);
+  await openBuilderStoreMenu(page);
   await expect(page.getByRole('link', { name: 'Orders (2)' })).toHaveAttribute('href', '/orders');
+  await openBuilderStoreMenu(page);
   await page.getByRole('link', { name: 'Orders (2)' }).click();
   await expect(page).toHaveURL(/\/orders$/);
+  await openOrderDetails(page, 1);
   await page.getByRole('button', { name: 'Mark fulfilled: order #1' }).click();
   await expect(card(page, 1).getByText('Fulfilled')).toBeVisible();
   await page.getByRole('link', { name: 'Back to builder' }).click();
+  await openBuilderStoreMenu(page);
   await expect(page.getByRole('link', { name: 'Orders (1)' })).toBeVisible();
 });
 
@@ -239,9 +252,11 @@ test('the orders API is never served from a service-worker cache', async ({ owne
     await seedWallet(context, publicKey);
     const page = await context.newPage();
     await page.goto('/orders');
+    await openOrderDetails(page, 1);
     await expect(page.getByText('9 Secret Cache Lane, Cebu')).toBeVisible();
     await page.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; });
     await page.reload();
+    await openOrderDetails(page, 1);
     await expect(page.getByText('9 Secret Cache Lane, Cebu')).toBeVisible();
     const urls = ['/api/store/orders', '/api/store/orders/', '/api/store/orders//'];
     const online = await page.evaluate(async (list) => Promise.all(list.map(async (u) => { const r = await fetch(u); return [r.status, r.headers.get('cache-control')]; })), urls);
@@ -268,6 +283,7 @@ test('a pinned order: the owner gets a directions link, and the map (and its til
   let tiles = 0;
   page.on('request', (r) => { if (new URL(r.url()).host === 'localhost:3103') tiles++; });
   await page.goto('/orders');
+  await openOrderDetails(page, 1);
   const pinned = card(page, 1);
   await expect(pinned.getByRole('link', { name: 'Open in OpenStreetMap' })).toHaveAttribute('href', 'https://www.openstreetmap.org/?mlat=10.3157&mlon=123.8854#map=17/10.3157/123.8854');
   await expect(card(page, 2).getByRole('button', { name: 'Show map' })).toHaveCount(0);

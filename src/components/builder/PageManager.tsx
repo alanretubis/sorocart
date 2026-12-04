@@ -18,7 +18,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { SortableList } from '@/components/builder/SortableList';
-import { HOME_PAGE_ID, MAX_PAGES, MAX_TITLE, removePage, slugify } from '@/lib/storeContent';
+import { HOME_PAGE_ID, MAX_PAGES, MAX_TITLE, newDraftId, removePage, slugify } from '@/lib/storeContent';
 
 interface Props {
   draft: StoreDraft;
@@ -27,8 +27,8 @@ interface Props {
   onChange: (patch: Partial<StoreDraft>) => void;
 }
 
-const tabClass = (active: boolean) =>
-  active ? 'bg-primary text-primary-foreground border-primary hover:bg-primary/90 hover:text-primary-foreground' : 'text-slate-700';
+const rowClass = 'rounded-lg border border-slate-200 bg-white p-3';
+const pageButtonClass = 'h-auto min-h-9 max-w-full justify-start whitespace-normal px-2 text-left text-slate-800 [overflow-wrap:anywhere] aria-pressed:bg-blue-50 aria-pressed:text-blue-900';
 
 export const PageManager = ({ draft, activePageId, onSelect, onChange }: Props) => {
   const [newTitle, setNewTitle] = useState('');
@@ -45,7 +45,7 @@ export const PageManager = ({ draft, activePageId, onSelect, onChange }: Props) 
     e.preventDefault();
     const title = newTitle.trim();
     if (!title || atLimit) return;
-    const id = crypto.randomUUID();
+    const id = newDraftId();
     const slug = slugify(title, draft.pages.map((p) => p.slug));
     onChange({ pages: [...draft.pages, { id, title, slug, components: [] }] });
     onSelect(id);
@@ -77,77 +77,64 @@ export const PageManager = ({ draft, activePageId, onSelect, onChange }: Props) 
   };
 
   return (
-    <Card className="p-6 h-fit">
+    <Card className="h-fit p-4 sm:p-6">
       <h3 className="font-bold text-slate-800 mb-4">Pages</h3>
-      <div className="flex flex-wrap gap-2 mb-4">
-        <Button
-          type="button"
-          variant="outline"
-          aria-pressed={activePageId === HOME_PAGE_ID}
-          className={tabClass(activePageId === HOME_PAGE_ID)}
-          onClick={() => { onSelect(HOME_PAGE_ID); }}
-        >
-          Home
-        </Button>
-        {/* Home is always first and fixed; only the extra pages reorder. The
-            list's own box is dissolved so its chips wrap in this row. */}
+      <div className="mb-4 space-y-3">
+        <div className={`${rowClass} flex flex-wrap items-center justify-between gap-2`}>
+          <div>
+            <Button type="button" variant="ghost" aria-pressed={activePageId === HOME_PAGE_ID} className={pageButtonClass}
+              onClick={() => onSelect(HOME_PAGE_ID)}>Home</Button>
+            <p className="px-2 text-xs text-slate-600">/</p>
+          </div>
+          <span className="text-xs text-slate-600">Fixed first</span>
+        </div>
         <SortableList
           items={draft.pages}
           onReorder={(pages) => onChange({ pages })}
           label={(p) => p.title}
-          strategy="rect"
-          className="contents"
-          itemClassName="flex items-center"
+          className="space-y-3"
+          itemClassName={rowClass}
           renderItem={(p, handle) => (
             <>
-              {handle}
-              <Button
-                type="button"
-                variant="outline"
-                aria-pressed={activePageId === p.id}
-                className={tabClass(activePageId === p.id)}
-                onClick={() => { onSelect(p.id); }}
-              >
-                {p.title}
-              </Button>
+              <div className="flex items-start gap-2">
+                <div className="shrink-0 pt-1">{handle}</div>
+                <div className="min-w-0 flex-1">
+                  <Button type="button" variant="ghost" aria-pressed={activePageId === p.id} className={pageButtonClass}
+                    onClick={() => onSelect(p.id)}>{p.title}</Button>
+                  <p className="break-all px-2 text-xs text-slate-600">/{p.slug}</p>
+                </div>
+              </div>
+              {activePageId === p.id && (
+                <div className="mt-3 flex flex-col gap-2 border-t pt-3">
+                  <Label className="text-xs font-medium text-slate-600" htmlFor="page-title">Page title</Label>
+                  <Input id="page-title" type="text" value={renameValue} maxLength={MAX_TITLE}
+                    onChange={(e) => handleRename(e.target.value)} onBlur={handleRenameBlur} />
+                  {renameEmpty && <p className="text-xs text-red-600">A page needs a title.</p>}
+                  <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                      <Button type="button" variant="outline" size="sm" className="self-start border-red-200 text-red-600 hover:bg-red-50 hover:text-red-600">
+                        Delete page
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>Delete &quot;{p.title}&quot;?</AlertDialogTitle>
+                        <AlertDialogDescription>Its blocks and any links to it are removed.</AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={handleDelete}>
+                          Confirm delete
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                </div>
+              )}
             </>
           )}
         />
       </div>
-
-      {activePage && (
-        <div className="mb-4 flex flex-col gap-2">
-          <Label className="text-xs font-medium text-slate-600" htmlFor="page-title">Page title</Label>
-          <Input
-            id="page-title"
-            type="text"
-            value={renameValue}
-            maxLength={MAX_TITLE}
-            onChange={(e) => handleRename(e.target.value)}
-            onBlur={handleRenameBlur}
-          />
-          {renameEmpty && <p className="text-xs text-red-500">A page needs a title.</p>}
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button type="button" variant="outline" className="self-start text-red-600 border-red-200 hover:bg-red-50 hover:text-red-600">
-                Delete page
-              </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Delete &quot;{activePage.title}&quot;?</AlertDialogTitle>
-                <AlertDialogDescription>Its blocks and any links to it are removed.</AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={handleDelete}>
-                  Confirm delete
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        </div>
-      )}
 
       <form onSubmit={handleAdd} className="flex flex-col gap-2">
         <Label className="text-xs font-medium text-slate-600" htmlFor="new-page-title">New page title</Label>

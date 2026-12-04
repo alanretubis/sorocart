@@ -1,7 +1,6 @@
 'use client';
 
 import React from 'react';
-import { Button } from '@/components/ui/button';
 import { HOME_PAGE_ID } from '@/lib/storeContent';
 import { StorePage } from '@/types/store';
 
@@ -11,20 +10,12 @@ interface Props {
   onSelect: (id: string) => void;
 }
 
-const chip = (active: boolean) =>
-  active ? 'bg-primary text-primary-foreground border-primary hover:bg-primary/90 hover:text-primary-foreground' : 'text-slate-700';
-
-// Quick switching between Home and the extra pages. Adding, renaming, deleting
-// and reordering pages are in Store settings. Nothing shows until there is a second page.
-export const PageSwitcher = ({ pages, activePageId, onSelect }: Props) => {
-  if (pages.length === 0) return null;
+export function PageSwitcher({ pages, activePageId, onSelect }: Props) {
   return (
-    <nav aria-label="Pages being edited" className="mb-3 flex flex-wrap gap-2">
-      {[{ id: HOME_PAGE_ID, title: 'Home' }, ...pages].map((p) => (
-        <Button key={p.id} type="button" size="sm" variant="outline" aria-pressed={activePageId === p.id} className={chip(activePageId === p.id)} onClick={() => onSelect(p.id)}>
-          {p.title}
-        </Button>
-      ))}
-    </nav>
+    <select aria-label="Editing page" value={activePageId} onChange={(event) => onSelect(event.currentTarget.value)}
+      className="h-9 min-w-0 max-w-32 rounded-md border border-input bg-white px-2 text-sm font-semibold text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:max-w-48">
+      <option value={HOME_PAGE_ID}>Home</option>
+      {pages.map((page) => <option key={page.id} value={page.id}>{page.title}</option>)}
+    </select>
   );
-};
+}

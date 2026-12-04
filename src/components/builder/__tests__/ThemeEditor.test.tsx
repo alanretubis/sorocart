@@ -30,13 +30,6 @@ test('clicking a preset calls onChange with that preset theme', () => {
   expect(onChange).toHaveBeenCalledWith(preset.theme);
 });
 
-test('Save Theme calls onChange with the current theme', () => {
-  const onChange = jest.fn();
-  render(<ThemeEditor theme={theme} onChange={onChange} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Save Theme' }));
-  expect(onChange).toHaveBeenCalledWith(theme);
-});
-
 test('renders a button per preset', () => {
   render(<ThemeEditor theme={theme} onChange={jest.fn()} />);
   for (const preset of THEME_PRESETS) {

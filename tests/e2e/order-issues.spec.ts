@@ -1,3 +1,5 @@
+import { openBuilderStoreMenu } from './helpers/builder';
+import { openOrderDetails } from './helpers/owner-orders';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { expect, requireBaseUrl, test, withOwner } from './fixtures';
@@ -72,9 +74,11 @@ test('the full loop: a shopper reports a problem, the owner replies and marks it
 
     // The owner: the toolbar count leads to the Issues filter, where the card says there is something new.
     await openBuilder(page, 1);
+    await openBuilderStoreMenu(page);
     await page.getByRole('link', { name: 'Issues (1)' }).click();
     await expect(page).toHaveURL(/\/orders\?filter=issues$/);
     await expect(page.getByRole('button', { name: 'Issues (1)' })).toHaveAttribute('aria-pressed', 'true');
+    await openOrderDetails(page, placed.number);
     const issue = ownerIssue(page, placed.number);
     await expect(issue).toContainText("Didn't arrive · Open");
     await expect(issue.getByText('New message')).toBeVisible();
@@ -114,12 +118,14 @@ test('the full loop: a shopper reports a problem, the owner replies and marks it
 
     // Both sides show it resolved; it has left the owner's Issues filter and toolbar.
     await page.goto('/orders');
+    await openOrderDetails(page, placed.number);
     await expect(ownerIssue(page, placed.number)).toContainText("Didn't arrive · Resolved");
     await expect(ownerIssue(page, placed.number).getByText('New message')).toBeVisible();
     await ownerIssue(page, placed.number).getByRole('button', { name: 'Show conversation' }).click();
     await expect(ownerIssue(page, placed.number).getByRole('list', { name: 'Conversation' })).toContainText('The shopper said this fixed it');
     await expect(page.getByRole('button', { name: 'Issues (0)' })).toBeVisible();
     await openBuilder(page, 1);
+    await openBuilderStoreMenu(page);
     await expect(page.getByRole('link', { name: 'Orders (1)' })).toBeVisible();
     await expect(page.getByRole('link', { name: /^Issues/ })).toHaveCount(0);
   } finally { await placed.close(); }
@@ -138,6 +144,7 @@ test('a message while marked resolved keeps the proposal, Not fixed reopens it, 
     await proposeByRequest(api, n, 'REFUNDED', 'Refunded in full.');
     // The owner reads it, so anything new afterwards comes from the shopper.
     await page.goto('/orders');
+    await openOrderDetails(page, n);
     await ownerIssue(page, n).getByRole('button', { name: 'Show conversation' }).click();
     await expect(ownerIssue(page, n).getByText('Waiting for the shopper to confirm.')).toBeVisible();
 
@@ -151,6 +158,7 @@ test('a message while marked resolved keeps the proposal, Not fixed reopens it, 
     await expect(proposal(shopper, 'Refund reported by store').getByRole('button', { name: 'That fixed it' })).toBeVisible();
     await expect(proposal(shopper, 'Refund reported by store').getByRole('button', { name: 'Not fixed' })).toBeVisible();
     await page.reload();
+    await openOrderDetails(page, n);
     await expect(ownerIssue(page, n)).toContainText("Didn't arrive · Marked resolved");
     await expect(ownerIssue(page, n).getByText('New message')).toBeVisible();
     await ownerIssue(page, n).getByRole('button', { name: 'Show conversation' }).click();
@@ -162,6 +170,7 @@ test('a message while marked resolved keeps the proposal, Not fixed reopens it, 
     await expect(panel(shopper).getByRole('list', { name: 'Conversation' })).toContainText('Reopened: not fixed');
     await expect(shopper.getByRole('button', { name: 'That fixed it' })).toHaveCount(0);
     await page.reload();
+    await openOrderDetails(page, n);
     await expect(ownerIssue(page, n)).toContainText("Didn't arrive · Open");
     await expect(ownerIssue(page, n).getByText('New message')).toBeVisible();
     await ownerIssue(page, n).getByRole('button', { name: 'Show conversation' }).click();
@@ -180,6 +189,7 @@ test('a message while marked resolved keeps the proposal, Not fixed reopens it, 
     await expect(panel(shopper).getByLabel('Message')).toHaveCount(0);
     await expect(panel(shopper).getByRole('button', { name: 'Report a problem' })).toBeVisible();
     await page.reload();
+    await openOrderDetails(page, n);
     await expect(ownerIssue(page, n)).toContainText("Didn't arrive · Withdrawn");
     await ownerIssue(page, n).getByRole('button', { name: 'Show conversation' }).click();
     await expect(ownerIssue(page, n).getByRole('list', { name: 'Conversation' })).toContainText('The shopper withdrew this issue');
@@ -190,6 +200,7 @@ test('a message while marked resolved keeps the proposal, Not fixed reopens it, 
     await expect(panelHeading(shopper)).toHaveText('Problem: Wrong or damaged item · Open');
     await expect(panel(shopper).getByText("Earlier problem: Didn't arrive · Withdrawn")).toBeVisible();
     await page.reload();
+    await openOrderDetails(page, n);
     await ownerIssue(page, n).getByRole('button', { name: 'Show conversation' }).click();
     await expect(ownerIssue(page, n).getByText("Earlier issue: Didn't arrive · Withdrawn")).toBeVisible();
   } finally { await placed.close(); }
@@ -313,6 +324,7 @@ test('markup and a 1,000-character word show as text and never overflow at phone
 
     await page.setViewportSize({ width: 375, height: 667 });
     await page.goto('/orders?filter=issues');
+    await openOrderDetails(page, placed.number);
     await ownerIssue(page, placed.number).getByRole('button', { name: 'Show conversation' }).click();
     const ownerThread = ownerIssue(page, placed.number).getByRole('list', { name: 'Conversation' });
     await expect(ownerThread.getByText('<b>x</b>', { exact: true })).toBeVisible();
@@ -354,6 +366,7 @@ test('the order page with an open and a proposed issue, and the Issues list, hav
 
     await shopperMessageByRequest(shopper, publicKey, placed.number, 'Thanks, waiting for it.');
     await page.goto('/orders?filter=issues');
+    await openOrderDetails(page, placed.number);
     await expect(ownerIssue(page, placed.number).getByText('New message')).toBeVisible();
     await ownerIssue(page, placed.number).getByRole('button', { name: 'Show conversation' }).click();
     await expect(ownerIssue(page, placed.number).getByText('Waiting for the shopper to confirm.')).toBeVisible();

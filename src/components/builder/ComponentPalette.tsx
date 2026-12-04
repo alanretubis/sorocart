@@ -3,7 +3,7 @@
 import React, { useId, useRef, useState } from 'react';
 import { useDraggable } from '@dnd-kit/core';
 import { Bars3Icon, ChevronDownIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
-import { Plus, Search, Shapes, X } from 'lucide-react';
+import { Search, Shapes, X } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -58,8 +58,8 @@ const PaletteItem = ({ entry, disabled, onAdd }: ItemProps) => {
     attributes: { tabIndex: -1 },
   });
   return (
-    <div ref={setNodeRef} data-library-item className={`rounded-lg border border-slate-200 bg-white p-3 transition-colors hover:border-slate-300 focus-within:border-primary focus-within:ring-1 focus-within:ring-primary ${isDragging ? 'opacity-50' : ''}`.trim()}>
-      <div className="flex items-center gap-2">
+    <div ref={setNodeRef} data-library-item className={`rounded-lg border border-slate-200 bg-white p-2 transition-colors hover:border-slate-300 focus-within:border-primary focus-within:ring-1 focus-within:ring-primary ${isDragging ? 'opacity-50' : ''}`.trim()}>
+      <div className="flex items-center gap-1.5">
         <button
           type="button"
           aria-label={`Drag ${name} onto the canvas`}
@@ -71,12 +71,9 @@ const PaletteItem = ({ entry, disabled, onAdd }: ItemProps) => {
         >
           <Bars3Icon className="h-4 w-4" />
         </button>
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-700">
-          <Icon aria-hidden="true" className="h-4 w-4" />
-        </span>
-        <p className="min-w-0 flex-1 break-words text-sm font-semibold leading-5 text-slate-800">{name}</p>
-        <Button type="button" size="sm" variant="outline" aria-label={label} className="h-9 shrink-0 gap-1 px-2" onClick={() => onAdd(type)} disabled={disabled}>
-          <Plus aria-hidden="true" />
+        <Icon aria-hidden="true" className="size-4 shrink-0 text-slate-600" />
+        <p data-library-name className="min-w-0 flex-1 break-words text-sm font-semibold leading-5 text-slate-800">{name}</p>
+        <Button type="button" size="sm" variant="outline" aria-label={label} className="h-9 shrink-0 px-2" onClick={() => onAdd(type)} disabled={disabled}>
           Add
         </Button>
       </div>

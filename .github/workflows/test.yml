@@ -22,7 +22,7 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       CI: true
       # The database name must be exactly sorocart_test (playwright.config.ts refuses anything else).

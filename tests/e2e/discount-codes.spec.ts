@@ -1,3 +1,5 @@
+import { openBuilderStoreMenu } from './helpers/builder';
+import { openOrderDetails } from './helpers/owner-orders';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { expect, requireBaseUrl, test, withOwner } from './fixtures';
@@ -119,10 +121,11 @@ test('the owner creates SUMMER10, a shopper uses it at checkout, and the order, 
     // The full price is not enough to be wrong about: a payment of the discounted total is what marks it paid.
     await fakeHorizon.addPayment(request, { to: publicKey, amount: '32.8500000', memo, hash: 'd'.repeat(64) });
     await expect.poll(async () => (await read()).paymentStatus, { timeout: 60_000, intervals: [1000] }).toBe('PAID');
-    await expect(paymentCard(shopper).getByText('Payment received. Thank you!')).toBeVisible({ timeout: 30_000 });
+    await expect(shopper.getByRole('region', { name: 'Payment and refunds' }).getByText('Payment received. Thank you!')).toBeVisible({ timeout: 30_000 });
   } finally { await context.close(); }
 
   await page.goto('/orders');
+  await openOrderDetails(page, 1);
   const card = page.getByRole('article', { name: 'Order #1' });
   await expect(card).toContainText('Subtotal 36.50 XLM');
   await expect(card).toContainText('Discount (SUMMER10)');
@@ -275,6 +278,7 @@ test('the builder toolbar keeps Discounts, Orders, Products, Store settings and 
   await api.saveDraft({ components: ordered([hero('a', 'Alpha')]) });
   await openBuilder(page, 1);
   await expect(page.locator('#builder-sidebar')).toBeVisible();
+  await openBuilderStoreMenu(page);
   await expect(page.getByRole('link', { name: 'Discounts', exact: true })).toHaveAttribute('href', '/discounts');
   const controls = [
     page.getByRole('link', { name: 'Discounts', exact: true }),
@@ -287,6 +291,7 @@ test('the builder toolbar keeps Discounts, Orders, Products, Store settings and 
     await expect(control).toBeVisible();
     await control.click({ trial: true });
   }
+  await openBuilderStoreMenu(page);
   await page.getByRole('link', { name: 'Discounts', exact: true }).click();
   await expect(page).toHaveURL(/\/discounts$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Discounts' })).toBeVisible();

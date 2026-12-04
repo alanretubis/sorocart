@@ -3,6 +3,7 @@
 import React, { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { StoreDraft } from '@/types/store';
+import { DEFAULT_THEME } from '@/lib/themePresets';
 import { ApplyOptions, TemplatePicker } from '@/components/builder/TemplatePicker';
 import { Button } from '@/components/ui/button';
 import {
@@ -15,9 +16,13 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 
-// Empty means nothing the owner could lose: no Home blocks and no extra pages.
+// Offer the inline picker only before the owner has customized the draft.
 export const isEmptyDraft = (draft: StoreDraft): boolean =>
-  draft.components.length === 0 && draft.pages.length === 0;
+  draft.components.length === 0 && draft.pages.length === 0 && !draft.navigation &&
+  draft.theme.primaryColor === DEFAULT_THEME.primaryColor &&
+  draft.theme.backgroundColor === DEFAULT_THEME.backgroundColor &&
+  draft.theme.textColor === DEFAULT_THEME.textColor &&
+  draft.theme.fontFamily === DEFAULT_THEME.fontFamily;
 
 interface Props {
   // False while the owner's draft is loading or failed to load. Nothing shows

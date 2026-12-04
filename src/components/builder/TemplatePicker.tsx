@@ -4,6 +4,7 @@ import React, { useId, useRef, useState } from 'react';
 import { FilePlus } from 'lucide-react';
 import { StoreDraft } from '@/types/store';
 import { DEFAULT_TEMPLATE_ID, STORE_TEMPLATES, SampleProduct, StoreTemplate, TemplateCategory } from '@/lib/templates';
+import { newDraftId } from '@/lib/storeContent';
 import { Card } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
@@ -217,18 +218,21 @@ export const TemplatePicker = ({
         </div>
       )}
 
-      <div className="flex flex-wrap justify-end gap-2">
-        {secondaryAction}
-        <Button
-          type="button"
-          disabled={disabled || !template}
-          onClick={() => {
-            if (!template) return;
-            onApply(template.build(() => crypto.randomUUID()), { withSamples: offersSamples && samplesTicked, samples: template.sampleProducts });
-          }}
-        >
-          {applyLabel}
-        </Button>
+      <div className={cn('flex flex-wrap items-center justify-between gap-2', secondaryAction && 'sticky bottom-0 z-10 border-t bg-card py-2')}>
+        {template && <p className="text-sm text-slate-700">Selected template <strong>{template.name}</strong></p>}
+        <div className="ml-auto flex flex-wrap justify-end gap-2">
+          {secondaryAction}
+          <Button
+            type="button"
+            disabled={disabled || !template}
+            onClick={() => {
+              if (!template) return;
+              onApply(template.build(newDraftId), { withSamples: offersSamples && samplesTicked, samples: template.sampleProducts });
+            }}
+          >
+            {applyLabel}
+          </Button>
+        </div>
       </div>
     </Card>
   );

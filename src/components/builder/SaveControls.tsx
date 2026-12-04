@@ -21,14 +21,14 @@ export const SaveControls = ({ autoSave, onAutoSaveChange, hasUnsavedChanges, is
       : 'All changes saved';
 
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-slate-200 bg-white px-4 py-2 dark:border-slate-700 dark:bg-slate-800">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <div className="flex items-center gap-2">
         <Switch id="auto-save" checked={autoSave} onCheckedChange={onAutoSaveChange} />
         <Label htmlFor="auto-save" className="text-sm font-medium text-slate-800 dark:text-slate-200">
           Auto-save
         </Label>
       </div>
-      <p role="status" aria-live="polite" className="min-w-0 flex-1 text-sm text-slate-600 dark:text-slate-400">
+      <p role="status" aria-live="polite" className="text-xs text-slate-600 dark:text-slate-400">
         {status}
       </p>
       {!autoSave && (

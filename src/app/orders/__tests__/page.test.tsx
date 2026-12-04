@@ -62,8 +62,10 @@ test('a load error is shown in an alert', () => {
   expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load your orders.");
 });
 
-test('the payment settings card shows above the orders for a connected owner, loaded for their wallet only', () => {
+test('the owner opens payment settings from the header', async () => {
   render(<OrdersPage />);
+  expect(screen.queryByRole('heading', { name: 'Payment settings' })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Payment settings' }));
   expect(screen.getByRole('heading', { name: 'Payment settings' })).toBeInTheDocument();
   expect(mockUsePaymentSettings).toHaveBeenLastCalledWith('GORDERSPAGE' + 'A'.repeat(45));
 });
@@ -98,6 +100,7 @@ describe('the Issues filter from the link', () => {
     mockUseOrders.mockReturnValue({ ...withIssue(), markIssueRead });
     global.fetch = jest.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ issues: [], canOpen: false, shopperName: 'Ann' }) } as Response));
     render(<OrdersPage />);
+    await userEvent.click(screen.getByRole('button', { name: 'View order #5' }));
     await userEvent.click(screen.getByRole('button', { name: 'Show conversation' }));
     await waitFor(() => expect(markIssueRead).toHaveBeenCalledWith(5));
   });

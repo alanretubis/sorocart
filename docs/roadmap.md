@@ -28,7 +28,7 @@ To ensure stability, features will be developed and merged in the following sequ
 ### Phase 5: Optimization & PWA
 - `feature/offline-cache`: IndexedDB implementation for store snapshots.
 - `feature/mobile-ux-polish`: Mobile-first UI adjustments and PWA performance tuning.
-- `feature/collapsible-sidebar`: The builder's component palette joins the left sidebar as its last section, and the whole sidebar collapses to a single toggle icon (open by default, remembered per browser).
+- `feature/collapsible-sidebar`: The component palette lives in the builder's left sidebar. The desktop sidebar starts open and remembers the owner's preference. On phones, **Blocks** opens the library on demand.
 
 ### Phase 6: Public Storefront & Shopping MVP
 - `feature/public-storefront`: `/store/{publicKey}` route rendering a store's published snapshot read-only for shoppers. Gates every feature below — no public shopping surface exists yet.
@@ -88,6 +88,7 @@ Note: numbered after Phase 9 but independent of Phases 7–9, so it can be built
 - `feature/shadcn-ui`: Adopt shadcn/ui (Radix primitives on Tailwind) for the builder's forms, dialogs, alerts and toasts, and for the storefront's controls without changing the storefront's look. No data changes.
 - `feature/layout-controls`: Per-block size and appearance (width on a 12-column grid, minimum height, padding, background, corners) and drag-and-drop to place, resize and insert blocks and to reorder pages and navigation links. Depends on `feature/shadcn-ui`. Plan: `docs/superpowers/archive/plans/2026-11-04-ui-framework-and-layout-controls.md`.
 - `feature/default-template`: Starter templates (a Marketplace layout as the default, and Blank), offered when a store is empty and through a confirmed "Start from template" action. Depends on `feature/layout-controls`.
+- The editor bar switches pages and shows save, preview and publish controls. Secondary actions live in **Store**. The left navigator switches between the drag-and-drop block library and the page outline. Select a block on the canvas or in the outline to edit its content and layout in the wide-screen inspector or the inline panel on smaller screens.
 
 Note: depends on Phase 10 (`feature/store-customization`). Layout settings live inside the existing block JSON, so there is no schema change. The Phase 6 deployment blocker still applies.
 

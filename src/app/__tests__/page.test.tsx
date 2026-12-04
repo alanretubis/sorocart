@@ -111,6 +111,11 @@ const noStartingPoint = () => {
   expect(screen.queryByRole('radio')).not.toBeInTheDocument();
 };
 
+async function openStoreMenu() {
+  const summary = await screen.findByText('Store', { selector: 'summary' });
+  if (!summary.parentElement?.hasAttribute('open')) await userEvent.click(summary);
+}
+
 test('while the draft loads, neither the picker nor Start from template shows', () => {
   layout({ isLoading: true });
   render(<Home />);
@@ -147,6 +152,7 @@ test('a loaded store with content offers Start from template, and confirming foc
   layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)], updateDraft });
   render(<Home />);
   expect(screen.queryByRole('heading', { name: 'Choose a starting point' })).not.toBeInTheDocument();
+  await openStoreMenu();
   await userEvent.click(screen.getByRole('button', { name: 'Start from template' }));
   // Marketplace offers sample products; unticked, so the only toast is the template's.
   await userEvent.click(screen.getByRole('checkbox', { name: 'Add sample products' }));
@@ -180,7 +186,7 @@ test('the builder sidebar starts open with the palette as its last section', () 
   render(<Home />);
   const sidebar = document.getElementById('builder-sidebar')!;
   expect(sidebar).not.toHaveAttribute('hidden');
-  expect(screen.getByRole('button', { name: 'Hide sidebar' })).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('button', { name: 'Hide Blocks' })).toHaveAttribute('aria-expanded', 'true');
   expect(sidebar).toContainElement(screen.getByRole('button', { name: 'Add Hero' }));
   const headings = Array.from(sidebar.querySelectorAll('h3')).map((h) => h.textContent);
   expect(headings).toEqual(['Add Component']);
@@ -190,16 +196,15 @@ test('hiding the sidebar hides all of it, keeps the toggle, and is remembered', 
   window.localStorage.clear();
   layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)] });
   const { unmount } = render(<Home />);
-  await userEvent.click(screen.getByRole('button', { name: 'Hide sidebar' }));
-  expect(document.getElementById('builder-sidebar')).toHaveAttribute('hidden');
-  expect(screen.queryByRole('button', { name: 'Add Hero' })).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Show sidebar' })).toHaveAttribute('aria-expanded', 'false');
+  await userEvent.click(screen.getByRole('button', { name: 'Hide Blocks' }));
+  expect(document.getElementById('builder-sidebar')).toHaveClass('hidden', 'lg:hidden');
+  expect(screen.getByRole('button', { name: 'Show Blocks' })).toHaveAttribute('aria-expanded', 'false');
   unmount();
   layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)] });
   render(<Home />);
-  expect(await screen.findByRole('button', { name: 'Show sidebar' })).toBeInTheDocument();
-  await userEvent.click(screen.getByRole('button', { name: 'Show sidebar' }));
-  expect(document.getElementById('builder-sidebar')).not.toHaveAttribute('hidden');
+  expect(await screen.findByRole('button', { name: 'Show Blocks' })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Show Blocks' }));
+  expect(document.getElementById('builder-sidebar')).toHaveClass('lg:flex');
   expect(screen.getByRole('button', { name: 'Add Hero' })).toBeInTheDocument();
   window.localStorage.clear();
 });
@@ -232,34 +237,35 @@ const sidebarHeadings = () => Array.from(document.getElementById('builder-sideba
 describe.each([['narrow', false], ['wide', true]])('%s layout', (_name, isWide) => {
   beforeEach(() => { if (isWide) mockWidth(true); });
 
-  test('the sidebar holds only the library, and there is no right pane or its toggle', async () => {
+  test('the library starts in its Blocks view and the inspector starts hidden', async () => {
     layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)] });
     render(<Home />);
     await screen.findByRole('button', { name: 'Edit text block' });
     expect(sidebarHeadings()).toEqual(['Add Component']);
-    expect(document.getElementById('builder-settings')).toBeNull();
+    if (isWide) expect(document.getElementById('builder-settings')).not.toBeVisible();
+    else expect(document.getElementById('builder-settings')).toBeNull();
     expect(screen.queryByRole('button', { name: /settings panel/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Manage Products', level: 3 })).not.toBeInTheDocument();
   });
 
-  test('block settings open inline under the block; the Edit button closes them and keeps focus', async () => {
+  test('Edit opens block settings in the inspector on wide screens and inline otherwise', async () => {
     layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)] });
     render(<Home />);
     const edit = await screen.findByRole('button', { name: 'Edit text block' });
     await userEvent.click(edit);
     expect(document.querySelector('[data-block-panel]')).not.toBeNull();
-    expect(document.querySelector('[data-settings-panel]')).toBeNull();
+    if (isWide) expect(screen.getByRole('complementary', { name: 'Block inspector' }).querySelector('[data-block-panel]')).not.toBeNull();
     expect(edit).toHaveAttribute('aria-expanded', 'true');
     await userEvent.click(edit);
     expect(document.querySelector('[data-block-panel]')).toBeNull();
     expect(edit).toHaveFocus();
   });
 
-  test('Preview, Publish, Store settings and Products sit in the Editing row beside Start from template', async () => {
+  test('Preview and Publish are visible while Store groups owner tools', async () => {
     layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)] });
     render(<Home />);
-    const heading = await screen.findByRole('heading', { name: 'Editing: Home' });
-    const row = heading.parentElement!;
+    await openStoreMenu();
+    const row = screen.getByRole('region', { name: 'Builder controls' });
     for (const name of ['Start from template', 'Store settings', 'Publish']) {
       expect(within(row).getByRole('button', { name })).toBeInTheDocument();
     }
@@ -270,7 +276,10 @@ describe.each([['narrow', false], ['wide', true]])('%s layout', (_name, isWide) 
 });
 
 describe('the Orders link in the toolbar', () => {
-  const row = async () => (await screen.findByRole('heading', { name: 'Editing: Home' })).parentElement!;
+  const row = async () => {
+    await openStoreMenu();
+    return screen.getByRole('navigation', { name: 'Store operations' });
+  };
   test('shows the pending count and links to /orders', async () => {
     mockOrders = { ...noOrders, pendingCount: 2 };
     layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)] });
@@ -297,7 +306,10 @@ describe('the Orders link in the toolbar', () => {
 });
 
 describe('the Issues link in the toolbar', () => {
-  const row = async () => (await screen.findByRole('heading', { name: 'Editing: Home' })).parentElement!;
+  const row = async () => {
+    await openStoreMenu();
+    return screen.getByRole('navigation', { name: 'Store operations' });
+  };
   afterEach(() => { mockIssueCount = { unread: 0, open: 0 }; });
   test('shows the unread count right after Orders and opens the Issues filter', async () => {
     mockIssueCount = { unread: 2, open: 3 };
@@ -323,7 +335,8 @@ describe('the Discounts link in the toolbar', () => {
   test('links to /discounts right after Orders', async () => {
     layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)] });
     render(<Home />);
-    const row = (await screen.findByRole('heading', { name: 'Editing: Home' })).parentElement!;
+    await openStoreMenu();
+    const row = screen.getByRole('navigation', { name: 'Store operations' });
     const link = within(row).getByRole('link', { name: 'Discounts' });
     expect(link).toHaveAttribute('href', '/discounts');
     const links = within(row).getAllByRole('link');
@@ -335,16 +348,19 @@ test('Preview follows the page being edited', async () => {
   const about: StorePage = { id: 'p-about', title: 'About', slug: 'about', components: [] };
   layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)], pages: [about] });
   render(<Home />);
-  await userEvent.click(await screen.findByRole('button', { name: 'About' }));
+  await userEvent.selectOptions(await screen.findByLabelText('Editing page'), 'p-about');
   expect(screen.getByRole('link', { name: 'Preview' })).toHaveAttribute('href', `/store/${KEY}/preview/about`);
 });
 
 test('Store settings opens a dialog with Pages, Navigation, Theme and Dashboard tabs', async () => {
   layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)] });
   render(<Home />);
+  await openStoreMenu();
   await userEvent.click(await screen.findByRole('button', { name: 'Store settings' }));
   const dialog = await screen.findByRole('dialog', { name: 'Store settings' });
   expect(within(dialog).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Pages', 'Navigation', 'Theme', 'Dashboard']);
+  expect(within(dialog).getByRole('tab', { name: 'Theme' })).toHaveAttribute('aria-selected', 'true');
+  await userEvent.click(within(dialog).getByRole('tab', { name: 'Pages' }));
   expect(within(dialog).getByLabelText('New page title')).toBeInTheDocument();
   await userEvent.click(within(dialog).getByRole('tab', { name: 'Theme' }));
   expect(within(dialog).getByRole('heading', { name: 'Store Theme' })).toBeInTheDocument();
@@ -356,11 +372,27 @@ test('adding a page in Store settings saves it to the draft and shows it in the 
   const updateDraft = jest.fn();
   layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)], updateDraft });
   render(<Home />);
-  expect(screen.queryByRole('navigation', { name: 'Pages being edited' })).not.toBeInTheDocument();
-  await userEvent.click(await screen.findByRole('button', { name: 'Store settings' }));
+  expect(screen.getByLabelText('Editing page')).toHaveValue('home');
+  await openStoreMenu();
+  await userEvent.click(await screen.findByRole('button', { name: 'Manage pages' }));
   await userEvent.type(await screen.findByLabelText('New page title'), 'About');
   await userEvent.click(screen.getByRole('button', { name: 'Add page' }));
   expect(updateDraft).toHaveBeenCalledWith({ pages: [expect.objectContaining({ title: 'About', slug: 'about' })] });
+});
+
+test('the navigation shortcut opens its tab and Edit selected page returns to the builder heading', async () => {
+  layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)] });
+  render(<Home />);
+  await openStoreMenu();
+  const shortcut = await screen.findByRole('button', { name: 'Store navigation' });
+  await userEvent.click(shortcut);
+  const dialog = await screen.findByRole('dialog', { name: 'Store settings' });
+  expect(within(dialog).getByRole('tab', { name: 'Navigation' })).toHaveAttribute('aria-selected', 'true');
+  await userEvent.keyboard('{Escape}');
+  await waitFor(() => expect(shortcut).toHaveFocus());
+  await userEvent.click(screen.getByRole('button', { name: 'Manage pages' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit selected page' }));
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Editing: Home' })).toHaveFocus());
 });
 
 test('Store settings is not offered while the draft loads or failed to load', () => {
@@ -378,10 +410,10 @@ test('the page switcher changes the page being edited and clears the selection',
   layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)], pages: [about] });
   render(<Home />);
   await userEvent.click(screen.getByRole('button', { name: 'Edit text block' }));
-  expect(screen.getByRole('button', { name: 'Home' })).toHaveAttribute('aria-pressed', 'true');
-  await userEvent.click(screen.getByRole('button', { name: 'About' }));
+  expect(screen.getByLabelText('Editing page')).toHaveValue('home');
+  await userEvent.selectOptions(screen.getByLabelText('Editing page'), 'p-about');
   expect(screen.getByRole('heading', { name: 'Editing: About' })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'About' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByLabelText('Editing page')).toHaveValue('p-about');
   expect(document.querySelector('[data-block-panel]')).toBeNull();
 });
 

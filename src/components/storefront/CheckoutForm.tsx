@@ -13,7 +13,8 @@ import { CartLoadError, CartLoadNotice, shopperCard } from '@/components/storefr
 import { GoogleSignInButton } from '@/components/storefront/GoogleSignInButton';
 import type { CartIssue } from '@/lib/shopper/cartPricing';
 import type { GeoPoint } from '@/lib/shopper/location';
-import { DiscountField, type Applied } from '@/components/storefront/DiscountField';
+import type { Applied } from '@/components/storefront/DiscountField';
+import { CheckoutSummary } from '@/components/storefront/CheckoutSummary';
 import { LocationPicker } from '@/components/map/LocationPicker';
 
 type Fields = { name: string; email: string; phone: string; address: string };
@@ -37,6 +38,10 @@ export function CheckoutForm({ publicKey }: { publicKey: string }) {
   const base = `/store/${publicKey}`;
   const [fields, setFields] = useState<Partial<Fields>>({});
   const [errors, setErrors] = useState<Partial<Record<keyof Fields, string>>>({});
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [errors]);
   const [busy, setBusy] = useState(false);
   // The optional delivery pin; the map loads only once the shopper opens it.
   const [location, setLocation] = useState<GeoPoint | null>(null);
@@ -143,7 +148,7 @@ export function CheckoutForm({ publicKey }: { publicKey: string }) {
     </div>
   );
   const common = (key: keyof Fields) => ({
-    id: `checkout-${key}`, value: value[key], onChange: set(key),
+    id: `checkout-${key}`, name: key, required: true, value: value[key], onChange: set(key),
     'aria-invalid': errors[key] ? true : undefined, 'aria-describedby': errors[key] ? `checkout-${key}-error` : undefined,
   });
 
@@ -183,18 +188,12 @@ export function CheckoutForm({ publicKey }: { publicKey: string }) {
       <h1 id="checkout-heading" className="text-2xl font-semibold">Checkout</h1>
       {loadNotice}
       <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
-        <aside aria-labelledby="checkout-summary-heading" className="order-first min-w-0 self-start rounded-lg border border-slate-200 bg-slate-50 p-4 md:order-last">
-          <h2 id="checkout-summary-heading" className="text-lg font-semibold">Your order</h2>
-          <ul className="mt-2 divide-y divide-slate-200 text-sm">
-            {cart.lines.map((l) => <li key={l.productId} className="break-words py-2">{`${l.quantity} × ${l.name} — ${l.lineTotal} ${l.assetCode}`}</li>)}
-          </ul>
-          {applied && <p className="mt-2 break-words text-sm">{`Subtotal ${applied.subtotal} ${applied.assetCode}`}</p>}
-          <DiscountField publicKey={publicKey} applied={applied} onChange={(a) => { setApplied(a); setNotice(null); }} />
-          {notice && <p role="status" className="mt-2 break-words text-sm font-medium text-amber-800">{notice}</p>}
-          {cart.total !== null && <p className="mt-2 break-words border-t border-slate-300 pt-3 text-lg font-semibold">{`Total: ${applied ? applied.total : cart.total} ${cart.assetCode}`}</p>}
-          <p className="mt-3 text-xs text-slate-600">Problems with an order? You can raise them from your order page.</p>
-        </aside>
-        <form onSubmit={(e) => { void submit(e); }} noValidate className="flex min-w-0 flex-col gap-3">
+        <CheckoutSummary publicKey={publicKey} cart={cart} applied={applied} notice={notice} onDiscountChange={(discount) => { setApplied(discount); setNotice(null); }} />
+        <form ref={formRef} onSubmit={(e) => { void submit(e); }} noValidate className="flex min-w-0 flex-col gap-3">
+          <div>
+            <h2 className="text-lg font-semibold">Delivery details</h2>
+            <p className="text-sm text-slate-600">All delivery fields are required.</p>
+          </div>
           {field('name', 'Name', <Input {...common('name')} type="text" autoComplete="name" maxLength={100} />)}
           {field('email', 'Email', <Input {...common('email')} type="email" autoComplete="email" maxLength={254} />)}
           {field('phone', 'Phone', <Input {...common('phone')} type="tel" autoComplete="tel" maxLength={20} />)}
@@ -207,7 +206,7 @@ export function CheckoutForm({ publicKey }: { publicKey: string }) {
               {problem.cartChanged && <a href={`${base}/cart`} className="mt-2 inline-block font-medium underline">Review your cart</a>}
             </div>
           )}
-          <Button type="submit" disabled={busy || cartApi.loadFailed} className="w-full sm:w-auto sm:self-start">{busy ? 'Placing order...' : 'Place order'}</Button>
+          <Button type="submit" disabled={busy || cartApi.loadFailed} className="h-12 w-full sm:w-auto sm:self-start">{busy ? 'Placing order...' : 'Place order'}</Button>
         </form>
       </div>
     </section>

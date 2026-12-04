@@ -26,15 +26,15 @@ test('the skip link is the first tab stop and targets #main', async () => {
 test('has one banner and a Primary navigation, and a brand link to /', () => {
   render(<SiteHeader wallet={wallet()} darkMode={false} onToggleDarkMode={jest.fn()} />);
   expect(screen.getAllByRole('banner')).toHaveLength(1);
-  expect(screen.getByRole('navigation', { name: 'Primary' })).toBeInTheDocument();
+  expect(screen.getAllByRole('navigation', { name: 'Primary' })).toHaveLength(2);
   expect(screen.getByRole('link', { name: 'SoroCart' })).toHaveAttribute('href', '/');
 });
 
 test('disconnected: shows the three section links', () => {
   render(<SiteHeader wallet={wallet()} darkMode={false} onToggleDarkMode={jest.fn()} />);
-  expect(screen.getByRole('link', { name: 'How it works' })).toHaveAttribute('href', '#how-it-works');
-  expect(screen.getByRole('link', { name: 'Templates' })).toHaveAttribute('href', '#templates');
-  expect(screen.getByRole('link', { name: 'Features' })).toHaveAttribute('href', '#features');
+  for (const link of screen.getAllByRole('link', { name: 'How it works' })) expect(link).toHaveAttribute('href', '#how-it-works');
+  for (const link of screen.getAllByRole('link', { name: 'Templates' })) expect(link).toHaveAttribute('href', '#templates');
+  for (const link of screen.getAllByRole('link', { name: 'Features' })) expect(link).toHaveAttribute('href', '#features');
   expect(screen.getByRole('button', { name: 'Connect wallet' })).toBeInTheDocument();
 });
 

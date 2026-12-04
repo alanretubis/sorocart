@@ -50,7 +50,7 @@ test.describe('auto-save off (the default)', () => {
     await typeHeroTitle(page, after);
     // The draft still holds the old value: only Publish can send the edit.
     expect(await heroTitle(api)).toBe(before);
-    await page.getByRole('button', { name: 'Publish', exact: true }).click();
+    await page.getByRole('button', { name: 'Save and publish', exact: true }).click();
     await expect(page.getByText('Store published')).toBeVisible();
     expect(await heroTitle(api)).toBe(after);
     await page.goto(`/store/${publicKey}`);

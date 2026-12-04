@@ -2,6 +2,11 @@
 
 Worked passing and failing examples for SoroCart tests. Rules and commands: [testing.md](../testing.md).
 
+## Accessible checkout
+
+- At 320 CSS px the order total stays visible as the shopper opens and closes **Show order items**.
+- Submitting an empty name and an invalid phone shows both messages, focuses the name field, and leaves the order count at zero. A submission that leaves focus on **Place order** fails this check. [Checkout browser tests](../../tests/e2e/shopper-checkout.spec.ts)
+
 ## Shopper recovery
 
 - Successful retry. In [the shopper recovery spec](../../tests/e2e/shopper-recovery.spec.ts), the first cart refresh after a checkout conflict returns HTTP 503. Once the cart endpoint responds again, **Try again** clears the warning, preserves the delivery address and enables **Place order**.

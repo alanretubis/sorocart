@@ -18,9 +18,11 @@ const setup = (orders: OwnerOrderView[], over: Record<string, unknown> = {}) => 
   return props;
 };
 beforeEach(() => jest.clearAllMocks());
+const openDetails = (number: number) => fireEvent.click(screen.getByRole('button', { name: `View order #${number}` }));
 
 test('lists orders in the order given with items, total, status and contact details as text', () => {
   setup([order(2), order(1, 'FULFILLED')]);
+  openDetails(2);
   const cards = screen.getAllByRole('article');
   expect(cards).toHaveLength(2);
   expect(within(cards[0]).getByRole('heading', { name: 'Order #2' })).toBeInTheDocument();
@@ -35,6 +37,7 @@ test('lists orders in the order given with items, total, status and contact deta
 
 test('markup in contact details renders literally', () => {
   const { container } = render(<OrdersPanel orders={[order(1, 'PENDING', { name: '<img src=x onerror=alert(1)>', address: '<b>1 St</b>' })]} isLoading={false} truncated={false} onFulfill={jest.fn()} onCancel={jest.fn()} />);
+  openDetails(1);
   expect(screen.getByText('<img src=x onerror=alert(1)>')).toBeInTheDocument();
   expect(screen.getByText('<b>1 St</b>')).toBeInTheDocument();
   expect(container.querySelector('img, b')).toBeNull();
@@ -53,12 +56,14 @@ test('the filter narrows the list and shows counts', async () => {
 
 test('only pending orders have actions', () => {
   setup([order(2), order(1, 'FULFILLED'), order(3, 'CANCELLED')]);
+  openDetails(2);
   expect(screen.getAllByRole('button', { name: /^Mark fulfilled: order #\d+$/ })).toHaveLength(1);
   expect(screen.getAllByRole('button', { name: /^Cancel order #\d+$/ })).toHaveLength(1);
 });
 
 test('Mark fulfilled calls onFulfill and shows a toast', async () => {
   const props = setup([order(2)]);
+  openDetails(2);
   await userEvent.click(screen.getByRole('button', { name: 'Mark fulfilled: order #2' }));
   expect(props.onFulfill).toHaveBeenCalledWith(2);
   expect(toast.success).toHaveBeenCalledWith('Order #2 fulfilled');
@@ -66,6 +71,7 @@ test('Mark fulfilled calls onFulfill and shows a toast', async () => {
 
 test('Cancel asks first; confirming cancels and keeping does nothing', async () => {
   const props = setup([order(2)]);
+  openDetails(2);
   await userEvent.click(screen.getByRole('button', { name: 'Cancel order #2' }));
   const dialog = screen.getByRole('alertdialog', { name: 'Cancel order #2?' });
   expect(dialog).toHaveTextContent('The items go back into stock.');
@@ -82,6 +88,7 @@ test('cancelling a paid order says the refund is still owed, unless it was alrea
   const paid = { payable: true, paymentStatus: 'PAID' as const, paidTxHash: 'h1' };
   setup([order(3, 'PENDING', paid), order(2, 'PENDING', { ...paid, refunds: payments('PARTIAL', '3.00') }), order(1, 'PENDING', { ...paid, refunds: payments('FULL', '0.00') })]);
   const says = async (number: number) => {
+    openDetails(number);
     await userEvent.click(screen.getByRole('button', { name: `Cancel order #${number}` }));
     const text = screen.getByRole('alertdialog').textContent;
     await userEvent.click(screen.getByRole('button', { name: 'Keep order' }));
@@ -94,6 +101,7 @@ test('cancelling a paid order says the refund is still owed, unless it was alrea
 
 test('a failed action shows the message in an alert and keeps the order', async () => {
   const props = setup([order(2)], { onFulfill: jest.fn().mockRejectedValue(new Error('Only pending orders can be changed.')) });
+  openDetails(2);
   await userEvent.click(screen.getByRole('button', { name: 'Mark fulfilled: order #2' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Only pending orders can be changed.');
   expect(props.onFulfill).toHaveBeenCalled();
@@ -120,6 +128,7 @@ describe('payment on the owner list', () => {
       order(2, 'PENDING', { payable: true, paymentStatus: 'PAID', paidAt: '2026-11-17T02:00:00.000Z', paidTxHash: 'abc123hash' }),
       order(1, 'PENDING', { payable: true }),
     ]);
+    openDetails(2);
     const [paid, unpaid] = screen.getAllByRole('article');
     expect(within(paid).getByText('Paid')).toBeInTheDocument();
     expect(within(paid).getByText(/abc123hash/)).toBeInTheDocument();
@@ -144,6 +153,7 @@ describe('payment on the owner list', () => {
 describe('delivery pin', () => {
   test('a pinned order links to OpenStreetMap and shows its map only on request', async () => {
     setup([order(2, 'PENDING', { location: { lat: 10.3, lng: 123.9 } }), order(1)]);
+    openDetails(2);
     const pinned = screen.getByRole('article', { name: 'Order #2' });
     expect(within(pinned).getByRole('link', { name: 'Open in OpenStreetMap' })).toHaveAttribute('href', 'https://www.openstreetmap.org/?mlat=10.3&mlon=123.9#map=17/10.3/123.9');
     const show = within(pinned).getByRole('button', { name: 'Show map' });
@@ -176,6 +186,7 @@ describe('delivery pin', () => {
 
 test('a discounted order shows the subtotal, the discount and the total; one without shows only the total', () => {
   setup([order(2, 'PENDING', { total: '32.85', subtotal: '36.50', discount: { code: 'SUMMER10', amount: '3.65' } }), order(1)]);
+  openDetails(2);
   const [discounted, plain] = screen.getAllByRole('article');
   expect(discounted).toHaveTextContent('Subtotal 36.50 XLM');
   expect(discounted).toHaveTextContent('Discount (SUMMER10)−3.65 XLM');
@@ -217,6 +228,7 @@ describe('issues', () => {
 
   test('a card with an issue has the Issue section with its marker; one without has none', () => {
     setup([withIssue(2, 'OPEN', true), order(1)]);
+    openDetails(2);
     const card = screen.getByRole('article', { name: 'Order #2' });
     expect(within(card).getByRole('heading', { level: 3, name: 'Issue' })).toBeInTheDocument();
     expect(within(card).getByText("Didn't arrive · Open")).toBeInTheDocument();
@@ -234,6 +246,7 @@ test('a duplicate payment reported after a refund was recorded can be chosen', a
   const paid = (refunds: OwnerOrderView['refunds'], extraTxHashes: string[] = []) => [order(1, 'PENDING', { payable: true, paymentStatus: 'PAID', paidTxHash: primary.hash, extraTxHashes, refunds })];
   const props = { isLoading: false, truncated: false, onFulfill: jest.fn(), onCancel: jest.fn(), publicKey: 'owner' };
   const view = render(<OrdersPanel {...props} orders={paid({ payments: [primary], records: [] })} />);
+  openDetails(1);
   await userEvent.click(screen.getByRole('button', { name: 'Record a refund' }));
   await userEvent.click(screen.getByRole('button', { name: 'Prepare refund details' }));
   await userEvent.type(await screen.findByLabelText('Refund amount (XLM)'), '1');

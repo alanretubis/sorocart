@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { canvasCell, canvasTitles, hero, openBuilder, ordered } from './helpers/blocks';
-import { closeStoreSettings, navigationPanel, openStoreSettings, pageChips, pagesPanel, storeNav } from './helpers/builder';
+import { closeStoreSettings, navbar, navigationPanel, openBuilderStoreMenu, openStoreSettings, pageLink, pagesPanel, pageTitles, storeNav } from './helpers/builder';
 import { noHorizontalOverflow } from './helpers/layout';
 import type { StoreApi } from './helpers/store';
 
@@ -40,9 +40,11 @@ async function expectMarketplace(page: Page, api: StoreApi, publicKey: string): 
   await expect(editingHeading(page)).toHaveText('Editing: Home');
   await expect(editingHeading(page)).toBeFocused();
   await expect(page.getByText('Template applied')).toBeVisible();
+  await openBuilderStoreMenu(page);
+  await expect(page.getByRole('button', { name: 'Start from template' })).toBeVisible();
   await openStoreSettings(page, 'Pages');
   await expect(pagesPanel(page).getByRole('button', { name: 'Home', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(pageChips(page)).toHaveText(['Deals', 'Contact']);
+  await expect(pageTitles(page)).toHaveText(['Deals', 'Contact']);
   await expect(canvasTitles(page).first()).toHaveText(MARKETPLACE_HERO);
   await openStoreSettings(page, 'Navigation');
   await expect(navigationPanel(page).getByRole('radio', { name: 'Header with search' })).toBeChecked();
@@ -80,7 +82,6 @@ test('an empty store offers a starting point with Marketplace chosen, and applyi
 
   await section.getByRole('button', { name: 'Apply' }).click();
   await expect(section).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Start from template' })).toBeVisible();
   await expectMarketplace(page, api, publicKey);
 });
 
@@ -90,6 +91,7 @@ test('a store with content asks before a template replaces it', async ({ owner }
   await openBuilder(page, 1);
   await expect(page.getByRole('region', { name: 'Choose a starting point' })).toHaveCount(0);
 
+  await openBuilderStoreMenu(page);
   const trigger = page.getByRole('button', { name: 'Start from template' });
   const dialog = page.getByRole('alertdialog', { name: 'Replace your current store?' });
 
@@ -144,6 +146,34 @@ test('the navigation style options fit the editor without overflowing', async ({
   expect(fits).toEqual({ group: true, labels: true, count: 4 });
 });
 
+test('navigation link actions fit and work on a 320 px phone', async ({ owner }) => {
+  const { page, api } = owner;
+  await page.setViewportSize({ width: 320, height: 667 });
+  await api.saveDraft({ navigation: navbar([pageLink('a', 'First', 'home'), pageLink('b', 'Second', 'home')]) });
+  await openBuilder(page, 0);
+  const dialog = await openStoreSettings(page, 'Navigation');
+  const move = dialog.getByRole('button', { name: 'Move Second up' });
+  await move.scrollIntoViewIfNeeded();
+  await expect(move).toBeInViewport();
+  await expect(dialog.getByRole('button', { name: 'Remove Second' })).toBeVisible();
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await move.click();
+  await expect.poll(async () => (await api.readDraft()).navigation?.links.map((link) => link.label)).toEqual(['Second', 'First']);
+});
+
+test('replacing a draft with customized navigation and no blocks still requires confirmation', async ({ owner }) => {
+  const { page, api } = owner;
+  await api.saveDraft({ navigation: navbar([pageLink('a', 'My home', 'home')]) });
+  await openBuilder(page, 0);
+  await expect(page.getByRole('region', { name: 'Choose a starting point' })).toHaveCount(0);
+  await openBuilderStoreMenu(page);
+  await page.getByRole('button', { name: 'Start from template' }).click();
+  const dialog = page.getByRole('alertdialog', { name: 'Replace your current store?' });
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  expect((await api.readDraft()).navigation?.links.map((link) => link.label)).toEqual(['My home']);
+});
+
 test('category chips filter the template cards and the count is announced', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   await openBuilder(page, 0);
@@ -173,6 +203,7 @@ test('category chips filter the template cards and the count is announced', asyn
   await expect(status).toHaveText('1 template');
   await expect(section.getByRole('radio')).toHaveCount(1);
   await expect(section.getByRole('radio', { name: /^Clothing/ })).toBeChecked();
+  await expect(section.getByText('Selected template Clothing')).toBeVisible();
 
   // Beauty holds Cosmetics and Sports holds Sports, each becoming the choice.
   await categoryChips(section).getByRole('button', { name: 'Beauty' }).click();
@@ -211,16 +242,16 @@ test('the picker fits a phone width inline and inside the replace dialog', async
 
   await api.saveDraft({ components: ordered([hero('h', 'My own hero')]) });
   await openBuilder(page, 1);
+  await openBuilderStoreMenu(page);
   await page.getByRole('button', { name: 'Start from template' }).click();
   const dialog = page.getByRole('alertdialog', { name: 'Replace your current store?' });
   await expect(dialog).toBeVisible();
   await expectPickerFits(page, dialog);
-  // The dialog is no taller than the screen; its content scrolls, so Replace store is reachable.
+  // The dialog fits the screen and its action stays in view while the cards scroll.
   const box = await dialog.boundingBox();
   if (!box) throw new Error('dialog not visible');
   expect(box.y).toBeGreaterThanOrEqual(0);
   expect(box.y + box.height).toBeLessThanOrEqual(667 + 1);
   const replace = dialog.getByRole('button', { name: 'Replace store' });
-  await replace.scrollIntoViewIfNeeded();
   await expect(replace).toBeInViewport();
 });

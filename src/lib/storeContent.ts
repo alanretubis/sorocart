@@ -147,9 +147,11 @@ const promoCard = (id: string, p: Obj): PromoCard => ({
 });
 const testimonialItem = (id: string, p: Obj): TestimonialItem => ({ id, quote: str(p.quote), name: str(p.name), place: str(p.place) });
 
-// Item ids only need to be unique within a block; the fallback covers environments without randomUUID.
+// Draft IDs are local identifiers. The fallback also works on HTTP development hosts.
 const newItemId = (): string =>
   typeof globalThis.crypto?.randomUUID === 'function' ? globalThis.crypto.randomUUID() : `i${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+
+export { newItemId as newDraftId };
 
 export function createComponent(type: ComponentType, id: string, position: number): StoreComponent {
   switch (type) {

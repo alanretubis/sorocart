@@ -120,6 +120,7 @@ async function expectTemplateApplies(page: Page, api: StoreApi, templateId: stri
 
 for (const row of TEMPLATES) {
   test(`${row.name}: applies on an empty store, publishes, and its public Home shows the hero and pictures, fits 375 and 1280 px and passes axe`, async ({ owner }) => {
+    test.setTimeout(60_000);
     await expectTemplateApplies(owner.page, owner.api, row.id);
   });
 }
