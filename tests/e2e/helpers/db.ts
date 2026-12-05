@@ -145,12 +145,20 @@ export async function cleanupAdminBilling(actor: string, storeWallet: string, re
   const where = { actor, reason: { startsWith: reasonPrefix } };
   const audits = await prisma.platformAdminAudit.findMany({ where, select: { action: true, targetId: true } });
   const ids = (action: string) => audits.filter((entry) => entry.action === action).map((entry) => entry.targetId);
+  const records = await prisma.merchantSubscription.findMany({
+    where: { planId: { in: ids('Plan created') }, store: { user: { publicKey: storeWallet } } },
+    select: { id: true },
+  });
+  const recordIds = records.map((record) => record.id);
   await prisma.$transaction([
     prisma.merchantSubscription.deleteMany({
-      where: { id: { in: ids('Merchant subscription created') }, store: { user: { publicKey: storeWallet } } },
+      where: { id: { in: recordIds } },
     }),
     prisma.merchantBillingPlan.deleteMany({ where: { id: { in: ids('Plan created') } } }),
     prisma.platformBillingPolicy.deleteMany({ where: { id: { in: ids('Billing mode saved') } } }),
     prisma.platformAdminAudit.deleteMany({ where }),
+    prisma.platformAdminAudit.deleteMany({
+      where: { actor: storeWallet, action: 'Merchant subscription created', targetId: { in: recordIds } },
+    }),
   ]);
 }

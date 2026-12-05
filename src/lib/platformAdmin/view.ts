@@ -7,6 +7,8 @@ export const billingModes = {
 export const cadences = { MONTHLY: 'Monthly', YEARLY: 'Yearly' } as const;
 export const subscriptionStatuses = { ACTIVE: 'Active', PAUSED: 'Paused', CANCELED: 'Canceled' } as const;
 export const ADMIN_PAGE_SIZE = 20;
+export const formatMoney = (cents: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
+export const formatDate = (date: string) => new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(date));
 
 export type BillingMode = keyof typeof billingModes;
 export type Cadence = keyof typeof cadences;
@@ -43,6 +45,15 @@ export interface SubscriptionRecord {
   startsAt: string;
   renewsAt: string;
   store: BillingStore;
+}
+
+export interface MerchantBillingView {
+  mode: BillingMode;
+  commissionBps: number | null;
+  hasStore: boolean;
+  enrollmentOpen: boolean;
+  subscription: Pick<SubscriptionRecord, 'planName' | 'priceCents' | 'cadence' | 'status' | 'renewsAt'> | null;
+  plans: Pick<MerchantPlan, 'id' | 'name' | 'priceCents' | 'cadence'>[];
 }
 
 export interface PlatformAuditEntry {

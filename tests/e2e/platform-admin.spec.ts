@@ -1,15 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import { Keypair } from '@stellar/stellar-sdk';
+import type { AdminDashboardView } from '@/lib/platformAdmin/view';
 import { expect, requireBaseUrl, test } from './fixtures';
 import { authenticate } from './helpers/auth';
 import { cleanupAdminBilling } from './helpers/db';
-import { hero } from './helpers/blocks';
+import { hero, openBuilder } from './helpers/blocks';
+import { openBuilderStoreMenu } from './helpers/builder';
 import { noHorizontalOverflow } from './helpers/layout';
 
 const url = '/api/admin';
+const billingUrl = '/api/store/billing';
 
 test('store ownership and signed-out browsing grant no platform admin access', async ({ request, owner }) => {
   expect((await request.get(url)).status()).toBe(401);
+  expect((await request.get(billingUrl)).status()).toBe(401);
   const denied = await owner.api.request.get(url);
   expect(denied.status()).toBe(403);
   expect(denied.headers()['cache-control']).toBe('private, no-store');
@@ -37,7 +41,7 @@ test('an approved admin can open the dashboard on the project viewport', async (
 
 test('an admin manages plans and subscription records and can then switch to commissions', async ({ request, owner, browser, baseURL }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'Billing policy is shared; the mobile project covers authorized access.');
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   const origin = requireBaseUrl(baseURL);
   const wallet = adminKey();
   const tag = `Billing QA ${randomUUID()}`;
@@ -86,6 +90,39 @@ test('an admin manages plans and subscription records and can then switch to com
     await record.getByLabel('Reason for change').fill(`${tag} end subscription`);
     await record.getByRole('button', { name: 'Save subscription record' }).click();
     await expect(page.getByRole('listitem').filter({ hasText: owner.publicKey }).getByText('$12.50 · Monthly · Canceled')).toBeVisible();
+
+    const merchant = owner.page;
+    await openBuilder(merchant, 1);
+    await openBuilderStoreMenu(merchant);
+    await merchant.getByRole('button', { name: 'Store settings', exact: true }).click();
+    await merchant.getByRole('tab', { name: 'Dashboard' }).click();
+    const billing = merchant.getByRole('region', { name: 'Merchant billing' });
+    const billingResponse = await merchant.request.get(billingUrl);
+    expect(billingResponse.headers()['cache-control']).toBe('private, no-store');
+    const plan = (await billingResponse.json()).plans.find((candidate: { name: string }) => candidate.name === planName);
+    expect((await merchant.request.post(billingUrl, { headers: { Origin: origin }, data: {
+      ...plan, ownerWallet: owner.publicKey, priceCents: 1,
+    } })).status()).toBe(409);
+    expect((await merchant.request.post(billingUrl, { headers: { Origin: origin }, data: {
+      ...plan, ownerWallet: wallet.publicKey(),
+    } })).status()).toBe(403);
+    await billing.getByRole('radio', { name: `${planName} · $12.50 · Monthly` }).check();
+    const enrollment = merchant.waitForResponse((response) => response.url().endsWith(billingUrl) && response.request().method() === 'POST');
+    await billing.getByRole('button', { name: 'Enroll in plan' }).click();
+    expect((await enrollment).status()).toBe(201);
+    await expect(billing.getByText('$12.50 · Monthly · Active')).toBeVisible();
+    expect((await merchant.request.post(billingUrl, { headers: { Origin: origin }, data: {
+      ...plan, ownerWallet: owner.publicKey,
+    } })).status()).toBe(409);
+    const dashboard = await request.get(url);
+    expect(dashboard.ok()).toBe(true);
+    const { subscriptions } = await dashboard.json() as AdminDashboardView;
+    const subscription = subscriptions.items.find((entry) => entry.store.user.publicKey === owner.publicKey && entry.status === 'ACTIVE');
+    if (!subscription) throw new Error('The enrolled subscription is missing from the admin dashboard.');
+    expect((await request.post(url, { data: {
+      action: 'updateSubscription', id: subscription.id, status: 'CANCELED', renewalDate: '', reason: `${tag} close self-enrollment`,
+    } })).ok()).toBe(true);
+
     await page.getByRole('tab', { name: 'Billing settings' }).click();
     await page.getByLabel('Billing mode').selectOption('COMMISSION');
     await page.getByLabel('Commission percent').fill('2.50');
@@ -103,6 +140,8 @@ test('an admin manages plans and subscription records and can then switch to com
     await expect(page.getByText('Commission (2.5%)')).toBeVisible();
     await page.getByRole('tab', { name: 'Audit log' }).click();
     await expect(page.getByText(commission.reason, { exact: true })).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: owner.publicKey })
+      .getByText('Store owner opted in', { exact: true })).toBeVisible();
   } finally {
     await context.close();
     await cleanupAdminBilling(wallet.publicKey(), owner.publicKey, tag);

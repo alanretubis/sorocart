@@ -16,6 +16,7 @@ import { PageSwitcher } from '@/components/builder/PageSwitcher';
 import Link from 'next/link';
 import { buttonVariants } from '@/components/ui/button';
 import { DashboardSummary } from '@/components/builder/DashboardSummary';
+import { MerchantBilling } from '@/components/builder/MerchantBilling';
 import { SaveErrorBanner } from '@/components/builder/SaveErrorBanner';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -250,12 +251,15 @@ export default function Home() {
       navigation={<NavigationEditor navigation={layoutHook.navigation} pages={layoutHook.pages} onChange={(navigation) => layoutHook.updateDraft({ navigation })} />}
       theme={<ThemeEditor theme={layoutHook.theme} onChange={(theme) => layoutHook.updateDraft({ theme })} />}
       dashboard={
-        <DashboardSummary
-          productCount={productsHook.products.length}
-          contactSubmissionCount={contactCountHook.count}
-          newsletterSubscriberCount={newsletterCountHook.count}
-          isLoading={contactCountHook.isLoading || newsletterCountHook.isLoading || productsHook.isLoading}
-        />
+        <>
+          <DashboardSummary
+            productCount={productsHook.products.length}
+            contactSubmissionCount={contactCountHook.count}
+            newsletterSubscriberCount={newsletterCountHook.count}
+            isLoading={contactCountHook.isLoading || newsletterCountHook.isLoading || productsHook.isLoading}
+          />
+          {publicKey && <MerchantBilling key={publicKey} ownerWallet={publicKey} />}
+        </>
       }
     />
   ) : null;
