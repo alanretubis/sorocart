@@ -176,4 +176,6 @@ Note: depends on Phase 8 (shopper sign-in, orders, My orders, owner Orders). Sch
 - **Platform billing mode.** Start with three platform-wide modes: billing off, optional subscriptions, and commissions on qualifying paid orders. Admins preview a mode change and choose its effective date. Show affected merchants what will apply and when. Record the rate and billing mode used for each charge, and preserve existing records. Define how active subscriptions are settled before a commission switch so the same period or order cannot be billed twice.
 - **Commission collection.** Design reconciliation, reversals, and the collection method before implementing charges. The current checkout pays the store directly, so begin with an auditable fee ledger and choose merchant invoicing or a payment-provider integration before moving funds.
 
+The admin dashboard foundation is available for review with platform authorization, billing policy scheduling, plans, subscription records and an audit log. Merchant opt-in screens and billing collection are follow-up work. See [platform admin](platform-admin.md).
+
 Build order: admin identity and dashboard, subscription management, then commission configuration and collection. Before launch, verify owner and admin access boundaries, repeat payment events, effective-date transitions, and refund and invoice adjustments.

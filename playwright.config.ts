@@ -1,8 +1,12 @@
 import { defineConfig } from '@playwright/test';
+import { Keypair } from '@stellar/stellar-sdk';
 import { resolveTestDatabaseUrl } from './tests/e2e/helpers/test-db-url';
 import { TEST_USDC_ISSUER } from './tests/e2e/helpers/test-stellar';
 
 const PORT = 3100;
+// Share a disposable signing key with this Playwright run's workers. The app gets only its address.
+const admin = process.env.E2E_PLATFORM_ADMIN_KEY ? Keypair.fromSecret(process.env.E2E_PLATFORM_ADMIN_KEY) : Keypair.random();
+process.env.E2E_PLATFORM_ADMIN_KEY = admin.secret();
 // Throws at load time unless the URL targets exactly `sorocart_test`.
 const TEST_DATABASE_URL = resolveTestDatabaseUrl();
 
@@ -16,7 +20,7 @@ export default defineConfig({
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL: `http://localhost:${PORT}`,
-    trace: 'retain-on-failure',
+    trace: process.env.E2E_TRACE === 'off' ? 'off' : 'retain-on-failure',
     screenshot: 'only-on-failure',
     reducedMotion: 'reduce',
     serviceWorkers: 'block',
@@ -65,6 +69,7 @@ export default defineConfig({
       command: `npx next build && npx next start -p ${PORT}`,
       env: {
         NEXT_DIST_DIR: '.next-e2e', DATABASE_URL: TEST_DATABASE_URL, NEXTAUTH_URL: `http://localhost:${PORT}`,
+        PLATFORM_ADMIN_WALLETS: admin.publicKey(),
         SHOPPER_GOOGLE_CREDENTIAL_KEY: Buffer.alloc(32, 1).toString('base64'),
         GOOGLE_CLIENT_ID: 'test-client', GOOGLE_CLIENT_SECRET: 'test-secret',
         GOOGLE_AUTH_URL: 'http://localhost:3101/authorize', GOOGLE_TOKEN_URL: 'http://localhost:3101/token', GOOGLE_ISSUER: 'http://localhost:3101',

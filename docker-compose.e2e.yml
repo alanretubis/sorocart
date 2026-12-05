@@ -17,6 +17,7 @@ services:
     environment:
       - E2E_DATABASE_URL=${E2E_DATABASE_URL:-postgresql://postgres:postgres@db:5432/sorocart_test?schema=public}
       - E2E_WORKERS=${E2E_WORKERS:-2}
+      - E2E_TRACE=${E2E_TRACE:-}
       - CI=${CI:-}
     volumes:
       - .:/app

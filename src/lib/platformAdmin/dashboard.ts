@@ -1,0 +1,61 @@
+import { Prisma } from '@prisma/client';
+import { prisma } from '@/lib/db/prisma';
+import { ADMIN_PAGE_SIZE } from './view';
+
+const storeSelect = {
+  id: true, name: true, publishedAt: true, user: { select: { publicKey: true } },
+} as const;
+
+const pageParam = (query: URLSearchParams, key: string) => {
+  const page = Number(query.get(key));
+  return Number.isSafeInteger(page) && page > 0 ? Math.min(page, 100_000) : 1;
+};
+
+async function pageOf<T>(page: number, count: Promise<number>, fetch: (skip: number) => Promise<T[]>) {
+  const total = await count;
+  const current = Math.min(page, Math.max(1, Math.ceil(total / ADMIN_PAGE_SIZE)));
+  return { items: await fetch((current - 1) * ADMIN_PAGE_SIZE), total, page: current };
+}
+
+export const openSubscription = { status: { in: ['ACTIVE', 'PAUSED'] } } satisfies Prisma.MerchantSubscriptionWhereInput;
+
+export function currentBillingPolicy(db: Prisma.TransactionClient, now: Date) {
+  return db.platformBillingPolicy.findFirst({
+    where: { canceledAt: null, effectiveAt: { lte: now } }, orderBy: [{ effectiveAt: 'desc' }, { id: 'desc' }],
+  });
+}
+
+export function scheduledBillingPolicy(db: Prisma.TransactionClient, now: Date) {
+  return db.platformBillingPolicy.findFirst({
+    where: { canceledAt: null, effectiveAt: { gt: now } }, orderBy: [{ effectiveAt: 'asc' }, { id: 'asc' }],
+  });
+}
+
+export async function readDashboard(query: URLSearchParams) {
+  const now = new Date();
+  const search = query.get('q')?.trim().slice(0, 100);
+  const storesFilter: Prisma.StoreWhereInput = search ? { OR: [
+    { name: { contains: search, mode: 'insensitive' } },
+    { user: { publicKey: { contains: search.toUpperCase() } } },
+  ] } : {};
+  const planQuery = query.get('plan')?.trim().slice(0, 100);
+  const planFilter: Prisma.MerchantBillingPlanWhereInput = planQuery ? { name: { contains: planQuery, mode: 'insensitive' } } : {};
+
+  const [storeCount, published, activeSubscriptions, policy, scheduledPolicy, stores, plans, subscriptions, audit] = await Promise.all([
+    prisma.store.count(),
+    prisma.store.count({ where: { publishedAt: { not: null } } }),
+    prisma.merchantSubscription.count({ where: { status: 'ACTIVE' } }),
+    currentBillingPolicy(prisma, now),
+    scheduledBillingPolicy(prisma, now),
+    pageOf(pageParam(query, 'stores'), prisma.store.count({ where: storesFilter }), (skip) =>
+      prisma.store.findMany({ where: storesFilter, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: storeSelect, skip, take: ADMIN_PAGE_SIZE })),
+    pageOf(pageParam(query, 'plans'), prisma.merchantBillingPlan.count({ where: planFilter }), (skip) =>
+      prisma.merchantBillingPlan.findMany({ where: planFilter, orderBy: [{ archivedAt: { sort: 'asc', nulls: 'first' } }, { name: 'asc' }, { id: 'asc' }], skip, take: ADMIN_PAGE_SIZE })),
+    pageOf(pageParam(query, 'subscriptions'), prisma.merchantSubscription.count(), (skip) =>
+      prisma.merchantSubscription.findMany({ include: { store: { select: storeSelect } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip, take: ADMIN_PAGE_SIZE })),
+    pageOf(pageParam(query, 'audit'), prisma.platformAdminAudit.count(), (skip) =>
+      prisma.platformAdminAudit.findMany({ orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip, take: ADMIN_PAGE_SIZE })),
+  ]);
+
+  return { counts: { stores: storeCount, published, activeSubscriptions }, policy, scheduledPolicy, stores, plans, subscriptions, audit };
+}

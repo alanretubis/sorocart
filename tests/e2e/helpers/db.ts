@@ -42,6 +42,7 @@ export async function deleteOwner(publicKey: string): Promise<void> {
     // Discount codes restrict store deletes too; their orders are already gone.
     prisma.discountCode.deleteMany({ where: { store: { user: { publicKey } } } }),
     prisma.product.deleteMany({ where: { store: { user: { publicKey } } } }),
+    prisma.merchantSubscription.deleteMany({ where: { store: { user: { publicKey } } } }),
     prisma.store.deleteMany({ where: { user: { publicKey } } }),
     prisma.user.deleteMany({ where: { publicKey } }),
   ]);
@@ -136,4 +137,20 @@ export async function storedIssueStatus(publicKey: string, number: number): Prom
     orderBy: [{ openedAt: 'desc' }, { id: 'desc' }],
     select: { status: true, closeReason: true },
   });
+}
+
+/** Removes only the billing records tagged by the admin browser test. */
+export async function cleanupAdminBilling(actor: string, storeWallet: string, reasonPrefix: string): Promise<void> {
+  const prisma = db();
+  const where = { actor, reason: { startsWith: reasonPrefix } };
+  const audits = await prisma.platformAdminAudit.findMany({ where, select: { action: true, targetId: true } });
+  const ids = (action: string) => audits.filter((entry) => entry.action === action).map((entry) => entry.targetId);
+  await prisma.$transaction([
+    prisma.merchantSubscription.deleteMany({
+      where: { id: { in: ids('Merchant subscription created') }, store: { user: { publicKey: storeWallet } } },
+    }),
+    prisma.merchantBillingPlan.deleteMany({ where: { id: { in: ids('Plan created') } } }),
+    prisma.platformBillingPolicy.deleteMany({ where: { id: { in: ids('Billing mode saved') } } }),
+    prisma.platformAdminAudit.deleteMany({ where }),
+  ]);
 }

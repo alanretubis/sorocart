@@ -35,7 +35,7 @@ test('a shopper sees each order labelled, filters them, and pays one from the li
     expect((await api.request.patch(`/api/store/orders/${toCancel}`, { data: { action: 'cancel' } })).status()).toBe(200);
     const pay = await placed.page.request.get(`/api/shopper/orders/${toPayOnChain}/payment?store=${publicKey}`);
     const { memo } = (await pay.json()).payment as { memo: string };
-    await fakeHorizon.addPayment(request, { to: publicKey, amount: '5.0000000', memo, hash: 'b'.repeat(64) });
+    await fakeHorizon.addPayment(request, { to: publicKey, amount: '5.0000000', memo });
 
     const { page } = placed;
     await page.goto(`/store/${publicKey}`);
