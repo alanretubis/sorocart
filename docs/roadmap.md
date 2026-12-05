@@ -179,3 +179,13 @@ Note: depends on Phase 8 (shopper sign-in, orders, My orders, owner Orders). Sch
 The admin dashboard foundation is available for review with platform authorization, billing policy scheduling, plans, subscription records and an audit log. Merchant opt-in screens and billing collection are follow-up work. See [platform admin](platform-admin.md).
 
 Build order: admin identity and dashboard, subscription management, then commission configuration and collection. Before launch, verify owner and admin access boundaries, repeat payment events, effective-date transitions, and refund and invoice adjustments.
+
+### Phase 18: Stellar Checkout Release Readiness (high priority, proposed)
+
+- **Public source release.** Prepare a public SoroCart repository with the code and assets needed to run the current product. Review the proposed contents and any history to be published for secrets, private data, and asset licensing. Publish after owner approval.
+- **Reproducible setup.** Verify a clean checkout can start the app and database with Docker using documented Testnet settings. Replace the placeholder clone URL and explain the Stellar SDK, supported wallets, and Horizon payment verification. List shipped features separately from planned Soroban escrow and loyalty.
+- **End-to-end Testnet demo.** Prepare a sample store and test wallets. Demonstrate publishing the store, placing an order, paying the merchant in Testnet USDC, and confirming that the shopper and merchant both see the order as paid. Record the transaction hash and explorer link. Capture a short walkthrough and evaluate a hosted Testnet demo under the Phase 6 deployment gate.
+- **Additional payment providers.** Evaluate Fystack for managed Stellar wallets and Gaian for local QR and bank payments. Confirm sandbox access, regional coverage, custody responsibilities, and payment reconciliation before choosing an integration. The existing Stellar checkout can be demonstrated independently.
+- **Identity verification via Gaian.** Add a KYC onboarding flow for users whose Gaian payment method requires identity verification. Confirm which users and markets require verification, validate the flow in Gaian's sandbox, and show verification status and next steps before enabling the applicable payment method. Keep identity documents with Gaian where supported and retain only the provider reference and status SoroCart needs.
+
+Start with public source preparation and the Testnet checkout walkthrough. Use the walkthrough to verify the setup instructions before release.
