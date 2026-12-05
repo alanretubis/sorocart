@@ -1,0 +1,282 @@
+'use client';
+
+import { useEffect, useState, type FormEvent } from 'react';
+import { WalletButton } from '@/components/site/WalletButton';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { SkipLink } from '@/components/ui/skip-link';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useAuthHydrated } from '@/hooks/useAuthHydrated';
+import { useStellarWallet } from '@/hooks/useStellarWallet';
+import { useAuthStore } from '@/store/authStore';
+import {
+  ADMIN_PAGE_SIZE, billingModes, cadences, subscriptionStatuses,
+  type AdminDashboardView, type BillingStore, type MerchantPlan, type SubscriptionRecord,
+} from '@/lib/platformAdmin/view';
+import { BillingPolicyForm, formatDate, formatMoney, panelClass, PlanForm, SubscriptionForm, UpdateSubscriptionForm } from './BillingForms';
+
+type List = 'stores' | 'plans' | 'subscriptions' | 'audit';
+type Query = Partial<Record<List | 'q' | 'plan', string>>;
+const auditTime = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+
+function Pages({ label, page, total, onPage }: { label: string; page: number; total: number; onPage: (page: number) => void }) {
+  const last = Math.max(1, Math.ceil(total / ADMIN_PAGE_SIZE));
+  if (last === 1) return null;
+  return (
+    <nav aria-label={`${label} pages`} className="mt-4 flex flex-wrap items-center gap-2">
+      <Button type="button" variant="outline" disabled={page <= 1} onClick={() => onPage(page - 1)}>Previous</Button>
+      <span className="text-sm">Page {page} of {last}</span>
+      <Button type="button" variant="outline" disabled={page >= last} onClick={() => onPage(page + 1)}>Next</Button>
+    </nav>
+  );
+}
+
+function Search({ id, label, value, onSearch }: { id: string; label: string; value?: string; onSearch: (search: string) => void }) {
+  function find(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    onSearch(String(new FormData(event.currentTarget).get('search') ?? '').trim());
+  }
+
+  return (
+    <form onSubmit={find} className="my-3 grid max-w-xl gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <div className="flex flex-wrap gap-2">
+        <Input id={id} name="search" type="search" defaultValue={value} maxLength={100} className="min-w-36 flex-1" />
+        <Button variant="outline" type="submit">Search</Button>
+      </div>
+    </form>
+  );
+}
+
+function StoreList({ stores, select, paginate, search, filter, enrolledMode }: {
+  stores: AdminDashboardView['stores'];
+  select: (store: BillingStore) => void;
+  paginate: (page: number) => void;
+  search: (query: string) => void;
+  filter?: string;
+  enrolledMode: boolean;
+}) {
+  return (
+    <section className={panelClass}>
+      <h2 className="text-lg font-semibold">Merchant stores</h2>
+      <Search id="merchant-search" label="Search by store name or wallet address" value={filter} onSearch={search} />
+      {stores.items.length ? (
+        <ul className="divide-y">
+          {stores.items.map((store) => (
+            <li key={store.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+              <div className="min-w-0">
+                <p className="font-medium">{store.name || 'Unnamed store'}</p>
+                <p className="break-all font-mono text-xs">{store.user.publicKey}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{store.publishedAt ? 'Published' : 'Draft'}</p>
+              </div>
+              {enrolledMode && <Button type="button" variant="outline" onClick={() => select(store)}>Add subscription</Button>}
+            </li>
+          ))}
+        </ul>
+      ) : <p className="text-sm text-muted-foreground">No matching stores.</p>}
+      <Pages label="Store" {...stores} onPage={paginate} />
+    </section>
+  );
+}
+
+export function PlatformAdminDashboard() {
+  const storageReady = useAuthHydrated();
+  const { publicKey } = useAuthStore();
+  const wallet = useStellarWallet(storageReady);
+  const [query, setQuery] = useState<Query>({});
+  const [version, setVersion] = useState(0);
+  const [loaded, setLoaded] = useState<{ owner: string; view: AdminDashboardView } | null>(null);
+  const [problem, setProblem] = useState<{ owner: string; message: string } | null>(null);
+  const [tab, setTab] = useState('overview');
+  const [store, setStore] = useState<BillingStore | null>(null);
+  const [plan, setPlan] = useState<MerchantPlan | null>(null);
+  const [subscription, setSubscription] = useState<SubscriptionRecord | null>(null);
+  const ready = storageReady && wallet.sessionReady && !wallet.isLoading;
+  const data = ready && loaded && loaded.owner === publicKey ? loaded.view : null;
+  const error = ready && problem && problem.owner === publicKey ? problem.message : null;
+
+  useEffect(() => {
+    if (!ready || !publicKey) return;
+    const controller = new AbortController();
+    const params = new URLSearchParams();
+    for (const [name, value] of Object.entries(query)) if (value) params.set(name, value);
+    void fetch(`/api/admin?${params}`, { cache: 'no-store', signal: controller.signal }).then(async (response) => {
+      const payload = await response.json();
+      if (controller.signal.aborted) return;
+      if (!response.ok) throw new Error(payload.error || 'Could not load the platform dashboard.');
+      setProblem(null);
+      setLoaded({ owner: publicKey, view: payload });
+    }).catch((reason: Error) => {
+      if (controller.signal.aborted) return;
+      setLoaded(null);
+      setProblem({ owner: publicKey, message: reason.message });
+    });
+    return () => controller.abort();
+  }, [publicKey, query, ready, version]);
+
+  const goToPage = (name: List, value: number) => setQuery((previous) => ({ ...previous, [name]: String(value) }));
+  const searchStores = (q: string) => setQuery((previous) => ({ ...previous, q, stores: '1' }));
+  const searchPlans = (planName: string) => setQuery((previous) => ({ ...previous, plan: planName, plans: '1' }));
+  const pickStore = (next: BillingStore) => { setStore(next); setTab('subscriptions'); };
+
+  const save = async (values: Record<string, string>) => {
+    const response = await fetch('/api/admin', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(values),
+    });
+    const payload = await response.json();
+    if (!response.ok) {
+      if (response.status === 401 || response.status === 403) setVersion((value) => value + 1);
+      throw new Error(payload.error || 'Could not save billing changes.');
+    }
+    if (values.action === 'saveSubscription') setStore(null);
+    setVersion((value) => value + 1);
+  };
+  const currentPlan = data?.plans.items.find((item) => plan?.id === item.id && !item.archivedAt);
+  const currentSubscription = data?.subscriptions.items.find((item) => subscription?.id === item.id && item.status !== 'CANCELED');
+
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <SkipLink target="admin-main" />
+      <header className="border-b">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+          <a href="/" className="rounded-sm text-lg font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">SoroCart</a>
+          <WalletButton wallet={{
+            isConnected: Boolean(publicKey), publicKey, isLoading: !storageReady || !wallet.sessionReady || wallet.isLoading,
+            error: wallet.error, needsVerification: wallet.needsVerification,
+            onConnect: wallet.connectFreighter, onDisconnect: () => {
+              setLoaded(null);
+              setStore(null);
+              setPlan(null);
+              setSubscription(null);
+              void wallet.handleDisconnect();
+            },
+            onVerify: wallet.verifyWallet, choices: wallet.wallets.map((name) => ({ name, select: () => { void wallet.connectWallet(name); } })),
+          }} />
+        </div>
+      </header>
+      <main id="admin-main" tabIndex={-1} className="mx-auto grid max-w-7xl gap-6 px-4 py-6 sm:px-6 sm:py-8">
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Platform admin</h1>
+        {error ? <Alert variant="destructive">{error}</Alert> : !data ? (
+          <p role="status">{!ready || publicKey ? 'Loading platform dashboard…' : 'Connect an authorized admin wallet to continue.'}</p>
+        ) : (
+          <>
+            <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {[
+                ['Merchant stores', data.counts.stores],
+                ['Published stores', data.counts.published],
+                ['Active subscriptions', data.counts.activeSubscriptions],
+                ['Billing mode', billingModes[data.policy?.mode ?? 'OFF']],
+              ].map(([label, value]) => (
+                <div className={panelClass} key={label}>
+                  <dt className="text-sm font-medium text-muted-foreground">{label}</dt>
+                  <dd className="mt-2 text-xl font-semibold">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            <Tabs value={tab} onValueChange={setTab}>
+              <TabsList className="h-auto flex-wrap justify-start">
+                <TabsTrigger value="overview">Stores</TabsTrigger>
+                <TabsTrigger value="billing">Billing settings</TabsTrigger>
+                <TabsTrigger value="plans">Plans</TabsTrigger>
+                <TabsTrigger value="subscriptions">Subscriptions</TabsTrigger>
+                <TabsTrigger value="audit">Audit log</TabsTrigger>
+              </TabsList>
+              <TabsContent value="overview">
+                <StoreList stores={data.stores} select={pickStore} paginate={(page) => goToPage('stores', page)} search={searchStores} filter={query.q}
+                  enrolledMode={data.policy?.mode === 'SUBSCRIPTIONS' && data.scheduledPolicy?.mode !== 'COMMISSION'} />
+              </TabsContent>
+              <TabsContent value="billing">
+                <BillingPolicyForm key={data.policy?.id ?? 'none'} current={data.policy} scheduled={data.scheduledPolicy} save={save} />
+              </TabsContent>
+              <TabsContent value="plans" className="grid gap-4 lg:grid-cols-2">
+                <section className={panelClass}>
+                  <h2 className="text-lg font-semibold">Subscription plans</h2>
+                  <Search id="plan-search" label="Search plans by name" value={query.plan} onSearch={searchPlans} />
+                  {data.plans.items.length ? (
+                    <ul className="divide-y">
+                      {data.plans.items.map((item) => (
+                        <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                          <div>
+                            <p className="font-medium">{item.name}</p>
+                            <p className="text-sm">{formatMoney(item.priceCents)} · {cadences[item.cadence]}{item.archivedAt ? ' · Archived' : ''}</p>
+                          </div>
+                          {!item.archivedAt && <Button type="button" variant="outline" onClick={() => setPlan(item)}>Edit plan</Button>}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : <p className="text-sm text-muted-foreground">No matching plans.</p>}
+                  <Pages label="Plan" {...data.plans} onPage={(page) => goToPage('plans', page)} />
+                  {currentPlan && <Button type="button" variant="ghost" onClick={() => setPlan(null)}>Create another plan</Button>}
+                </section>
+                <PlanForm key={currentPlan?.id ?? 'new'} plan={currentPlan ?? null} save={save} />
+              </TabsContent>
+              <TabsContent value="subscriptions" className="grid gap-4 lg:grid-cols-2">
+                <section className={panelClass}>
+                  <h2 className="text-lg font-semibold">Subscription records</h2>
+                  {data.subscriptions.items.length ? (
+                    <ul className="divide-y">
+                      {data.subscriptions.items.map((record) => (
+                        <li key={record.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                          <div className="min-w-0">
+                            <p className="font-medium">{record.store.name || 'Unnamed store'} · {record.planName}</p>
+                            <p className="break-all font-mono text-xs">{record.store.user.publicKey}</p>
+                            <p className="mt-1 text-sm">{formatMoney(record.priceCents)} · {cadences[record.cadence]} · {subscriptionStatuses[record.status]}</p>
+                            <p className="text-sm text-muted-foreground">Renewal {formatDate(record.renewsAt)} UTC</p>
+                          </div>
+                          {record.status !== 'CANCELED' && (
+                            <Button type="button" variant="outline" onClick={() => { setStore(null); setSubscription(record); }}>Manage record</Button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : <p className="mt-2 text-sm text-muted-foreground">No subscription records.</p>}
+                  <Pages label="Subscription" {...data.subscriptions} onPage={(page) => goToPage('subscriptions', page)} />
+                </section>
+                {store ? (
+                  <div className="grid content-start gap-4">
+                    <SubscriptionForm key={store.id} store={store} plans={data.plans.items} save={save} />
+                    {(data.plans.total > ADMIN_PAGE_SIZE || query.plan) && (
+                      <section className={panelClass}>
+                        <Search id="subscription-plan-search" label="Filter plan options" value={query.plan} onSearch={searchPlans} />
+                        <Pages label="Available plan" {...data.plans} onPage={(page) => goToPage('plans', page)} />
+                      </section>
+                    )}
+                  </div>
+                ) : currentSubscription ? <UpdateSubscriptionForm key={currentSubscription.id} record={currentSubscription} save={save} />
+                    : <p className="p-4 text-sm text-muted-foreground">Open Stores to select a merchant for a subscription.</p>}
+              </TabsContent>
+              <TabsContent value="audit">
+                <section className={panelClass}>
+                  <h2 className="text-lg font-semibold">Billing audit log</h2>
+                  {data.audit.items.length ? (
+                    <ul className="divide-y">
+                      {data.audit.items.map((entry) => (
+                        <li key={entry.id} className="break-words py-3">
+                          <p className="font-medium">{entry.action}</p>
+                          <p className="text-sm">{entry.reason}</p>
+                          <p className="break-all text-xs text-muted-foreground">{auditTime.format(new Date(entry.createdAt))} UTC · {entry.actor}</p>
+                          <details className="mt-1 text-xs">
+                            <summary>Change details</summary>
+                            <dl>
+                              <div><dt className="inline">Record ID </dt><dd className="inline font-mono">{entry.targetId}</dd></div>
+                              {Object.entries(entry.details).map(([key, value]) => (
+                                <div key={key}><dt className="inline">{key.replace(/([a-z])([A-Z])/g, '$1 $2')} </dt><dd className="inline">{value ?? '—'}</dd></div>
+                              ))}
+                            </dl>
+                          </details>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : <p className="mt-2 text-sm text-muted-foreground">No changes recorded.</p>}
+                  <Pages label="Audit log" {...data.audit} onPage={(page) => goToPage('audit', page)} />
+                </section>
+              </TabsContent>
+            </Tabs>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}

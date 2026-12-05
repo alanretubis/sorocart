@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { openOrderDetails } from './helpers/owner-orders';
 import AxeBuilder from '@axe-core/playwright';
 import { Keypair } from '@stellar/stellar-sdk';
@@ -164,8 +165,9 @@ test('overpaying settles, and one transaction cannot settle two orders', async (
     const m1 = (await payment(first, publicKey)).memo;
     const m2 = (await payment(second, publicKey)).memo;
     expect(m1).not.toBe(m2);
-    await fakeHorizon.addPayment(request, { to: publicKey, amount: '500', memo: m1, hash: 'b'.repeat(64) });
-    await fakeHorizon.addPayment(request, { to: publicKey, amount: '500', memo: m2, hash: 'b'.repeat(64) }); // the same transaction hash again
+    const hash = randomBytes(32).toString('hex');
+    await fakeHorizon.addPayment(request, { to: publicKey, amount: '500', memo: m1, hash });
+    await fakeHorizon.addPayment(request, { to: publicKey, amount: '500', memo: m2, hash });
     // Both orders name the same transaction, so at most one can be settled by it (which one is arbitrary).
     await expect.poll(async () => (await status(first, publicKey)) === 'PAID' || (await status(second, publicKey)) === 'PAID', { timeout: 30_000, intervals: [1000] }).toBe(true);
     const statuses = [await status(first, publicKey), await status(second, publicKey)].sort();

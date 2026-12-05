@@ -12,6 +12,11 @@ Worked passing and failing examples for SoroCart tests. Rules and commands: [tes
 - Successful retry. In [the shopper recovery spec](../../tests/e2e/shopper-recovery.spec.ts), the first cart refresh after a checkout conflict returns HTTP 503. Once the cart endpoint responds again, **Try again** clears the warning, preserves the delivery address and enables **Place order**.
 - Failure case. While the refresh still returns HTTP 503, the page must flag the visible total as potentially out of date and keep **Place order** disabled. An enabled submit button at this point fails the test.
 
+## Platform admin
+
+- A verified admin enrolls a merchant in a plan, closes the subscription, and switches the platform to commission billing. The log records the actor and reason.
+- An unlisted wallet receives HTTP 403 on the admin endpoint even if it owns a store. The admin cannot switch to commission billing while a merchant subscription remains active or paused. [Browser tests](../../tests/e2e/platform-admin.spec.ts)
+
 ## Store-specific Google sign-in
 
 - A verified owner saves a store's Google OAuth client and a new shopper completes sign-in with that client. The settings response contains the client ID and status and leaves out the client secret.

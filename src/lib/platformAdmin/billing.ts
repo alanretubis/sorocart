@@ -1,0 +1,157 @@
+import { Prisma } from '@prisma/client';
+import { ApiError } from '@/lib/auth/http';
+import { prisma } from '@/lib/db/prisma';
+import { currentBillingPolicy, openSubscription, scheduledBillingPolicy } from './dashboard';
+
+type Input = Record<string, unknown>;
+
+function text(value: unknown, max: number, label: string): string {
+  const result = typeof value === 'string' ? value.trim() : '';
+  if (!result || result.length > max) throw new ApiError(400, `${label} is required and must be at most ${max} characters.`);
+  return result;
+}
+
+function choice<T extends string>(value: unknown, options: readonly T[], label: string): T {
+  const option = options.find((candidate) => candidate === value);
+  if (!option) throw new ApiError(400, `Choose a valid ${label}.`);
+  return option;
+}
+
+function amount(value: unknown, max: number, label: string): number {
+  if (typeof value !== 'string' || !/^\d{1,7}(\.\d{1,2})?$/.test(value)) {
+    throw new ApiError(400, `Enter ${label} with up to two decimal places.`);
+  }
+  const [whole, fraction = ''] = value.split('.');
+  const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+  if (cents < 1 || cents > max) throw new ApiError(400, `Enter ${label} between 0.01 and ${max / 100}.`);
+  return cents;
+}
+
+function date(value: unknown, label: string): Date {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    throw new ApiError(400, `Choose a valid ${label}.`);
+  }
+  const result = new Date(`${value}T00:00:00.000Z`);
+  if (!Number.isFinite(result.getTime()) || !result.toISOString().startsWith(value)) {
+    throw new ApiError(400, `Choose a valid ${label}.`);
+  }
+  return result;
+}
+
+async function retrySerializable<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await prisma.$transaction(work, { isolationLevel: 'Serializable' });
+    } catch (error) {
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2034' || attempt === 2) throw error;
+    }
+  }
+}
+
+async function requireSubscriptionMode(tx: Prisma.TransactionClient, now: Date) {
+  const [current, scheduled] = await Promise.all([currentBillingPolicy(tx, now), scheduledBillingPolicy(tx, now)]);
+  if (current?.mode !== 'SUBSCRIPTIONS' || scheduled?.mode === 'COMMISSION') {
+    throw new ApiError(409, 'Enable subscriptions before activating a merchant subscription.');
+  }
+}
+
+export async function changeBilling(actor: string, input: Input) {
+  const reason = text(input.reason, 300, 'A reason');
+  return retrySerializable(async (tx) => {
+    const now = new Date();
+    const audit = (action: string, targetId: string, details: Prisma.InputJsonObject) =>
+      tx.platformAdminAudit.create({ data: { actor, action, targetId, reason, details } });
+
+    switch (input.action) {
+      case 'savePolicy': {
+        const mode = choice(input.mode, ['OFF', 'SUBSCRIPTIONS', 'COMMISSION'] as const, 'billing mode');
+        const commissionBps = mode === 'COMMISSION' ? amount(input.commission, 10_000, 'a commission percent') : null;
+        const effectiveAt = input.effectiveDate === '' ? now : date(input.effectiveDate, 'effective date');
+        if (effectiveAt < now) throw new ApiError(400, 'Choose a future date or leave it blank to apply immediately.');
+        if (await scheduledBillingPolicy(tx, now)) throw new ApiError(409, 'Cancel the scheduled change before saving another.');
+        if (mode === 'COMMISSION' && await tx.merchantSubscription.findFirst({ where: openSubscription, select: { id: true } })) {
+          throw new ApiError(409, 'End active and paused subscriptions before switching to commissions.');
+        }
+        const prior = await currentBillingPolicy(tx, now);
+        const policy = await tx.platformBillingPolicy.create({ data: { mode, commissionBps, effectiveAt } });
+        await audit('Billing mode saved', policy.id, {
+          previousMode: prior?.mode ?? 'OFF', previousCommissionBps: prior?.commissionBps ?? null,
+          mode, commissionBps, effectiveAt: effectiveAt.toISOString(),
+        });
+        return { id: policy.id };
+      }
+      case 'cancelPolicy': {
+        const id = text(input.id, 100, 'A policy');
+        const changed = await tx.platformBillingPolicy.updateMany({
+          where: { id, effectiveAt: { gt: now }, canceledAt: null }, data: { canceledAt: now },
+        });
+        if (changed.count !== 1) throw new ApiError(409, 'This billing change is no longer scheduled.');
+        await audit('Scheduled billing change canceled', id, {});
+        return { id };
+      }
+      case 'savePlan': {
+        const name = text(input.name, 80, 'A plan name');
+        const priceCents = amount(input.price, 10_000_000, 'a plan price in USD');
+        const cadence = choice(input.cadence, ['MONTHLY', 'YEARLY'] as const, 'renewal interval');
+        const data = { name, priceCents, cadence };
+        const id = typeof input.id === 'string' && input.id ? text(input.id, 100, 'A plan') : null;
+        const prior = id ? await tx.merchantBillingPlan.findUnique({ where: { id } }) : null;
+        if (id && (!prior || prior.archivedAt)) throw new ApiError(409, 'Choose a current billing plan to edit.');
+        const plan = prior
+          ? await tx.merchantBillingPlan.update({ where: { id: prior.id }, data })
+          : await tx.merchantBillingPlan.create({ data });
+        await audit(prior ? 'Plan updated' : 'Plan created', plan.id, {
+          ...data,
+          ...(prior && { previousName: prior.name, previousPriceCents: prior.priceCents, previousCadence: prior.cadence }),
+        });
+        return { id: plan.id };
+      }
+      case 'archivePlan': {
+        const id = text(input.id, 100, 'A plan');
+        const changed = await tx.merchantBillingPlan.updateMany({ where: { id, archivedAt: null }, data: { archivedAt: now } });
+        if (changed.count !== 1) throw new ApiError(409, 'This plan has already been archived or removed.');
+        await audit('Plan archived', id, {});
+        return { id };
+      }
+      case 'saveSubscription': {
+        const storeId = text(input.storeId, 100, 'A store');
+        const planId = text(input.planId, 100, 'A plan');
+        const renewsAt = date(input.renewalDate, 'renewal date');
+        if (renewsAt <= now) throw new ApiError(400, 'Choose a future renewal date.');
+        await requireSubscriptionMode(tx, now);
+        const [store, plan, existing] = await Promise.all([
+          tx.store.findUnique({ where: { id: storeId }, select: { id: true } }),
+          tx.merchantBillingPlan.findUnique({ where: { id: planId } }),
+          tx.merchantSubscription.findFirst({ where: { storeId, ...openSubscription }, select: { id: true } }),
+        ]);
+        if (!store || !plan || plan.archivedAt) throw new ApiError(404, 'Choose an existing store and a current plan.');
+        if (existing) throw new ApiError(409, 'This store already has an active or paused subscription.');
+        const record = await tx.merchantSubscription.create({ data: {
+          storeId, planId, planName: plan.name, priceCents: plan.priceCents, cadence: plan.cadence, startsAt: now, renewsAt,
+        } });
+        await audit('Merchant subscription created', record.id, { storeId, planId, planName: plan.name, priceCents: plan.priceCents, cadence: plan.cadence, renewsAt: renewsAt.toISOString() });
+        return { id: record.id };
+      }
+      case 'updateSubscription': {
+        const id = text(input.id, 100, 'A subscription');
+        const status = choice(input.status, ['ACTIVE', 'PAUSED', 'CANCELED'] as const, 'subscription status');
+        const prior = await tx.merchantSubscription.findUnique({ where: { id } });
+        if (!prior || prior.status === 'CANCELED') throw new ApiError(409, 'Canceled subscriptions stay in billing history.');
+        if (status === 'ACTIVE' && prior.status !== 'ACTIVE') await requireSubscriptionMode(tx, now);
+        const renewsAt = input.renewalDate === '' ? prior.renewsAt : date(input.renewalDate, 'renewal date');
+        if (input.renewalDate !== '' && renewsAt <= now) throw new ApiError(400, 'Choose a future renewal date.');
+        if (status === 'ACTIVE' && renewsAt <= now) throw new ApiError(400, 'Choose a future renewal date before activating this subscription.');
+        await tx.merchantSubscription.update({
+          where: { id }, data: { status, renewsAt, endedAt: status === 'CANCELED' ? now : null },
+        });
+        await audit('Merchant subscription updated', id, {
+          storeId: prior.storeId, previousStatus: prior.status, status,
+          previousRenewal: prior.renewsAt.toISOString(), renewsAt: renewsAt.toISOString(),
+        });
+        return { id };
+      }
+      default:
+        throw new ApiError(400, 'Choose a billing action.');
+    }
+  });
+}

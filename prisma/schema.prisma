@@ -35,6 +35,7 @@ model Store {
   contactSubmissions ContactSubmission[]
   newsletterSubscriptions NewsletterSubscription[]
   shopperAccounts ShopperAccount[]
+  merchantSubscriptions MerchantSubscription[]
   shopperEmailCodes ShopperEmailCode[]
   googleSignIn StoreGoogleSignIn?
   carts           Cart[]
@@ -403,4 +404,72 @@ model OrderIssueMessage {
   createdAt DateTime     @default(now())
 
   @@index([issueId, createdAt])
+}
+
+enum PlatformBillingMode {
+  OFF
+  SUBSCRIPTIONS
+  COMMISSION
+}
+
+enum PlatformBillingCadence {
+  MONTHLY
+  YEARLY
+}
+
+enum MerchantSubscriptionStatus {
+  ACTIVE
+  PAUSED
+  CANCELED
+}
+
+model PlatformBillingPolicy {
+  id            String              @id @default(cuid())
+  mode          PlatformBillingMode
+  commissionBps Int?
+  effectiveAt   DateTime
+  canceledAt    DateTime?
+  createdAt     DateTime            @default(now())
+
+  @@index([effectiveAt])
+}
+
+model MerchantBillingPlan {
+  id            String                 @id @default(cuid())
+  name          String
+  priceCents    Int
+  cadence       PlatformBillingCadence
+  archivedAt    DateTime?
+  createdAt     DateTime               @default(now())
+  subscriptions MerchantSubscription[]
+}
+
+model MerchantSubscription {
+  id         String                     @id @default(cuid())
+  storeId    String
+  store      Store                      @relation(fields: [storeId], references: [id])
+  planId     String
+  plan       MerchantBillingPlan        @relation(fields: [planId], references: [id])
+  planName   String
+  priceCents Int
+  cadence    PlatformBillingCadence
+  status     MerchantSubscriptionStatus @default(ACTIVE)
+  startsAt   DateTime
+  renewsAt   DateTime
+  endedAt    DateTime?
+  createdAt  DateTime                   @default(now())
+
+  @@index([storeId, status])
+}
+
+model PlatformAdminAudit {
+  id         String   @id @default(cuid())
+  actor      String
+  action     String
+  targetId   String
+  reason     String
+  details    Json
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
 }
