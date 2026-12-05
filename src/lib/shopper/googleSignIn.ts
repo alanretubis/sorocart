@@ -1,7 +1,9 @@
+import { createHmac } from 'node:crypto';
 import { prisma } from '@/lib/db/prisma';
 import { ApiError } from '@/lib/auth/http';
 import { randomToken, tokenHash } from '@/lib/auth/session';
-import { googleConfig } from './googleConfig';
+import { googleConfig, type GoogleConfig } from './googleConfig';
+import { storeGoogleCredentials, storeGoogleSelect } from './storeGoogleSettings';
 import { pkceChallenge, validateGoogleClaims } from './idToken';
 import { safeReturnPath } from './returnPath';
 import { createShopperSession } from './shopperSession';
@@ -9,6 +11,8 @@ import { createShopperSession } from './shopperSession';
 export const OAUTH_STATE_SECONDS = 10 * 60;
 const TOKEN_TIMEOUT_MS = 10_000;
 const FAILED = 'Google sign-in failed';
+const clientBinding = ({ clientId, clientSecret }: GoogleConfig, browserToken: string) =>
+  createHmac('sha256', browserToken).update(clientId).update('\0').update(clientSecret).digest('hex');
 
 // A failed sign-in. `publicKey` is set once the state row identified the store, so
 // the shopper can be sent back to it. No other detail is carried or logged.
@@ -17,10 +21,11 @@ export class SignInFailure extends ApiError {
 }
 
 export async function startGoogleSignIn(publicKey: unknown, returnPath: unknown): Promise<{ authorizeUrl: string; browserToken: string }> {
-  const config = googleConfig();
   if (typeof publicKey !== 'string' || publicKey.length > 128) throw new ApiError(404, 'Store not found');
-  const store = await prisma.store.findFirst({ where: { user: { publicKey }, publishedAt: { not: null } }, select: { id: true } });
+  const store = await prisma.store.findFirst({ where: { user: { publicKey }, publishedAt: { not: null } }, select: { id: true, googleSignIn: { select: storeGoogleSelect } } });
   if (!store) throw new ApiError(404, 'Store not found');
+  const credentials = storeGoogleCredentials(store.id, store.googleSignIn);
+  const config = googleConfig(credentials ?? null);
 
   const now = new Date();
   // Bounded cleanup, like wallet challenges; expiry checks stay authoritative.
@@ -33,7 +38,7 @@ export async function startGoogleSignIn(publicKey: unknown, returnPath: unknown)
   const browserToken = randomToken();
   await prisma.oAuthState.create({
     data: {
-      storeId: store.id, stateHash: tokenHash(state), nonce, codeVerifier,
+      storeId: store.id, stateHash: tokenHash(state), nonce, codeVerifier, googleClientBinding: clientBinding(config, browserToken),
       returnPath: safeReturnPath(returnPath, publicKey), browserHash: tokenHash(browserToken),
       expiresAt: new Date(now.getTime() + OAUTH_STATE_SECONDS * 1000),
     },
@@ -49,11 +54,10 @@ export async function startGoogleSignIn(publicKey: unknown, returnPath: unknown)
 interface CallbackParams { code: string | null; state: string | null; error: string | null }
 
 export async function completeGoogleSignIn(params: CallbackParams, browserToken: string | null) {
-  const config = googleConfig();
   if (!params.state || params.state.length > 128) throw new SignInFailure();
   const row = await prisma.oAuthState.findUnique({ where: { stateHash: tokenHash(params.state) } });
   if (!row) throw new SignInFailure();
-  const store = await prisma.store.findUnique({ where: { id: row.storeId }, select: { user: { select: { publicKey: true } } } });
+  const store = await prisma.store.findUnique({ where: { id: row.storeId }, select: { publishedAt: true, googleSignIn: { select: storeGoogleSelect }, user: { select: { publicKey: true } } } });
   const publicKey = store?.user.publicKey;
 
   if (!browserToken || row.expiresAt <= new Date()) throw new SignInFailure(publicKey);
@@ -66,6 +70,10 @@ export async function completeGoogleSignIn(params: CallbackParams, browserToken:
   if (params.error || !params.code || params.code.length > 2048) throw new SignInFailure(publicKey);
 
   try {
+    if (!store?.publishedAt) throw new SignInFailure(publicKey);
+    const config = googleConfig(storeGoogleCredentials(row.storeId, store.googleSignIn) ?? null);
+    if ((row.googleClientBinding && row.googleClientBinding !== clientBinding(config, browserToken)) ||
+        (!row.googleClientBinding && store.googleSignIn)) throw new SignInFailure(publicKey);
     const response = await fetch(config.tokenUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },

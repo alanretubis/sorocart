@@ -65,6 +65,7 @@ export default defineConfig({
       command: `npx next build && npx next start -p ${PORT}`,
       env: {
         NEXT_DIST_DIR: '.next-e2e', DATABASE_URL: TEST_DATABASE_URL, NEXTAUTH_URL: `http://localhost:${PORT}`,
+        SHOPPER_GOOGLE_CREDENTIAL_KEY: Buffer.alloc(32, 1).toString('base64'),
         GOOGLE_CLIENT_ID: 'test-client', GOOGLE_CLIENT_SECRET: 'test-secret',
         GOOGLE_AUTH_URL: 'http://localhost:3101/authorize', GOOGLE_TOKEN_URL: 'http://localhost:3101/token', GOOGLE_ISSUER: 'http://localhost:3101',
         SHOPPER_EMAIL_FROM: 'SoroCart Test <test@example.com>', RESEND_API_KEY: 'test-email-key', SHOPPER_EMAIL_TEST_URL: 'http://localhost:3101/email',

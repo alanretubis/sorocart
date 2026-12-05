@@ -2,6 +2,7 @@
 
 import React, { useRef, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
+import { StoreGoogleSignIn } from './StoreGoogleSignIn';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -21,12 +22,12 @@ interface Props {
 // they open over it (not on another page) and unsaved changes stay in the same session.
 export function StoreSettingsDialog({ pages, navigation, theme, dashboard, editingHeading, canSave, onSave, saveError }: Props) {
   const [open, setOpen] = useState(false);
-  const [initialTab, setInitialTab] = useState('pages');
+  const [activeTab, setActiveTab] = useState('pages');
   const returnFocus = useRef<HTMLElement | null>(null);
 
   const launch = (event: React.MouseEvent<HTMLButtonElement>, tab: 'pages' | 'navigation' | 'theme') => {
     returnFocus.current = event.currentTarget;
-    setInitialTab(tab);
+    setActiveTab(tab);
     setOpen(true);
   };
 
@@ -43,13 +44,14 @@ export function StoreSettingsDialog({ pages, navigation, theme, dashboard, editi
         }}>
         <DialogHeader>
           <DialogTitle>Store settings</DialogTitle>
-          <DialogDescription>Changes apply to your draft and go live when you publish.</DialogDescription>
+          <DialogDescription>{activeTab === 'sign-in' ? 'Manage how shoppers sign in to this store.' : 'Changes apply to your draft and go live when you publish.'}</DialogDescription>
         </DialogHeader>
-        <Tabs defaultValue={initialTab}>
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
           <TabsList className="flex h-auto flex-wrap justify-start">
             <TabsTrigger value="pages">Pages</TabsTrigger>
             <TabsTrigger value="navigation">Navigation</TabsTrigger>
             <TabsTrigger value="theme">Theme</TabsTrigger>
+            <TabsTrigger value="sign-in">Sign-in</TabsTrigger>
             <TabsTrigger value="dashboard">Dashboard</TabsTrigger>
           </TabsList>
           <TabsContent value="pages">
@@ -61,12 +63,13 @@ export function StoreSettingsDialog({ pages, navigation, theme, dashboard, editi
           </TabsContent>
           <TabsContent value="navigation">{navigation}</TabsContent>
           <TabsContent value="theme">{theme}</TabsContent>
+          <TabsContent value="sign-in"><StoreGoogleSignIn /></TabsContent>
           <TabsContent value="dashboard">{dashboard}</TabsContent>
         </Tabs>
-        {saveError && <Alert variant="destructive">{saveError}</Alert>}
-        <div className="flex justify-end border-t pt-3">
+        {activeTab !== 'sign-in' && saveError && <Alert variant="destructive">{saveError}</Alert>}
+        {activeTab !== 'sign-in' && <div className="flex justify-end border-t pt-3">
           <Button type="button" disabled={!canSave} onClick={onSave}>Save changes</Button>
-        </div>
+        </div>}
       </DialogContent>
     </Dialog>
   );

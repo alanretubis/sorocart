@@ -74,7 +74,7 @@ export function OrderHistory({ publicKey }: { publicKey: string }) {
         {shopper.expired
           ? <p role="alert" className="mt-3">Your session ended. Sign in again to see your orders.</p>
           : <p className="mt-3">Sign in to see your orders.</p>}
-        <ShopperSignInOptions publicKey={publicKey} emailEnabled={shopper.emailSignInEnabled} busy={shopper.isSigningIn} onGoogleSignIn={() => { void shopper.signIn(); }} className="mt-4 w-full sm:w-auto" />
+        <ShopperSignInOptions publicKey={publicKey} emailEnabled={shopper.emailSignInEnabled} googleEnabled={shopper.googleSignInEnabled} busy={shopper.isSigningIn} onGoogleSignIn={() => { void shopper.signIn(); }} className="mt-4 w-full sm:w-auto" />
       </section>
     );
   }

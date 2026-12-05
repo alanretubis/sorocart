@@ -12,6 +12,7 @@ import { GoogleSignInButton } from './GoogleSignInButton';
 interface Props {
   publicKey: string;
   emailEnabled?: boolean;
+  googleEnabled?: boolean;
   busy?: boolean;
   compact?: boolean;
   className?: string;
@@ -20,7 +21,7 @@ interface Props {
 
 const failure = 'Sign-in is temporarily unavailable. Please try again.';
 
-export function ShopperSignInOptions({ publicKey, emailEnabled, busy, compact, className, onGoogleSignIn }: Props) {
+export function ShopperSignInOptions({ publicKey, emailEnabled, googleEnabled = true, busy, compact, className, onGoogleSignIn }: Props) {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<'email' | 'code'>('email');
   const [email, setEmail] = useState('');
@@ -34,6 +35,7 @@ export function ShopperSignInOptions({ publicKey, emailEnabled, busy, compact, c
     if (open) field.current?.focus();
   }, [open, step]);
 
+  if (!emailEnabled && !googleEnabled) return compact ? null : <p className={className}>Sign-in is unavailable for this store.</p>;
   if (!emailEnabled) return <GoogleSignInButton busy={busy} compact={compact} className={className} onClick={onGoogleSignIn} />;
 
   const changeOpen = (next: boolean) => {
@@ -78,7 +80,7 @@ export function ShopperSignInOptions({ publicKey, emailEnabled, busy, compact, c
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!pending) changeOpen(next); }}>
       <div className={cn('flex items-center gap-2', compact ? 'shrink-0' : cn('flex-wrap', className))}>
-        <GoogleSignInButton busy={busy} compact={compact} onClick={onGoogleSignIn} className={compact ? 'h-12 px-2.5 max-[359px]:[&>span]:sr-only md:h-9 lg:px-3' : undefined} />
+        {googleEnabled && <GoogleSignInButton busy={busy} compact={compact} onClick={onGoogleSignIn} className={compact ? 'h-12 px-2.5 max-[359px]:[&>span]:sr-only md:h-9 lg:px-3' : undefined} />}
         <DialogTrigger asChild>
           <Button type="button" variant="outline" className={cn('border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900', compact && 'h-12 min-w-12 px-2.5 md:h-9 md:min-w-9')}>
             <Mail aria-hidden="true" />

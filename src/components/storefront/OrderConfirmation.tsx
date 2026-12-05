@@ -54,7 +54,7 @@ export function OrderConfirmation({ publicKey, number }: { publicKey: string; nu
         {shopper.expired
           ? <p role="alert" className="mt-3">Your session ended. Sign in again to see your order. If you already sent a payment, don&apos;t send it again.</p>
           : <p className="mt-3">Sign in to see your order.</p>}
-        <ShopperSignInOptions publicKey={publicKey} emailEnabled={shopper.emailSignInEnabled} busy={shopper.isSigningIn} onGoogleSignIn={() => { void shopper.signIn(); }} className="mt-4 w-full sm:w-auto" />
+        <ShopperSignInOptions publicKey={publicKey} emailEnabled={shopper.emailSignInEnabled} googleEnabled={shopper.googleSignInEnabled} busy={shopper.isSigningIn} onGoogleSignIn={() => { void shopper.signIn(); }} className="mt-4 w-full sm:w-auto" />
       </section>
     );
   }

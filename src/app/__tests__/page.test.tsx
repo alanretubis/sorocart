@@ -352,13 +352,13 @@ test('Preview follows the page being edited', async () => {
   expect(screen.getByRole('link', { name: 'Preview' })).toHaveAttribute('href', `/store/${KEY}/preview/about`);
 });
 
-test('Store settings opens a dialog with Pages, Navigation, Theme and Dashboard tabs', async () => {
+test('Store settings opens the editor and sign-in tabs', async () => {
   layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)] });
   render(<Home />);
   await openStoreMenu();
   await userEvent.click(await screen.findByRole('button', { name: 'Store settings' }));
   const dialog = await screen.findByRole('dialog', { name: 'Store settings' });
-  expect(within(dialog).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Pages', 'Navigation', 'Theme', 'Dashboard']);
+  expect(within(dialog).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Pages', 'Navigation', 'Theme', 'Sign-in', 'Dashboard']);
   expect(within(dialog).getByRole('tab', { name: 'Theme' })).toHaveAttribute('aria-selected', 'true');
   await userEvent.click(within(dialog).getByRole('tab', { name: 'Pages' }));
   expect(within(dialog).getByLabelText('New page title')).toBeInTheDocument();

@@ -20,7 +20,7 @@ const DOT = 'h-2 w-2 shrink-0 rounded-full bg-red-600';
 // in, My orders, Sign out) and Cart; from lg My orders is also a button of its own. Signed out: Sign in with Google
 // and Cart. One compact row at every width.
 export function ShopperHeaderControls({ publicKey }: { publicKey: string }) {
-  const { status, account, emailSignInEnabled, error, errorAction, isSigningIn, isSigningOut, signIn, signOut } = useShopper(publicKey);
+  const { status, account, emailSignInEnabled, googleSignInEnabled, error, errorAction, isSigningIn, isSigningOut, signIn, signOut } = useShopper(publicKey);
   const cart = useCart();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -97,7 +97,7 @@ export function ShopperHeaderControls({ publicKey }: { publicKey: string }) {
           )}
         </>
       ) : (
-        <ShopperSignInOptions publicKey={publicKey} emailEnabled={emailSignInEnabled} compact busy={isSigningIn} onGoogleSignIn={() => { void signIn(); }} className="h-12 px-2.5 md:h-9 lg:px-3" />
+        <ShopperSignInOptions publicKey={publicKey} emailEnabled={emailSignInEnabled} googleEnabled={googleSignInEnabled} compact busy={isSigningIn} onGoogleSignIn={() => { void signIn(); }} className="h-12 px-2.5 md:h-9 lg:px-3" />
       )}
       {cart && (
         <a href={`/store/${publicKey}/cart`} className={CONTROL}>

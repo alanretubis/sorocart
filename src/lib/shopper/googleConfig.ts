@@ -18,18 +18,23 @@ export interface GoogleConfig {
 // fake Google. They apply only when the app itself runs on a loopback address, which a
 // deployed site never does (HTTPS is required there), so a stray variable can never
 // redirect real sign-ins.
-export function googleConfig(): GoogleConfig {
+export function platformGoogleCredentials() {
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-  if (!clientId || !clientSecret) throw new ApiError(503, "Shopper sign-in isn't set up for this site.");
+  return clientId && clientSecret ? { clientId, clientSecret } : undefined;
+}
+
+export const googleRedirectUri = () => `${appOrigin()}/api/shopper/auth/google/callback`;
+
+export function googleConfig(credentials: Pick<GoogleConfig, 'clientId' | 'clientSecret'> | null | undefined = platformGoogleCredentials()): GoogleConfig {
+  if (!credentials) throw new ApiError(503, "Shopper sign-in isn't set up for this site.");
   const origin = appOrigin();
   const overrides = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(origin).hostname);
   return {
-    clientId,
-    clientSecret,
+    ...credentials,
     authUrl: (overrides && process.env.GOOGLE_AUTH_URL) || GOOGLE_AUTH_URL,
     tokenUrl: (overrides && process.env.GOOGLE_TOKEN_URL) || GOOGLE_TOKEN_URL,
     issuers: overrides && process.env.GOOGLE_ISSUER ? [process.env.GOOGLE_ISSUER] : GOOGLE_ISSUERS,
-    redirectUri: `${origin}/api/shopper/auth/google/callback`,
+    redirectUri: googleRedirectUri(),
   };
 }
