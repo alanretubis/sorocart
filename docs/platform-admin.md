@@ -10,4 +10,6 @@ The platform dashboard is at `/admin`. Open it with a wallet whose public Stella
 - **Subscriptions** shows current and historical records. Admins can pause, resume, end, or correct an enrolled merchant's renewal date. Ended records remain in history. Platform policy and subscription actions require a reason.
 - **Audit log** records the verified admin wallet, time, reason, and relevant before-and-after values in the same transaction as each change.
 
-This slice records billing policy and subscriptions for admin operations. Merchant self-enrollment, invoicing, automatic renewals, and settlement are follow-up features. Commission collection requires a separate design because checkout pays the merchant directly. See [Phase 17](roadmap.md#phase-17-platform-admin-and-merchant-billing-priority-proposed).
+Store owners can opt into an available plan under **Store Settings → Dashboard → Merchant billing** when optional subscriptions are enabled. Enrollment saves the displayed terms and a renewal date in UTC. The audit log records which wallet opted in. Admins handle cancellations and pauses.
+
+Invoicing, automatic charges, and settlement are follow-up features. Commission collection requires a separate design because checkout pays the merchant directly. See [Phase 17](roadmap.md#phase-17-platform-admin-and-merchant-billing-priority-proposed).

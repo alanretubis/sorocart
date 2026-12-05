@@ -6,14 +6,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
-  billingModes, cadences, subscriptionStatuses,
+  billingModes, cadences, formatDate, formatMoney, subscriptionStatuses,
   type AdminDashboardView, type BillingMode, type MerchantPlan, type SubscriptionRecord, type SubscriptionStatus,
 } from '@/lib/platformAdmin/view';
 
 export const panelClass = 'min-w-0 rounded-xl border bg-card p-4 text-card-foreground sm:p-6';
 const selectClass = 'h-12 w-full rounded-md border border-input bg-background px-3 text-base shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-9 sm:text-sm';
-export const formatMoney = (cents: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
-export const formatDate = (date: string) => new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(date));
 export type SaveBilling = (data: Record<string, string>) => Promise<void>;
 
 function AdminForm({ title, action, recordId, submit, save, children }: {

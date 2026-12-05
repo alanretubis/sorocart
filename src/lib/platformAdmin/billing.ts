@@ -38,7 +38,7 @@ function date(value: unknown, label: string): Date {
   return result;
 }
 
-async function retrySerializable<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+export async function retrySerializable<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
   for (let attempt = 0; ; attempt += 1) {
     try {
       return await prisma.$transaction(work, { isolationLevel: 'Serializable' });
@@ -53,6 +53,28 @@ async function requireSubscriptionMode(tx: Prisma.TransactionClient, now: Date) 
   if (current?.mode !== 'SUBSCRIPTIONS' || scheduled?.mode === 'COMMISSION') {
     throw new ApiError(409, 'Enable subscriptions before activating a merchant subscription.');
   }
+}
+
+export async function createSubscription(
+  tx: Prisma.TransactionClient,
+  actor: string,
+  reason: string,
+  storeId: string,
+  plan: { id: string; name: string; priceCents: number; cadence: 'MONTHLY' | 'YEARLY' },
+  startsAt: Date,
+  renewsAt: Date,
+) {
+  const existing = await tx.merchantSubscription.findFirst({ where: { storeId, ...openSubscription }, select: { id: true } });
+  if (existing) throw new ApiError(409, 'This store already has an active or paused subscription.');
+  const { id: planId, name: planName, priceCents, cadence } = plan;
+  const record = await tx.merchantSubscription.create({
+    data: { storeId, planId, planName, priceCents, cadence, startsAt, renewsAt },
+  });
+  await tx.platformAdminAudit.create({ data: {
+    actor, action: 'Merchant subscription created', targetId: record.id, reason,
+    details: { storeId, planId, planName, priceCents, cadence, renewsAt: renewsAt.toISOString() },
+  } });
+  return { id: record.id };
 }
 
 export async function changeBilling(actor: string, input: Input) {
@@ -119,18 +141,12 @@ export async function changeBilling(actor: string, input: Input) {
         const renewsAt = date(input.renewalDate, 'renewal date');
         if (renewsAt <= now) throw new ApiError(400, 'Choose a future renewal date.');
         await requireSubscriptionMode(tx, now);
-        const [store, plan, existing] = await Promise.all([
+        const [store, plan] = await Promise.all([
           tx.store.findUnique({ where: { id: storeId }, select: { id: true } }),
           tx.merchantBillingPlan.findUnique({ where: { id: planId } }),
-          tx.merchantSubscription.findFirst({ where: { storeId, ...openSubscription }, select: { id: true } }),
         ]);
         if (!store || !plan || plan.archivedAt) throw new ApiError(404, 'Choose an existing store and a current plan.');
-        if (existing) throw new ApiError(409, 'This store already has an active or paused subscription.');
-        const record = await tx.merchantSubscription.create({ data: {
-          storeId, planId, planName: plan.name, priceCents: plan.priceCents, cadence: plan.cadence, startsAt: now, renewsAt,
-        } });
-        await audit('Merchant subscription created', record.id, { storeId, planId, planName: plan.name, priceCents: plan.priceCents, cadence: plan.cadence, renewsAt: renewsAt.toISOString() });
-        return { id: record.id };
+        return createSubscription(tx, actor, reason, storeId, plan, now, renewsAt);
       }
       case 'updateSubscription': {
         const id = text(input.id, 100, 'A subscription');
