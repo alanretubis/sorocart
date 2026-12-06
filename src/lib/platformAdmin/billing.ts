@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { ApiError } from '@/lib/auth/http';
 import { prisma } from '@/lib/db/prisma';
 import { currentBillingPolicy, openSubscription, scheduledBillingPolicy } from './dashboard';
+import { nextRenewal } from './calendar';
 
 type Input = Record<string, unknown>;
 
@@ -164,6 +165,44 @@ export async function changeBilling(actor: string, input: Input) {
           storeId: prior.storeId, previousStatus: prior.status, status,
           previousRenewal: prior.renewsAt.toISOString(), renewsAt: renewsAt.toISOString(),
         });
+        return { id };
+      }
+      case 'issueInvoice': {
+        const subscriptionId = text(input.id, 100, 'A subscription');
+        const periodStart = date(input.periodStart, 'period start date');
+        const [record, policy] = await Promise.all([
+          tx.merchantSubscription.findUnique({ where: { id: subscriptionId } }),
+          currentBillingPolicy(tx, now),
+        ]);
+        if (!record || record.status !== 'ACTIVE' || policy?.mode !== 'SUBSCRIPTIONS') {
+          throw new ApiError(409, 'An active subscription in subscription billing mode is required.');
+        }
+        const startDay = new Date(record.startsAt);
+        startDay.setUTCHours(0, 0, 0, 0);
+        const periodEnd = nextRenewal(periodStart, record.cadence);
+        if (periodStart < startDay || periodEnd > record.renewsAt) {
+          throw new ApiError(400, 'Choose dates within the subscription’s recorded term.');
+        }
+        const overlap = await tx.merchantInvoice.findFirst({
+          where: { subscriptionId, voidedAt: null, periodStart: { lt: periodEnd }, periodEnd: { gt: periodStart } },
+          select: { id: true },
+        });
+        if (overlap) throw new ApiError(409, 'An issued invoice already covers part of this period.');
+        const { planName, priceCents, cadence } = record;
+        const invoice = await tx.merchantInvoice.create({
+          data: { subscriptionId, planName, priceCents, cadence, periodStart, periodEnd, issuedAt: now },
+        });
+        await audit('Merchant invoice issued', invoice.id, {
+          storeId: record.storeId, subscriptionId, priceCents,
+          periodStart: periodStart.toISOString(), periodEnd: periodEnd.toISOString(),
+        });
+        return { id: invoice.id };
+      }
+      case 'voidInvoice': {
+        const id = text(input.id, 100, 'An invoice');
+        const changed = await tx.merchantInvoice.updateMany({ where: { id, voidedAt: null }, data: { voidedAt: now } });
+        if (changed.count !== 1) throw new ApiError(409, 'This invoice has already been voided or could not be found.');
+        await audit('Merchant invoice voided', id, { voidedAt: now.toISOString() });
         return { id };
       }
       default:

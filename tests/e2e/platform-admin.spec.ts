@@ -119,6 +119,31 @@ test('an admin manages plans and subscription records and can then switch to com
     const { subscriptions } = await dashboard.json() as AdminDashboardView;
     const subscription = subscriptions.items.find((entry) => entry.store.user.publicKey === owner.publicKey && entry.status === 'ACTIVE');
     if (!subscription) throw new Error('The enrolled subscription is missing from the admin dashboard.');
+
+    await page.reload();
+    await page.getByRole('tab', { name: 'Subscriptions' }).click();
+    await page.getByRole('listitem').filter({ hasText: owner.publicKey }).filter({ hasText: 'Active' })
+      .getByRole('button', { name: 'Manage record' }).click();
+    const issue = page.getByRole('group', { name: 'Record a subscription invoice' });
+    await issue.getByLabel('Reason for change').fill(`${tag} issue invoice`);
+    await issue.getByRole('button', { name: 'Issue invoice' }).click();
+    await expect(issue.getByRole('status')).toHaveText('Saved.');
+    const duplicate = await request.post(url, { data: {
+      action: 'issueInvoice', id: subscription.id, periodStart: subscription.startsAt.slice(0, 10), reason: `${tag} duplicate invoice`,
+    } });
+    expect(duplicate.status()).toBe(409);
+    expect((await request.get(billingUrl).then((response) => response.json())).invoices).toEqual([]);
+    await merchant.getByRole('tab', { name: 'Theme', exact: true }).click();
+    await merchant.getByRole('tab', { name: 'Dashboard', exact: true }).click();
+    await expect(billing.getByText(`${planName} · $12.50 · Issued`)).toBeVisible();
+
+    await page.getByRole('tab', { name: 'Invoices' }).click();
+    const invoice = page.getByRole('listitem').filter({ hasText: owner.publicKey });
+    await invoice.getByText('Void this invoice', { exact: true }).click();
+    await invoice.getByLabel('Reason for change').fill(`${tag} void invoice`);
+    await invoice.getByRole('button', { name: 'Void invoice' }).click();
+    await expect(invoice.getByText(`${planName} · $12.50 · Voided`)).toBeVisible();
+
     expect((await request.post(url, { data: {
       action: 'updateSubscription', id: subscription.id, status: 'CANCELED', renewalDate: '', reason: `${tag} close self-enrollment`,
     } })).ok()).toBe(true);

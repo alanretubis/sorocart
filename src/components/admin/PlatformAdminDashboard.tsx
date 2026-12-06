@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { WalletButton } from '@/components/site/WalletButton';
+import { InvoiceSummary } from '@/components/billing/InvoiceSummary';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -15,9 +16,9 @@ import {
   ADMIN_PAGE_SIZE, billingModes, cadences, formatDate, formatMoney, subscriptionStatuses,
   type AdminDashboardView, type BillingStore, type MerchantPlan, type SubscriptionRecord,
 } from '@/lib/platformAdmin/view';
-import { BillingPolicyForm, panelClass, PlanForm, SubscriptionForm, UpdateSubscriptionForm } from './BillingForms';
+import { BillingPolicyForm, IssueInvoiceForm, panelClass, PlanForm, SubscriptionForm, UpdateSubscriptionForm, VoidInvoiceForm } from './BillingForms';
 
-type List = 'stores' | 'plans' | 'subscriptions' | 'audit';
+type List = 'stores' | 'plans' | 'subscriptions' | 'invoices' | 'audit';
 type Query = Partial<Record<List | 'q' | 'plan', string>>;
 const auditTime = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
 
@@ -181,6 +182,7 @@ export function PlatformAdminDashboard() {
                 <TabsTrigger value="billing">Billing settings</TabsTrigger>
                 <TabsTrigger value="plans">Plans</TabsTrigger>
                 <TabsTrigger value="subscriptions">Subscriptions</TabsTrigger>
+                <TabsTrigger value="invoices">Invoices</TabsTrigger>
                 <TabsTrigger value="audit">Audit log</TabsTrigger>
               </TabsList>
               <TabsContent value="overview">
@@ -244,8 +246,33 @@ export function PlatformAdminDashboard() {
                       </section>
                     )}
                   </div>
-                ) : currentSubscription ? <UpdateSubscriptionForm key={currentSubscription.id} record={currentSubscription} save={save} />
+                ) : currentSubscription ? (
+                  <div key={currentSubscription.id} className="grid content-start gap-4">
+                    <UpdateSubscriptionForm record={currentSubscription} save={save} />
+                    {currentSubscription.status === 'ACTIVE' && data.policy?.mode === 'SUBSCRIPTIONS' && (
+                      <IssueInvoiceForm record={currentSubscription} save={save} />
+                    )}
+                  </div>
+                )
                     : <p className="p-4 text-sm text-muted-foreground">Open Stores to select a merchant for a subscription.</p>}
+              </TabsContent>
+              <TabsContent value="invoices">
+                <section className={panelClass}>
+                  <h2 className="text-lg font-semibold">Merchant invoices</h2>
+                  {data.invoices.items.length ? (
+                    <ul className="divide-y">
+                      {data.invoices.items.map((invoice) => (
+                        <li key={invoice.id} className="py-3">
+                          <p className="font-medium">{invoice.subscription.store.name || 'Unnamed store'}</p>
+                          <p className="mb-2 break-all font-mono text-xs">{invoice.subscription.store.user.publicKey}</p>
+                          <InvoiceSummary invoice={invoice} />
+                          {!invoice.voidedAt && <VoidInvoiceForm id={invoice.id} save={save} />}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : <p className="text-sm text-muted-foreground">No invoices recorded.</p>}
+                  <Pages label="Invoice" {...data.invoices} onPage={(page) => goToPage('invoices', page)} />
+                </section>
               </TabsContent>
               <TabsContent value="audit">
                 <section className={panelClass}>

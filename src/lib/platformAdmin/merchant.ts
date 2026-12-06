@@ -2,21 +2,13 @@ import { ApiError } from '@/lib/auth/http';
 import { prisma } from '@/lib/db/prisma';
 import { createSubscription, retrySerializable } from './billing';
 import { currentBillingPolicy, openSubscription, scheduledBillingPolicy } from './dashboard';
-import type { Cadence } from './view';
+import { nextRenewal } from './calendar';
 
 const planTerms = { id: true, name: true, priceCents: true, cadence: true } as const;
 const subscriptionDetails = { planName: true, priceCents: true, cadence: true, status: true, renewsAt: true } as const;
 
 function findStore(publicKey: string, db: Pick<typeof prisma, 'store'> = prisma) {
   return db.store.findFirst({ where: { user: { publicKey } }, select: { id: true } });
-}
-
-// Renewal dates use UTC and clamp to the last day of shorter months.
-export function nextRenewal(now: Date, cadence: Cadence) {
-  const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + (cadence === 'MONTHLY' ? 1 : 12), 1));
-  const lastDay = new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0)).getUTCDate();
-  next.setUTCDate(Math.min(now.getUTCDate(), lastDay));
-  return next;
 }
 
 export async function readMerchantBilling(publicKey: string) {
@@ -26,15 +18,21 @@ export async function readMerchantBilling(publicKey: string) {
   ]);
   const mode = policy?.mode ?? 'OFF';
   const enrollmentOpen = mode === 'SUBSCRIPTIONS' && scheduled?.mode !== 'COMMISSION';
-  const [subscription, plans] = await Promise.all([
+  const [subscription, plans, invoices] = await Promise.all([
     store ? prisma.merchantSubscription.findFirst({
       where: { storeId: store.id, ...openSubscription }, select: subscriptionDetails,
     }) : null,
     store && enrollmentOpen ? prisma.merchantBillingPlan.findMany({
       where: { archivedAt: null }, select: planTerms, orderBy: [{ priceCents: 'asc' }, { id: 'asc' }],
     }) : [],
+    store ? prisma.merchantInvoice.findMany({
+      where: { subscription: { storeId: store.id } },
+      select: { id: true, planName: true, priceCents: true, cadence: true, periodStart: true, periodEnd: true, issuedAt: true, voidedAt: true },
+      orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }],
+      take: 20,
+    }) : [],
   ]);
-  return { mode, commissionBps: policy?.commissionBps ?? null, hasStore: Boolean(store), enrollmentOpen, subscription, plans };
+  return { mode, commissionBps: policy?.commissionBps ?? null, hasStore: Boolean(store), enrollmentOpen, subscription, plans, invoices };
 }
 
 export async function enrollMerchant(publicKey: string, input: Record<string, unknown>) {

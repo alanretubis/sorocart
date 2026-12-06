@@ -12,4 +12,6 @@ The platform dashboard is at `/admin`. Open it with a wallet whose public Stella
 
 Store owners can opt into an available plan under **Store Settings → Dashboard → Merchant billing** when optional subscriptions are enabled. Enrollment saves the displayed terms and a renewal date in UTC. The audit log records which wallet opted in. Admins handle cancellations and pauses.
 
-Invoicing, automatic charges, and settlement are follow-up features. Commission collection requires a separate design because checkout pays the merchant directly. See [Phase 17](roadmap.md#phase-17-platform-admin-and-merchant-billing-priority-proposed).
+Admins can issue an invoice from an active subscription record while subscription billing is enabled. Each invoice covers one plan interval starting on the selected UTC date and preserves the subscription price. The Invoices tab lists issued and voided records. Voiding preserves the original invoice, and both actions require a reason in the audit log. Store owners can view their recent invoices under Merchant billing.
+
+Invoice records do not collect payment. Automatic charges and settlement are follow-up features. Commission collection requires a separate design because checkout pays the merchant directly. See [Phase 17](roadmap.md#phase-17-platform-admin-and-merchant-billing-priority-proposed).

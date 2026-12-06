@@ -54,6 +54,18 @@ export interface MerchantBillingView {
   enrollmentOpen: boolean;
   subscription: Pick<SubscriptionRecord, 'planName' | 'priceCents' | 'cadence' | 'status' | 'renewsAt'> | null;
   plans: Pick<MerchantPlan, 'id' | 'name' | 'priceCents' | 'cadence'>[];
+  invoices: MerchantInvoiceView[];
+}
+
+export interface MerchantInvoiceView {
+  id: string;
+  planName: string;
+  priceCents: number;
+  cadence: Cadence;
+  periodStart: string;
+  periodEnd: string;
+  issuedAt: string;
+  voidedAt: string | null;
 }
 
 export interface PlatformAuditEntry {
@@ -79,5 +91,6 @@ export interface AdminDashboardView {
   stores: DashboardPage<BillingStore>;
   plans: DashboardPage<MerchantPlan>;
   subscriptions: DashboardPage<SubscriptionRecord>;
+  invoices: DashboardPage<MerchantInvoiceView & { subscription: { store: BillingStore } }>;
   audit: DashboardPage<PlatformAuditEntry>;
 }
