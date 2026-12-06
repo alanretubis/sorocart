@@ -6,6 +6,7 @@ import { prepareOwnerRefund, readOwnerRefunds, recordOwnerRefund } from '../stor
 jest.mock('@/lib/db/prisma', () => ({ prisma: {
   $transaction: jest.fn(), $queryRaw: jest.fn(), store: { updateMany: jest.fn() },
   order: { findFirst: jest.fn() }, orderRefund: { findUnique: jest.fn(), create: jest.fn() },
+  merchantCommission: { findUnique: jest.fn() },
 } }));
 jest.mock('@/lib/stellar/refundEvidence', () => ({ originalRefundTransfer: jest.fn(), verifyRefundTransfer: jest.fn() }));
 const ORIGINAL = 'ab'.repeat(32); const HASH = 'cd'.repeat(32);

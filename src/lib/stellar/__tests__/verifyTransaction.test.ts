@@ -10,6 +10,7 @@ jest.mock('@/lib/db/prisma', () => ({ prisma: {
   $transaction: jest.fn(), $queryRaw: jest.fn(), orderRefund: { findUnique: jest.fn() },
   store: { findUnique: jest.fn() },
   order: { findFirst: jest.fn(), updateMany: jest.fn() },
+  platformBillingPolicy: { findFirst: jest.fn() },
 } }));
 jest.mock('@/lib/stellar/horizon', () => ({ fetchTransactionPayments: jest.fn() }));
 
@@ -39,6 +40,7 @@ beforeEach(() => {
   findFirst.mockImplementation(async (args: { where: Record<string, unknown> }) => ('OR' in args.where ? null : order()));
   (prisma.store.findUnique as jest.Mock).mockResolvedValue({ paymentAddress: null, user: { publicKey: OWNER } });
   (prisma.order.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+  (prisma.platformBillingPolicy.findFirst as jest.Mock).mockResolvedValue(null);
   (fetchTransactionPayments as jest.Mock).mockResolvedValue([pay()]);
 });
 

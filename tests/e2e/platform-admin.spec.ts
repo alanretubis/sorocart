@@ -7,6 +7,8 @@ import { cleanupAdminBilling } from './helpers/db';
 import { hero, openBuilder } from './helpers/blocks';
 import { openBuilderStoreMenu } from './helpers/builder';
 import { noHorizontalOverflow } from './helpers/layout';
+import { fakeHorizon } from './helpers/fakeHorizon';
+import { placeShopperOrderKeepingSession } from './helpers/shopper';
 
 const url = '/api/admin';
 const billingUrl = '/api/store/billing';
@@ -41,7 +43,7 @@ test('an approved admin can open the dashboard on the project viewport', async (
 
 test('an admin manages plans and subscription records and can then switch to commissions', async ({ request, owner, browser, baseURL }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'Billing policy is shared; the mobile project covers authorized access.');
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   const origin = requireBaseUrl(baseURL);
   const wallet = adminKey();
   const tag = `Billing QA ${randomUUID()}`;
@@ -205,6 +207,42 @@ test('an admin manages plans and subscription records and can then switch to com
     await expect(page.getByText(`${tag} reverse Receipt one`, { exact: true })).toBeVisible();
     await expect(page.getByRole('listitem').filter({ hasText: owner.publicKey })
       .getByText('Store owner opted in', { exact: true })).toBeVisible();
+
+    const product = await owner.api.addProduct({ name: 'Commission example', priceAmount: 10, inventory: 5 });
+    const order = await placeShopperOrderKeepingSession(browser, origin, testInfo.project.use, owner.publicKey, product.id, 1);
+    try {
+      const paymentUrl = `/api/shopper/orders/${order.number}/payment?store=${owner.publicKey}`;
+      const { payment } = await order.page.request.get(paymentUrl).then((response) => response.json());
+      const buyer = Keypair.random().publicKey();
+      const incoming = Buffer.from(Keypair.random().rawPublicKey()).toString('hex');
+      await fakeHorizon.addPayment(owner.api.request, { from: buyer, to: owner.publicKey, hash: incoming, memo: payment.memo, amount: '20' });
+      await expect.poll(async () => (await order.page.request.get(paymentUrl).then((response) => response.json())).payment.paymentStatus,
+        { timeout: 20_000, intervals: [1000] }).toBe('PAID');
+
+      await page.getByRole('tab', { name: 'Commissions' }).click();
+      await page.getByLabel('Store or wallet').fill(owner.publicKey);
+      await page.getByLabel('Asset').selectOption('XLM');
+      await page.getByRole('button', { name: 'Filter commissions' }).click();
+      const ledger = page.getByRole('tabpanel', { name: 'Commissions' });
+      await expect(ledger.getByText(`Order #${order.number} · 0.25 XLM net commission`)).toBeVisible();
+      expect((await request.get(billingUrl).then((response) => response.json())).commissions).toEqual([]);
+
+      const refundHash = Buffer.from(Keypair.random().rawPublicKey()).toString('hex');
+      await fakeHorizon.addPayment(owner.api.request, { from: owner.publicKey, to: buyer, hash: refundHash, memo: payment.memo, amount: '15' });
+      const refund = await owner.api.request.post(`/api/store/orders/${order.number}/refunds`, {
+        data: { originalPaymentTxHash: incoming, txHash: refundHash, amount: '15' },
+      });
+      expect(refund.status()).toBe(201);
+      await page.getByRole('button', { name: 'Filter commissions' }).click();
+      await expect(ledger.getByText(`Order #${order.number} · 0.125 XLM net commission`)).toBeVisible();
+      await ledger.getByText('Commission details', { exact: true }).click();
+      await expect(ledger.getByText(/0.125 XLM credit/)).toBeVisible();
+      await merchant.getByRole('tab', { name: 'Theme', exact: true }).click();
+      await merchant.getByRole('tab', { name: 'Dashboard', exact: true }).click();
+      await expect(billing.getByText(`Order #${order.number} · 0.125 XLM net commission`)).toBeVisible();
+    } finally {
+      await order.close();
+    }
   } finally {
     await context.close();
     await cleanupAdminBilling(wallet.publicKey(), owner.publicKey, tag);

@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { WalletButton } from '@/components/site/WalletButton';
 import { InvoiceSummary } from '@/components/billing/InvoiceSummary';
+import { CommissionEntries } from '@/components/billing/CommissionEntries';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,8 +22,9 @@ import {
   ReverseInvoicePaymentForm, SubscriptionForm, UpdateSubscriptionForm, VoidInvoiceForm,
 } from './BillingForms';
 
-type List = 'stores' | 'plans' | 'subscriptions' | 'invoices' | 'audit';
-type Query = Partial<Record<List | 'q' | 'plan', string>>;
+type List = 'stores' | 'plans' | 'subscriptions' | 'invoices' | 'commissions' | 'audit';
+type CommissionFilters = 'commissionStore' | 'commissionAsset' | 'commissionFrom' | 'commissionTo';
+type Query = Partial<Record<List | 'q' | 'plan' | CommissionFilters, string>>;
 const auditTime = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
 
 function Pages({ label, page, total, onPage }: { label: string; page: number; total: number; onPage: (page: number) => void }) {
@@ -123,6 +125,17 @@ export function PlatformAdminDashboard() {
   const goToPage = (name: List, value: number) => setQuery((previous) => ({ ...previous, [name]: String(value) }));
   const searchStores = (q: string) => setQuery((previous) => ({ ...previous, q, stores: '1' }));
   const searchPlans = (planName: string) => setQuery((previous) => ({ ...previous, plan: planName, plans: '1' }));
+  function filterCommissions(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    setQuery((previous) => ({
+      ...previous, commissions: '1',
+      commissionStore: String(fields.get('commissionStore') ?? '').trim(),
+      commissionAsset: String(fields.get('commissionAsset') ?? ''),
+      commissionFrom: String(fields.get('commissionFrom') ?? ''),
+      commissionTo: String(fields.get('commissionTo') ?? ''),
+    }));
+  }
   const pickStore = (next: BillingStore) => { setStore(next); setTab('subscriptions'); };
 
   const save = async (values: Record<string, string>) => {
@@ -186,6 +199,7 @@ export function PlatformAdminDashboard() {
                 <TabsTrigger value="plans">Plans</TabsTrigger>
                 <TabsTrigger value="subscriptions">Subscriptions</TabsTrigger>
                 <TabsTrigger value="invoices">Invoices</TabsTrigger>
+                <TabsTrigger value="commissions">Commissions</TabsTrigger>
                 <TabsTrigger value="audit">Audit log</TabsTrigger>
               </TabsList>
               <TabsContent value="overview">
@@ -281,6 +295,36 @@ export function PlatformAdminDashboard() {
                     </ul>
                   ) : <p className="text-sm text-muted-foreground">No invoices recorded.</p>}
                   <Pages label="Invoice" {...data.invoices} onPage={(page) => goToPage('invoices', page)} />
+                </section>
+              </TabsContent>
+              <TabsContent value="commissions">
+                <section className={panelClass}>
+                  <h2 className="text-lg font-semibold">Commission ledger</h2>
+                  <form onSubmit={filterCommissions} className="my-4 grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                    <div className="space-y-1">
+                      <Label htmlFor="commission-store">Store or wallet</Label>
+                      <Input id="commission-store" name="commissionStore" type="search" maxLength={100} defaultValue={query.commissionStore} />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="commission-asset">Asset</Label>
+                      <select id="commission-asset" name="commissionAsset" defaultValue={query.commissionAsset ?? ''} className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm">
+                        <option value="">All assets</option>
+                        <option value="XLM">XLM</option>
+                        <option value="USDC">USDC</option>
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="commission-from">Paid from (UTC)</Label>
+                      <Input id="commission-from" name="commissionFrom" type="date" defaultValue={query.commissionFrom} />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="commission-to">Paid through (UTC)</Label>
+                      <Input id="commission-to" name="commissionTo" type="date" defaultValue={query.commissionTo} />
+                    </div>
+                    <Button type="submit" variant="outline" className="justify-self-start">Filter commissions</Button>
+                  </form>
+                  <CommissionEntries entries={data.commissions.items} totals={data.commissionTotals} showStores />
+                  <Pages label="Commission" {...data.commissions} onPage={(page) => goToPage('commissions', page)} />
                 </section>
               </TabsContent>
               <TabsContent value="audit">
