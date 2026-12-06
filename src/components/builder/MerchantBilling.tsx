@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { InvoiceSummary } from '@/components/billing/InvoiceSummary';
+import { CommissionEntries } from '@/components/billing/CommissionEntries';
 import { cadences, formatDate, formatMoney, subscriptionStatuses, type MerchantBillingView } from '@/lib/platformAdmin/view';
 
 const endpoint = '/api/store/billing';
@@ -113,6 +114,12 @@ export function MerchantBilling({ ownerWallet }: { ownerWallet: string }) {
               <li key={invoice.id} className="py-3"><InvoiceSummary invoice={invoice} /></li>
             ))}
           </ul>
+        </div>
+      )}
+      {view && view.commissions.length > 0 && (
+        <div className="space-y-2 border-t pt-3">
+          <h4 className="text-sm font-semibold">Recent commissions</h4>
+          <CommissionEntries entries={view.commissions} totals={view.commissionTotals} />
         </div>
       )}
     </section>

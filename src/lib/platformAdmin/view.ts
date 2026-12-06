@@ -55,6 +55,27 @@ export interface MerchantBillingView {
   subscription: Pick<SubscriptionRecord, 'planName' | 'priceCents' | 'cadence' | 'status' | 'renewsAt'> | null;
   plans: Pick<MerchantPlan, 'id' | 'name' | 'priceCents' | 'cadence'>[];
   invoices: MerchantInvoiceView[];
+  commissions: CommissionEntryView[];
+  commissionTotals: CommissionTotalView[];
+}
+
+export interface CommissionEntryView {
+  id: string;
+  policyId: string;
+  order: { number: number; store: { name: string | null; user: { publicKey: string } } };
+  assetCode: string;
+  rateBps: number;
+  paidAt: string;
+  paidTxHash: string;
+  payable: string;
+  originalFee: string;
+  balance: string;
+  credits: { id: string; amount: string; refund: { refundTxHash: string; refundedAt: string } }[];
+}
+
+export interface CommissionTotalView {
+  assetCode: string;
+  balance: string;
 }
 
 export interface MerchantInvoiceView {
@@ -105,5 +126,7 @@ export interface AdminDashboardView {
   plans: DashboardPage<MerchantPlan>;
   subscriptions: DashboardPage<SubscriptionRecord>;
   invoices: DashboardPage<MerchantInvoiceView & { subscription: { store: BillingStore } }>;
+  commissions: DashboardPage<CommissionEntryView>;
+  commissionTotals: CommissionTotalView[];
   audit: DashboardPage<PlatformAuditEntry>;
 }

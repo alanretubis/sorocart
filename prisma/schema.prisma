@@ -255,6 +255,7 @@ model Order {
   statusChangedAt DateTime?
   issues        OrderIssue[]
   refunds       OrderRefund[]
+  commission    MerchantCommission?
 
   @@unique([storeId, number])
   @@index([accountId])
@@ -280,8 +281,38 @@ model OrderRefund {
   refundedAt                  DateTime
   verifiedAt                  DateTime @default(now())
   recordedByPublicKey         String
+  commissionCredit           CommissionRefundCredit?
 
   @@index([orderId, originalPaymentOperationId])
+}
+
+model MerchantCommission {
+  id          String                   @id @default(cuid())
+  orderId     String                   @unique
+  order       Order                    @relation(fields: [orderId], references: [id])
+  policyId    String
+  rateBps     Int
+  assetCode   String
+  paidTxHash  String
+  paidAt      DateTime
+  payable     Decimal                  @db.Decimal(20, 7)
+  originalFee Decimal                  @db.Decimal(20, 7)
+  balance     Decimal                  @db.Decimal(20, 7)
+  credits     CommissionRefundCredit[]
+
+  @@index([paidAt, id])
+}
+
+model CommissionRefundCredit {
+  id           String              @id @default(cuid())
+  commissionId String
+  commission   MerchantCommission @relation(fields: [commissionId], references: [id])
+  refundId     String              @unique
+  refund       OrderRefund         @relation(fields: [refundId], references: [id])
+  amount       Decimal             @db.Decimal(20, 7)
+  recordedAt   DateTime            @default(now())
+
+  @@index([commissionId, recordedAt])
 }
 
 enum DiscountKind {

@@ -3,6 +3,7 @@ import { prisma } from '@/lib/db/prisma';
 import { createSubscription, retrySerializable } from './billing';
 import { currentBillingPolicy, invoicePayments, openSubscription, scheduledBillingPolicy } from './dashboard';
 import { nextRenewal } from './calendar';
+import { readCommissionRows, readCommissionTotals } from './commissionLedger';
 
 const planTerms = { id: true, name: true, priceCents: true, cadence: true } as const;
 const subscriptionDetails = { planName: true, priceCents: true, cadence: true, status: true, renewsAt: true } as const;
@@ -18,7 +19,8 @@ export async function readMerchantBilling(publicKey: string) {
   ]);
   const mode = policy?.mode ?? 'OFF';
   const enrollmentOpen = mode === 'SUBSCRIPTIONS' && scheduled?.mode !== 'COMMISSION';
-  const [subscription, plans, invoices] = await Promise.all([
+  const commissionScope = { order: { store: { user: { publicKey } } } };
+  const [subscription, plans, invoices, commissions, commissionTotals] = await Promise.all([
     store ? prisma.merchantSubscription.findFirst({
       where: { storeId: store.id, ...openSubscription }, select: subscriptionDetails,
     }) : null,
@@ -34,8 +36,10 @@ export async function readMerchantBilling(publicKey: string) {
       orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }],
       take: 20,
     }) : [],
+    store ? readCommissionRows(commissionScope, 20) : [],
+    store ? readCommissionTotals(commissionScope) : [],
   ]);
-  return { mode, commissionBps: policy?.commissionBps ?? null, hasStore: Boolean(store), enrollmentOpen, subscription, plans, invoices };
+  return { mode, commissionBps: policy?.commissionBps ?? null, hasStore: Boolean(store), enrollmentOpen, subscription, plans, invoices, commissions, commissionTotals };
 }
 
 export async function enrollMerchant(publicKey: string, input: Record<string, unknown>) {

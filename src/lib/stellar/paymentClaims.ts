@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
+import { recordCommission } from '@/lib/platformAdmin/commission';
 
 export const MAX_EXTRA_PAYMENTS = 10;
 // All payment/refund mutations acquire this BEFORE any order lock. Stable hash => same lock across processes.
@@ -18,14 +19,19 @@ export async function recordIncomingPayment(input: {
     await lockPaymentHash(tx, input.hash);
     if (await tx.orderRefund.findUnique({ where: { refundTxHash: input.hash }, select: { id: true } }) || await incomingHashUsed(tx, input.hash)) return false;
     await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${input.orderId} FOR UPDATE`;
-    const row = await tx.order.findFirst({ where: { id: input.orderId, storeId: input.storeId }, select: { paymentStatus: true, paidTxHash: true, extraTxHashes: true } });
+    const row = await tx.order.findFirst({
+      where: { id: input.orderId, storeId: input.storeId },
+      select: { id: true, total: true, assetCode: true, paymentStatus: true, paidTxHash: true, extraTxHashes: true },
+    });
     if (!row) return false;
     if (row.paidTxHash === input.hash || row.extraTxHashes?.includes(input.hash)) return false;
     if (row.paymentStatus === 'UNPAID') {
       const changed = await tx.order.updateMany({ where: { id: input.orderId, storeId: input.storeId, paymentStatus: 'UNPAID' }, data: {
         paymentStatus: 'PAID', paidAt: input.at, paidTxHash: input.hash, paidAmount: new Prisma.Decimal(input.amount),
       } });
-      return changed.count === 1 ? 'settled' : false;
+      if (changed.count !== 1) return false;
+      await recordCommission(tx, row, input);
+      return 'settled';
     }
     if (!input.allowExtra || row.extraTxHashes.length >= MAX_EXTRA_PAYMENTS) return false;
     const changed = await tx.order.updateMany({ where: { id: input.orderId, storeId: input.storeId, paymentStatus: 'PAID', NOT: { extraTxHashes: { has: input.hash } } }, data: { extraTxHashes: { push: input.hash } } });

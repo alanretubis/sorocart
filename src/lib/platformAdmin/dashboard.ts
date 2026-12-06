@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import { ADMIN_PAGE_SIZE } from './view';
+import { commissionFilter, readCommissionRows, readCommissionTotals } from './commissionLedger';
 
 const storeSelect = {
   id: true, name: true, publishedAt: true, user: { select: { publicKey: true } },
@@ -45,8 +46,9 @@ export async function readDashboard(query: URLSearchParams) {
   ] } : {};
   const planQuery = query.get('plan')?.trim().slice(0, 100);
   const planFilter: Prisma.MerchantBillingPlanWhereInput = planQuery ? { name: { contains: planQuery, mode: 'insensitive' } } : {};
+  const commissionsFilter = commissionFilter(query);
 
-  const [storeCount, published, activeSubscriptions, policy, scheduledPolicy, stores, plans, subscriptions, invoices, audit] = await Promise.all([
+  const [storeCount, published, activeSubscriptions, policy, scheduledPolicy, stores, plans, subscriptions, invoices, commissions, commissionTotals, audit] = await Promise.all([
     prisma.store.count(),
     prisma.store.count({ where: { publishedAt: { not: null } } }),
     prisma.merchantSubscription.count({ where: { status: 'ACTIVE' } }),
@@ -65,9 +67,12 @@ export async function readDashboard(query: URLSearchParams) {
         skip,
         take: ADMIN_PAGE_SIZE,
       })),
+    pageOf(pageParam(query, 'commissions'), prisma.merchantCommission.count({ where: commissionsFilter }), (skip) =>
+      readCommissionRows(commissionsFilter, ADMIN_PAGE_SIZE, skip)),
+    readCommissionTotals(commissionsFilter),
     pageOf(pageParam(query, 'audit'), prisma.platformAdminAudit.count(), (skip) =>
       prisma.platformAdminAudit.findMany({ orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip, take: ADMIN_PAGE_SIZE })),
   ]);
 
-  return { counts: { stores: storeCount, published, activeSubscriptions }, policy, scheduledPolicy, stores, plans, subscriptions, invoices, audit };
+  return { counts: { stores: storeCount, published, activeSubscriptions }, policy, scheduledPolicy, stores, plans, subscriptions, invoices, commissions, commissionTotals, audit };
 }

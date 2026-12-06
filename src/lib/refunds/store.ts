@@ -6,6 +6,7 @@ import { formatMoney } from '@/lib/money';
 import { originalRefundTransfer, verifyRefundTransfer, type RefundTransfer } from '@/lib/stellar/refundEvidence';
 import { incomingHashUsed, lockPaymentHash } from '@/lib/stellar/paymentClaims';
 import { paymentsEnabled } from '@/lib/stellar/paymentConfig';
+import { recordCommissionCredit } from '@/lib/platformAdmin/commission';
 import { parseRefundAmount, parseRefundHash } from './parse';
 import { refundSummary } from './summary';
 import type { RefundDetails } from './types';
@@ -100,6 +101,7 @@ export async function recordOwnerRefund(key: Key, input: { originalPaymentTxHash
         assetCode: original.assetCode, assetIssuer: original.assetIssuer, fromAddress: refund.from, toAddress: refund.to,
         memo: refund.memo, refundedAt: refund.at, recordedByPublicKey: key.publicKey,
       } });
+      if (fresh.paidTxHash === originalHash) await recordCommissionCredit(tx, record, returned.plus(amount));
       return { created: true, refunds: refundSummary({ ...fresh, refunds: [...fresh.refunds, record] }) };
     });
   } catch (error) {
