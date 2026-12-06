@@ -66,6 +66,19 @@ export interface MerchantInvoiceView {
   periodEnd: string;
   issuedAt: string;
   voidedAt: string | null;
+  payments: InvoicePaymentView[];
+}
+
+export interface InvoicePaymentView {
+  id: string;
+  amountCents: number;
+  reference: string;
+  receivedOn: string;
+  reversedAt: string | null;
+}
+
+export function paidInvoiceCents(payments: Pick<InvoicePaymentView, 'amountCents' | 'reversedAt'>[]) {
+  return payments.reduce((total, payment) => total + (payment.reversedAt ? 0 : payment.amountCents), 0);
 }
 
 export interface PlatformAuditEntry {

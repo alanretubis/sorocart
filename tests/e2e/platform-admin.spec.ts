@@ -139,9 +139,45 @@ test('an admin manages plans and subscription records and can then switch to com
 
     await page.getByRole('tab', { name: 'Invoices' }).click();
     const invoice = page.getByRole('listitem').filter({ hasText: owner.publicKey });
+    const { invoices } = await request.get(url).then((response) => response.json()) as AdminDashboardView;
+    const issued = invoices.items.find((entry) => entry.subscription.store.user.publicKey === owner.publicKey);
+    if (!issued) throw new Error('The issued invoice is missing from the admin dashboard.');
+    const receivedOn = new Date().toISOString().slice(0, 10);
+    await invoice.getByText('Record a received payment', { exact: true }).click();
+    const payment = invoice.getByRole('group', { name: 'Record invoice payment' });
+    await payment.getByLabel('Amount received in USD').fill('5.00');
+    await payment.getByLabel('Payment reference').fill('Receipt one');
+    await payment.getByLabel('Received date (UTC)').fill(receivedOn);
+    await payment.getByLabel('Reason for change').fill(`${tag} record partial payment`);
+    await payment.getByRole('button', { name: 'Record payment' }).click();
+    await expect(invoice.getByText('Recorded payments $5.00 · Balance due $7.50')).toBeVisible();
+    const attempt = { action: 'recordInvoicePayment', id: issued.id, receivedOn, reason: `${tag} rejected payment` };
+    expect((await request.post(url, { data: { ...attempt, amount: '1.00', reference: 'Receipt one' } })).status()).toBe(409);
+    expect((await request.post(url, { data: { ...attempt, amount: '7.51', reference: 'Overpayment' } })).status()).toBe(409);
+    expect((await request.post(url, { data: { action: 'voidInvoice', id: issued.id, reason: `${tag} premature void` } })).status()).toBe(409);
+    await payment.getByLabel('Amount received in USD').fill('7.50');
+    await payment.getByLabel('Payment reference').fill('Receipt two');
+    await payment.getByLabel('Received date (UTC)').fill(receivedOn);
+    await payment.getByLabel('Reason for change').fill(`${tag} record remaining payment`);
+    await payment.getByRole('button', { name: 'Record payment' }).click();
+    await expect(invoice.getByText(`${planName} · $12.50 · Paid`)).toBeVisible();
+    await merchant.getByRole('tab', { name: 'Theme', exact: true }).click();
+    await merchant.getByRole('tab', { name: 'Dashboard', exact: true }).click();
+    await expect(billing.getByText('Recorded payments $12.50 · Balance due $0.00')).toBeVisible();
+
+    await invoice.getByText('Payment history', { exact: true }).click();
+    for (const reference of ['Receipt one', 'Receipt two']) {
+      const row = invoice.getByRole('listitem').filter({ hasText: reference });
+      await row.getByText('Reverse this payment record', { exact: true }).click();
+      await row.getByLabel('Reason for change').fill(`${tag} reverse ${reference}`);
+      await row.getByRole('button', { name: 'Reverse payment' }).click();
+      await expect(row.getByText(/Reversed$/, { exact: false })).toBeVisible();
+    }
+    await expect(invoice.getByText('Recorded payments $0.00 · Balance due $12.50')).toBeVisible();
     await invoice.getByText('Void this invoice', { exact: true }).click();
-    await invoice.getByLabel('Reason for change').fill(`${tag} void invoice`);
-    await invoice.getByRole('button', { name: 'Void invoice' }).click();
+    const voidInvoice = invoice.getByRole('group', { name: 'Void invoice', exact: true });
+    await voidInvoice.getByLabel('Reason for change').fill(`${tag} void invoice`);
+    await voidInvoice.getByRole('button', { name: 'Void invoice', exact: true }).click();
     await expect(invoice.getByText(`${planName} · $12.50 · Voided`)).toBeVisible();
 
     expect((await request.post(url, { data: {
@@ -165,6 +201,8 @@ test('an admin manages plans and subscription records and can then switch to com
     await expect(page.getByText('Commission (2.5%)')).toBeVisible();
     await page.getByRole('tab', { name: 'Audit log' }).click();
     await expect(page.getByText(commission.reason, { exact: true })).toBeVisible();
+    await expect(page.getByText(`${tag} record partial payment`, { exact: true })).toBeVisible();
+    await expect(page.getByText(`${tag} reverse Receipt one`, { exact: true })).toBeVisible();
     await expect(page.getByRole('listitem').filter({ hasText: owner.publicKey })
       .getByText('Store owner opted in', { exact: true })).toBeVisible();
   } finally {

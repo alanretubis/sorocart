@@ -1,7 +1,7 @@
 import { ApiError } from '@/lib/auth/http';
 import { prisma } from '@/lib/db/prisma';
 import { createSubscription, retrySerializable } from './billing';
-import { currentBillingPolicy, openSubscription, scheduledBillingPolicy } from './dashboard';
+import { currentBillingPolicy, invoicePayments, openSubscription, scheduledBillingPolicy } from './dashboard';
 import { nextRenewal } from './calendar';
 
 const planTerms = { id: true, name: true, priceCents: true, cadence: true } as const;
@@ -27,7 +27,10 @@ export async function readMerchantBilling(publicKey: string) {
     }) : [],
     store ? prisma.merchantInvoice.findMany({
       where: { subscription: { storeId: store.id } },
-      select: { id: true, planName: true, priceCents: true, cadence: true, periodStart: true, periodEnd: true, issuedAt: true, voidedAt: true },
+      select: {
+        id: true, planName: true, priceCents: true, cadence: true, periodStart: true, periodEnd: true,
+        issuedAt: true, voidedAt: true, payments: invoicePayments,
+      },
       orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }],
       take: 20,
     }) : [],
