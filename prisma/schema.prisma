@@ -474,9 +474,23 @@ model MerchantInvoice {
   periodEnd      DateTime
   issuedAt       DateTime               @default(now())
   voidedAt       DateTime?
+  payments       MerchantInvoicePayment[]
 
   @@index([subscriptionId, periodStart])
   @@index([issuedAt])
+}
+
+model MerchantInvoicePayment {
+  id          String          @id @default(cuid())
+  invoiceId   String
+  invoice     MerchantInvoice @relation(fields: [invoiceId], references: [id])
+  amountCents Int
+  reference   String
+  receivedOn  DateTime
+  recordedAt  DateTime        @default(now())
+  reversedAt  DateTime?
+
+  @@index([invoiceId, recordedAt])
 }
 
 model PlatformAdminAudit {

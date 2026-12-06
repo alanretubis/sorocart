@@ -200,9 +200,44 @@ export async function changeBilling(actor: string, input: Input) {
       }
       case 'voidInvoice': {
         const id = text(input.id, 100, 'An invoice');
+        if (await tx.merchantInvoicePayment.findFirst({ where: { invoiceId: id, reversedAt: null }, select: { id: true } })) {
+          throw new ApiError(409, 'Reverse the recorded payments before voiding this invoice.');
+        }
         const changed = await tx.merchantInvoice.updateMany({ where: { id, voidedAt: null }, data: { voidedAt: now } });
         if (changed.count !== 1) throw new ApiError(409, 'This invoice has already been voided or could not be found.');
         await audit('Merchant invoice voided', id, { voidedAt: now.toISOString() });
+        return { id };
+      }
+      case 'recordInvoicePayment': {
+        const invoiceId = text(input.id, 100, 'An invoice');
+        const amountCents = amount(input.amount, 10_000_000, 'a payment amount in USD');
+        const reference = text(input.reference, 120, 'A payment reference');
+        const receivedOn = date(input.receivedOn, 'payment received date');
+        if (receivedOn > now) throw new ApiError(400, 'Choose a payment date on or before today.');
+        const invoice = await tx.merchantInvoice.findUnique({
+          where: { id: invoiceId },
+          include: { payments: { where: { reversedAt: null }, select: { amountCents: true, reference: true } } },
+        });
+        if (!invoice || invoice.voidedAt) throw new ApiError(409, 'Choose an issued invoice to record a payment.');
+        const paidCents = invoice.payments.reduce((total, payment) => total + payment.amountCents, 0);
+        if (amountCents > invoice.priceCents - paidCents) throw new ApiError(409, 'The payment exceeds the invoice balance.');
+        if (invoice.payments.some((payment) => payment.reference === reference)) {
+          throw new ApiError(409, 'This payment reference is already recorded for the invoice.');
+        }
+        const payment = await tx.merchantInvoicePayment.create({ data: { invoiceId, amountCents, reference, receivedOn } });
+        await audit('Invoice payment recorded', payment.id, {
+          invoiceId, amountCents, reference, receivedOn: receivedOn.toISOString(), balanceCents: invoice.priceCents - paidCents - amountCents,
+        });
+        return { id: payment.id };
+      }
+      case 'reverseInvoicePayment': {
+        const id = text(input.id, 100, 'A payment');
+        const payment = await tx.merchantInvoicePayment.findUnique({
+          where: { id }, select: { invoiceId: true, amountCents: true, reversedAt: true },
+        });
+        if (!payment || payment.reversedAt) throw new ApiError(409, 'This payment was already reversed or could not be found.');
+        await tx.merchantInvoicePayment.update({ where: { id }, data: { reversedAt: now } });
+        await audit('Invoice payment reversed', id, { invoiceId: payment.invoiceId, amountCents: payment.amountCents });
         return { id };
       }
       default:

@@ -6,6 +6,11 @@ const storeSelect = {
   id: true, name: true, publishedAt: true, user: { select: { publicKey: true } },
 } as const;
 
+export const invoicePayments = {
+  orderBy: [{ recordedAt: 'desc' }, { id: 'desc' }],
+  select: { id: true, amountCents: true, reference: true, receivedOn: true, reversedAt: true },
+} satisfies Prisma.MerchantInvoicePaymentFindManyArgs;
+
 const pageParam = (query: URLSearchParams, key: string) => {
   const page = Number(query.get(key));
   return Number.isSafeInteger(page) && page > 0 ? Math.min(page, 100_000) : 1;
@@ -55,7 +60,7 @@ export async function readDashboard(query: URLSearchParams) {
       prisma.merchantSubscription.findMany({ include: { store: { select: storeSelect } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip, take: ADMIN_PAGE_SIZE })),
     pageOf(pageParam(query, 'invoices'), prisma.merchantInvoice.count(), (skip) =>
       prisma.merchantInvoice.findMany({
-        include: { subscription: { select: { store: { select: storeSelect } } } },
+        include: { subscription: { select: { store: { select: storeSelect } } }, payments: invoicePayments },
         orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }],
         skip,
         take: ADMIN_PAGE_SIZE,

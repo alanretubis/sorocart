@@ -88,6 +88,37 @@ export function VoidInvoiceForm({ id, save }: { id: string; save: SaveBilling })
   );
 }
 
+export function RecordInvoicePaymentForm({ id, balance, save }: { id: string; balance: number; save: SaveBilling }) {
+  const field = useId();
+  return (
+    <details className="mt-3 rounded-md border p-2">
+      <summary className="cursor-pointer text-sm font-medium">Record a received payment</summary>
+      <div className="mt-3">
+        <AdminForm title="Record invoice payment" action="recordInvoicePayment" recordId={id} submit="Record payment" save={save}>
+          <p className="text-sm text-muted-foreground">Record an amount already received outside SoroCart.</p>
+          <Label htmlFor={`${field}-amount`}>Amount received in USD</Label>
+          <Input id={`${field}-amount`} name="amount" type="number" step="0.01" min="0.01" max={balance / 100} required />
+          <Label htmlFor={`${field}-reference`}>Payment reference</Label>
+          <Input id={`${field}-reference`} name="reference" required maxLength={120} />
+          <Label htmlFor={`${field}-date`}>Received date (UTC)</Label>
+          <Input id={`${field}-date`} name="receivedOn" type="date" required max={new Date().toISOString().slice(0, 10)} />
+        </AdminForm>
+      </div>
+    </details>
+  );
+}
+
+export function ReverseInvoicePaymentForm({ id, save }: { id: string; save: SaveBilling }) {
+  return (
+    <details className="mt-2 rounded-md border p-2">
+      <summary className="cursor-pointer text-sm font-medium">Reverse this payment record</summary>
+      <div className="mt-3">
+        <AdminForm title="Reverse invoice payment" action="reverseInvoicePayment" recordId={id} submit="Reverse payment" save={save} />
+      </div>
+    </details>
+  );
+}
+
 export function BillingPolicyForm({ current, scheduled, save }: {
   current: AdminDashboardView['policy'];
   scheduled: AdminDashboardView['scheduledPolicy'];

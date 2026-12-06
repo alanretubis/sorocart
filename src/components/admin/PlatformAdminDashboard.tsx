@@ -13,10 +13,13 @@ import { useAuthHydrated } from '@/hooks/useAuthHydrated';
 import { useStellarWallet } from '@/hooks/useStellarWallet';
 import { useAuthStore } from '@/store/authStore';
 import {
-  ADMIN_PAGE_SIZE, billingModes, cadences, formatDate, formatMoney, subscriptionStatuses,
+  ADMIN_PAGE_SIZE, billingModes, cadences, formatDate, formatMoney, paidInvoiceCents, subscriptionStatuses,
   type AdminDashboardView, type BillingStore, type MerchantPlan, type SubscriptionRecord,
 } from '@/lib/platformAdmin/view';
-import { BillingPolicyForm, IssueInvoiceForm, panelClass, PlanForm, SubscriptionForm, UpdateSubscriptionForm, VoidInvoiceForm } from './BillingForms';
+import {
+  BillingPolicyForm, IssueInvoiceForm, panelClass, PlanForm, RecordInvoicePaymentForm,
+  ReverseInvoicePaymentForm, SubscriptionForm, UpdateSubscriptionForm, VoidInvoiceForm,
+} from './BillingForms';
 
 type List = 'stores' | 'plans' | 'subscriptions' | 'invoices' | 'audit';
 type Query = Partial<Record<List | 'q' | 'plan', string>>;
@@ -261,14 +264,20 @@ export function PlatformAdminDashboard() {
                   <h2 className="text-lg font-semibold">Merchant invoices</h2>
                   {data.invoices.items.length ? (
                     <ul className="divide-y">
-                      {data.invoices.items.map((invoice) => (
-                        <li key={invoice.id} className="py-3">
-                          <p className="font-medium">{invoice.subscription.store.name || 'Unnamed store'}</p>
-                          <p className="mb-2 break-all font-mono text-xs">{invoice.subscription.store.user.publicKey}</p>
-                          <InvoiceSummary invoice={invoice} />
-                          {!invoice.voidedAt && <VoidInvoiceForm id={invoice.id} save={save} />}
-                        </li>
-                      ))}
+                      {data.invoices.items.map((invoice) => {
+                        const paid = paidInvoiceCents(invoice.payments);
+                        return (
+                          <li key={invoice.id} className="py-3">
+                            <p className="font-medium">{invoice.subscription.store.name || 'Unnamed store'}</p>
+                            <p className="mb-2 break-all font-mono text-xs">{invoice.subscription.store.user.publicKey}</p>
+                            <InvoiceSummary invoice={invoice} paymentAction={(payment) => <ReverseInvoicePaymentForm id={payment.id} save={save} />} />
+                            {!invoice.voidedAt && paid < invoice.priceCents && (
+                              <RecordInvoicePaymentForm id={invoice.id} balance={invoice.priceCents - paid} save={save} />
+                            )}
+                            {!invoice.voidedAt && paid === 0 && <VoidInvoiceForm id={invoice.id} save={save} />}
+                          </li>
+                        );
+                      })}
                     </ul>
                   ) : <p className="text-sm text-muted-foreground">No invoices recorded.</p>}
                   <Pages label="Invoice" {...data.invoices} onPage={(page) => goToPage('invoices', page)} />
