@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { InvoiceSummary } from '@/components/billing/InvoiceSummary';
 import { cadences, formatDate, formatMoney, subscriptionStatuses, type MerchantBillingView } from '@/lib/platformAdmin/view';
 
 const endpoint = '/api/store/billing';
@@ -103,6 +104,16 @@ export function MerchantBilling({ ownerWallet }: { ownerWallet: string }) {
             <Button type="submit" disabled={!selected || pending || Boolean(error)}>{pending ? 'Enrolling…' : 'Enroll in plan'}</Button>
           </form>
         ) : <p className="text-sm text-muted-foreground">No subscription plans are available yet.</p>
+      )}
+      {view && view.invoices.length > 0 && (
+        <div className="space-y-2 border-t pt-3">
+          <h4 className="text-sm font-semibold">Recent invoices</h4>
+          <ul className="divide-y">
+            {view.invoices.map((invoice) => (
+              <li key={invoice.id} className="py-3"><InvoiceSummary invoice={invoice} /></li>
+            ))}
+          </ul>
+        </div>
       )}
     </section>
   );

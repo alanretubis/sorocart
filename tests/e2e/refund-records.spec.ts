@@ -44,6 +44,8 @@ test('an owner records partial then full refunds; shopper history and cancellati
     const card = page.getByRole('article', { name: `Order #${placed.number}` });
     await card.getByRole('button', { name: 'Record a refund' }).click();
     for (let index = 0; index < 2; index++) {
+      // Stop shopper settlement polling from competing with verification on the same store throttle.
+      await placed.page.goto('about:blank');
       const amount = ['5', '15'][index];
       await expect(async () => {
         await card.getByRole('button', { name: 'Prepare refund details' }).click();
@@ -119,6 +121,7 @@ test('USDC duplicate refunds remain separate from the purchase and can be record
     expect((await placed.page.request.post(`/api/shopper/orders/${placed.number}/issue`, { headers: origin, data: { store: publicKey, reason: 'REFUND', body: 'Paid twice.' } })).status()).toBe(201);
     expect((await api.request.post(`/api/store/orders/${placed.number}/issue/propose`, { data: { outcome: 'REFUNDED', body: 'Returning the duplicate transfer.' } })).status()).toBe(200);
     expect((await placed.page.request.post(`/api/shopper/orders/${placed.number}/issue/answer`, { headers: origin, data: { store: publicKey, answer: 'confirm' } })).status()).toBe(200);
+    await placed.page.goto('about:blank');
     await page.goto('/orders');
     await openOrderDetails(page, placed.number);
     const card = page.getByRole('article', { name: `Order #${placed.number}` });

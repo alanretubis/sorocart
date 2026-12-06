@@ -61,6 +61,33 @@ function AdminForm({ title, action, recordId, submit, save, children }: {
   );
 }
 
+export function IssueInvoiceForm({ record, save }: { record: SubscriptionRecord; save: SaveBilling }) {
+  const start = useId();
+  return (
+    <section className={panelClass}>
+      <AdminForm title="Record a subscription invoice" action="issueInvoice" recordId={record.id} submit="Issue invoice" save={save}>
+        <p className="text-sm">{formatMoney(record.priceCents)} · {cadences[record.cadence]}</p>
+        <p className="text-sm text-muted-foreground">The invoice covers one billing interval. No automatic payment is collected.</p>
+        <div className="grid gap-1.5">
+          <Label htmlFor={start}>Period start (UTC)</Label>
+          <Input id={start} name="periodStart" type="date" required min={record.startsAt.slice(0, 10)} max={record.renewsAt.slice(0, 10)} defaultValue={record.startsAt.slice(0, 10)} />
+        </div>
+      </AdminForm>
+    </section>
+  );
+}
+
+export function VoidInvoiceForm({ id, save }: { id: string; save: SaveBilling }) {
+  return (
+    <details className="mt-3 rounded-md border p-2">
+      <summary className="cursor-pointer text-sm font-medium">Void this invoice</summary>
+      <div className="mt-3">
+        <AdminForm title="Void invoice" action="voidInvoice" recordId={id} submit="Void invoice" save={save} />
+      </div>
+    </details>
+  );
+}
+
 export function BillingPolicyForm({ current, scheduled, save }: {
   current: AdminDashboardView['policy'];
   scheduled: AdminDashboardView['scheduledPolicy'];

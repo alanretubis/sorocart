@@ -41,7 +41,7 @@ export async function readDashboard(query: URLSearchParams) {
   const planQuery = query.get('plan')?.trim().slice(0, 100);
   const planFilter: Prisma.MerchantBillingPlanWhereInput = planQuery ? { name: { contains: planQuery, mode: 'insensitive' } } : {};
 
-  const [storeCount, published, activeSubscriptions, policy, scheduledPolicy, stores, plans, subscriptions, audit] = await Promise.all([
+  const [storeCount, published, activeSubscriptions, policy, scheduledPolicy, stores, plans, subscriptions, invoices, audit] = await Promise.all([
     prisma.store.count(),
     prisma.store.count({ where: { publishedAt: { not: null } } }),
     prisma.merchantSubscription.count({ where: { status: 'ACTIVE' } }),
@@ -53,9 +53,16 @@ export async function readDashboard(query: URLSearchParams) {
       prisma.merchantBillingPlan.findMany({ where: planFilter, orderBy: [{ archivedAt: { sort: 'asc', nulls: 'first' } }, { name: 'asc' }, { id: 'asc' }], skip, take: ADMIN_PAGE_SIZE })),
     pageOf(pageParam(query, 'subscriptions'), prisma.merchantSubscription.count(), (skip) =>
       prisma.merchantSubscription.findMany({ include: { store: { select: storeSelect } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip, take: ADMIN_PAGE_SIZE })),
+    pageOf(pageParam(query, 'invoices'), prisma.merchantInvoice.count(), (skip) =>
+      prisma.merchantInvoice.findMany({
+        include: { subscription: { select: { store: { select: storeSelect } } } },
+        orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }],
+        skip,
+        take: ADMIN_PAGE_SIZE,
+      })),
     pageOf(pageParam(query, 'audit'), prisma.platformAdminAudit.count(), (skip) =>
       prisma.platformAdminAudit.findMany({ orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip, take: ADMIN_PAGE_SIZE })),
   ]);
 
-  return { counts: { stores: storeCount, published, activeSubscriptions }, policy, scheduledPolicy, stores, plans, subscriptions, audit };
+  return { counts: { stores: storeCount, published, activeSubscriptions }, policy, scheduledPolicy, stores, plans, subscriptions, invoices, audit };
 }

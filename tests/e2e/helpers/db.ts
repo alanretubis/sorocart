@@ -42,6 +42,7 @@ export async function deleteOwner(publicKey: string): Promise<void> {
     // Discount codes restrict store deletes too; their orders are already gone.
     prisma.discountCode.deleteMany({ where: { store: { user: { publicKey } } } }),
     prisma.product.deleteMany({ where: { store: { user: { publicKey } } } }),
+    prisma.merchantInvoice.deleteMany({ where: { subscription: { store: { user: { publicKey } } } } }),
     prisma.merchantSubscription.deleteMany({ where: { store: { user: { publicKey } } } }),
     prisma.store.deleteMany({ where: { user: { publicKey } } }),
     prisma.user.deleteMany({ where: { publicKey } }),
@@ -151,6 +152,7 @@ export async function cleanupAdminBilling(actor: string, storeWallet: string, re
   });
   const recordIds = records.map((record) => record.id);
   await prisma.$transaction([
+    prisma.merchantInvoice.deleteMany({ where: { subscriptionId: { in: recordIds } } }),
     prisma.merchantSubscription.deleteMany({
       where: { id: { in: recordIds } },
     }),

@@ -458,8 +458,25 @@ model MerchantSubscription {
   renewsAt   DateTime
   endedAt    DateTime?
   createdAt  DateTime                   @default(now())
+  invoices   MerchantInvoice[]
 
   @@index([storeId, status])
+}
+
+model MerchantInvoice {
+  id             String                 @id @default(cuid())
+  subscriptionId String
+  subscription   MerchantSubscription   @relation(fields: [subscriptionId], references: [id])
+  planName        String
+  priceCents      Int
+  cadence        PlatformBillingCadence
+  periodStart    DateTime
+  periodEnd      DateTime
+  issuedAt       DateTime               @default(now())
+  voidedAt       DateTime?
+
+  @@index([subscriptionId, periodStart])
+  @@index([issuedAt])
 }
 
 model PlatformAdminAudit {

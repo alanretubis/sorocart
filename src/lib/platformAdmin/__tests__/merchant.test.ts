@@ -1,6 +1,6 @@
 /** @jest-environment node */
 
-import { nextRenewal } from '../merchant';
+import { nextRenewal } from '../calendar';
 import type { Cadence } from '../view';
 
 describe('merchant subscription renewal dates', () => {
