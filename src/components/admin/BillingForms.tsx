@@ -14,7 +14,7 @@ export const panelClass = 'min-w-0 rounded-xl border bg-card p-4 text-card-foreg
 const selectClass = 'h-12 w-full rounded-md border border-input bg-background px-3 text-base shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-9 sm:text-sm';
 export type SaveBilling = (data: Record<string, string>) => Promise<void>;
 
-function AdminForm({ title, action, recordId, submit, save, children }: {
+export function AdminForm({ title, action, recordId, submit, save, children }: {
   title: string;
   action: string;
   recordId?: string;

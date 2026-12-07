@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { WalletButton } from '@/components/site/WalletButton';
 import { InvoiceSummary } from '@/components/billing/InvoiceSummary';
 import { CommissionEntries } from '@/components/billing/CommissionEntries';
+import { CommissionStatements } from '@/components/billing/CommissionStatements';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -192,14 +193,15 @@ export function PlatformAdminDashboard() {
                 </div>
               ))}
             </dl>
-            <Tabs value={tab} onValueChange={setTab}>
-              <TabsList className="h-auto flex-wrap justify-start">
+            <Tabs value={tab} onValueChange={setTab} className="min-w-0">
+              <TabsList className="h-auto max-w-full flex-wrap justify-start">
                 <TabsTrigger value="overview">Stores</TabsTrigger>
                 <TabsTrigger value="billing">Billing settings</TabsTrigger>
                 <TabsTrigger value="plans">Plans</TabsTrigger>
                 <TabsTrigger value="subscriptions">Subscriptions</TabsTrigger>
                 <TabsTrigger value="invoices">Invoices</TabsTrigger>
                 <TabsTrigger value="commissions">Commissions</TabsTrigger>
+                <TabsTrigger value="statements">Statements</TabsTrigger>
                 <TabsTrigger value="audit">Audit log</TabsTrigger>
               </TabsList>
               <TabsContent value="overview">
@@ -326,6 +328,9 @@ export function PlatformAdminDashboard() {
                   <CommissionEntries entries={data.commissions.items} totals={data.commissionTotals} showStores />
                   <Pages label="Commission" {...data.commissions} onPage={(page) => goToPage('commissions', page)} />
                 </section>
+              </TabsContent>
+              <TabsContent value="statements" className={panelClass}>
+                <CommissionStatements key={publicKey} admin />
               </TabsContent>
               <TabsContent value="audit">
                 <section className={panelClass}>

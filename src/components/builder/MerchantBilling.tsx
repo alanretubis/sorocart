@@ -5,6 +5,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { InvoiceSummary } from '@/components/billing/InvoiceSummary';
 import { CommissionEntries } from '@/components/billing/CommissionEntries';
+import { CommissionStatements } from '@/components/billing/CommissionStatements';
 import { cadences, formatDate, formatMoney, subscriptionStatuses, type MerchantBillingView } from '@/lib/platformAdmin/view';
 
 const endpoint = '/api/store/billing';
@@ -122,6 +123,7 @@ export function MerchantBilling({ ownerWallet }: { ownerWallet: string }) {
           <CommissionEntries entries={view.commissions} totals={view.commissionTotals} />
         </div>
       )}
+      {view?.hasStore && <CommissionStatements />}
     </section>
   );
 }

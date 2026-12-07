@@ -20,6 +20,7 @@ const withPWA = require('next-pwa')({
           path === '/api/store/orders' || path.startsWith('/api/store/orders/') ||
           path === '/api/store/issues' ||
           ['/api/store/payment-settings', '/api/store/google-sign-in', '/api/store/billing'].includes(path) ||
+          path.startsWith('/api/store/billing/') ||
           path === '/admin' || path.startsWith('/admin/') || path === '/api/admin' || path.startsWith('/api/admin/') ||
           path === '/discounts' ||
           path === '/api/store/discounts' || path.startsWith('/api/store/discounts/') ||
@@ -49,7 +50,7 @@ const withPWA = require('next-pwa')({
 const nextConfig = {
   reactStrictMode: true,
   async headers() {
-    return ['/', '/store/:publicKey/preview/:path*', '/store/:publicKey/cart', '/store/:publicKey/checkout', '/store/:publicKey/order/:number', '/store/:publicKey/orders', '/api/auth/:path*', '/api/shopper/:path*', '/api/store/layout', '/api/store/contact', '/api/store/newsletter', '/api/store/orders', '/api/store/orders/:path*', '/api/store/issues', '/api/store/payment-settings', '/api/store/google-sign-in', '/api/store/billing', '/admin/:path*', '/api/admin/:path*', '/discounts', '/api/store/discounts', '/api/store/discounts/:path*'].map((source) => ({
+    return ['/', '/store/:publicKey/preview/:path*', '/store/:publicKey/cart', '/store/:publicKey/checkout', '/store/:publicKey/order/:number', '/store/:publicKey/orders', '/api/auth/:path*', '/api/shopper/:path*', '/api/store/layout', '/api/store/contact', '/api/store/newsletter', '/api/store/orders', '/api/store/orders/:path*', '/api/store/issues', '/api/store/payment-settings', '/api/store/google-sign-in', '/api/store/billing', '/api/store/billing/:path*', '/admin/:path*', '/api/admin/:path*', '/discounts', '/api/store/discounts', '/api/store/discounts/:path*'].map((source) => ({
       source, headers: [{ key: 'Cache-Control', value: 'private, no-store' }],
     }));
   },

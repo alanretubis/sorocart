@@ -6,7 +6,7 @@ import { nextRenewal } from './calendar';
 
 type Input = Record<string, unknown>;
 
-function text(value: unknown, max: number, label: string): string {
+export function text(value: unknown, max: number, label: string): string {
   const result = typeof value === 'string' ? value.trim() : '';
   if (!result || result.length > max) throw new ApiError(400, `${label} is required and must be at most ${max} characters.`);
   return result;
@@ -28,7 +28,7 @@ function amount(value: unknown, max: number, label: string): number {
   return cents;
 }
 
-function date(value: unknown, label: string): Date {
+export function date(value: unknown, label: string): Date {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     throw new ApiError(400, `Choose a valid ${label}.`);
   }
