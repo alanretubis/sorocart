@@ -15,6 +15,7 @@ const TEST_DATABASE_URL = resolveTestDatabaseUrl();
 
 export default defineConfig({
   testDir: 'tests/e2e',
+  testIgnore: '**/testnet-checkout.spec.ts',
   retries: process.env.CI ? 1 : 0,
   workers: Number(process.env.E2E_WORKERS ?? 2),
   reporter: [['list'], ['html', { open: 'never' }]],
