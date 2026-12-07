@@ -10,7 +10,18 @@ import { TEST_USDC_ISSUER } from './helpers/test-stellar';
 import { formatViolations, WCAG_TAGS } from './helpers/axe';
 import { reviewShot } from './helpers/review-shots';
 import { installWallet } from './helpers/wallet';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+
+async function verifyRefundRecord(card: Locator, count: number) {
+  const records = card.getByRole('list', { name: 'Verified refund transactions' }).getByRole('listitem');
+  await expect(async () => {
+    // A request can finish between attempts, after removing the verification button.
+    if (await records.count() !== count) {
+      await card.getByRole('button', { name: 'Verify and record refund' }).click({ timeout: 12_000 });
+    }
+    await expect(records).toHaveCount(count, { timeout: 12_000 });
+  }).toPass({ intervals: [5500], timeout: 45_000 });
+}
 
 /** Scans one part of a page in light and dark. */
 async function scan(page: Page, selector: string, label: string) {
@@ -71,10 +82,7 @@ test('an owner records partial then full refunds; shopper history and cancellati
       const hash = Buffer.from(Keypair.random().rawPublicKey()).toString('hex');
       await fakeHorizon.addPayment(api.request, { from: publicKey, to: buyer, hash, memo: payment.memo, amount });
       await card.getByLabel('Refund transaction hash (after sending)').fill(hash);
-      await expect(async () => {
-        await card.getByRole('button', { name: 'Verify and record refund' }).click();
-        await expect(card.getByRole('list', { name: 'Verified refund transactions' }).getByRole('listitem')).toHaveCount(index + 1);
-      }).toPass({ intervals: [5500], timeout: 20_000 });
+      await verifyRefundRecord(card, index + 1);
       await placed.page.goto(`/store/${publicKey}/order/${placed.number}`);
       await expect(placed.page.getByRole('list', { name: 'Verified refund transactions' }).getByRole('listitem')).toHaveCount(index + 1);
       await expect(card.getByRole('heading', { name: 'Refund records' })).toBeFocused();
@@ -138,7 +146,7 @@ test('USDC duplicate refunds remain separate from the purchase and can be record
     await expect(card.getByText(TEST_USDC_ISSUER, { exact: true })).toBeVisible();
     await fakeHorizon.addPayment(api.request, { from: publicKey, to: buyer, hash: returned, memo: payment.memo, amount: '20', asset });
     await card.getByLabel('Refund transaction hash (after sending)').fill(returned);
-    await expect(async () => { await card.getByRole('button', { name: 'Verify and record refund' }).click(); await expect(card.getByRole('list', { name: 'Verified refund transactions' })).toBeVisible(); }).toPass({ intervals: [5500], timeout: 20_000 });
+    await verifyRefundRecord(card, 1);
     await expect(card.getByText('Paid more than once — refund due')).toHaveCount(0);
     await placed.page.goto(`/store/${publicKey}/orders`);
     await expect(placed.page.getByText('Duplicate payment refunded', { exact: true })).toBeVisible();

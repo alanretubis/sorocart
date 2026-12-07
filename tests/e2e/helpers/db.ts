@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { resolveTestDatabaseUrl } from './test-db-url';
 
@@ -26,6 +27,9 @@ export async function deleteOwner(publicKey: string): Promise<void> {
   await prisma.$transaction([
     // Shopper rows go first: the account's store relation restricts store deletes.
     prisma.oAuthState.deleteMany({ where: { storeId: store?.id ?? '' } }),
+    prisma.commissionStatementPayment.deleteMany({ where: { statement: { storeId: store?.id ?? '' } } }),
+    prisma.commissionStatementLine.deleteMany({ where: { statement: { storeId: store?.id ?? '' } } }),
+    prisma.commissionStatement.deleteMany({ where: { storeId: store?.id ?? '' } }),
     prisma.commissionRefundCredit.deleteMany({ where: { commission: { order: { store: { user: { publicKey } } } } } }),
     prisma.merchantCommission.deleteMany({ where: { order: { store: { user: { publicKey } } } } }),
     prisma.orderItem.deleteMany({ where: { order: { store: { user: { publicKey } } } } }),
@@ -166,5 +170,50 @@ export async function cleanupAdminBilling(actor: string, storeWallet: string, re
     prisma.platformAdminAudit.deleteMany({
       where: { actor: storeWallet, action: 'Merchant subscription created', targetId: { in: recordIds } },
     }),
+  ]);
+}
+
+export async function seedStatementFee(publicKey: string, paidAt: Date, fee: string) {
+  return db().$transaction(async (tx) => {
+    const store = await tx.store.update({
+      where: { userId: (await tx.user.findUniqueOrThrow({ where: { publicKey }, select: { id: true } })).id },
+      data: { orderCounter: { increment: 1 } },
+    });
+    const email = 'commission-statements@example.test';
+    const account = await tx.shopperAccount.upsert({
+      where: { storeId_email: { storeId: store.id, email } },
+      create: { storeId: store.id, email },
+      update: {},
+    });
+    const hash = randomBytes(32).toString('hex');
+    const order = await tx.order.create({ data: {
+      storeId: store.id, accountId: account.id, number: store.orderCounter, assetCode: 'XLM', total: '10',
+      paymentStatus: 'PAID', paidAmount: '10', paidAt, paidTxHash: hash, name: 'Statement QA', email,
+      phone: 'Test', address: 'Test',
+    } });
+    return tx.merchantCommission.create({ data: {
+      orderId: order.id, policyId: 'statement-fixture', rateBps: 250, assetCode: 'XLM',
+      paidAt, paidTxHash: hash, payable: '10', originalFee: fee, balance: fee,
+    } });
+  });
+}
+
+export async function seedStatementCredit(commissionId: string, postedAt: Date) {
+  const prisma = db();
+  const entry = await prisma.merchantCommission.findUniqueOrThrow({
+    where: { id: commissionId }, include: { order: { include: { store: { select: { user: true } } } } },
+  });
+  const hash = randomBytes(32).toString('hex');
+  await prisma.$transaction([
+    prisma.commissionRefundCredit.create({ data: {
+      commission: { connect: { id: entry.id } }, amount: '0.125', recordedAt: postedAt,
+      refund: { create: {
+        orderId: entry.orderId, originalPaymentTxHash: entry.paidTxHash, originalPaymentOperationId: entry.paidTxHash,
+        originalAmount: '10', refundTxHash: hash, refundOperationId: hash, amount: '5',
+        assetCode: 'XLM', fromAddress: 'merchant-fixture', toAddress: 'shopper-fixture', memo: 'SC-STATEMENT',
+        refundedAt: entry.paidAt, verifiedAt: postedAt, recordedByPublicKey: entry.order.store.user.publicKey,
+      } },
+    } }),
+    prisma.merchantCommission.update({ where: { id: entry.id }, data: { balance: { decrement: '0.125' } } }),
   ]);
 }

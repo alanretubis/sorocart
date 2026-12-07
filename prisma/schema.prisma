@@ -36,6 +36,7 @@ model Store {
   newsletterSubscriptions NewsletterSubscription[]
   shopperAccounts ShopperAccount[]
   merchantSubscriptions MerchantSubscription[]
+  commissionStatements CommissionStatement[]
   shopperEmailCodes ShopperEmailCode[]
   googleSignIn StoreGoogleSignIn?
   carts           Cart[]
@@ -299,6 +300,7 @@ model MerchantCommission {
   originalFee Decimal                  @db.Decimal(20, 7)
   balance     Decimal                  @db.Decimal(20, 7)
   credits     CommissionRefundCredit[]
+  statementLine CommissionStatementLine?
 
   @@index([paidAt, id])
 }
@@ -311,8 +313,61 @@ model CommissionRefundCredit {
   refund       OrderRefund         @relation(fields: [refundId], references: [id])
   amount       Decimal             @db.Decimal(20, 7)
   recordedAt   DateTime            @default(now())
+  statementLine CommissionStatementLine?
 
   @@index([commissionId, recordedAt])
+}
+
+model CommissionStatement {
+  id          String                    @id @default(cuid())
+  storeId     String
+  store       Store                     @relation(fields: [storeId], references: [id])
+  assetCode   String
+  periodStart DateTime
+  periodEnd   DateTime
+  fees        Decimal                   @db.Decimal(30, 7)
+  credits     Decimal                   @db.Decimal(30, 7)
+  carried     Decimal                   @db.Decimal(30, 7)
+  netAmount   Decimal                   @db.Decimal(30, 7)
+  issuedAt    DateTime                  @default(now())
+  carryFromId String?                   @unique
+  carryFrom   CommissionStatement?      @relation("StatementCarry", fields: [carryFromId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  carriedTo   CommissionStatement?      @relation("StatementCarry")
+  lines       CommissionStatementLine[]
+  payments    CommissionStatementPayment[]
+
+  @@unique([storeId, assetCode, periodStart])
+  @@index([issuedAt, id])
+}
+
+model CommissionStatementLine {
+  id              String                  @id @default(cuid())
+  statementId     String
+  statement       CommissionStatement     @relation(fields: [statementId], references: [id])
+  commissionId    String?                 @unique
+  commission      MerchantCommission?     @relation(fields: [commissionId], references: [id], onDelete: Restrict)
+  refundCreditId  String?                 @unique
+  refundCredit    CommissionRefundCredit?  @relation(fields: [refundCreditId], references: [id], onDelete: Restrict)
+  amount          Decimal                 @db.Decimal(20, 7)
+  orderNumber     Int
+  transactionHash String
+  postedAt        DateTime
+
+  @@index([statementId, postedAt])
+}
+
+model CommissionStatementPayment {
+  id          String              @id @default(cuid())
+  statementId String
+  statement   CommissionStatement @relation(fields: [statementId], references: [id])
+  amount      Decimal             @db.Decimal(30, 7)
+  reference   String
+  receivedOn  DateTime
+  recordedAt  DateTime            @default(now())
+  reversedAt  DateTime?
+
+  @@index([statementId, recordedAt])
+  @@index([reference, reversedAt])
 }
 
 enum DiscountKind {
