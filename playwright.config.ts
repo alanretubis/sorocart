@@ -70,6 +70,7 @@ export default defineConfig({
       command: `npx next build && npx next start -p ${PORT}`,
       env: {
         NEXT_DIST_DIR: '.next-e2e', DATABASE_URL: TEST_DATABASE_URL, NEXTAUTH_URL: `http://localhost:${PORT}`,
+        GAIAN_QR_PREVIEW: process.env.E2E_GAIAN_QR_PREVIEW === '1' ? '1' : '0',
         PLATFORM_ADMIN_WALLETS: admin.publicKey(),
         SHOPPER_GOOGLE_CREDENTIAL_KEY: Buffer.alloc(32, 1).toString('base64'),
         GOOGLE_CLIENT_ID: 'test-client', GOOGLE_CLIENT_SECRET: 'test-secret',
