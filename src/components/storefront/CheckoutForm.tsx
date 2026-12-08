@@ -15,6 +15,7 @@ import type { CartIssue } from '@/lib/shopper/cartPricing';
 import type { GeoPoint } from '@/lib/shopper/location';
 import type { Applied } from '@/components/storefront/DiscountField';
 import { CheckoutSummary } from '@/components/storefront/CheckoutSummary';
+import { GaianQrPreview } from '@/components/storefront/GaianQrPreview';
 import { LocationPicker } from '@/components/map/LocationPicker';
 
 type Fields = { name: string; email: string; phone: string; address: string };
@@ -32,7 +33,7 @@ function validate(f: Fields): Partial<Record<keyof Fields, string>> {
   return errors;
 }
 
-export function CheckoutForm({ publicKey }: { publicKey: string }) {
+export function CheckoutForm({ publicKey, gaianQrPreview = false }: { publicKey: string; gaianQrPreview?: boolean }) {
   const cartApi = useCart();
   const shopper = useShopper(publicKey);
   const base = `/store/${publicKey}`;
@@ -203,6 +204,7 @@ export function CheckoutForm({ publicKey }: { publicKey: string }) {
           {field('phone', 'Phone', <Input {...common('phone')} type="tel" autoComplete="tel" maxLength={20} />)}
           {field('address', 'Delivery address', <Textarea {...common('address')} autoComplete="street-address" maxLength={500} rows={3} />)}
           {pin}
+          {gaianQrPreview && <GaianQrPreview />}
           {problem && (
             <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
               <p className="font-medium">{problem.message}</p>
