@@ -1,8 +1,10 @@
 import { createHmac } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
 
 const sandbox = 'https://sandbox.gaian.network';
 const coverage = ['PH', 'VN', 'BR', 'AR', 'PE:YAPE', 'PE:PLIN', 'TH', 'ID', 'CO'];
+const countryRequiredForParse = new Set(['BR', 'AR', 'PE', 'BO']);
 const vietQr = {
   label: 'Gaian VietQR sample',
   country: 'VN',
@@ -12,6 +14,14 @@ const vietQr = {
 
 function isCountry(value) {
   return typeof value === 'string' && /^[A-Z]{2}$/.test(value);
+}
+
+function qrMismatch(qr, country, currency, amount) {
+  if (qr.isValid !== true) return 'Invalid QR';
+  if (qr.country !== country) return 'QR country mismatch';
+  if (currency && qr.currency !== currency) return 'QR currency mismatch';
+  if (qr.amount != null && (!Number.isFinite(qr.amount) || qr.amount < 0)) return 'Invalid QR amount';
+  if (qr.amount > 0 && amount !== undefined && qr.amount !== amount) return 'Fixed QR amount mismatch';
 }
 
 async function readFixtures(path) {
@@ -49,15 +59,15 @@ function client(apiKey, secret) {
   };
 }
 
-async function main() {
-  const { GAIAN_API_KEY: apiKey, GAIAN_API_SECRET: secret, GAIAN_TEST_USER_ID: userId, GAIAN_TEST_STELLAR_ADDRESS: fromAddress } = process.env;
+export async function runPilot(env, fixturePath) {
+  const { GAIAN_API_KEY: apiKey, GAIAN_API_SECRET: secret, GAIAN_TEST_USER_ID: userId, GAIAN_TEST_STELLAR_ADDRESS: fromAddress } = env;
   if (!apiKey || !secret) throw new Error('Set GAIAN_API_KEY and GAIAN_API_SECRET for a sandbox tenant.');
   if (fromAddress && (!userId || !/^G[A-Z2-7]{55}$/.test(fromAddress))) {
     throw new Error('Stellar quote checks require a sandbox payer ID and a public Stellar address.');
   }
   let fixtures;
   try {
-    fixtures = await readFixtures(process.argv[2]);
+    fixtures = await readFixtures(fixturePath);
   } catch {
     throw new Error('Could not load QR fixtures. See the fixture schema in docs/gaian-sandbox.md.');
   }
@@ -65,8 +75,10 @@ async function main() {
   const request = client(apiKey, secret);
   const { rates } = await request('/api/v2/exchange-rate');
   if (!Array.isArray(rates)) throw new Error('Unexpected Gaian exchange-rate response.');
-  const marketCurrencies = new Map(rates.filter((rate) => isCountry(rate?.country)).map((rate) => [rate.country, rate.fiatCurrency]));
-  console.log('Sandbox markets with rates:', [...marketCurrencies.keys()].sort().join(', ') || 'none');
+  const marketCurrencies = new Map(rates.filter((rate) => isCountry(rate?.country) &&
+    rate.settlementCurrency === 'USDC' && typeof rate.fiatCurrency === 'string' && /^[A-Z]{3}$/.test(rate.fiatCurrency)
+  ).map((rate) => [rate.country, rate.fiatCurrency]));
+  console.log('Sandbox markets with USDC rates:', [...marketCurrencies.keys()].sort().join(', ') || 'none');
   const covered = new Set(fixtures.map(({ country, network }) => network ? country + ':' + network : country));
   console.log('Documented routes missing fixtures:', coverage.filter((route) => !covered.has(route)).join(', ') || 'none');
   console.log('Sandbox markets missing fixtures:', [...marketCurrencies.keys()].sort()
@@ -82,17 +94,20 @@ async function main() {
 
   const results = [];
   for (const { label, country, network, qrString, amount } of fixtures) {
-    const payload = { qrString, ...(network && { country, network }) };
-    const entry = { fixture: label, country, network, rateAvailable: marketCurrencies.has(country), identity, marketStatus: eligibility?.[country]?.status };
+    const payload = { qrString, ...(countryRequiredForParse.has(country) && { country }), ...(network && { network }) };
+    const currency = marketCurrencies.get(country);
+    const entry = { fixture: label, country, network, rateAvailable: Boolean(currency), identity, marketStatus: eligibility?.[country]?.status };
     for (const [mode, payer] of [['anonymous', undefined], ['registered', userId]]) {
       if (mode === 'registered' && !payer) continue;
       try {
         const qr = await request('/api/v2/parseQr', { ...payload, ...(payer && { userId: payer }) });
+        const error = qrMismatch(qr, country, currency, amount);
         entry[mode] = {
-          parsed: qr.isValid === true && qr.country === country,
+          parsed: !error,
           provider: qr.qrProvider,
           currency: qr.currency,
           recipientNameAvailable: Boolean(qr.beneficiaryName),
+          ...(error && { error }),
         };
       } catch (error) {
         entry[mode] = { parsed: false, error: error.message };
@@ -107,7 +122,7 @@ async function main() {
           const quote = await request('/api/v2/quote', {
             ...payload, country, userId, fromAddress, amount, chainId: 148, settlementCurrency: 'USDC',
           });
-          entry.quote = quote.fiatCurrency === marketCurrencies.get(country) &&
+          entry.quote = quote.fiatCurrency === currency &&
             quote.fiatAmount === amount && quote.chainId === 148 && quote.settlementCurrency === 'USDC'
             ? 'Verified' : 'Unexpected quote';
         } catch (error) {
@@ -121,12 +136,16 @@ async function main() {
     { ...entry, mode: 'anonymous', ...anonymous },
     ...(registered ? [{ ...entry, mode: 'registered', ...registered, quote }] : []),
   ]));
-  if (results.some(({ anonymous, registered, quote }) =>
+  return Number(results.some(({ anonymous, registered, quote }) =>
     !anonymous.parsed || registered?.parsed === false || (quote && quote !== 'Verified' && !quote.startsWith('Skipped'))
-  )) process.exitCode = 1;
+  ));
 }
 
-main().catch((error) => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    process.exitCode = await runPilot(process.env, process.argv[2]);
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+}

@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "test:gaian:pilot": "node scripts/gaian-qr-pilot.mjs",
+    "test:gaian:offline": "node tests/scripts/gaian-qr-pilot.test.mjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
