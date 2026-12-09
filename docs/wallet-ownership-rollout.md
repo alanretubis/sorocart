@@ -44,13 +44,15 @@ Review the proposed SQL before approval: only `CREATE TABLE` and `CREATE INDEX` 
 
 Use disposable Testnet wallets created for the check. Record pass/fail and the time, never keys or cookies.
 
+For step 7, wait for the production app to register the service worker and for the worker to control the page. Register it manually if the test harness disables automatic registration. Once offline, verify that requests for private data fail and that Cache Storage contains only public assets and published storefront data. [PWA cache scope](infrastructure.md#pwa-and-offline-storefronts)
+
 1. Anonymous: the landing page loads; a published store page and its public forms work for an existing published store; `/store/<key>/preview`, `GET /api/store/layout`, contact/newsletter counts and writes to the builder return the sign-in prompt or 401/403.
 2. Owner A: connect and verify the wallet, reload (session restored), save a draft, preview it, publish, add a product, check counts.
 3. Owner B: verify a second wallet; confirm B cannot read A's draft or counts, edit A's products or publish A's store, and that missing and foreign product ids look the same.
 4. Identity switch: switching wallets clears the previous private draft and revokes prior authority.
 5. Logout and expiry: logout revokes the session server-side (the old cookie reads as signed out); an expired session preserves edits and requires explicit re-verification and save.
 6. Replay and origin: reusing a challenge fails; requests with a foreign `Origin` are refused.
-7. Offline/cache: wait for the production worker to control the page. After logout, go offline and fetch `/api/store/layout`, `/api/store/layout/`, `/api/store/layout//`, the corresponding `contact` and `newsletter` paths, `/api/auth/session/`, and the preview URL with and without a trailing slash. Confirm that these requests fail and that Cache Storage contains only public assets and storefront data. [PWA cache scope](infrastructure.md#pwa-and-offline-storefronts)
+7. Offline/cache: explicitly register the service worker, sign in, and load a private draft. After logout, go offline and fetch `/api/store/layout`, `/api/store/layout/`, `/api/store/layout//`, the corresponding `contact` and `newsletter` paths, `/api/auth/session/`, and the preview URL with and without a trailing slash. Check that none of these requests return private data. Inspect Cache Storage for private API, auth, and preview entries. When upgrading to Serwist, verify that activation removes private entries from the legacy cache and preserves public entries. [Wallet authentication](wallet-authentication.md)
 
 ## 6. Rollback and data preservation
 
