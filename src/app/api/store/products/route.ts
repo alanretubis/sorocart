@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { retryUpsert } from '@/lib/db/upsertRetry';
 import { toProductDTO } from '@/lib/productDto';
+import { PUBLISHED_STOREFRONT_HEADER } from '@/pwa/storefront';
 
 async function get(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -29,7 +30,8 @@ async function get(request: Request) {
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
 
-    return NextResponse.json({ products: products.map(toProductDTO) });
+    const headers = store.publishedLayout != null ? { [PUBLISHED_STOREFRONT_HEADER]: '1' } : undefined;
+    return NextResponse.json({ products: products.map(toProductDTO) }, { headers });
   } catch {
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }

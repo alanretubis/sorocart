@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { Prisma } from '@prisma/client';
 import { normalizeNavigation, normalizePages } from '@/lib/storeContent';
+import { PUBLISHED_STOREFRONT_HEADER } from '@/pwa/storefront';
 
 const EMPTY_DRAFT_MESSAGE = 'Add at least one block before publishing.';
 
@@ -30,7 +31,7 @@ async function get(request: Request) {
       pages: normalizePages(store.publishedPages),
       navigation: normalizeNavigation(store.publishedNavigation),
       publishedAt: store.publishedAt?.toISOString() ?? null,
-    });
+    }, { headers: { [PUBLISHED_STOREFRONT_HEADER]: '1' } });
   } catch {
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }

@@ -61,4 +61,6 @@ The wallet ownership branch adds real SEP-53 proof/expiry/replay tests, session/
 
 The Serwist activation test seeds a legacy cache with a public response and a private API response under a repeated-slash URL. It passes when activation preserves the public response, precaches the manifest and static bundles, and removes the private response. A surviving private entry or precached store media fails the test. The suite also checks that private drafts and API aliases stay out of Cache Storage after logout.
 
+`tests/e2e/pwa-storefront.spec.ts` verifies automatic worker registration, the dimensions of both manifest icons, the offline launcher, and read-only browsing after a first visit. It checks that draft and shopper endpoints fail offline, that owner product reads have no offline fallback, and that reloading after reconnecting shows the latest publication.
+
 Passing example: owner B cannot mutate owner A's product; the response is 404 and the stored name is unchanged. A forged localStorage address granting draft access is a failing regression that the suite must reject. Signature unit tests use a published public SEP-53 vector and runtime-generated keys, never committed private keys. For UI verification, obtain build and guarded `sorocart_test` schema authorization first, then run the unchanged full `npm run test:ui` gate.

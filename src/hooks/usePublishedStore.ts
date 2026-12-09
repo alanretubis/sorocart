@@ -2,8 +2,9 @@ import { useState, useEffect } from 'react';
 import { StoreComponent, StoreNavigation, StorePage, StoreTheme } from '@/types/store';
 import { normalizeComponents, normalizeNavigation, normalizePages } from '@/lib/storeContent';
 import { DEFAULT_THEME } from '@/lib/themePresets';
+import { OFFLINE_STOREFRONT_HEADER, storefrontDataPath } from '@/pwa/storefront';
 
-export function usePublishedStore(publicKey: string | null) {
+export function usePublishedStore(publicKey: string | null, offlineEnabled = false) {
   const [components, setComponents] = useState<StoreComponent[]>([]);
   const [theme, setTheme] = useState<StoreTheme>(DEFAULT_THEME);
   const [pages, setPages] = useState<StorePage[]>([]);
@@ -13,6 +14,7 @@ export function usePublishedStore(publicKey: string | null) {
   // stored separately so both are right on the very first render for a new
   // publicKey.
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const [offlineKey, setOfflineKey] = useState<string | null>(null);
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const isLoading = publicKey !== null && loadedKey !== publicKey && failedKey !== publicKey;
   const error = publicKey !== null && failedKey === publicKey;
@@ -26,11 +28,12 @@ export function usePublishedStore(publicKey: string | null) {
     setNavigation(null);
     setLoadedKey(null);
     setFailedKey(null);
+    setOfflineKey(null);
     if (!publicKey) return;
     let cancelled = false;
     async function loadPublished(key: string) {
       try {
-        const res = await fetch(`/api/store/published?publicKey=${encodeURIComponent(key)}`);
+        const res = await fetch(storefrontDataPath('published', key, offlineEnabled));
         if (!res.ok) throw new Error(`Published store request failed with status ${res.status}`);
         const data = await res.json();
         if (cancelled) return;
@@ -41,6 +44,7 @@ export function usePublishedStore(publicKey: string | null) {
         setTheme({ ...DEFAULT_THEME, ...(data.theme ?? {}) });
         setPages(normalizePages(data.pages));
         setNavigation(normalizeNavigation(data.navigation));
+        setOfflineKey(res.headers?.get(OFFLINE_STOREFRONT_HEADER) === '1' ? key : null);
         setLoadedKey(key);
       } catch (e) {
         if (cancelled) return;
@@ -52,7 +56,7 @@ export function usePublishedStore(publicKey: string | null) {
     return () => {
       cancelled = true;
     };
-  }, [publicKey]);
+  }, [publicKey, offlineEnabled]);
 
-  return { components, theme, pages, navigation, isLoading, error };
+  return { components, theme, pages, navigation, isLoading, error, isOffline: publicKey !== null && publicKey === offlineKey };
 }

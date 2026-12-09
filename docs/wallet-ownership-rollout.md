@@ -50,7 +50,7 @@ Use disposable Testnet wallets created for the check. Record pass/fail and the t
 4. Identity switch: switching wallets clears the previous private draft and revokes prior authority.
 5. Logout and expiry: logout revokes the session server-side (the old cookie reads as signed out); an expired session preserves edits and requires explicit re-verification and save.
 6. Replay and origin: reusing a challenge fails; requests with a foreign `Origin` are refused.
-7. Offline/cache: with the service worker active, after logout fetch `/api/store/layout`, `/api/store/layout/`, `/api/store/layout//` (and the same for `contact` and `newsletter`), plus `/api/auth/session/` and the preview URL with and without a trailing slash, while offline. Each must fail or return nothing private. Inspect Cache Storage and confirm no private store API, auth or preview entry exists. Note the documented limitation that the app does not register the service worker automatically (see [wallet authentication](wallet-authentication.md)) and that a root start-URL entry may exist but holds no key or draft.
+7. Offline/cache: wait for the production worker to control the page. After logout, go offline and fetch `/api/store/layout`, `/api/store/layout/`, `/api/store/layout//`, the corresponding `contact` and `newsletter` paths, `/api/auth/session/`, and the preview URL with and without a trailing slash. Confirm that these requests fail and that Cache Storage contains only public assets and storefront data. [PWA cache scope](infrastructure.md#pwa-and-offline-storefronts)
 
 ## 6. Rollback and data preservation
 

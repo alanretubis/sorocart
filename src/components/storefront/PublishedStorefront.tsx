@@ -8,8 +8,8 @@ import { LISTING_SLUG, selectPage } from '@/lib/storeContent';
 import { parseListingParams } from '@/lib/productListing';
 
 export function PublishedStorefront({ publicKey, slug, search }: { publicKey: string; slug?: string; search?: { q?: string | string[]; sort?: string | string[] } }) {
-  const { components, theme, pages, navigation, isLoading: layoutLoading, error } = usePublishedStore(publicKey);
-  const { products, isLoading: productsLoading } = useProducts(publicKey);
+  const { components, theme, pages, navigation, isLoading: layoutLoading, error, isOffline } = usePublishedStore(publicKey, true);
+  const { products, isLoading: productsLoading, isOffline: productsOffline } = useProducts(publicKey, true);
 
   if (layoutLoading) {
     return (
@@ -46,6 +46,7 @@ export function PublishedStorefront({ publicKey, slug, search }: { publicKey: st
       publicKey={publicKey}
       products={products}
       productsLoading={productsLoading}
+      offline={isOffline || productsOffline}
       pages={pages}
       navigation={isLive ? navigation : null}
       basePath={`/store/${publicKey}`}

@@ -186,7 +186,7 @@ test('private drafts are not served offline from service-worker caches after log
     const page = await context.newPage();
     await page.goto(`/store/${owner.publicKey}/preview`);
     await expect(page.getByRole('heading', { name: 'Private cached title' })).toBeVisible();
-    // App Router registration is opt-in. Register the production service worker for this check.
+    // Wait for the production worker before fetching and checking the private page again.
     await page.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; });
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Private cached title' })).toBeVisible();
@@ -214,14 +214,15 @@ test('the service worker precaches the app shell without bulk store media', asyn
   const context = await browser.newContext({ baseURL, serviceWorkers: 'allow' });
   try {
     const page = await context.newPage();
-    await page.goto('/');
+    // Seed the legacy cache from a same-origin document without App Router scripts.
+    await page.goto('/manifest.json');
     await page.evaluate(async () => {
       const legacy = await caches.open('apis');
       await legacy.put('/api/store//layout/', new Response('obsolete private response'));
       await legacy.put('/cached-public-probe', new Response('public response'));
-      await navigator.serviceWorker.register('/sw.js');
-      await navigator.serviceWorker.ready;
     });
+    await page.goto('/');
+    await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
     const cachedPaths = () => page.evaluate(async () => {
       const entries = await Promise.all((await caches.keys()).map(async (name) => (await (await caches.open(name)).keys())));
       return entries.flat().map((request) => new URL(request.url).pathname);
