@@ -17,7 +17,7 @@ const mockUseProducts = jest.fn();
 jest.mock('@/hooks/useProducts', () => ({ useProducts: (key: string | null) => mockUseProducts(key) }));
 
 const item = (id: string, name: string): ProductDTO => ({ id, name, description: null, priceAmount: 5, priceAssetCode: 'XLM', imageUrl: null, inventory: 10, lowStockThreshold: 2 });
-const hook = (products: ProductDTO[]): UseProductsResult => ({ products, isLoading: false, addProduct: jest.fn(), updateProduct: jest.fn(), removeProduct: jest.fn() });
+const hook = (products: ProductDTO[]): UseProductsResult => ({ products, isLoading: false, isOffline: false, addProduct: jest.fn(), updateProduct: jest.fn(), removeProduct: jest.fn() });
 
 beforeEach(() => {
   mockPublicKey = 'GPRODUCTSPAGE' + 'A'.repeat(43);

@@ -15,19 +15,10 @@ SoroCart will support a multi-tier domain strategy to provide professional brand
   - **CNAME Mapping:** Users point their domain CNAME record to `custom.sorocart.com`.
   - **SSL Termination:** Utilize a programmable SSL provider (like Vercel's Edge Network or Cloudflare for SaaS) to automatically issue and renew Let's Encrypt certificates for custom domains.
 
-## PWA & Offline Data Strategy
-To ensure a lightweight mobile experience, the PWA will follow a "Hybrid-Offline" approach.
+## PWA and offline storefronts
 
-### 1. Installation
-- **Manifest:** `manifest.json` configured for "standalone" display mode.
-- **Service Worker:** Built with Serwist and webpack. The app shell precaches compiled assets and the manifest. Private routes and map tiles use network-only requests.
+The production app registers its Serwist worker on HTTPS or loopback. The standalone manifest includes 192px and 512px installation icons. A new worker activates when its precache installs successfully. It clears saved HTML from earlier builds so offline pages only reference assets from the active build. Compiled assets and icons are precached with the manifest.
 
-### 2. Offline Data Scope
-Only essential, read-only data will be stored offline to keep the app performant:
-- **User Profile:** Basic account info for the store owner.
-- **Store Snapshot:** The most recent version of the store's JSON layout and product list (cached in `IndexedDB`).
-- **Order History:** A cached list of the last 20 orders for quick reference.
+Public storefront pages and published layout and catalog responses are fetched from the network first. On a network failure, the worker can use a recent copy from Cache Storage. The page and data caches each hold up to 24 responses for 24 hours, with separate size limits for HTML and JSON. Previously viewed bundled starter images have a separate bounded cache. Storefront search URLs and images from external hosts use the network.
 
-### 3. Sync Logic
-- **Read-Only Offline:** Customers can browse the store offline using cached data.
-- **Online-Required Actions:** Payments, store layout changes, and loyalty token minting require an active connection to the Stellar network.
+Opening the app offline shows links to saved storefront pages. A saved storefront displays a read-only view with its catalog and page navigation. Reload after reconnecting to shop. Wallet sessions, owner drafts, cart, checkout, orders, and map tiles use the network. On activation the worker removes private entries and map tiles from legacy request caches.

@@ -16,9 +16,10 @@ interface Props {
   // Shown at the end of the top bar (the shopper's account, orders and cart). The sidebar has no top bar, so it
   // ignores them; the page shows them in its content instead.
   actions?: React.ReactNode;
+  offline?: boolean;
 }
 
-export function StoreNavigation({ navigation, pages, basePath, activeSlug, theme, actions }: Props) {
+export function StoreNavigation({ navigation, pages, basePath, activeSlug, theme, actions, offline = false }: Props) {
   if (!navigation) return null;
 
   // Only links a shopper can use: they have a label and point somewhere that
@@ -36,7 +37,7 @@ export function StoreNavigation({ navigation, pages, basePath, activeSlug, theme
     return [{ id: link.id, label, ...resolved, current }];
   });
   const brand = navigation.brand.trim();
-  const header = navigation.style === 'header';
+  const header = navigation.style === 'header' && !offline;
   // The header always shows its search, so it is never empty.
   const sidebar = navigation.style === 'sidebar';
   const topActions = sidebar ? null : actions;

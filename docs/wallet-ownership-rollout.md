@@ -44,6 +44,8 @@ Compare the target with the full candidate schema. Record an empty diff if the t
 
 Use disposable Testnet wallets created for the check. Record pass/fail and the time, never keys or cookies.
 
+For step 7, wait for the production app to register the service worker and for the worker to control the page. Register it manually if the test harness disables automatic registration. Once offline, verify that requests for private data fail and that Cache Storage contains only public assets and published storefront data. [PWA cache scope](infrastructure.md#pwa-and-offline-storefronts)
+
 1. Anonymous: the landing page loads; a published store page and its public forms work for an existing published store; `/store/<key>/preview`, `GET /api/store/layout`, contact/newsletter counts and writes to the builder return the sign-in prompt or 401/403.
 2. Owner A: connect and verify the wallet, reload (session restored), save a draft, preview it, publish, add a product, check counts.
 3. Owner B: verify a second wallet; confirm B cannot read A's draft or counts, edit A's products or publish A's store, and that missing and foreign product ids look the same.
