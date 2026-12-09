@@ -1,11 +1,13 @@
 import { PublishedStorefront } from '@/components/storefront/PublishedStorefront';
 
-export default function StorefrontPageBySlug({
+export default async function StorefrontPageBySlug({
   params,
   searchParams,
 }: {
-  params: { publicKey: string; slug: string };
-  searchParams: { q?: string | string[]; sort?: string | string[] };
+  params: Promise<{ publicKey: string; slug: string }>;
+  searchParams: Promise<{ q?: string | string[]; sort?: string | string[] }>;
 }) {
-  return <PublishedStorefront publicKey={params.publicKey} slug={params.slug} search={searchParams} />;
+  const { publicKey, slug } = await params;
+  const search = await searchParams;
+  return <PublishedStorefront publicKey={publicKey} slug={slug} search={search} />;
 }

@@ -2,7 +2,7 @@ import { expect, test } from './fixtures';
 import { hero, ordered } from './helpers/blocks';
 
 // Map pictures show where a shopper lives, and the tile provider's terms forbid keeping them, so the
-// service worker must never store them (next-pwa's default would cache any cross-origin request).
+// service worker must leave these requests out of its caches.
 test('map tiles are never cached by the service worker', async ({ owner, browser, baseURL }) => {
   const { api, publicKey } = owner;
   await api.saveDraft({ components: ordered([hero('h', 'Shop front')]) });

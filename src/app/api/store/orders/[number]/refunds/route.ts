@@ -5,15 +5,17 @@ import { ownerOrderNumber } from '@/lib/issues/routeHelpers';
 import { readOwnerRefunds, recordOwnerRefund } from '@/lib/refunds/store';
 
 export const dynamic = 'force-dynamic';
-type Context = { params: { number: string } };
+type Context = { params: Promise<{ number: string }> };
 export const GET = apiRoute(async (request: Request, { params }: Context) => {
+  const { number: orderNumberParam } = await params;
   const publicKey = await requireStoreOwner(request);
-  return NextResponse.json({ refunds: await readOwnerRefunds({ publicKey, number: ownerOrderNumber(params.number) }) });
+  return NextResponse.json({ refunds: await readOwnerRefunds({ publicKey, number: ownerOrderNumber(orderNumberParam) }) });
 });
 const record = apiRoute(async (request: Request, { params }: Context) => {
+  const { number: orderNumberParam } = await params;
   const publicKey = await requireStoreOwner(request);
   const input = await readJson(request, 4096);
-  const result = await recordOwnerRefund({ publicKey, number: ownerOrderNumber(params.number) }, {
+  const result = await recordOwnerRefund({ publicKey, number: ownerOrderNumber(orderNumberParam) }, {
     originalPaymentTxHash: input.originalPaymentTxHash, amount: input.amount, txHash: input.txHash,
   });
   return NextResponse.json({ refunds: result.refunds }, { status: result.created ? 201 : 200 });

@@ -6,9 +6,10 @@ import { shopperIssueKey } from '@/lib/issues/routeHelpers';
 
 export const dynamic = 'force-dynamic';
 
-export const POST = apiRoute(async (request: Request, { params }: { params: { number: string } }) => {
+export const POST = apiRoute(async (request: Request, { params }: { params: Promise<{ number: string }> }) => {
+  const { number: orderNumberParam } = await params;
   requireOrigin(request);
   const input = await readJson(request, 4096);
-  const key = await shopperIssueKey(request, input.store, params.number);
+  const key = await shopperIssueKey(request, input.store, orderNumberParam);
   return NextResponse.json(await shopperMessage(key, input.body, new Date()));
 });

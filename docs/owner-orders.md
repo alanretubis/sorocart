@@ -79,7 +79,7 @@ The additive `OrderRefund` table retains immutable ledger evidence and restricts
 
 ## Privacy and caching
 
-Contact details are returned only by these owner routes and to the shopper who placed the order, and are shown as plain text. All responses are `private, no-store`. `/api/store/orders` is network-only in the service worker and `no-store` in `next.config.js`.
+Contact details are returned only by these owner routes and to the shopper who placed the order, and are shown as plain text. All responses are `private, no-store`. `/api/store/orders` is network-only in the service worker and `no-store` in `next.config.mjs`.
 
 ## Tests
 

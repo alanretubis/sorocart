@@ -1,6 +1,7 @@
 import { CartPanel } from '@/components/storefront/CartPanel';
 import { ShopperPage } from '@/components/storefront/ShopperPage';
 
-export default function CartPage({ params }: { params: { publicKey: string } }) {
-  return <ShopperPage publicKey={params.publicKey}><CartPanel publicKey={params.publicKey} /></ShopperPage>;
+export default async function CartPage({ params }: { params: Promise<{ publicKey: string }> }) {
+  const { publicKey } = await params;
+  return <ShopperPage publicKey={publicKey}><CartPanel publicKey={publicKey} /></ShopperPage>;
 }

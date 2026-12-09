@@ -11,7 +11,7 @@ jest.mock('@/lib/shopper/orderPayment', () => ({ getOrderPayment: jest.fn(), con
 const ORIGIN = 'http://localhost:3000';
 process.env.NEXTAUTH_URL = ORIGIN;
 const view = { payable: true, paymentStatus: 'UNPAID', memo: 'SC-ABC234DEFG' };
-const read = (n: string, store: string, cookie = '') => GET(new Request(`${ORIGIN}/api/shopper/orders/${n}/payment?store=${store}`, { headers: { Cookie: cookie } }), { params: { number: n } });
+const read = (n: string, store: string, cookie = '') => GET(new Request(`${ORIGIN}/api/shopper/orders/${n}/payment?store=${store}`, { headers: { Cookie: cookie } }), { params: Promise.resolve({ number: n }) });
 const signIn = (accountId: string, storeId: string, token: string) => {
   db.accounts.push({ id: accountId, storeId, email: `${accountId}@b.co`, name: accountId });
   db.sessions.set(tokenHash(token), { tokenHash: tokenHash(token), accountId, expiresAt: new Date(Date.now() + 1e6) });
@@ -54,7 +54,7 @@ describe('POST (the Freighter shortcut)', () => {
   const post = (n: string, body: unknown, cookie = '', origin: string | null = ORIGIN) => POST(new Request(`${ORIGIN}/api/shopper/orders/${n}/payment`, {
     method: 'POST', body: JSON.stringify(body),
     headers: { 'Content-Type': 'application/json', Cookie: cookie, ...(origin ? { Origin: origin } : {}) },
-  }), { params: { number: n } });
+  }), { params: Promise.resolve({ number: n }) });
 
   test('the placing shopper reports a hash; it is checked and the fresh view returned privately', async () => {
     const cookie = signIn('acc-1', 'st-a', 'a'.repeat(64));

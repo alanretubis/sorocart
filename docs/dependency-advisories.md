@@ -19,7 +19,7 @@ Baseline audited on 2026-12-08 in the Docker app built from `dd4dd8f3699bc71a355
 
 The full re-audit cleared all three packages. The runtime re-audit cleared `follow-redirects`. After host space was restored, a clean `npm ci --ignore-scripts` in Docker passed, followed by Prisma client generation, TypeScript, lint with the three existing image warnings, Jest, hook checks, and the offline Gaian tests.
 
-## Open release work
+## Findings after the lockfile refresh
 
 | Packages | Exposure and disposition |
 | --- | --- |
@@ -38,10 +38,16 @@ Disposable Docker probes changed the framework and service-worker dependencies i
 | Next.js 15.5.29 with Serwist 9.6.0 | 0 | 1 | 2 | `next`, `postcss`, `terser` |
 | Next.js 16.5.1 with Serwist 9.6.0 | 0 | 0 | 1 | `terser` |
 
-Recommend Next.js 16 and Serwist, subject to approval for both changes. Next.js 16 is Active LTS. Next.js 15 remains in Maintenance LTS through January 31, 2027. [Next.js support policy](https://nextjs.org/support-policy)
+The approved migration uses Next.js 16 and Serwist. Next.js 16 is Active LTS. Next.js 15 remains in Maintenance LTS through January 31, 2027. [Next.js support policy](https://nextjs.org/support-policy)
 
 1. Replace `next-pwa` while keeping the current framework. Use Serwist's webpack integration and keep the worker at `/sw.js`. Port private routes and map tiles to network-only rules before adding public cache rules. Test normalized paths, first installation, upgrades from the old worker, cache bounds, and logout. Preserve the existing registration behavior for this change. [Serwist webpack setup](https://serwist.pages.dev/docs/next/getting-started)
 2. Upgrade Next.js, React, and the paired lint and test packages in a separate change. Keep webpack during the framework upgrade. Convert dynamic route props and `headers()` to asynchronous access, move lint to the ESLint CLI, and update the Docker and Playwright build commands. Verify public storefronts, auth and owner boundaries, checkout, and offline fixtures in a fresh Docker build. [Next.js 16 upgrade guide](https://nextjs.org/docs/app/guides/upgrading/version-16)
 3. Repeat the full and runtime audits after the implementation. Review `terser` and the upgrade's lint/build dependency graph, then record the disposition for the exact candidate.
 
-The release owner must review the audit and remaining disposition against the exact candidate. Re-run both audit commands after upgrade work because advisory data can change independently of the lockfile.
+## Next.js 16 and Serwist implementation
+
+The migration pins Next.js 16.5.1, React 19.3.1, Serwist 9.6.0, and Terser 5.51.4. The final candidate lockfile audit reported **zero runtime findings**. The full dependency audit reported **18 moderate, zero high, and zero critical** findings in the Jest tooling dependency graph. ESLint stays on 9.39.5 to match the peer ranges of Next's React, JSX accessibility, and import plugins. Verify both audits against the final candidate because advisory data can change independently of the lockfile.
+
+The final-lockfile Docker image passed the webpack production build, TypeScript, and lint with three existing image warnings. The full Playwright run on 2026-12-09 reported 736 passes and 32 skips across desktop and mobile. It used a disposable `sorocart_test` database and enabled the Gaian checkout preview. Both projects passed the service-worker activation and private-cache checks.
+
+The full Jest run passed 2,474 tests. The four cases in the opt-in PostgreSQL refund concurrency suite were skipped. All 46 hook checks and seven offline Gaian tests passed.

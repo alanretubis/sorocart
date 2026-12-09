@@ -12,5 +12,9 @@ docker-compose.*.local.yml
 artifacts
 test-results
 playwright-report
+public/sw.js
+public/sw.js.map
+public/workbox-*.js*
+public/swe-worker-*.js*
 **/__pycache__
 *.log

@@ -5,17 +5,18 @@ import { apiRoute, ApiError, readJson } from '@/lib/auth/http';
 import { requireStoreOwner } from '@/lib/auth/session';
 import { assertCompareAtPair, productInput } from '@/lib/productInput';
 
-type Context = { params: { id: string } };
+type Context = { params: Promise<{ id: string }> };
 export const PATCH = apiRoute(async (request: Request, { params }: Context) => {
+  const { id } = await params;
   const publicKey = await requireStoreOwner(request);
   const data = productInput(await readJson(request, 16384));
-  const where = { id: params.id, store: { user: { publicKey } } };
+  const where = { id, store: { user: { publicKey } } };
   const touchesPricePair = data.priceAmount !== undefined || data.compareAtPrice !== undefined;
   const run = async (tx: Pick<typeof prisma, 'product' | '$queryRaw'>) => {
     if (touchesPricePair) {
       // Row lock, scoped to the owner so another wallet cannot hold it: a concurrent edit of this
       // product waits here, so both see a consistent pair. A foreign id locks nothing.
-      await tx.$queryRaw`SELECT p.id FROM "Product" p JOIN "Store" s ON s.id = p."storeId" JOIN "User" u ON u.id = s."userId" WHERE p.id = ${params.id} AND u."publicKey" = ${publicKey} FOR UPDATE OF p`;
+      await tx.$queryRaw`SELECT p.id FROM "Product" p JOIN "Store" s ON s.id = p."storeId" JOIN "User" u ON u.id = s."userId" WHERE p.id = ${id} AND u."publicKey" = ${publicKey} FOR UPDATE OF p`;
       // Validate the resulting pair against the owner's stored values inside the same transaction.
       const current = await tx.product.findFirst({ where });
       if (!current) throw new ApiError(404, 'Product not found');
@@ -32,8 +33,9 @@ export const PATCH = apiRoute(async (request: Request, { params }: Context) => {
 });
 
 export const DELETE = apiRoute(async (request: Request, { params }: Context) => {
+  const { id } = await params;
   const publicKey = await requireStoreOwner(request);
-  const result = await prisma.product.deleteMany({ where: { id: params.id, store: { user: { publicKey } } } });
+  const result = await prisma.product.deleteMany({ where: { id, store: { user: { publicKey } } } });
   if (result.count !== 1) throw new ApiError(404, 'Product not found');
   return NextResponse.json({ success: true });
 });

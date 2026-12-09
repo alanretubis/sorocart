@@ -6,9 +6,10 @@ import { changeOrderStatus } from '@/lib/ownerOrders';
 export const dynamic = 'force-dynamic';
 
 // Only `action` is read from the body; a status or total sent with it has no effect.
-export const PATCH = apiRoute(async (request: Request, { params }: { params: { number: string } }) => {
+export const PATCH = apiRoute(async (request: Request, { params }: { params: Promise<{ number: string }> }) => {
+  const { number: orderNumberParam } = await params;
   const publicKey = await requireStoreOwner(request);
-  const number = /^[0-9]{1,10}$/.test(params.number) ? Number(params.number) : 0;
+  const number = /^[0-9]{1,10}$/.test(orderNumberParam) ? Number(orderNumberParam) : 0;
   if (number < 1 || number > 2_147_483_647) throw new ApiError(404, 'Order not found');
   const body = await readJson(request, 1024);
   if (body.action !== 'fulfill' && body.action !== 'cancel') throw new ApiError(400, 'Choose fulfill or cancel.');

@@ -94,7 +94,7 @@ export const ProductManagerPanel = ({ products, isLoading, addProduct, updatePro
   useEffect(() => {
     if (filters.category === '' || filters.category === UNCATEGORIZED) return;
     if (!categories.some((c) => c.key === filters.category)) setFilters((f) => ({ ...f, category: '' }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- revalidate the filter when the catalog changes
   }, [products]);
   const visibleProducts = filterProducts(products, filters);
 
@@ -145,7 +145,6 @@ export const ProductManagerPanel = ({ products, isLoading, addProduct, updatePro
   // The product can vanish while it is being edited (deleted, or another wallet's catalog loaded).
   useEffect(() => {
     if (editingId !== null && !products.some((p) => p.id === editingId)) resetForm();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [products, editingId]);
 
   const startEdit = (p: ProductDTO) => {

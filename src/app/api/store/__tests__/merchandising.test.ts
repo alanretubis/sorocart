@@ -12,7 +12,7 @@ const call = (method: string, body: unknown, path = 'products') => new Request(`
   method, headers: { Origin: 'http://localhost', Cookie: `sorocart-session=${token}` }, body: JSON.stringify(body),
 });
 const stored = { id: 'p1', priceAmount: 10, compareAtPrice: 15, createdAt: new Date('2026-01-02T03:04:05Z') };
-const patch = (body: unknown) => PATCH(call('PATCH', body, 'products/p1'), { params: { id: 'p1' } });
+const patch = (body: unknown) => PATCH(call('PATCH', body, 'products/p1'), { params: Promise.resolve({ id: 'p1' }) });
 beforeEach(() => {
   jest.resetAllMocks(); process.env.NEXTAUTH_URL = 'http://localhost';
   (prisma.walletSession.findFirst as jest.Mock).mockResolvedValue({ publicKey: 'OWNER' });

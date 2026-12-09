@@ -21,7 +21,7 @@ const signIn = (accountId: string, storeId: string, token: string) => {
   db.sessions.set(tokenHash(token), { tokenHash: tokenHash(token), accountId, expiresAt: new Date(Date.now() + 1e6) });
   return `${cookieName('shopper')}=${token}`;
 };
-const ctx = (n: string) => ({ params: { number: n } });
+const ctx = (n: string) => ({ params: Promise.resolve({ number: n }) });
 const get = (n: string, query: string, cookie = '') => readIssue(new Request(`${ORIGIN}/api/shopper/orders/${n}/issue?${query}`, { headers: { Cookie: cookie } }), ctx(n));
 const post = (fn: typeof open, n: string, body: unknown, over: { origin?: string; cookie?: string } = {}) => fn(
   new Request(`${ORIGIN}/api/shopper/orders/${n}/issue`, { method: 'POST', headers: { Origin: over.origin ?? ORIGIN, Cookie: over.cookie ?? '' }, body: JSON.stringify(body) }), ctx(n),

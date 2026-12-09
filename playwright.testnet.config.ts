@@ -13,7 +13,7 @@ export default defineConfig({
     .filter((server) => server.url !== 'http://localhost:3102/__health')
     .map((server) => server.url === base.use?.baseURL ? {
       ...server,
-      command: 'node_modules/.bin/next build && node_modules/.bin/next start -p 3100',
+      command: 'npm run build && node_modules/.bin/next start -p 3100',
       env: {
         ...server.env,
         NEXT_PUBLIC_STELLAR_NETWORK: 'testnet',

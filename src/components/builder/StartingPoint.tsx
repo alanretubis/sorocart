@@ -37,7 +37,7 @@ interface Props {
   canAddSamples?: boolean;
   // Takes focus after a template is applied, since the control that applied it
   // (the picker's Apply, or the dialog) goes away.
-  focusAfterApply?: React.RefObject<HTMLElement>;
+  focusAfterApply?: React.RefObject<HTMLElement | null>;
 }
 
 // An empty store offers the templates outright. A store with content only gets

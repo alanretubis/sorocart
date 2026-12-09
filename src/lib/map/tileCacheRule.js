@@ -1,7 +1,7 @@
 // Which requests are map tiles, so the service worker never stores them (they show where shoppers live,
-// and tile providers' terms forbid keeping them). next.config.js builds the rule at build time from the
+// and tile providers' terms forbid keeping them). The worker builds the rule from the
 // same NEXT_PUBLIC_MAP_TILE_URL the maps use, so switching provider keeps tiles out of the cache.
-// Plain CommonJS: next.config.js requires it, and the pattern is serialized into sw.js as a literal.
+// CommonJS keeps this helper usable in the worker and in Node tests.
 const OSM_HOST = 'tile.openstreetmap.org';
 
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
