@@ -31,6 +31,20 @@ The runner supplies the country hint for markets listed in the Parse QR request 
 
 Run `npm run test:gaian:offline` in the Playwright container to exercise the runner with mocked Gaian responses. The cases cover valid and mismatched QR data, country hints, Peru networks, pending market access, and a market without a USDC rate. This check needs no credentials, database, or app build.
 
+## Philippines sandbox acceptance
+
+Use a sandbox tenant with the Philippines route enabled, approved QR Ph fixtures, and test payers who can exercise each outcome. Gaian's public sandbox fixture is VietQR. Use it to check the runner before moving to the Philippine fixtures. [Gaian sandbox test data](https://developer.gaian.network/v2/introduction#sandbox-test-data)
+
+| Sandbox case | Expected result |
+| --- | --- |
+| Merchant and person-to-person QR Ph fixtures | Parse returns `PH` and `PHP`. A fixed amount agrees with the fixture. |
+| Hosted verification in progress or rejected | Gaian returns the corresponding identity or market status. The runner skips the quote. |
+| Identity approved and Philippine market access pending, rejected, or unprovisioned | The runner reports the Philippine market status and skips the quote. |
+| Identity and Philippine market access approved | The runner requests a Stellar USDC quote for the fixture amount and checks the returned fiat amount, `PHP`, `USDC`, and chain ID `148`. |
+| Malformed QR, currency mismatch, or fixed-amount mismatch | The runner reports a failed parse or validation and skips the quote. |
+
+Record the fixture label, identity status, Philippine market status, and parse and quote outcomes. Keep API keys, hosted verification URLs, QR payloads, and payer details out of the evidence. [Hosted KYC link](https://developer.gaian.network/v2/api-reference/kyc/generate-link) · [Market status](https://developer.gaian.network/guides/kyc-status) · [Quote contract](https://developer.gaian.network/v2/api-reference/payments/quote)
+
 ## Preview checkout without credentials
 
 In the Playwright container with a disposable `sorocart_test` database, run:

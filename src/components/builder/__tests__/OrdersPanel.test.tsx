@@ -238,6 +238,7 @@ describe('issues', () => {
 });
 
 test('a duplicate payment reported after a refund was recorded can be chosen', async () => {
+  const user = userEvent.setup();
   const pay = (hash: string, kind: 'PRIMARY' | 'DUPLICATE') => ({ hash, kind, originalAmount: '5.00', refunded: '0.00', remaining: '5.00', state: 'NONE' as const });
   const primary = pay('a'.repeat(64), 'PRIMARY'); const extra = pay('b'.repeat(64), 'DUPLICATE');
   const recorded = { payments: [{ ...primary, refunded: '1.00', remaining: '4.00', state: 'PARTIAL' as const }], records: [{ id: 'r', originalPaymentTxHash: primary.hash, refundTxHash: 'c'.repeat(64), amount: '1.00', assetCode: 'XLM', refundedAt: '2026-11-23T00:00:00.000Z' }] };
@@ -251,7 +252,8 @@ test('a duplicate payment reported after a refund was recorded can be chosen', a
   await userEvent.click(screen.getByRole('button', { name: 'Prepare refund details' }));
   await userEvent.type(await screen.findByLabelText('Refund amount (XLM)'), '1');
   await userEvent.click(screen.getByRole('button', { name: 'Continue to wallet checklist' }));
-  await userEvent.type(screen.getByLabelText('Refund transaction hash (after sending)'), 'c'.repeat(64));
+  await user.click(screen.getByLabelText('Refund transaction hash (after sending)'));
+  await user.paste('c'.repeat(64));
   await userEvent.click(screen.getByRole('button', { name: 'Verify and record refund' }));
   expect(await screen.findByText(/Partially refunded: 1.00 of 5.00/)).toBeInTheDocument();
   // Both a fresh answer with the same records and an older one without them keep the new payment.

@@ -28,7 +28,7 @@ test('an unpaid order shows the amount, address, memo, a warning, the QR code an
   expect(screen.getByText('SC-ABC234DEFG')).toBeInTheDocument();
   expect(screen.getByText(/Include the memo exactly/)).toBeInTheDocument();
   expect(screen.getByText('Amount to pay')).toBeInTheDocument();
-  expect(screen.getByText('Or scan with any Stellar wallet')).toBeInTheDocument();
+  expect(screen.getByText('Scan with a compatible Stellar wallet')).toBeInTheDocument();
   const status = screen.getByRole('status');
   expect(status).toHaveTextContent('Watching for your payment…');
   expect(status.querySelector('[aria-hidden="true"]')).toHaveClass('motion-safe:animate-pulse');
@@ -49,6 +49,9 @@ test('the copy buttons copy the address and the memo and say Copied', async () =
   await user.click(screen.getByRole('button', { name: 'Copy memo' }));
   await flush();
   expect(writeText).toHaveBeenLastCalledWith('SC-ABC234DEFG');
+  await user.click(screen.getByRole('button', { name: 'Copy Stellar payment link' }));
+  await flush();
+  expect(writeText).toHaveBeenLastCalledWith(payment().uri);
   expect(screen.getAllByText('Copied').length).toBeGreaterThan(0);
 });
 
@@ -174,7 +177,7 @@ describe('Pay with Varial', () => {
     const { unmount } = renderPanel();
     await flush();
     expect(screen.getByRole('button', { name: 'Pay with Varial' })).toBeEnabled();
-    expect(screen.getByText('Or scan with any Stellar wallet')).toBeInTheDocument();
+    expect(screen.getByText('Scan with a compatible Stellar wallet')).toBeInTheDocument();
     unmount();
     for (const [over, status] of [[{ paymentStatus: 'PAID' }, 'PENDING'], [{ payable: false }, 'PENDING'], [{}, 'CANCELLED']] as const) {
       fetchMock.mockImplementation(() => json(200, { payment: payment(over) }));
@@ -372,7 +375,7 @@ describe('Pay with Varial', () => {
     expect(install).toHaveAttribute('href', 'https://www.varialwallet.com/');
     expect(install).toHaveAttribute('target', '_blank');
     expect(install).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(prompt).toHaveTextContent('Or scan the QR code with any other Stellar wallet.');
+    expect(prompt).toHaveTextContent('You can also scan the QR with a Stellar Testnet wallet that supports SEP-7 payment links.');
     expect(screen.getByAltText('QR code to pay order #3')).toBeInTheDocument();
     expect(posts()).toHaveLength(0);
     await setup().click(within(prompt).getByRole('button', { name: "I've installed it" }));

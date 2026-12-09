@@ -3,7 +3,7 @@ import { connectWallet, WalletError, type StellarWallet } from './wallets';
 
 export type FreighterPayErrorKind =
   | 'not-installed' | 'cancelled' | 'wrong-network' | 'wrong-account' | 'unfunded'
-  | 'no-trustline' | 'underfunded' | 'no-destination' | 'timeout' | 'failed';
+  | 'no-trustline' | 'underfunded' | 'no-destination' | 'destination-no-trustline' | 'timeout' | 'failed';
 
 const MESSAGES: Record<FreighterPayErrorKind, string> = {
   'not-installed': "Varial isn't installed. Install it, or scan the QR code with another wallet.",
@@ -14,6 +14,7 @@ const MESSAGES: Record<FreighterPayErrorKind, string> = {
   'no-trustline': "Your Varial account can't hold USDC yet. Add a USDC trustline, then try again.",
   underfunded: "Your Varial account doesn't have enough {assetCode} for this payment and the network fee.",
   'no-destination': "The store's receiving account isn't active yet. Please contact the store.",
+  'destination-no-trustline': "The store's receiving account can't accept this Testnet USDC yet.",
   timeout: "The network didn't confirm the payment in time. Don't pay again yet: this page updates once it arrives.",
   failed: "The payment didn't go through. Nothing was sent. Try again, or scan the QR code.",
 };
@@ -43,7 +44,8 @@ function submissionFailure(error: unknown, assetCode: string, wallet: StellarWal
   const ops = codes?.operations ?? [];
   if (ops.includes('op_underfunded') || codes?.transaction === 'tx_insufficient_balance') return fail('underfunded', wallet, assetCode);
   if (ops.includes('op_no_destination')) return fail('no-destination', wallet);
-  if (ops.includes('op_no_trust')) return fail('no-trustline', wallet);
+  if (ops.includes('op_src_no_trust')) return fail('no-trustline', wallet);
+  if (ops.includes('op_no_trust')) return fail('destination-no-trustline', wallet);
   return fail('failed', wallet);
 }
 

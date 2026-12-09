@@ -2,11 +2,13 @@
 import { Keypair } from '@stellar/stellar-sdk';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
+import { fetchAccountStatus } from '@/lib/stellar/horizon';
 import { settleStoreOrders } from '@/lib/stellar/settle';
 import { confirmOrderPayment, getOrderPayment } from '@/lib/shopper/orderPayment';
 import { settleOrderWithTransaction } from '@/lib/stellar/verifyTransaction';
 
 jest.mock('@/lib/db/prisma', () => ({ prisma: { order: { findFirst: jest.fn() }, store: { findUnique: jest.fn() } } }));
+jest.mock('@/lib/stellar/horizon', () => ({ fetchAccountStatus: jest.fn() }));
 jest.mock('@/lib/stellar/settle', () => ({ settleStoreOrders: jest.fn() }));
 jest.mock('@/lib/stellar/verifyTransaction', () => ({ settleOrderWithTransaction: jest.fn() }));
 
@@ -14,7 +16,7 @@ const OWNER = Keypair.random().publicKey();
 const CUSTOM = Keypair.random().publicKey();
 const ISSUER = Keypair.random().publicKey();
 const row = (over: Record<string, unknown> = {}) => ({
-  number: 3, assetCode: 'XLM', total: new Prisma.Decimal('12.5'), paymentMemo: 'SC-ABC234DEFG', paymentStatus: 'UNPAID', paidAt: null, paidTxHash: null, ...over,
+  number: 3, status: 'PENDING', assetCode: 'XLM', total: new Prisma.Decimal('12.5'), paymentMemo: 'SC-ABC234DEFG', paymentStatus: 'UNPAID', paidAt: null, paidTxHash: null, ...over,
 });
 
 beforeEach(() => {
@@ -52,6 +54,37 @@ test('a USDC order carries the configured issuer, and the store payment address 
   expect(parse(p!.uri!)).toMatchObject({ asset_code: 'USDC', asset_issuer: ISSUER });
 });
 
+test.each([
+  { assetCode: 'XLM', account: { exists: false, usdcTrustline: null }, receivingIssue: 'inactive' },
+  { assetCode: 'USDC', account: { exists: true, usdcTrustline: false }, receivingIssue: 'missing-usdc-trustline' },
+])('withholds $assetCode payment details when Testnet confirms the receiving wallet is unready', async ({ assetCode, account, receivingIssue }) => {
+  (prisma.order.findFirst as jest.Mock).mockResolvedValue(row({ assetCode }));
+  jest.mocked(fetchAccountStatus).mockResolvedValue(account);
+  expect(await getOrderPayment('acc', 'st', 3)).toMatchObject({
+    payable: false, receivingIssue, destination: null, memo: null, uri: null,
+  });
+  expect(fetchAccountStatus).toHaveBeenCalledWith(OWNER);
+});
+
+test('XLM payments stay available if the receiving account lacks a USDC trustline', async () => {
+  jest.mocked(fetchAccountStatus).mockResolvedValue({ exists: true, usdcTrustline: false });
+  expect(await getOrderPayment('acc', 'st', 3)).toMatchObject({ payable: true, destination: OWNER });
+});
+
+test('a transient account lookup failure does not report the receiving wallet as inactive', async () => {
+  jest.mocked(fetchAccountStatus).mockResolvedValue(null);
+  const payment = await getOrderPayment('acc', 'st', 3);
+  expect(payment).toMatchObject({ payable: true, destination: OWNER });
+  expect(payment?.receivingIssue).toBeUndefined();
+});
+
+test('a cancelled order still checks for incoming payments without looking up receiving readiness', async () => {
+  (prisma.order.findFirst as jest.Mock).mockResolvedValue(row({ status: 'CANCELLED' }));
+  await getOrderPayment('acc', 'st', 3);
+  expect(settleStoreOrders).toHaveBeenCalledWith('st');
+  expect(fetchAccountStatus).not.toHaveBeenCalled();
+});
+
 test('settles first when unpaid and payable, and shows the paid result', async () => {
   (prisma.order.findFirst as jest.Mock)
     .mockResolvedValueOnce(row())
@@ -67,6 +100,7 @@ test('does not settle an order that is already paid or not payable', async () =>
   (prisma.order.findFirst as jest.Mock).mockResolvedValue(row({ paymentMemo: null }));
   await getOrderPayment('acc', 'st', 3);
   expect(settleStoreOrders).not.toHaveBeenCalled();
+  expect(fetchAccountStatus).not.toHaveBeenCalled();
 });
 
 test.each([
