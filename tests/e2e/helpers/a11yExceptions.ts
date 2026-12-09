@@ -1,0 +1,41 @@
+import type { A11yException, ScanPage } from './axe';
+
+const ALL_PAGES: ScanPage[] = ['builder', 'storefront', 'preview'];
+const SMALL_TEXT = 'Small text (12-14px, normal weight) needs 4.5:1 (WCAG 1.4.3).';
+
+/**
+ * Known, reported accessibility failures. Each has a stable id, the axe rule, where it occurs, why it
+ * fails and the suggested fix. Document-level rules are disabled on the listed pages; element
+ * exceptions accept only that exact element for that rule, so every other node is still checked.
+ * The `stale exceptions` tests fail when an entry no longer reproduces, so fixed issues get removed.
+ * Add an entry only for a genuine app issue reported to the owner, never to make a scan pass.
+ */
+export const KNOWN_EXCEPTIONS: A11yException[] = [
+  {
+    id: 'A11Y-004',
+    rule: 'color-contrast',
+    scope: 'element',
+    pages: ALL_PAGES,
+    element: { selector: 'p.text-slate-500', text: 'No products available yet.' },
+    reason: `Product grid empty state (ProductGridBlock): slate-500 on slate-100, 4.34:1. ${SMALL_TEXT}`,
+    fix: 'Use text-slate-600.',
+  },
+  {
+    id: 'A11Y-009',
+    rule: 'color-contrast',
+    scope: 'element',
+    pages: ['builder'],
+    element: { selector: '[role="tab"][data-state="inactive"]' },
+    reason: `Inactive block-settings tab (ui/tabs.tsx, text-muted-foreground on bg-muted): slate-500 on slate-100, 4.34:1. ${SMALL_TEXT}`,
+    fix: 'Darken --muted-foreground, or give inactive tab triggers text-slate-600.',
+  },
+  {
+    id: 'A11Y-010',
+    rule: 'color-contrast',
+    scope: 'element',
+    pages: ['builder'],
+    element: { selector: 'div.border-dashed.opacity-60', text: 'Drag a block here, or use the buttons above.' },
+    reason: `Empty-canvas drop hint (Canvas.tsx, opacity-60): effective #787f89 on white, 4.04:1. ${SMALL_TEXT}`,
+    fix: 'Drop opacity-60 and use text-slate-600.',
+  },
+];

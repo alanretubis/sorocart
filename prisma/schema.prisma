@@ -1,0 +1,592 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  publicKey String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  store     Store?
+}
+
+model Store {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id])
+  name        String?
+  layout      Json     // Stores the StoreComponent[] array
+  theme       Json     // Stores colors, fonts
+  publishedLayout Json?
+  publishedTheme  Json?
+  publishedAt     DateTime?
+  pages               Json  @default("[]")
+  navigation          Json?
+  publishedPages      Json?
+  publishedNavigation Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  products    Product[]
+  contactSubmissions ContactSubmission[]
+  newsletterSubscriptions NewsletterSubscription[]
+  shopperAccounts ShopperAccount[]
+  merchantSubscriptions MerchantSubscription[]
+  commissionStatements CommissionStatement[]
+  shopperEmailCodes ShopperEmailCode[]
+  googleSignIn StoreGoogleSignIn?
+  carts           Cart[]
+  orders          Order[]
+  discountCodes   DiscountCode[]
+  issues          OrderIssue[]
+  // Last order number issued on this store; orders are numbered 1, 2, 3 per store.
+  orderCounter    Int      @default(0)
+  // Where payments go; null means the owner's sign-in wallet.
+  paymentAddress     String?
+  // Throttles payment checks against Horizon to one per few seconds per store.
+  lastPaymentCheckAt DateTime?
+}
+
+model Product {
+  id             String   @id @default(cuid())
+  storeId        String
+  store          Store    @relation(fields: [storeId], references: [id])
+  name           String
+  description    String?
+  priceAmount    Float
+  priceAssetCode String   @default("XLM")
+  imageUrl       String?
+  inventory      Int      @default(0)
+  lowStockThreshold Int   @default(5)
+  category       String?
+  featured       Boolean  @default(false)
+  compareAtPrice Float?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model ContactSubmission {
+  id        String   @id @default(cuid())
+  storeId   String
+  store     Store    @relation(fields: [storeId], references: [id])
+  name      String
+  email     String
+  message   String
+  createdAt DateTime @default(now())
+}
+
+model NewsletterSubscription {
+  id        String   @id @default(cuid())
+  storeId   String
+  store     Store    @relation(fields: [storeId], references: [id])
+  email     String
+  createdAt DateTime @default(now())
+
+  @@unique([storeId, email])
+}
+
+// Authentication records do not create a merchant or a store.
+model WalletChallenge {
+  id          String   @id @default(cuid())
+  publicKey   String
+  message     String
+  origin      String
+  network     String
+  browserHash String
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
+model WalletSession {
+  tokenHash String   @id
+  publicKey String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
+// A shopper's sign-in identity on one store. The same Google user on two stores has two accounts.
+model ShopperAccount {
+  id        String   @id @default(cuid())
+  storeId   String
+  store     Store    @relation(fields: [storeId], references: [id])
+  googleSub String?
+  email     String
+  name      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  sessions  ShopperSession[]
+  cart      Cart?
+  orders    Order[]
+  issues    OrderIssue[]
+
+  @@unique([storeId, googleSub])
+  @@unique([storeId, email])
+}
+
+model ShopperSession {
+  tokenHash String         @id
+  accountId String
+  account   ShopperAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime       @default(now())
+
+  @@index([expiresAt])
+}
+
+model ShopperEmailCode {
+  browserHash String    @id
+  storeId     String
+  store       Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  email       String
+  codeHash    String
+  sentAt      DateTime
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  attempts    Int       @default(0)
+
+  @@index([email, sentAt])
+  @@index([storeId, sentAt])
+  @@index([sentAt])
+}
+
+// A missing row inherits the deployment's Google connection. An empty row disables it for this store.
+model StoreGoogleSignIn {
+  storeId          String @id
+  store            Store  @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  clientId         String?
+  secretCiphertext String?
+}
+
+// One in-flight Google sign-in; consumed (deleted) when the callback arrives.
+model OAuthState {
+  id           String   @id @default(cuid())
+  storeId      String
+  stateHash    String   @unique
+  nonce        String
+  codeVerifier String
+  googleClientBinding String?
+  returnPath   String
+  browserHash  String
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
+// A shopper's cart. A guest cart is found by a hashed cookie token; a signed-in shopper's
+// cart belongs to the account (and a guest cart merges into it).
+model Cart {
+  id        String          @id @default(cuid())
+  storeId   String
+  store     Store           @relation(fields: [storeId], references: [id])
+  accountId String?         @unique
+  account   ShopperAccount? @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  guestHash String?         @unique
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  items     CartItem[]
+
+  @@index([updatedAt])
+}
+
+model CartItem {
+  id        String @id @default(cuid())
+  cartId    String
+  cart      Cart   @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  productId String
+  quantity  Int
+
+  @@unique([cartId, productId])
+}
+
+enum PaymentStatus {
+  UNPAID
+  PAID
+}
+
+enum OrderStatus {
+  PENDING
+  FULFILLED
+  CANCELLED
+}
+
+model Order {
+  id        String         @id @default(cuid())
+  storeId   String
+  store     Store          @relation(fields: [storeId], references: [id])
+  accountId String
+  account   ShopperAccount @relation(fields: [accountId], references: [id])
+  number    Int
+  status    OrderStatus    @default(PENDING)
+  assetCode String
+  total     Decimal        @db.Decimal(20, 7)
+  name      String
+  email     String
+  phone     String
+  address   String
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  items     OrderItem[]
+  // Stellar payment: a unique memo the shopper includes, and how the order was settled.
+  paymentMemo   String?        @unique
+  paymentStatus PaymentStatus  @default(UNPAID)
+  paidAt        DateTime?
+  paidTxHash    String?        @unique
+  paidAmount    Decimal?       @db.Decimal(20, 7)
+  // Further payments of an order already paid (reported through Pay with Freighter); the store refunds them.
+  extraTxHashes String[]       @default([])
+  // An optional delivery pin the shopper dropped at checkout; both set or both null.
+  deliveryLat   Decimal?       @db.Decimal(9, 6)
+  deliveryLng   Decimal?       @db.Decimal(9, 6)
+  // Discount snapshot: the pre-discount subtotal, the code used (kept as text if the code is deleted) and the amount taken off.
+  subtotal       Decimal?      @db.Decimal(20, 7)
+  discountCodeId String?
+  discountCodeRef DiscountCode? @relation(fields: [discountCodeId], references: [id], onDelete: SetNull)
+  discountCode   String?
+  discountAmount Decimal?      @db.Decimal(20, 7)
+  // When the status last changed (null for orders that never changed); the issue window runs from it.
+  statusChangedAt DateTime?
+  issues        OrderIssue[]
+  refunds       OrderRefund[]
+  commission    MerchantCommission?
+
+  @@unique([storeId, number])
+  @@index([accountId])
+  @@index([discountCodeId, accountId])
+}
+
+// Immutable evidence of a transfer the merchant sent independently. No cascade deletion of audit data.
+model OrderRefund {
+  id                         String   @id @default(cuid())
+  orderId                    String
+  order                      Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  originalPaymentTxHash      String
+  originalPaymentOperationId String
+  originalAmount             Decimal  @db.Decimal(20, 7)
+  refundTxHash                String   @unique
+  refundOperationId           String   @unique
+  amount                      Decimal  @db.Decimal(20, 7)
+  assetCode                   String
+  assetIssuer                 String?
+  fromAddress                 String
+  toAddress                   String
+  memo                        String
+  refundedAt                  DateTime
+  verifiedAt                  DateTime @default(now())
+  recordedByPublicKey         String
+  commissionCredit           CommissionRefundCredit?
+
+  @@index([orderId, originalPaymentOperationId])
+}
+
+model MerchantCommission {
+  id          String                   @id @default(cuid())
+  orderId     String                   @unique
+  order       Order                    @relation(fields: [orderId], references: [id])
+  policyId    String
+  rateBps     Int
+  assetCode   String
+  paidTxHash  String
+  paidAt      DateTime
+  payable     Decimal                  @db.Decimal(20, 7)
+  originalFee Decimal                  @db.Decimal(20, 7)
+  balance     Decimal                  @db.Decimal(20, 7)
+  credits     CommissionRefundCredit[]
+  statementLine CommissionStatementLine?
+
+  @@index([paidAt, id])
+}
+
+model CommissionRefundCredit {
+  id           String              @id @default(cuid())
+  commissionId String
+  commission   MerchantCommission @relation(fields: [commissionId], references: [id])
+  refundId     String              @unique
+  refund       OrderRefund         @relation(fields: [refundId], references: [id])
+  amount       Decimal             @db.Decimal(20, 7)
+  recordedAt   DateTime            @default(now())
+  statementLine CommissionStatementLine?
+
+  @@index([commissionId, recordedAt])
+}
+
+model CommissionStatement {
+  id          String                    @id @default(cuid())
+  storeId     String
+  store       Store                     @relation(fields: [storeId], references: [id])
+  assetCode   String
+  periodStart DateTime
+  periodEnd   DateTime
+  fees        Decimal                   @db.Decimal(30, 7)
+  credits     Decimal                   @db.Decimal(30, 7)
+  carried     Decimal                   @db.Decimal(30, 7)
+  netAmount   Decimal                   @db.Decimal(30, 7)
+  issuedAt    DateTime                  @default(now())
+  carryFromId String?                   @unique
+  carryFrom   CommissionStatement?      @relation("StatementCarry", fields: [carryFromId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  carriedTo   CommissionStatement?      @relation("StatementCarry")
+  lines       CommissionStatementLine[]
+  payments    CommissionStatementPayment[]
+
+  @@unique([storeId, assetCode, periodStart])
+  @@index([issuedAt, id])
+}
+
+model CommissionStatementLine {
+  id              String                  @id @default(cuid())
+  statementId     String
+  statement       CommissionStatement     @relation(fields: [statementId], references: [id])
+  commissionId    String?                 @unique
+  commission      MerchantCommission?     @relation(fields: [commissionId], references: [id], onDelete: Restrict)
+  refundCreditId  String?                 @unique
+  refundCredit    CommissionRefundCredit?  @relation(fields: [refundCreditId], references: [id], onDelete: Restrict)
+  amount          Decimal                 @db.Decimal(20, 7)
+  orderNumber     Int
+  transactionHash String
+  postedAt        DateTime
+
+  @@index([statementId, postedAt])
+}
+
+model CommissionStatementPayment {
+  id          String              @id @default(cuid())
+  statementId String
+  statement   CommissionStatement @relation(fields: [statementId], references: [id])
+  amount      Decimal             @db.Decimal(30, 7)
+  reference   String
+  receivedOn  DateTime
+  recordedAt  DateTime            @default(now())
+  reversedAt  DateTime?
+
+  @@index([statementId, recordedAt])
+  @@index([reference, reversedAt])
+}
+
+enum DiscountKind {
+  PERCENT
+  FIXED
+}
+
+model DiscountCode {
+  id             String       @id @default(cuid())
+  storeId        String
+  store          Store        @relation(fields: [storeId], references: [id])
+  code           String
+  kind           DiscountKind
+  percent        Int?
+  amount         Decimal?     @db.Decimal(20, 7)
+  assetCode      String?
+  minTotal       Decimal?     @db.Decimal(20, 7)
+  expiresAt      DateTime?
+  maxUses        Int?
+  usedCount      Int          @default(0)
+  oncePerShopper Boolean      @default(false)
+  active         Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  orders         Order[]
+
+  @@unique([storeId, code])
+}
+
+// A snapshot of what was bought, so later product edits or deletes never change an order.
+model OrderItem {
+  id        String  @id @default(cuid())
+  orderId   String
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId String?
+  name      String
+  unitPrice Decimal @db.Decimal(20, 7)
+  assetCode String
+  quantity  Int
+}
+
+enum IssueReason {
+  NOT_ARRIVED
+  WRONG_OR_DAMAGED
+  PAYMENT
+  REFUND
+  OTHER
+}
+
+enum IssueOutcome {
+  REFUNDED
+  REPLACED
+  EXPLAINED
+  OTHER
+}
+
+enum IssueStatus {
+  OPEN
+  PROPOSED
+  CLOSED
+}
+
+enum IssueCloseReason {
+  CONFIRMED
+  UNCONFIRMED
+  WITHDRAWN
+}
+
+enum IssueAuthor {
+  SHOPPER
+  STORE
+  SYSTEM
+}
+
+enum IssueEvent {
+  PROPOSED
+  CONFIRMED
+  REOPENED
+  WITHDRAWN
+  AUTO_CLOSED
+}
+
+// A problem a shopper raised on an order, talked through with the store.
+model OrderIssue {
+  id                String            @id @default(cuid())
+  orderId           String
+  order             Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  storeId           String
+  store             Store             @relation(fields: [storeId], references: [id])
+  accountId         String
+  account           ShopperAccount    @relation(fields: [accountId], references: [id])
+  reason            IssueReason
+  status            IssueStatus       @default(OPEN)
+  closeReason       IssueCloseReason?
+  outcome           IssueOutcome?
+  openedAt          DateTime          @default(now())
+  firstStoreReplyAt DateTime?
+  proposedAt        DateTime?
+  autoCloseAt       DateTime?
+  closedAt          DateTime?
+  reopenCount       Int               @default(0)
+  shopperLastReadAt DateTime?
+  ownerLastReadAt   DateTime?
+  shopperUnread     Boolean           @default(false)
+  ownerUnread       Boolean           @default(false)
+  messages          OrderIssueMessage[]
+
+  @@index([orderId, status])
+  @@index([storeId, status])
+  @@index([accountId, storeId])
+}
+
+model OrderIssueMessage {
+  id        String       @id @default(cuid())
+  issueId   String
+  issue     OrderIssue   @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  author    IssueAuthor
+  event     IssueEvent?
+  outcome   IssueOutcome?
+  body      String       @default("")
+  createdAt DateTime     @default(now())
+
+  @@index([issueId, createdAt])
+}
+
+enum PlatformBillingMode {
+  OFF
+  SUBSCRIPTIONS
+  COMMISSION
+}
+
+enum PlatformBillingCadence {
+  MONTHLY
+  YEARLY
+}
+
+enum MerchantSubscriptionStatus {
+  ACTIVE
+  PAUSED
+  CANCELED
+}
+
+model PlatformBillingPolicy {
+  id            String              @id @default(cuid())
+  mode          PlatformBillingMode
+  commissionBps Int?
+  effectiveAt   DateTime
+  canceledAt    DateTime?
+  createdAt     DateTime            @default(now())
+
+  @@index([effectiveAt])
+}
+
+model MerchantBillingPlan {
+  id            String                 @id @default(cuid())
+  name          String
+  priceCents    Int
+  cadence       PlatformBillingCadence
+  archivedAt    DateTime?
+  createdAt     DateTime               @default(now())
+  subscriptions MerchantSubscription[]
+}
+
+model MerchantSubscription {
+  id         String                     @id @default(cuid())
+  storeId    String
+  store      Store                      @relation(fields: [storeId], references: [id])
+  planId     String
+  plan       MerchantBillingPlan        @relation(fields: [planId], references: [id])
+  planName   String
+  priceCents Int
+  cadence    PlatformBillingCadence
+  status     MerchantSubscriptionStatus @default(ACTIVE)
+  startsAt   DateTime
+  renewsAt   DateTime
+  endedAt    DateTime?
+  createdAt  DateTime                   @default(now())
+  invoices   MerchantInvoice[]
+
+  @@index([storeId, status])
+}
+
+model MerchantInvoice {
+  id             String                 @id @default(cuid())
+  subscriptionId String
+  subscription   MerchantSubscription   @relation(fields: [subscriptionId], references: [id])
+  planName        String
+  priceCents      Int
+  cadence        PlatformBillingCadence
+  periodStart    DateTime
+  periodEnd      DateTime
+  issuedAt       DateTime               @default(now())
+  voidedAt       DateTime?
+  payments       MerchantInvoicePayment[]
+
+  @@index([subscriptionId, periodStart])
+  @@index([issuedAt])
+}
+
+model MerchantInvoicePayment {
+  id          String          @id @default(cuid())
+  invoiceId   String
+  invoice     MerchantInvoice @relation(fields: [invoiceId], references: [id])
+  amountCents Int
+  reference   String
+  receivedOn  DateTime
+  recordedAt  DateTime        @default(now())
+  reversedAt  DateTime?
+
+  @@index([invoiceId, recordedAt])
+}
+
+model PlatformAdminAudit {
+  id         String   @id @default(cuid())
+  actor      String
+  action     String
+  targetId   String
+  reason     String
+  details    Json
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+}

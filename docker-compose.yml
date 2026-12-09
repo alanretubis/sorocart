@@ -1,0 +1,41 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      - DATABASE_URL=${DATABASE_URL}
+      - STELLAR_NETWORK=${STELLAR_NETWORK}
+      - NEXT_PUBLIC_STELLAR_NETWORK=${NEXT_PUBLIC_STELLAR_NETWORK:-testnet}
+      - STELLAR_HORIZON_URL=${STELLAR_HORIZON_URL}
+      - NEXT_PUBLIC_STELLAR_HORIZON_URL=${NEXT_PUBLIC_STELLAR_HORIZON_URL:-https://horizon-testnet.stellar.org}
+      - STELLAR_USDC_ISSUER=${STELLAR_USDC_ISSUER:-}
+      - NEXTAUTH_SECRET=${NEXTAUTH_SECRET}
+      - NEXTAUTH_URL=${NEXTAUTH_URL}
+      - SHOPPER_GOOGLE_CREDENTIAL_KEY=${SHOPPER_GOOGLE_CREDENTIAL_KEY:-}
+      - PLATFORM_ADMIN_WALLETS=${PLATFORM_ADMIN_WALLETS:-}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
+      - SHOPPER_EMAIL_FROM=${SHOPPER_EMAIL_FROM:-}
+      - RESEND_API_KEY=${RESEND_API_KEY:-}
+    volumes:
+      - .:/app
+      - /app/node_modules
+    depends_on:
+      - db
+
+  db:
+    image: postgres:15-alpine
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=sorocart
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:

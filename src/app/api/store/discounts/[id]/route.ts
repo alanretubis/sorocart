@@ -1,0 +1,15 @@
+import { NextResponse } from 'next/server';
+import { ApiError, apiRoute, readJson } from '@/lib/auth/http';
+import { requireStoreOwner } from '@/lib/auth/session';
+import { setDiscountActive } from '@/lib/discounts/store';
+
+export const dynamic = 'force-dynamic';
+
+// Only `active` is read from the body; a code or a use count sent with it has no effect.
+export const PATCH = apiRoute(async (request: Request, { params }: { params: Promise<{ id: string }> }) => {
+  const { id } = await params;
+  const publicKey = await requireStoreOwner(request);
+  const body = await readJson(request, 1024);
+  if (typeof body.active !== 'boolean') throw new ApiError(400, 'Choose active or inactive.');
+  return NextResponse.json({ discount: await setDiscountActive(publicKey, id, body.active) });
+});

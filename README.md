@@ -1,47 +1,49 @@
 # SoroCart - PWA Drag-and-Drop Online Store Creator 🚀
 
-SoroCart is a decentralized, no-code e-commerce platform that empowers creators to build, design, and deploy their own online stores using a visual drag-and-drop interface. By leveraging the **Stellar Blockchain Network**, SoroCart removes the need for traditional payment processors, offering trustless payments, on-chain escrow, and self-sovereign store ownership.
+SoroCart lets merchants build and publish their own online stores with a drag-and-drop editor. Shoppers can pay merchants directly in XLM or USDC on Stellar Testnet. SoroCart uses Horizon to verify each payment against the order.
 
 ## 🌟 Key Features
 - **Visual Store Builder:** Drag-and-drop canvas to create professional storefronts without code.
-- **Decentralized Payments:** Native integration with Stellar for XLM, USDC, and custom assets.
-- **Trustless Commerce:** Soroban smart contracts for automated order escrow and loyalty reward programs.
-- **Professional Branding:** Support for subdomains (`store.sorocart.com`) and custom domain mapping.
-- **PWA Experience:** Fully installable on mobile with optimized offline browsing via IndexedDB.
+- **Stellar checkout:** Pay in Testnet XLM or configured Testnet USDC. The order records verified payments and independently sent refunds.
+- **Store and platform management:** Manage products, orders, optional merchant subscriptions, and statements.
+- **PWA:** Install the app on supported browsers.
+
+Planned work includes Soroban escrow and loyalty, store subdomains, and custom domain mapping. See the [roadmap](docs/roadmap.md).
 
 ## 🛠 Tech Stack
 - **Frontend:** Next.js, TypeScript, Zustand, `dnd-kit`, Tailwind CSS, Shadcn UI.
-- **Blockchain:** Stellar SDK, Soroban (Rust), Freighter & Albedo Wallets.
-- **Backend:** PostgreSQL, Prisma ORM, NextAuth.js.
+- **Blockchain:** Stellar SDK and Horizon, with Varial (formerly Freighter), Hana, and xBull wallet choices.
+- **Backend:** PostgreSQL, Prisma ORM, and server-managed sessions for wallets and shoppers.
 - **Infrastructure:** Docker & Docker Compose, Vercel, AWS S3/Cloudinary.
 
 ## 🚀 Getting Started (Local Development)
 
 ### Prerequisites
 - [Docker](https://www.docker.com/) & Docker Compose
-- [Node.js](https://nodejs.org/) (v18+)
-- [Freighter Wallet](https://freighter.app/) (Browser Extension)
+- A supported Stellar wallet for store ownership and checkout, such as [Varial](https://www.varialwallet.com/) (formerly Freighter)
 
 ### Installation
-1. **Clone the repository:**
+1. **Clone the repository** with a GitHub account that has access.
    ```bash
-   git clone https://github.com/your-repo/sorocart.git
+   git clone --branch develop https://github.com/alanretubis/sorocart.git
    cd sorocart
    ```
 
-2. **Environment Setup:**
-   Copy the example env file and fill in your keys:
+2. **Environment setup**
+   Copy the Testnet defaults. Set `NEXTAUTH_URL` to the exact URL you will use in the browser. The default is `http://localhost:3000`. To exercise shopper checkout, configure [Google or email sign-in](docs/shopper-authentication.md).
    ```bash
    cp .env.example .env
    ```
 
-3. **Launch with Docker:**
+3. **Launch with Docker**
    ```bash
-   docker-compose up -d
+   docker compose up --build -d
    ```
 
-4. **Access the App:**
+4. **Access the app**
    Open [http://localhost:3000](http://localhost:3000) in your browser.
+
+The default setup is for a fresh checkout with ports 3000 and 5432 free. On the owner's machine, use the established [local Docker stack](docs/testing.md#owners-local-docker-stack-sorocart-local). For wallet funding, trustlines, and the checkout demo, see [Testnet checkout](docs/testnet-checkout.md).
 
 ## 📖 Documentation
 Detailed blueprints are available in the `/docs` folder:
@@ -50,7 +52,13 @@ Detailed blueprints are available in the `/docs` folder:
 - [Deployment](./docs/deployment.md) - Local and production workflows.
 - [Soroban Logic](./docs/soroban-logic.md) - Smart contract design.
 - [Infrastructure](./docs/infrastructure.md) - Domain and PWA strategy.
-- [Git Strategy](./docs/git-strategy.md) - Branching and feature roadmap.
+- [Git Strategy](./docs/git-strategy.md) - Branching, roadmap status and merge criteria.
+- [Roadmap](./docs/roadmap.md) - Full scope of each phase.
+- [Testing](./docs/testing.md) - Test rules and commands.
 
 ## ⚖️ License
 Distributed under the MIT License. See `LICENSE` for more information.
+
+## Agent orchestration
+
+See [Orca development and QA workflow](docs/agent-workflow.md) for the Conductor, Claude/Forge and Codex/Sentinel setup.

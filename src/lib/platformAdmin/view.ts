@@ -1,0 +1,132 @@
+export const billingModes = {
+  OFF: 'Billing off',
+  SUBSCRIPTIONS: 'Optional subscriptions',
+  COMMISSION: 'Commission',
+} as const;
+
+export const cadences = { MONTHLY: 'Monthly', YEARLY: 'Yearly' } as const;
+export const subscriptionStatuses = { ACTIVE: 'Active', PAUSED: 'Paused', CANCELED: 'Canceled' } as const;
+export const ADMIN_PAGE_SIZE = 20;
+export const formatMoney = (cents: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
+export const formatDate = (date: string) => new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(date));
+
+export type BillingMode = keyof typeof billingModes;
+export type Cadence = keyof typeof cadences;
+export type SubscriptionStatus = keyof typeof subscriptionStatuses;
+
+export interface BillingPolicy {
+  id: string;
+  mode: BillingMode;
+  commissionBps: number | null;
+  effectiveAt: string;
+}
+
+export interface MerchantPlan {
+  id: string;
+  name: string;
+  priceCents: number;
+  cadence: Cadence;
+  archivedAt: string | null;
+}
+
+export interface BillingStore {
+  id: string;
+  name: string | null;
+  publishedAt: string | null;
+  user: { publicKey: string };
+}
+
+export interface SubscriptionRecord {
+  id: string;
+  planName: string;
+  priceCents: number;
+  cadence: Cadence;
+  status: SubscriptionStatus;
+  startsAt: string;
+  renewsAt: string;
+  store: BillingStore;
+}
+
+export interface MerchantBillingView {
+  mode: BillingMode;
+  commissionBps: number | null;
+  hasStore: boolean;
+  enrollmentOpen: boolean;
+  subscription: Pick<SubscriptionRecord, 'planName' | 'priceCents' | 'cadence' | 'status' | 'renewsAt'> | null;
+  plans: Pick<MerchantPlan, 'id' | 'name' | 'priceCents' | 'cadence'>[];
+  invoices: MerchantInvoiceView[];
+  commissions: CommissionEntryView[];
+  commissionTotals: CommissionTotalView[];
+}
+
+export interface CommissionEntryView {
+  id: string;
+  policyId: string;
+  order: { number: number; store: { name: string | null; user: { publicKey: string } } };
+  assetCode: string;
+  rateBps: number;
+  paidAt: string;
+  paidTxHash: string;
+  payable: string;
+  originalFee: string;
+  balance: string;
+  credits: { id: string; amount: string; refund: { refundTxHash: string; refundedAt: string } }[];
+}
+
+export interface CommissionTotalView {
+  assetCode: string;
+  balance: string;
+}
+
+export interface MerchantInvoiceView {
+  id: string;
+  planName: string;
+  priceCents: number;
+  cadence: Cadence;
+  periodStart: string;
+  periodEnd: string;
+  issuedAt: string;
+  voidedAt: string | null;
+  payments: InvoicePaymentView[];
+}
+
+export interface InvoicePaymentView {
+  id: string;
+  amountCents: number;
+  reference: string;
+  receivedOn: string;
+  reversedAt: string | null;
+}
+
+export function paidInvoiceCents(payments: Pick<InvoicePaymentView, 'amountCents' | 'reversedAt'>[]) {
+  return payments.reduce((total, payment) => total + (payment.reversedAt ? 0 : payment.amountCents), 0);
+}
+
+export interface PlatformAuditEntry {
+  id: string;
+  actor: string;
+  action: string;
+  targetId: string;
+  reason: string;
+  details: Record<string, string | number | null>;
+  createdAt: string;
+}
+
+export interface DashboardPage<T> {
+  items: T[];
+  total: number;
+  page: number;
+}
+
+export interface AdminDashboardView {
+  counts: { stores: number; published: number; activeSubscriptions: number };
+  policy: BillingPolicy | null;
+  scheduledPolicy: BillingPolicy | null;
+  stores: DashboardPage<BillingStore>;
+  plans: DashboardPage<MerchantPlan>;
+  subscriptions: DashboardPage<SubscriptionRecord>;
+  invoices: DashboardPage<MerchantInvoiceView & { subscription: { store: BillingStore } }>;
+  commissions: DashboardPage<CommissionEntryView>;
+  commissionTotals: CommissionTotalView[];
+  audit: DashboardPage<PlatformAuditEntry>;
+}

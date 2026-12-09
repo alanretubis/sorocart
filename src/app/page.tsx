@@ -1,0 +1,384 @@
+'use client';
+
+import React, { useState, useEffect, useRef } from 'react';
+import { toast } from 'sonner';
+
+import { useAuthStore } from '@/store/authStore';
+import { useStellarWallet } from '@/hooks/useStellarWallet';
+import { useAuthHydrated } from '@/hooks/useAuthHydrated';
+import { SiteHeader } from '@/components/site/SiteHeader';
+import { LandingPage } from '@/components/site/LandingPage';
+import type { WalletState } from '@/components/site/WalletButton';
+import { Canvas } from '@/components/builder/Canvas';
+import { ThemeEditor } from '@/components/builder/ThemeEditor';
+import { StoreSettingsDialog } from '@/components/builder/StoreSettingsDialog';
+import { PageSwitcher } from '@/components/builder/PageSwitcher';
+import Link from 'next/link';
+import { buttonVariants } from '@/components/ui/button';
+import { DashboardSummary } from '@/components/builder/DashboardSummary';
+import { MerchantBilling } from '@/components/builder/MerchantBilling';
+import { SaveErrorBanner } from '@/components/builder/SaveErrorBanner';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { PublishPanel } from '@/components/builder/PublishPanel';
+import { NavigationEditor } from '@/components/builder/NavigationEditor';
+import { PageManager } from '@/components/builder/PageManager';
+import { StartingPoint, isEmptyDraft } from '@/components/builder/StartingPoint';
+import type { ApplyOptions } from '@/components/builder/TemplatePicker';
+import type { SampleProduct } from '@/lib/templates';
+import { Toaster } from '@/components/ui/sonner';
+import { HOME_PAGE_ID } from '@/lib/storeContent';
+import { StoreComponent, StoreDraft } from '@/types/store';
+import { useStoreLayout } from '@/hooks/useStoreLayout';
+import { useProducts } from '@/hooks/useProducts';
+import { useOrders } from '@/hooks/useOrders';
+import { useIssueCount } from '@/hooks/useIssueCount';
+import { useAutoSavePreference } from '@/hooks/useAutoSavePreference';
+import { SaveControls } from '@/components/builder/SaveControls';
+import { StoreMenu } from '@/components/builder/StoreMenu';
+import { BuilderWorkspace } from '@/components/builder/BuilderWorkspace';
+import { useSidebarCollapsedPreference } from '@/hooks/useSidebarCollapsedPreference';
+import { useWideLayout } from '@/hooks/useWideLayout';
+import { useContactSubmissionCount } from '@/hooks/useContactSubmissionCount';
+import { useNewsletterSubscriberCount } from '@/hooks/useNewsletterSubscriberCount';
+
+export default function Home() {
+  const { publicKey, isConnected } = useAuthStore();
+  const [darkMode, setDarkMode] = useState(false);
+
+  useEffect(() => {
+    const root = window.document.documentElement;
+    if (darkMode) root.classList.add('dark'); else root.classList.remove('dark');
+  }, [darkMode]);
+
+  // False until the stored session has been read: until then neither the
+  // landing page nor the builder shows, so a connected owner never sees the
+  // landing page flash.
+  const storageReady = useAuthHydrated();
+
+  const { connectFreighter, connectWallet, wallets, verifyWallet, handleDisconnect, isLoading, error, sessionReady, needsVerification } = useStellarWallet(storageReady);
+  const hydrated = storageReady && sessionReady;
+  // One wallet state for the header and the landing page's calls to action, so
+  // a loading state or an error shows in both.
+  const wallet: WalletState = {
+    isConnected,
+    publicKey,
+    isLoading,
+    error,
+    onConnect: connectFreighter,
+    choices: wallets?.map((name) => ({ name, select: () => { void connectWallet(name); } })),
+    onVerify: verifyWallet,
+    onDisconnect: () => { void handleDisconnect(); },
+    needsVerification,
+  };
+
+  // After a disconnect the wallet chip (and its menu) is gone, so focus would be
+  // lost: move it to the main region. Not on the first render, nor on connect.
+  const mainRef = useRef<HTMLElement>(null);
+  const wasConnected = useRef(isConnected);
+  useEffect(() => {
+    // preventScroll: focusing would otherwise scroll the header out of view.
+    if (wasConnected.current && !isConnected) mainRef.current?.focus({ preventScroll: true });
+    wasConnected.current = isConnected;
+  }, [isConnected]);
+  // Single owner of the draft (components, theme, pages, navigation), shared by ThemeEditor
+  // (sidebar) and Canvas. Both must read and save the SAME copy: with separate
+  // hook instances, a theme edit would persist stale components (deleting
+  // blocks) and a canvas edit would persist a stale theme (reverting presets).
+  const [autoSave, setAutoSave] = useAutoSavePreference();
+  const [sidebarCollapsed, setSidebarCollapsed] = useSidebarCollapsedPreference();
+  // The element at the end of the sidebar that the canvas renders its palette into.
+  const [paletteSlot, setPaletteSlot] = useState<HTMLElement | null>(null);
+  const [outlineSlot, setOutlineSlot] = useState<HTMLDivElement | null>(null);
+  const [inspectorSlot, setInspectorSlot] = useState<HTMLDivElement | null>(null);
+  // Wide layouts have room for a separate block inspector.
+  const wide = useWideLayout();
+  const layoutHook = useStoreLayout(hydrated && isConnected ? publicKey : null, { autoSave });
+  // Single owner of products state, shared by ProductManager (sidebar) and
+  // every PRODUCT_GRID and PRODUCT_ROW block on the canvas and the product row's settings, so the preview stays in sync.
+  const productsHook = useProducts(hydrated && isConnected ? publicKey : null);
+  const ordersHook = useOrders(hydrated && isConnected ? publicKey : null);
+  // Issues with something unread for the owner; the toolbar links to them only when there are some.
+  const unreadIssues = useIssueCount(hydrated && isConnected ? publicKey : null).unread;
+  const contactCountHook = useContactSubmissionCount(hydrated && isConnected ? publicKey : null);
+  const newsletterCountHook = useNewsletterSubscriberCount(hydrated && isConnected ? publicKey : null);
+
+  // The page being edited. A page that is gone (deleted, or missing after the
+  // draft changed) falls back to Home, so nothing ever indexes a missing page.
+  const [selectedPageId, setSelectedPageId] = useState(HOME_PAGE_ID);
+  const activePage = layoutHook.pages.find((p) => p.id === selectedPageId);
+  const activePageId = activePage ? activePage.id : HOME_PAGE_ID;
+  const activeComponents = activePage ? activePage.components : layoutHook.components;
+
+  // The selected block (its settings are open). Owned here, in every layout, so
+  // crossing the xl breakpoint keeps the same block selected. A selection that
+  // is not on the active page counts as none, so the right pane never shows
+  // stale settings, and the effects below drop it for good.
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selectionOnPage = selectedId !== null && activeComponents.some((c) => c.id === selectedId);
+  const selection = selectionOnPage ? selectedId : null;
+
+  useEffect(() => {
+    setSelectedId(null);
+  }, [activePageId]);
+
+  useEffect(() => {
+    if (selectedId !== null && !selectionOnPage) setSelectedId(null);
+  }, [selectedId, selectionOnPage]);
+
+  useEffect(() => {
+    setSelectedPageId(HOME_PAGE_ID);
+  }, [publicKey]);
+
+  useEffect(() => {
+    if (!layoutHook.isLoading && selectedPageId !== activePageId) setSelectedPageId(HOME_PAGE_ID);
+  }, [layoutHook.isLoading, selectedPageId, activePageId]);
+
+  const draft: StoreDraft = {
+    components: layoutHook.components,
+    theme: layoutHook.theme,
+    pages: layoutHook.pages,
+    navigation: layoutHook.navigation,
+  };
+
+  const storeIsEmpty = isEmptyDraft(draft);
+  // The starting point may only act on the owner's loaded draft.
+  const draftReady = !layoutHook.isLoading && !layoutHook.loadError;
+  const editingHeading = useRef<HTMLHeadingElement>(null);
+
+  // Samples are offered only into a loaded store with no products, so they
+  // never duplicate or mix with the owner's own.
+  const canAddSamples = draftReady && !productsHook.isLoading && productsHook.products.length === 0;
+
+  // True while sample products are being created, so a second Apply (or a
+  // double click) cannot create them twice.
+  const addingSamples = useRef(false);
+  // The wallet connected now, read by addSamples between awaits: samples for
+  // one wallet must never land in another's store.
+  const currentKey = useRef(publicKey);
+  currentKey.current = publicKey;
+
+  // Creates the applied template's samples after the draft is saved, so a
+  // failure never blocks the template. The server is asked first: the list on
+  // screen may be stale, and samples must never mix with the owner's products.
+  // Best effort: every sample is tried, nothing is rolled back, and the owner
+  // is told plainly what happened.
+  const addSamples = async (owner: string, samples: readonly SampleProduct[]) => {
+    addingSamples.current = true;
+    try {
+      let existing: unknown;
+      try {
+        const res = await fetch(`/api/store/products?publicKey=${owner}`);
+        existing = res.ok ? ((await res.json()) as { products?: unknown }).products : undefined;
+      } catch {
+        existing = undefined;
+      }
+      if (currentKey.current !== owner) {
+        toast('Sample products were not added because you switched wallets.');
+        return;
+      }
+      if (!Array.isArray(existing)) {
+        toast('Template applied, but sample products could not be added.');
+        return;
+      }
+      if (existing.length > 0) {
+        toast('Template applied. Sample products were not added because your store already has products.');
+        return;
+      }
+      let failed = 0;
+      for (let i = 0; i < samples.length; i++) {
+        if (currentKey.current !== owner) {
+          const added = i - failed;
+          toast(
+            added === 0
+              ? 'Sample products were not added because you switched wallets.'
+              : `Added ${added} of ${samples.length} sample products before you switched wallets. The rest were not added.`,
+          );
+          return;
+        }
+        try {
+          await productsHook.addProduct(samples[i]);
+        } catch {
+          failed += 1;
+        }
+      }
+      if (failed > 0) toast('Template applied, but some sample products could not be added.');
+      else toast(`Added ${samples.length} sample ${samples.length === 1 ? 'product' : 'products'}`);
+    } finally {
+      addingSamples.current = false;
+    }
+  };
+
+  // A template replaces the whole draft in one update, so it is one save.
+  const applyTemplate = (next: StoreDraft, options: ApplyOptions) => {
+    layoutHook.updateDraft({ components: next.components, theme: next.theme, pages: next.pages, navigation: next.navigation });
+    setSelectedPageId(HOME_PAGE_ID);
+    if (options.withSamples && canAddSamples && options.samples.length > 0 && publicKey) {
+      if (addingSamples.current) toast('Sample products are still being added. Try again in a moment.');
+      else void addSamples(publicKey, options.samples);
+    }
+  };
+
+  const handleCanvasChange = (components: StoreComponent[]) => {
+    if (!activePage) {
+      layoutHook.updateDraft({ components });
+    } else {
+      layoutHook.updateDraft({
+        pages: layoutHook.pages.map((p) => (p.id === activePage.id ? { ...p, components } : p)),
+      });
+    }
+  };
+
+  const publishPanel = (
+    <PublishPanel
+      publicKey={publicKey!}
+      flushDraft={layoutHook.flushSaves}
+      canPublish={!layoutHook.isLoading && !layoutHook.loadError}
+      previewSlug={activePage?.slug}
+      hasUnsavedChanges={layoutHook.hasUnsavedChanges}
+    />
+  );
+  // Hidden until the saved layout has loaded: saving a theme or pages before
+  // then would persist the not-yet-loaded (empty) draft.
+  const settingsReady = !layoutHook.isLoading && !layoutHook.loadError;
+  const storeSettings = settingsReady ? (
+    <StoreSettingsDialog
+      editingHeading={editingHeading}
+      canSave={layoutHook.hasUnsavedChanges && !layoutHook.isSaving}
+      onSave={() => { void layoutHook.flushSaves(); }}
+      saveError={layoutHook.saveError}
+      pages={<PageManager draft={draft} activePageId={activePageId} onSelect={setSelectedPageId} onChange={layoutHook.updateDraft} />}
+      navigation={<NavigationEditor navigation={layoutHook.navigation} pages={layoutHook.pages} onChange={(navigation) => layoutHook.updateDraft({ navigation })} />}
+      theme={<ThemeEditor theme={layoutHook.theme} onChange={(theme) => layoutHook.updateDraft({ theme })} />}
+      dashboard={
+        <>
+          <DashboardSummary
+            productCount={productsHook.products.length}
+            contactSubmissionCount={contactCountHook.count}
+            newsletterSubscriberCount={newsletterCountHook.count}
+            isLoading={contactCountHook.isLoading || newsletterCountHook.isLoading || productsHook.isLoading}
+          />
+          {publicKey && <MerchantBilling key={publicKey} ownerWallet={publicKey} />}
+        </>
+      }
+    />
+  ) : null;
+
+  const header = (
+    <SiteHeader
+      wallet={wallet}
+      ready={hydrated}
+      darkMode={darkMode}
+      onToggleDarkMode={() => setDarkMode((d) => !d)}
+      wide={wide && hydrated && isConnected}
+    />
+  );
+
+  if (!hydrated) {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-900 transition-colors duration-300">
+        {header}
+        <main id="main" ref={mainRef} tabIndex={-1} aria-busy="true" className="focus:outline-none" />
+      </div>
+    );
+  }
+
+  if (!isConnected) {
+    return (
+      <div className="min-h-screen bg-white dark:bg-slate-950 transition-colors duration-300">
+        {header}
+        <main id="main" ref={mainRef} tabIndex={-1} className="focus:outline-none">
+          <LandingPage wallet={wallet} />
+        </main>
+        <footer className="border-t border-slate-200 px-4 py-8 text-center text-sm text-slate-600 dark:border-slate-800 dark:text-slate-400">
+          SoroCart: a store builder on the Stellar network.
+        </footer>
+        <Toaster />
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-100 dark:bg-slate-950">
+      {header}
+      <main id="main" ref={mainRef} tabIndex={-1} className="mx-auto max-w-[112rem] px-3 py-3 focus:outline-none sm:px-5">
+        <h1 className="sr-only">SoroCart builder</h1>
+        {layoutHook.loadError ? (
+          <Alert variant="destructive" className="mx-auto max-w-4xl text-center">
+            <p className="mb-4">We couldn&apos;t load your store. Your saved draft hasn&apos;t been changed.</p>
+            <Button type="button" onClick={layoutHook.retryLoad}>Try again</Button>
+          </Alert>
+        ) : (
+          <BuilderWorkspace
+            wide={wide}
+            sidebarCollapsed={sidebarCollapsed}
+            onToggleSidebar={() => setSidebarCollapsed(!sidebarCollapsed)}
+            paletteRef={setPaletteSlot}
+            outlineRef={setOutlineSlot}
+            inspectorRef={setInspectorSlot}
+            inspectorOpen={wide && selection !== null}
+            toolbar={!layoutHook.isLoading && (
+              <section aria-label="Builder controls" className="relative flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                <PageSwitcher pages={layoutHook.pages} activePageId={activePageId} onSelect={setSelectedPageId} />
+                <StoreMenu>
+                  <div role="group" aria-label="Store design" className="flex flex-col gap-1 [&>button]:justify-start">
+                    {storeSettings}
+                    {!storeIsEmpty && (
+                      <StartingPoint ready={draftReady} isEmpty={false} onApply={applyTemplate} canAddSamples={canAddSamples} focusAfterApply={editingHeading} />
+                    )}
+                  </div>
+                  <nav aria-label="Store operations" className="flex flex-col gap-1 border-t border-slate-200 pt-2 [&>a]:justify-start">
+                    <Link href="/products" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
+                      Products{!productsHook.isLoading ? ` (${productsHook.products.length})` : ''}
+                    </Link>
+                    <Link href="/orders" title="Pending orders" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
+                      Orders{!ordersHook.isLoading && ordersHook.pendingCount > 0 ? ` (${ordersHook.pendingCount})` : ''}
+                    </Link>
+                    {unreadIssues > 0 && (
+                      <Link href="/orders?filter=issues" title="Issues with new messages" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
+                        {`Issues (${unreadIssues})`}
+                      </Link>
+                    )}
+                    <Link href="/discounts" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>Discounts</Link>
+                  </nav>
+                </StoreMenu>
+                <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
+                  <SaveControls
+                    autoSave={autoSave}
+                    onAutoSaveChange={setAutoSave}
+                    hasUnsavedChanges={layoutHook.hasUnsavedChanges}
+                    isSaving={layoutHook.isSaving}
+                    onSave={() => { void layoutHook.flushSaves(); }}
+                  />
+                  {publishPanel}
+                </div>
+              </section>
+            )}
+          >
+            <SaveErrorBanner message={layoutHook.saveError} onRetry={() => { void layoutHook.flushSaves(); }} />
+            {storeIsEmpty && <StartingPoint ready={draftReady} isEmpty onApply={applyTemplate} canAddSamples={canAddSamples} focusAfterApply={editingHeading} />}
+            <Canvas
+              key={activePageId}
+              publicKey={publicKey!}
+              components={activeComponents}
+              onChange={handleCanvasChange}
+              theme={layoutHook.theme}
+              pages={layoutHook.pages}
+              isLoading={layoutHook.isLoading}
+              products={productsHook.products}
+              productsLoading={productsHook.isLoading}
+              heading={`Editing: ${activePage?.title ?? 'Home'}`}
+              headingRef={editingHeading}
+              paletteSlot={paletteSlot}
+              outlineSlot={outlineSlot}
+              inspectorSlot={wide ? inspectorSlot : undefined}
+              selectedId={selection}
+              onSelect={setSelectedId}
+            />
+          </BuilderWorkspace>
+        )}
+      </main>
+      <Toaster />
+    </div>
+  );
+}

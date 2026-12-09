@@ -1,0 +1,32 @@
+node_modules/
+.next/
+# Old local build copies, Python caches and pre-pull backups (kept out of Git and out of agent searches)
+.next-before-*/
+__pycache__/
+*.pre-pull.bak
+.env
+.env*.local
+*.tsbuildinfo
+next-env.d.ts
+
+# Generated service-worker output
+public/sw.js
+public/sw.js.map
+public/workbox-*.js
+public/workbox-*.js.map
+public/swe-worker-*.js
+public/swe-worker-*.js.map
+public/fallback-*.js
+
+# Playwright browser tests (never commit screenshots or reports)
+.next-e2e/
+test-results/
+playwright-report/
+playwright/.cache/
+
+# Local compose override (copy of docker-compose.override.example.yml)
+docker-compose.override.yml
+
+# Local database backups contain private data.
+artifacts/backups/
+docker-compose.restore.local.yml

@@ -1,0 +1,57 @@
+import { Prisma } from '@prisma/client';
+import { prisma } from '@/lib/db/prisma';
+import { fetchTransactionPayments } from './horizon';
+import { payableAsset, paymentSettles } from './payment';
+import { paymentsEnabled, usdcIssuer } from './paymentConfig';
+import { recordIncomingPayment } from './paymentClaims';
+export { MAX_EXTRA_PAYMENTS } from './paymentClaims';
+import { MAX_EXTRA_PAYMENTS } from './paymentClaims';
+
+const THROTTLE_MS = 5_000;
+// When each order was last checked on Horizon. In memory, so per server instance: it bounds what one
+// shopper can make this server ask Horizon for, but it is not the shared rate limiter (still outstanding).
+const lastCheck = new Map<string, number>();
+function claimCheck(orderId: string): boolean {
+  const now = Date.now();
+  const last = lastCheck.get(orderId);
+  if (last !== undefined && now - last < THROTTLE_MS) return false;
+  if (lastCheck.size > 1000) lastCheck.forEach((t, id) => { if (now - t >= THROTTLE_MS) lastCheck.delete(id); });
+  lastCheck.set(orderId, now);
+  return true;
+}
+
+// The Freighter shortcut: a shopper reports the hash of the transaction they just sent. The hash is only a
+// lookup key; the transaction is read from Horizon and must pass every rule in `paymentSettles` for this
+// one order. For an unpaid order a match settles it ('settled'). For an order already paid with another
+// transaction, a match is a second payment: it is recorded in `extraTxHashes` ('extra') so the shopper is
+// warned and the store can refund it; the original payment is never changed. Never throws.
+export async function settleOrderWithTransaction(orderId: string, storeId: string, txHash: string): Promise<'settled' | 'extra' | false> {
+  if (!paymentsEnabled()) return false;
+  try {
+    const order = await prisma.order.findFirst({
+      where: { id: orderId, storeId },
+      select: { id: true, paymentStatus: true, paymentMemo: true, total: true, assetCode: true, paidTxHash: true, extraTxHashes: true },
+    });
+    const asset = order ? payableAsset(order.assetCode) : null;
+    if (!order || !order.paymentMemo || !asset) return false;
+    const extra = order.paymentStatus === 'PAID';
+    if (extra && (txHash === order.paidTxHash || (order.extraTxHashes ?? []).length >= MAX_EXTRA_PAYMENTS)) return false;
+    if (!extra && order.paymentStatus !== 'UNPAID') return false;
+    // A transaction counts for at most one order, once; skip the Horizon request when it already has.
+    if (await prisma.order.findFirst({ where: { OR: [{ paidTxHash: txHash }, { extraTxHashes: { has: txHash } }] }, select: { id: true } })) return false;
+
+    const store = await prisma.store.findUnique({ where: { id: storeId }, select: { paymentAddress: true, user: { select: { publicKey: true } } } });
+    if (!store) return false;
+    // A throttled call changes nothing; the panel's polling still settles the order.
+    if (!claimCheck(order.id)) return false;
+    const payments = await fetchTransactionPayments(txHash);
+    if (!payments) return false;
+    const ctx = { destination: store.paymentAddress ?? store.user.publicKey, usdcIssuer: usdcIssuer() };
+    const total = new Prisma.Decimal(order.total);
+    const match = payments.find((p) => p.transactionHash === txHash && paymentSettles(p, { paymentMemo: order.paymentMemo as string, total, asset }, ctx));
+    if (!match) return false;
+    return await recordIncomingPayment({ orderId: order.id, storeId, hash: txHash, amount: match.amount, at: new Date(match.createdAt), allowExtra: true });
+  } catch {
+    return false;
+  }
+}
