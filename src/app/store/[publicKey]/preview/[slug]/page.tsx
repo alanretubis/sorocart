@@ -1,11 +1,13 @@
 import { PreviewStorefront } from '@/components/storefront/PreviewStorefront';
 
-export default function StorePreviewPageBySlug({
+export default async function StorePreviewPageBySlug({
   params,
   searchParams,
 }: {
-  params: { publicKey: string; slug: string };
-  searchParams: { q?: string | string[]; sort?: string | string[] };
+  params: Promise<{ publicKey: string; slug: string }>;
+  searchParams: Promise<{ q?: string | string[]; sort?: string | string[] }>;
 }) {
-  return <PreviewStorefront publicKey={params.publicKey} slug={params.slug} search={searchParams} />;
+  const { publicKey, slug } = await params;
+  const search = await searchParams;
+  return <PreviewStorefront publicKey={publicKey} slug={slug} search={search} />;
 }

@@ -186,7 +186,7 @@ test('private drafts are not served offline from service-worker caches after log
     const page = await context.newPage();
     await page.goto(`/store/${owner.publicKey}/preview`);
     await expect(page.getByRole('heading', { name: 'Private cached title' })).toBeVisible();
-    // next-pwa only auto-registers for the pages router, so register the generated worker explicitly.
+    // App Router registration is opt-in. Register the production service worker for this check.
     await page.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; });
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Private cached title' })).toBeVisible();
@@ -208,6 +208,30 @@ test('private drafts are not served offline from service-worker caches after log
     });
     expect(cached).toEqual([]);
   } finally { await context.setOffline(false); await context.close(); }
+});
+
+test('the service worker precaches the app shell without bulk store media', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, serviceWorkers: 'allow' });
+  try {
+    const page = await context.newPage();
+    await page.goto('/');
+    await page.evaluate(async () => {
+      const legacy = await caches.open('apis');
+      await legacy.put('/api/store//layout/', new Response('obsolete private response'));
+      await legacy.put('/cached-public-probe', new Response('public response'));
+      await navigator.serviceWorker.register('/sw.js');
+      await navigator.serviceWorker.ready;
+    });
+    const cachedPaths = () => page.evaluate(async () => {
+      const entries = await Promise.all((await caches.keys()).map(async (name) => (await (await caches.open(name)).keys())));
+      return entries.flat().map((request) => new URL(request.url).pathname);
+    });
+    await expect.poll(async () => (await cachedPaths()).filter((path) => path.startsWith('/media/') || path.startsWith('/api/'))).toEqual([]);
+    const paths = await cachedPaths();
+    expect(paths).toContain('/manifest.json');
+    expect(paths).toContain('/cached-public-probe');
+    expect(paths.some((path) => path.startsWith('/_next/static/'))).toBe(true);
+  } finally { await context.close(); }
 });
 
 // Alias spellings of private GET endpoints. The service worker matcher must treat each like its canonical path.

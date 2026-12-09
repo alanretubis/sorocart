@@ -67,7 +67,7 @@ export default defineConfig({
       stdout: 'ignore',
     },
     {
-      command: `npx next build && npx next start -p ${PORT}`,
+      command: `npm run build && node_modules/.bin/next start -p ${PORT}`,
       env: {
         NEXT_DIST_DIR: '.next-e2e', DATABASE_URL: TEST_DATABASE_URL, NEXTAUTH_URL: `http://localhost:${PORT}`,
         GAIAN_QR_PREVIEW: process.env.E2E_GAIAN_QR_PREVIEW === '1' ? '1' : '0',
@@ -82,7 +82,7 @@ export default defineConfig({
       url: `http://localhost:${PORT}`,
       // Opt-in: a server already on this port may have been built against another database.
       reuseExistingServer: process.env.E2E_REUSE_SERVER === '1' && !process.env.CI,
-      timeout: 300_000,
+      timeout: 600_000,
     },
   ],
 });

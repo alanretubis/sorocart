@@ -12,7 +12,7 @@ interface Props {
   navigation: React.ReactNode;
   theme: React.ReactNode;
   dashboard: React.ReactNode;
-  editingHeading: React.RefObject<HTMLElement>;
+  editingHeading: React.RefObject<HTMLElement | null>;
   canSave: boolean;
   onSave: () => void;
   saveError: string | null;

@@ -241,7 +241,7 @@ export type SelectReason = 'edit' | 'add' | 'clear';
 
 interface CanvasProps {
   heading?: string;
-  headingRef?: React.RefObject<HTMLHeadingElement>;
+  headingRef?: React.RefObject<HTMLHeadingElement | null>;
   publicKey: string;
   components: StoreComponent[];
   onChange: (components: StoreComponent[]) => void;

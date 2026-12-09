@@ -14,7 +14,7 @@ jest.mock('@/lib/issues/store', () => ({
 const ORIGIN = 'http://localhost';
 const token = 'a'.repeat(64);
 const thread = { issue: null };
-const ctx = (n: string) => ({ params: { number: n } });
+const ctx = (n: string) => ({ params: Promise.resolve({ number: n }) });
 const get = (n: string, query = '', cookie = `sorocart-session=${token}`) => readIssue(new Request(`${ORIGIN}/api/store/orders/${n}/issue${query}`, { headers: { Cookie: cookie } }), ctx(n));
 const post = (fn: typeof message, n: string, body: unknown, over: { origin?: string; cookie?: string } = {}) => fn(
   new Request(`${ORIGIN}/api/store/orders/${n}/issue`, { method: 'POST', headers: { Origin: over.origin ?? ORIGIN, Cookie: over.cookie ?? `sorocart-session=${token}` }, body: JSON.stringify(body) }), ctx(n),

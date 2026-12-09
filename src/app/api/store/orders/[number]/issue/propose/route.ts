@@ -6,9 +6,10 @@ import { ownerOrderNumber } from '@/lib/issues/routeHelpers';
 
 export const dynamic = 'force-dynamic';
 
-export const POST = apiRoute(async (request: Request, { params }: { params: { number: string } }) => {
+export const POST = apiRoute(async (request: Request, { params }: { params: Promise<{ number: string }> }) => {
+  const { number: orderNumberParam } = await params;
   const publicKey = await requireStoreOwner(request);
-  const number = ownerOrderNumber(params.number);
+  const number = ownerOrderNumber(orderNumberParam);
   const input = await readJson(request, 4096);
   return NextResponse.json(await proposeResolution({ publicKey, number }, { outcome: input.outcome, body: input.body }, new Date()));
 });

@@ -3,6 +3,7 @@ import { ShopperPage } from '@/components/storefront/ShopperPage';
 
 import { gaianPreviewEnabled } from '@/lib/gaian/preview';
 
-export default function CheckoutPage({ params }: { params: { publicKey: string } }) {
-  return <ShopperPage publicKey={params.publicKey}><CheckoutForm publicKey={params.publicKey} gaianQrPreview={gaianPreviewEnabled()} /></ShopperPage>;
+export default async function CheckoutPage({ params }: { params: Promise<{ publicKey: string }> }) {
+  const { publicKey } = await params;
+  return <ShopperPage publicKey={publicKey}><CheckoutForm publicKey={publicKey} gaianQrPreview={gaianPreviewEnabled()} /></ShopperPage>;
 }

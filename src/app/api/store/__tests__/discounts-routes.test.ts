@@ -14,7 +14,7 @@ const view = { id: 'd1', code: 'SUMMER10', active: true };
 const req = (method: string, body?: unknown, over: { origin?: string; cookie?: string } = {}) => new Request(`${ORIGIN}/api/store/discounts`, {
   method, headers: { Origin: over.origin ?? ORIGIN, Cookie: over.cookie ?? `sorocart-session=${token}` }, body: body === undefined ? undefined : JSON.stringify(body),
 });
-const patch = (body: unknown, over: { origin?: string; cookie?: string } = {}) => PATCH(req('PATCH', body, over), { params: { id: 'd1' } });
+const patch = (body: unknown, over: { origin?: string; cookie?: string } = {}) => PATCH(req('PATCH', body, over), { params: Promise.resolve({ id: 'd1' }) });
 
 beforeEach(() => {
   jest.resetAllMocks();

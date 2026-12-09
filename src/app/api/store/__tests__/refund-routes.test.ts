@@ -6,7 +6,7 @@ import { GET, POST } from '../orders/[number]/refunds/route';
 import { POST as PREPARE } from '../orders/[number]/refunds/prepare/route';
 jest.mock('@/lib/auth/session', () => ({ requireStoreOwner: jest.fn() }));
 jest.mock('@/lib/refunds/store', () => ({ prepareOwnerRefund: jest.fn(), readOwnerRefunds: jest.fn(), recordOwnerRefund: jest.fn() }));
-const ctx = { params: { number: '1' } };
+const ctx = { params: Promise.resolve({ number: '1' }) };
 const input = { originalPaymentTxHash: 'ab'.repeat(32), amount: '5', txHash: 'cd'.repeat(32) };
 const request = (body: unknown = input) => new Request('http://localhost:3000/api/store/orders/1/refunds', { method: 'POST', headers: { origin: 'http://localhost:3000', 'content-type': 'application/json' }, body: JSON.stringify(body) });
 beforeEach(() => {
@@ -39,5 +39,5 @@ test('requires ownership on prepare and record; refuses malformed and oversized 
   expect(prepareOwnerRefund).not.toHaveBeenCalled(); expect(recordOwnerRefund).not.toHaveBeenCalled();
   (requireStoreOwner as jest.Mock).mockResolvedValue('owner');
   expect((await POST(request({ padding: 'a'.repeat(5000) }), ctx)).status).toBe(413);
-  expect((await POST(request(), { params: { number: '-1' } })).status).toBe(404);
+  expect((await POST(request(), { params: Promise.resolve({ number: '-1' }) })).status).toBe(404);
 });

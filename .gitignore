@@ -9,11 +9,13 @@ __pycache__/
 *.tsbuildinfo
 next-env.d.ts
 
-# next-pwa generated service worker output
+# Generated service-worker output
 public/sw.js
 public/sw.js.map
 public/workbox-*.js
 public/workbox-*.js.map
+public/swe-worker-*.js
+public/swe-worker-*.js.map
 public/fallback-*.js
 
 # Playwright browser tests (never commit screenshots or reports)

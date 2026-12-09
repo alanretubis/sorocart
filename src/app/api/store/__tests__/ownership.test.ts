@@ -34,8 +34,8 @@ test('all owner-only surfaces reject an anonymous request without writing data',
     () => save(request('layout', 'POST', { publicKey: 'OWNER', layout: [], theme: {} }, false)),
     () => publish(request('published', 'POST', { publicKey: 'OWNER' }, false)),
     () => add(request('products', 'POST', { publicKey: 'OWNER', name: 'X', priceAmount: 1 }, false)),
-    () => PATCH(request('products/id', 'PATCH', { name: 'X' }, false), { params: { id: 'id' } }),
-    () => DELETE(request('products/id', 'DELETE', undefined, false), { params: { id: 'id' } }),
+    () => PATCH(request('products/id', 'PATCH', { name: 'X' }, false), { params: Promise.resolve({ id: 'id' }) }),
+    () => DELETE(request('products/id', 'DELETE', undefined, false), { params: Promise.resolve({ id: 'id' }) }),
     () => contacts(request('contact?publicKey=OWNER', 'GET', undefined, false)),
     () => subscriptions(request('newsletter?publicKey=OWNER', 'GET', undefined, false)),
   ];
@@ -59,8 +59,8 @@ test('missing or foreign product ids use ownership-constrained mutation and the 
   (prisma.product.updateMany as jest.Mock).mockResolvedValue({ count: 0 });
   (prisma.product.deleteMany as jest.Mock).mockResolvedValue({ count: 0 });
   for (const id of ['missing', 'foreign']) {
-    expect((await PATCH(request(`products/${id}`, 'PATCH', { name: 'Changed' }), { params: { id } })).status).toBe(404);
-    expect((await DELETE(request(`products/${id}`, 'DELETE'), { params: { id } })).status).toBe(404);
+    expect((await PATCH(request(`products/${id}`, 'PATCH', { name: 'Changed' }), { params: Promise.resolve({ id }) })).status).toBe(404);
+    expect((await DELETE(request(`products/${id}`, 'DELETE'), { params: Promise.resolve({ id }) })).status).toBe(404);
   }
   expect(prisma.product.updateMany).toHaveBeenCalledWith({ where: { id: 'foreign', store: { user: { publicKey: 'OWNER' } } }, data: { name: 'Changed' } });
   expect(prisma.product.findFirst).not.toHaveBeenCalled();
@@ -101,9 +101,9 @@ test('valid owner product changes succeed and preserve the ownership predicate',
   const product = { id: 'owned', name: 'Updated', description: null, priceAmount: 2, priceAssetCode: 'XLM', imageUrl: null, inventory: 5, lowStockThreshold: 2, category: null, featured: false, compareAtPrice: null, createdAt: new Date('2026-01-01T00:00:00Z') };
   (prisma.product.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
   (prisma.product.findFirst as jest.Mock).mockResolvedValue(product);
-  const response = await PATCH(request('products/owned', 'PATCH', { name: 'Updated' }), { params: { id: 'owned' } });
+  const response = await PATCH(request('products/owned', 'PATCH', { name: 'Updated' }), { params: Promise.resolve({ id: 'owned' }) });
   expect(response.status).toBe(200); expect(await response.json()).toEqual({ product: { ...product, createdAt: '2026-01-01T00:00:00.000Z' } });
   (prisma.product.deleteMany as jest.Mock).mockResolvedValue({ count: 1 });
-  expect((await DELETE(request('products/owned', 'DELETE'), { params: { id: 'owned' } })).status).toBe(200);
+  expect((await DELETE(request('products/owned', 'DELETE'), { params: Promise.resolve({ id: 'owned' }) })).status).toBe(200);
   expect(prisma.product.deleteMany).toHaveBeenLastCalledWith({ where: { id: 'owned', store: { user: { publicKey: 'OWNER' } } } });
 });

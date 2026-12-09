@@ -13,7 +13,7 @@ const ORIGIN = 'http://localhost:3000';
 process.env.NEXTAUTH_URL = ORIGIN;
 const contact = { name: 'Ann Shopper', email: 'ann@example.com', phone: '+63 917 123 4567', address: '12 Mango St, Cebu City' };
 const post = (body: unknown, cookie = '', origin = ORIGIN) => new Request(`${ORIGIN}/api/shopper/checkout`, { method: 'POST', headers: { Origin: origin, Cookie: cookie }, body: JSON.stringify(body) });
-const read = (n: string, store: string, cookie = '') => getOrder(new Request(`${ORIGIN}/api/shopper/orders/${n}?store=${store}`, { headers: { Cookie: cookie } }), { params: { number: n } });
+const read = (n: string, store: string, cookie = '') => getOrder(new Request(`${ORIGIN}/api/shopper/orders/${n}?store=${store}`, { headers: { Cookie: cookie } }), { params: Promise.resolve({ number: n }) });
 const signIn = (accountId: string, storeId: string, token: string) => {
   db.accounts.push({ id: accountId, storeId, email: `${accountId}@b.co`, name: accountId });
   db.sessions.set(tokenHash(token), { tokenHash: tokenHash(token), accountId, expiresAt: new Date(Date.now() + 1e6) });

@@ -14,7 +14,7 @@ const view = { number: 1, status: 'FULFILLED' };
 const get = (cookie = `sorocart-session=${token}`) => GET(new Request(`${ORIGIN}/api/store/orders`, { headers: { Cookie: cookie } }));
 const patch = (n: string, body: unknown, over: { origin?: string; cookie?: string } = {}) => PATCH(
   new Request(`${ORIGIN}/api/store/orders/${n}`, { method: 'PATCH', headers: { Origin: over.origin ?? ORIGIN, Cookie: over.cookie ?? `sorocart-session=${token}` }, body: JSON.stringify(body) }),
-  { params: { number: n } },
+  { params: Promise.resolve({ number: n }) },
 );
 
 beforeEach(() => {

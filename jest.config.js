@@ -18,7 +18,10 @@ const customConfig = {
 module.exports = async () => {
   const config = await createJestConfig(customConfig)();
   config.transformIgnorePatterns = config.transformIgnorePatterns.map((pattern) =>
-    pattern === '/node_modules/' ? '/node_modules/(?!(?:@stellar/stellar-sdk|@noble|uint8array-extras|@exodus/bytes)/)' : pattern,
+    pattern.replace(
+      /^\/node_modules\//,
+      '/node_modules/(?!(?:@stellar/stellar-sdk|@noble|uint8array-extras|@exodus/bytes)/)',
+    ),
   );
   return config;
 };

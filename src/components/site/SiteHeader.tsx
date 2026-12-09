@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import { SunIcon, MoonIcon } from '@heroicons/react/24/outline';
 
 import { WalletButton, type WalletState } from '@/components/site/WalletButton';
@@ -37,7 +38,7 @@ export function SiteHeader({ wallet, darkMode, onToggleDarkMode, wide = false, r
           className={`mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3${wide ? ' xl:max-w-none xl:px-6' : ''}`}
         >
           <div className="flex min-w-0 items-center gap-6">
-            <a
+            <Link
               href="/"
               className="flex items-center gap-2 rounded-md text-lg font-bold tracking-tight text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-white"
             >
@@ -55,7 +56,7 @@ export function SiteHeader({ wallet, darkMode, onToggleDarkMode, wide = false, r
                 <circle cx="15.2" cy="17.2" r="1.1" fill="white" />
               </svg>
               <span className="truncate">SoroCart</span>
-            </a>
+            </Link>
             {sectionLinks && (
               <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
                 {sectionLinks}

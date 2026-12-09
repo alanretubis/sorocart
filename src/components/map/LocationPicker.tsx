@@ -53,7 +53,7 @@ export function LocationPicker({ value, onChange, autoFocus = false }: { value: 
       map.current = null;
       marker.current = null;
     };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- the map is created once; `latest` carries the current props
+  }, []); // The map is created once. `latest` carries the current props.
 
   // Keep the pin on the map in step with the value.
   useEffect(() => {
@@ -65,7 +65,7 @@ export function LocationPicker({ value, onChange, autoFocus = false }: { value: 
     const mk = L.marker(value, { draggable: true, icon: pinIcon(L), keyboard: false, title: 'Delivery pin' }).addTo(m);
     mk.on('dragend', () => place(mk.getLatLng()));
     marker.current = mk;
-  }, [ready, value]); // eslint-disable-line react-hooks/exhaustive-deps -- `place` reads the latest props through a ref
+  }, [ready, value]); // `place` reads the latest props through a ref.
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (ARROWS.has(e.key)) arrowPan.current = true;

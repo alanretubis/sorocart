@@ -20,7 +20,7 @@ To ensure a lightweight mobile experience, the PWA will follow a "Hybrid-Offline
 
 ### 1. Installation
 - **Manifest:** `manifest.json` configured for "standalone" display mode.
-- **Service Worker:** Implemented via `next-pwa` to cache the application shell (HTML, CSS, JS).
+- **Service Worker:** Built with Serwist and webpack. The app shell precaches compiled assets and the manifest. Private routes and map tiles use network-only requests.
 
 ### 2. Offline Data Scope
 Only essential, read-only data will be stored offline to keep the app performant:

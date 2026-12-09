@@ -1,5 +1,6 @@
 import { PreviewStorefront } from '@/components/storefront/PreviewStorefront';
 
-export default function StorePreviewPage({ params }: { params: { publicKey: string } }) {
-  return <PreviewStorefront publicKey={params.publicKey} />;
+export default async function StorePreviewPage({ params }: { params: Promise<{ publicKey: string }> }) {
+  const { publicKey } = await params;
+  return <PreviewStorefront publicKey={publicKey} />;
 }

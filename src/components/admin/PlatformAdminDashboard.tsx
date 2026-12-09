@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import { WalletButton } from '@/components/site/WalletButton';
 import { InvoiceSummary } from '@/components/billing/InvoiceSummary';
 import { CommissionEntries } from '@/components/billing/CommissionEntries';
@@ -159,7 +160,7 @@ export function PlatformAdminDashboard() {
       <SkipLink target="admin-main" />
       <header className="border-b">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
-          <a href="/" className="rounded-sm text-lg font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">SoroCart</a>
+          <Link href="/" className="rounded-sm text-lg font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">SoroCart</Link>
           <WalletButton wallet={{
             isConnected: Boolean(publicKey), publicKey, isLoading: !storageReady || !wallet.sessionReady || wallet.isLoading,
             error: wallet.error, needsVerification: wallet.needsVerification,
