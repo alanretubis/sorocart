@@ -13,7 +13,7 @@ Planned work includes Soroban escrow and loyalty, store subdomains, and custom d
 ## 🛠 Tech Stack
 - **Frontend:** Next.js, TypeScript, Zustand, `dnd-kit`, Tailwind CSS, Shadcn UI.
 - **Blockchain:** Stellar SDK and Horizon, with Varial (formerly Freighter), Hana, and xBull wallet choices.
-- **Backend:** PostgreSQL, Prisma ORM, NextAuth.js.
+- **Backend:** PostgreSQL, Prisma ORM, and server-managed sessions for wallets and shoppers.
 - **Infrastructure:** Docker & Docker Compose, Vercel, AWS S3/Cloudinary.
 
 ## 🚀 Getting Started (Local Development)
@@ -30,7 +30,7 @@ Planned work includes Soroban escrow and loyalty, store subdomains, and custom d
    ```
 
 2. **Environment setup**
-   Copy the Testnet defaults and set `NEXTAUTH_SECRET` in `.env` to a new random value (for example, from `openssl rand -hex 32`). To exercise shopper checkout, configure [Google or email sign-in](docs/shopper-authentication.md).
+   Copy the Testnet defaults. Set `NEXTAUTH_URL` to the exact URL you will use in the browser. The default is `http://localhost:3000`. To exercise shopper checkout, configure [Google or email sign-in](docs/shopper-authentication.md).
    ```bash
    cp .env.example .env
    ```

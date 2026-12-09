@@ -84,8 +84,9 @@ test('an XLM order shows the payment panel with the amount, address, memo, QR co
   } finally { await placed.close(); }
 });
 
-test('a USDC order includes the configured issuer in the link', async ({ owner, browser, baseURL }, testInfo) => {
+test('a USDC order includes the configured issuer in the link', async ({ owner, browser, baseURL, request }, testInfo) => {
   const { api, publicKey } = owner;
+  await fakeHorizon.setAccount(request, publicKey, { exists: true, usdcIssuer: TEST_USDC_ISSUER });
   const [hat] = await publishShop(api, [USDC_HAT]);
   const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, hat.id, 1);
   try {
@@ -96,6 +97,57 @@ test('a USDC order includes the configured issuer in the link', async ({ owner, 
     await placed.page.goto(`/store/${publicKey}/order/${placed.number}`);
     await expect(card(placed.page).getByText('4.00 USDC')).toBeVisible();
     await expect(card(placed.page).getByText(`Issuer ${TEST_USDC_ISSUER}`)).toBeVisible();
+  } finally { await placed.close(); }
+});
+
+test('the Stellar QR is offered after the store receiving wallet is activated', async ({ owner, browser, baseURL, request }, testInfo) => {
+  test.setTimeout(90_000);
+  const { api, publicKey } = owner;
+  await fakeHorizon.setAccount(request, publicKey, { exists: false });
+  const [mug] = await publishShop(api, [XLM_MUG]);
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1);
+  try {
+    await placed.page.goto(`/store/${publicKey}/order/${placed.number}`);
+    await expect(placed.page.getByText(/receiving wallet needs to be activated/)).toBeVisible();
+    const qr = placed.page.getByAltText(`QR code to pay order #${placed.number}`);
+    await expect(qr).toHaveCount(0);
+    await expect(placed.page.getByRole('button', { name: 'Pay with Varial' })).toHaveCount(0);
+
+    await fakeHorizon.setAccount(request, publicKey, { exists: true });
+    await placed.page.getByRole('button', { name: 'Check receiving wallet' }).click();
+    await expect(qr).toBeVisible();
+    await expect(placed.page.getByRole('button', { name: 'Pay with Varial' })).toBeEnabled();
+    await expect(placed.page.getByRole('button', { name: 'Copy Stellar payment link' })).toBeVisible();
+  } finally { await placed.close(); }
+});
+
+test('a USDC order can be paid after the store adds the configured issuer trustline', async ({ owner, browser, baseURL, request }, testInfo) => {
+  const { api, publicKey } = owner;
+  await fakeHorizon.setAccount(request, publicKey, { exists: true, usdcIssuer: OTHER_ISSUER });
+  const [hat] = await publishShop(api, [USDC_HAT]);
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, hat.id, 1);
+  try {
+    await placed.page.goto(`/store/${publicKey}/order/${placed.number}`);
+    const panel = card(placed.page);
+    const blockedPanel = placed.page.getByRole('region', { name: 'Payment', exact: true });
+    const qr = panel.getByAltText(`QR code to pay order #${placed.number}`);
+    const copyLink = panel.getByRole('button', { name: 'Copy Stellar payment link' });
+    await expect(blockedPanel.getByRole('status')).toContainText('needs a trustline for this Testnet USDC');
+    await expect(placed.page.getByAltText(`QR code to pay order #${placed.number}`)).toHaveCount(0);
+    await expect(placed.page.getByRole('button', { name: 'Copy Stellar payment link' })).toHaveCount(0);
+    await expect(placed.page.getByRole('button', { name: 'Pay with Varial' })).toHaveCount(0);
+
+    await fakeHorizon.setAccount(request, publicKey, { exists: true, usdcIssuer: TEST_USDC_ISSUER });
+    await blockedPanel.getByRole('button', { name: 'Check receiving wallet' }).click();
+    await expect(qr).toBeVisible();
+    await expect(copyLink).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Pay with Varial' })).toBeEnabled();
+
+    const { uri, memo } = await payment(placed, publicKey);
+    const query = new URL(uri.replace('web+stellar:', 'https://example.test/')).searchParams;
+    expect(Object.fromEntries(query)).toMatchObject({
+      destination: publicKey, amount: '4.00', memo, asset_code: 'USDC', asset_issuer: TEST_USDC_ISSUER,
+    });
   } finally { await placed.close(); }
 });
 
@@ -122,6 +174,7 @@ test('a matching XLM payment marks the order Paid for the shopper (no reload) an
 test('a matching USDC payment marks the order Paid, and a wrong issuer or a look-alike asset does not', async ({ owner, browser, baseURL, request }, testInfo) => {
   test.setTimeout(90_000);
   const { api, publicKey } = owner;
+  await fakeHorizon.setAccount(request, publicKey, { exists: true, usdcIssuer: TEST_USDC_ISSUER });
   const [hat] = await publishShop(api, [USDC_HAT]);
   const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, hat.id, 1);
   try {

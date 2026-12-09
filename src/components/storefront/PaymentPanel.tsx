@@ -68,7 +68,9 @@ export function PaymentPanel({ publicKey, number, orderStatus, onPayment, onDeni
   denied.current = onDenied;
   useEffect(() => { if (payment) report.current?.(payment); }, [payment]);
 
+  const paymentRequests = useRef(0);
   const load = useCallback(async () => {
+    paymentRequests.current += 1;
     try {
       const res = await fetch(`/api/shopper/orders/${encodeURIComponent(number)}/payment?store=${encodeURIComponent(publicKey)}`);
       const data = await res.json();
@@ -84,6 +86,8 @@ export function PaymentPanel({ publicKey, number, orderStatus, onPayment, onDeni
       // A later poll that fails keeps what is already on screen.
       if (!loaded.current) setFailed(true);
       else { setStale(true); setMisses((n) => n + 1); }
+    } finally {
+      paymentRequests.current -= 1;
     }
   }, [publicKey, number]);
 
@@ -136,7 +140,7 @@ export function PaymentPanel({ publicKey, number, orderStatus, onPayment, onDeni
     const started = Date.now();
     const timer = setInterval(() => {
       if (Date.now() - started >= POLL_FOR_MS) { clearInterval(timer); setGaveUp(true); return; }
-      void load();
+      if (paymentRequests.current === 0) void load();
     }, POLL_MS);
     return () => clearInterval(timer);
   }, [waiting, load, pollRun]);
@@ -146,7 +150,7 @@ export function PaymentPanel({ publicKey, number, orderStatus, onPayment, onDeni
   useEffect(() => {
     if (!uri) { setQr(null); return; }
     let cancelled = false;
-    void import('qrcode').then((m) => m.default.toDataURL(uri, { margin: 1, width: 220 })).then((url) => { if (!cancelled) setQr(url); }).catch(() => undefined);
+    void import('qrcode').then((m) => m.default.toDataURL(uri, { margin: 4, width: 384 })).then((url) => { if (!cancelled) setQr(url); }).catch(() => undefined);
     return () => { cancelled = true; };
   }, [uri]);
 
@@ -212,7 +216,17 @@ export function PaymentPanel({ publicKey, number, orderStatus, onPayment, onDeni
     return (
       <section className={card} style={accent} aria-labelledby="pay-heading">
         {heading}
-        <p className="mt-2">The store will contact you to arrange payment.</p>
+        {payment.receivingIssue ? (
+          <>
+            <p role="status" className="mt-2 text-sm">
+              {payment.receivingIssue === 'inactive'
+                ? 'The store’s receiving wallet needs to be activated on Stellar Testnet.'
+                : 'The store’s receiving wallet needs a trustline for this Testnet USDC.'}
+              {' '}Contact the store, then check again.
+            </p>
+            <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => { void load(); }}>Check receiving wallet</Button>
+          </>
+        ) : <p className="mt-2">The store will contact you to arrange payment.</p>}
       </section>
     );
   }
@@ -239,16 +253,18 @@ export function PaymentPanel({ publicKey, number, orderStatus, onPayment, onDeni
             </a>
             <Button type="button" size="sm" variant="outline" onClick={() => window.location.reload()}>I&apos;ve installed it</Button>
           </div>
-          <p className="mt-2 text-slate-600">Or scan the QR code with any other Stellar wallet.</p>
+          <p className="mt-2 text-slate-600">You can also scan the QR with a Stellar Testnet wallet that supports SEP-7 payment links.</p>
         </div>
       )}
       {!sent && (
         <>
           <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-start">
             {/* eslint-disable-next-line @next/next/no-img-element -- a generated data: URL, which next/image cannot optimise */}
-            {qr && <img src={qr} alt={`QR code to pay order #${number}`} width={220} height={220} className="h-36 w-36 shrink-0 rounded-md border border-slate-200 sm:h-[160px] sm:w-[160px]" />}
+            {qr && <img src={qr} alt={`QR code to pay order #${number}`} width={224} height={224} className="aspect-square h-auto w-full max-w-56 shrink-0 rounded-md border border-slate-200 bg-white sm:w-44 lg:w-56" />}
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium">Or scan with any Stellar wallet</p>
+              <p className="text-sm font-medium">Scan with a compatible Stellar wallet</p>
+              <p className="mt-1 text-xs text-muted-foreground">Use a wallet that supports SEP-7 payment links on Stellar Testnet.</p>
+              {uri && <div className="mt-2"><CopyButton label="Copy Stellar payment link" text={uri} /></div>}
               <dl className="mt-2 grid gap-x-3 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
                 {payment.usdcIssuer && (<><dt className="font-medium">Asset issuer</dt><dd className="break-all font-mono text-xs">{`Issuer ${payment.usdcIssuer}`}</dd></>)}
                 <dt className="font-medium">Send to</dt>

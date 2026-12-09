@@ -114,6 +114,10 @@ describe('fetchAccountStatus', () => {
     fetchMock.mockResolvedValueOnce(account([]));
     expect(await fetchAccountStatus(ADDR)).toEqual({ exists: true, usdcTrustline: null });
   });
+  test('an account response without balances leaves trustline readiness unknown', async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({}) });
+    expect(await fetchAccountStatus(ADDR)).toEqual({ exists: true, usdcTrustline: null });
+  });
   test('404 means the account does not exist; any other failure is null', async () => {
     fetchMock.mockResolvedValueOnce({ ok: false, status: 404, json: async () => ({}) } as Response);
     expect(await fetchAccountStatus(ADDR)).toEqual({ exists: false, usdcTrustline: null });

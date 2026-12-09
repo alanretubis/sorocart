@@ -21,9 +21,8 @@ The generator needs Node 22.18 or newer (built-in TypeScript type stripping),
 so it runs with no extra build tool. `.gitattributes` keeps these files at LF
 line endings on every platform, so the drift test compares like with like.
 
-The service worker does not precache these pictures (`publicExcludes` in
-`next.config.js`); they are cached at runtime after first view, in the
-service worker's image cache.
+The production service worker caches these pictures on first view in a bounded
+runtime cache. The precache covers the app manifest, icons, and compiled assets.
 
 A Jest test (`src/lib/__tests__/starterMedia.test.ts`) fails if the files here
 differ from what the generator produces, if a file is larger than 15 000 bytes,

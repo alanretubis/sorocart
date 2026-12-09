@@ -15,12 +15,20 @@ async function submit(signer: Keypair, operation: Parameters<TransactionBuilder[
   await horizon.submitTransaction(transaction);
 }
 
-export async function fundUsdcWallet(wallet: Keypair) {
+export async function fundTestnetWallet(wallet: Keypair) {
   const response = await fetch(`https://friendbot.stellar.org/?addr=${wallet.publicKey()}`, {
     signal: AbortSignal.timeout(30_000),
   });
   if (!response.ok) throw new Error(`Testnet Friendbot funding failed (HTTP ${response.status}).`);
+}
+
+export async function addUsdcTrustline(wallet: Keypair) {
   await submit(wallet, Operation.changeTrust({ asset: usdc }));
+}
+
+export async function fundUsdcWallet(wallet: Keypair) {
+  await fundTestnetWallet(wallet);
+  await addUsdcTrustline(wallet);
 }
 
 export async function buyTestnetUsdc(wallet: Keypair) {

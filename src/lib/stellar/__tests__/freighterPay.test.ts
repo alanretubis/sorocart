@@ -132,7 +132,8 @@ test('a USDC order and no USDC trustline is caught before signing', async () => 
 test.each([
   ['op_underfunded', 'underfunded', "Your Varial account doesn't have enough XLM for this payment and the network fee."],
   ['op_no_destination', 'no-destination', "The store's receiving account isn't active yet. Please contact the store."],
-  ['op_no_trust', 'no-trustline', undefined],
+  ['op_src_no_trust', 'no-trustline', undefined],
+  ['op_no_trust', 'destination-no-trustline', "The store's receiving account can't accept this Testnet USDC yet."],
   ['op_line_full', 'failed', "The payment didn't go through. Nothing was sent. Try again, or scan the QR code."],
 ])('the network refusing with %s', async (code, kind, message) => {
   submitTransaction.mockRejectedValue(httpError(400, [code]));
