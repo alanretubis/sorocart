@@ -1,5 +1,151 @@
 # Deployment Workflow: SoroCart
 
+## Internal Testnet deployment for storefront settings
+
+The Store Identity, shared footer, Hero slides, and catalog controls are ready for internal acceptance testing. The candidate was verified from the local `feature/store-identity-settings` worktree. TypeScript, lint, and 314 targeted Jest tests passed. The storefront, header, display-block, and PWA browser run passed 67 of 68 checks. After closing the builder's Store menu explicitly in the test, all four storefront checks passed on desktop and mobile. The production-mode local preview served the app, manifest, and service worker, and Prisma reported no schema difference against the local database.
+
+### Choose the release revision
+
+1. Record the candidate commit SHA and confirm it includes the Next.js and Serwist PWA changes the storefront work is based on. The locally tested changes need to be committed before there is a reproducible deployment revision. Run the full UI check using the Playwright container and keep the pre-commit hook enabled. [Testing commands](testing.md#owners-local-docker-stack-sorocart-local)
+2. For shared Testnet staging, the deploy source is `develop` after the required CI checks and peer approval. An authorized private acceptance preview can use the recorded feature commit and its dependencies while review is pending. Record the prior staging image reference and confirm the preview is restricted to the test group. [Branch and deployment rules](git-strategy.md)
+3. Use a dedicated PostgreSQL database, a dedicated HTTPS hostname, and test wallets and store data. Keep the Phase 6 public deployment gate in effect. [Wallet ownership rollout](wallet-authentication.md)
+
+### Choose a hosting option
+
+| Option | App and database | Test deployment considerations |
+|---|---|---|
+| [A. Docker host](#option-a-docker-host) | Production container and a dedicated PostgreSQL database | Uses a host you control, with tester access enforced at the HTTPS proxy. |
+| [B. Railway](#option-b-railway) | Docker service and Railway PostgreSQL | $5 monthly Free credit shared by services and Railway Buckets. 0.5 GB RAM per service and a 0.5 GB database volume on Free. Idle services can sleep. [Railway credit announcement](https://railway.com/changelog/2026-12-04-free-plan-5-dollars), [Railway Free limits](https://docs.railway.com/pricing/free-plan) |
+| [C. Vercel](#option-c-vercel) | Native Next.js deployment and external PostgreSQL, such as Neon | Hobby is limited to personal or non-commercial use. Verify that every tester can access the protected Preview. [Vercel terms](https://vercel.com/legal/terms), [Deployment Protection](https://vercel.com/docs/deployment-protection), [Neon pricing](https://neon.com/pricing) |
+| [D. Render](#option-d-render) | Docker web service and Render PostgreSQL | Free web services spin down after 15 minutes idle. Free Render PostgreSQL expires after 30 days. [Render Free limits](https://render.com/docs/free) |
+
+Every option uses the same [staging variables and database check](#staging-variables-and-database-check) and [acceptance checklist](#accept-the-release). Pick [object storage](#object-storage-for-the-media-phase) separately when the Media phase is ready.
+
+### Production Dockerfile for staging
+
+For Railway or Render, save this example as `Dockerfile.staging` in the source revision selected for deployment. For a Docker host, use the file from the approved revision or save the example to a temporary file outside the checkout. The repository's default development Dockerfile starts Next.js in development mode and runs Prisma schema synchronization at startup.
+
+```dockerfile
+FROM node:22-alpine
+RUN apk add --no-cache openssl python3 make g++
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+RUN node_modules/.bin/prisma generate
+ENV NEXT_PUBLIC_STELLAR_NETWORK=testnet
+ENV NEXT_PUBLIC_STELLAR_HORIZON_URL=https://horizon-testnet.stellar.org
+RUN npm run build
+EXPOSE 3000
+CMD ["npm", "run", "start", "--", "--hostname", "0.0.0.0", "--port", "3000"]
+```
+
+### Staging variables and database check
+
+Set the following in the platform's runtime secret store or in a restricted env file outside the checkout. Replace the example HTTPS origin with the single address testers will use.
+
+| Variable | Staging value |
+|---|---|
+| `DATABASE_URL` | Connection URL for the dedicated staging PostgreSQL database, reachable from the app container. |
+| `NEXTAUTH_URL` | Exact external origin, for example `https://staging.example.com`, with the browser-facing scheme, host, and port. |
+| `STELLAR_NETWORK`, `NEXT_PUBLIC_STELLAR_NETWORK` | `testnet`. The public value is also set at build time above. |
+| `STELLAR_HORIZON_URL` | `https://horizon-testnet.stellar.org` for Testnet verification. |
+| `GAIAN_QR_PREVIEW` | Leave unset. The QR preview is loopback-only and outside this acceptance run. |
+
+Staging OAuth and email credentials are needed only if shopper sign-in is included in the test run. Register the exact staging origin plus `/api/shopper/auth/google/callback` for Google. Use staging-specific credentials and inboxes. [Shopper authentication](shopper-authentication.md)
+
+Compare the schema from a runtime that has the candidate's generated Prisma client and can reach the staging database. Use a direct connection for this operator check when the provider offers both direct and pooled URLs. The storefront changes use the existing layout JSON and require no new tables. `migrate diff` exits `0` for a match, `2` for a difference, and `1` for an error. A new, empty staging database needs a separately authorized first-time schema setup. After confirming that the destination is empty and dedicated to staging, run `node_modules/.bin/prisma db push --skip-generate` once against it and repeat the read-only check. For an existing database with differences, review the changes and back up the database before an authorized schema update.
+
+```bash
+node_modules/.bin/prisma migrate diff \
+  --from-schema-datasource prisma/schema.prisma \
+  --to-schema-datamodel prisma/schema.prisma --exit-code
+```
+
+### Option A. Docker host
+
+1. Provision a dedicated PostgreSQL database reachable from the Docker host's containers. Configure a staging-only HTTPS hostname and configure the proxy to require tester access. Set `STAGING_ENV_FILE` to the absolute path of your restricted env file. Set `STAGING_DOCKERFILE` to the path to the staging Dockerfile example if it is outside the checkout.
+2. From the recorded checkout, build the image, validate the schema, and start the container. If PostgreSQL is on a private Docker network, pass the same `--network` to each `docker run` invocation.
+
+```bash
+STAGING_SHA=$(git rev-parse --verify HEAD)
+STAGING_IMAGE="sorocart-staging:${STAGING_SHA}"
+docker build --tag "$STAGING_IMAGE" --file "${STAGING_DOCKERFILE:-Dockerfile.staging}" .
+
+docker run --rm --env-file "${STAGING_ENV_FILE:?Set the staging env file path}" \
+  "$STAGING_IMAGE" node_modules/.bin/prisma migrate diff \
+  --from-schema-datasource prisma/schema.prisma \
+  --to-schema-datamodel prisma/schema.prisma --exit-code && \
+  docker run -d --name sorocart-staging-candidate \
+    --env-file "$STAGING_ENV_FILE" --publish 127.0.0.1:3001:3000 "$STAGING_IMAGE"
+```
+
+3. Route the test hostname to `127.0.0.1:3001`. Preserve the external host, HTTPS scheme, and browser's `Origin` header. Honor `private, no-store` responses. Confirm wallet sign-in and run the shared acceptance checks.
+
+### Option B. Railway
+
+1. Create a staging project and add **PostgreSQL**. In the app service's Variables, set `DATABASE_URL=${{Postgres.DATABASE_URL}}`, substituting the exact database service name. Keep PostgreSQL on the private network. [Railway PostgreSQL](https://docs.railway.com/databases/postgresql)
+2. Connect the approved GitHub branch to the app service. Set `RAILWAY_DOCKERFILE_PATH=Dockerfile.staging` and add the shared staging variables. Point the HTTPS domain to port `3000`. Set `NEXTAUTH_URL` to that same exact origin. [Custom Dockerfile path](https://docs.railway.com/builds/dockerfiles), [Domain target ports](https://docs.railway.com/networking/domains/working-with-domains)
+3. Paste the read-only Prisma command into **Pre-deploy Command**. It runs inside Railway's private network with the app variables and stops deployment on failure. If the database is empty and first-time provisioning is authorized, run the one-time setup from a runtime in the same private network, then use the read-only pre-deploy check for ongoing deployments. [Railway pre-deploy command](https://docs.railway.com/deployments/pre-deploy-command)
+4. Verify that a tester can open the endpoint and an unauthenticated visitor outside the test group is denied before sharing the URL. A generated Railway domain is public. If the available access controls cannot restrict it, use the Docker host option for private acceptance. Record the deployed SHA and check usage after the first test session. [Railway domains](https://docs.railway.com/networking/domains/working-with-domains), [Railway edge rules](https://docs.railway.com/networking/edge-rules)
+
+### Option C. Vercel
+
+1. Create a separate staging PostgreSQL database, for example a Neon database. Use its TLS-enabled pooled URL for the app where available, and run the schema check from an operator container with the direct URL. Keep both URLs in secret storage. [Neon connection settings](https://neon.com/docs/connect/connect-from-any-app)
+2. Import the GitHub repository using the **Next.js** preset, the repository root, and **Node.js 22**. Use `npm ci` for install. The repository's `vercel.json` generates Prisma Client before `npm run build`. For a revision without that config, set **Build Command** to `node_modules/.bin/prisma generate && npm run build`. This fixes the Prisma Client initialization error during `Collecting page data` and works with cached dependencies. Keep the Next.js output configuration at its default. [Vercel build settings](https://vercel.com/docs/builds/configure-a-build), [Prisma build configuration](https://www.prisma.io/docs/orm/v6/prisma-client/deployment/serverless/deploy-to-vercel#updating-prisma-client-during-vercel-builds)
+3. Deploy the approved branch to **Preview**. Scope staging variables to that Preview branch and set `NEXTAUTH_URL` to the stable branch Preview URL the testers will open. Use the same URL for wallet verification and any OAuth callback registration. Redeploy after setting the variables. [Vercel environment variables](https://vercel.com/docs/environment-variables), [Preview URLs](https://vercel.com/docs/deployments/environments)
+4. Enable Vercel Authentication with Standard Protection and verify tester access before distributing the URL. On Hobby, the production domain remains publicly accessible. Use the protected Preview URL and verify wallet sign-in, `/manifest.json`, and `/sw.js` there. [Vercel Deployment Protection](https://vercel.com/docs/deployment-protection)
+
+### Option D. Render
+
+1. Create a **Postgres** instance and **Web Service** in the same region. For the app's `DATABASE_URL`, use the database's **Internal Database URL**. Run the read-only schema check before deployment. On Free, use the external database URL from an operator container with the operator IP temporarily allowed on the database. Remove that allowance after checking. Paid web services can run the same check as a pre-deploy command. [Render private networking](https://render.com/docs/private-network), [Database inbound IP rules](https://render.com/docs/inbound-ip-rules), [Render pre-deploy commands](https://render.com/docs/deploys)
+2. Connect the approved GitHub branch. Select **Docker** and set **Dockerfile Path** to `./Dockerfile.staging`. Keep its `CMD` and set `PORT=3000` so the service and container agree. Set the remaining staging variables, including `NEXTAUTH_URL` for the exact HTTPS hostname. [Docker on Render](https://render.com/docs/docker), [Render Web Services](https://render.com/docs/web-services)
+3. Configure and confirm tester-only access before sharing the URL. Render's built-in web service IP restrictions require Scale or Enterprise. Use the Docker host option if your Render plan or approved gateway cannot enforce the restriction. Run the shared checks after the first cold start. [Render inbound IP rules](https://render.com/docs/inbound-ip-rules)
+4. For Free PostgreSQL, record the expiry date and export any test data you need before day 30. Use a database whose lifetime covers the testing window if testing will continue beyond that date. [Render Free PostgreSQL limits](https://render.com/docs/free#free-postgres)
+
+### Accept the release
+
+Use a disposable store with Home and a second page, two categories, an in-stock sale item, an out-of-stock sale item, and a regular-price item. Record desktop and mobile results against the commit SHA.
+
+If wallet verification returns `Request origin is not allowed`, compare `NEXTAUTH_URL`, the address in the browser, and the origin the app receives. Confirm the HTTPS proxy preserves the origin, then repeat sign-in and save.
+
+| Check | Expected result |
+|---|---|
+| HTTPS, wallet and service worker | The app, `/manifest.json`, and `/sw.js` return HTTP 200 over the staging origin. A Testnet owner can verify a wallet and save. The service worker registers in a fresh browser profile. |
+| Identity and draft visibility | Edit store identity, add a shared footer in **Store settings → Storefront**, and add a second Hero slide. The verified owner can preview the saved draft. An anonymous browser sees the previous published content and cannot open the owner preview. |
+| Publish and navigation | Publish from the builder. The new footer appears on Home and the second page. Verify its links and Back to top control. Next and Previous cycle through the configured slides. |
+| Catalog controls | With **Header with search**, enable category links and publish. Open a category, combine **In stock only** and **On sale only**, and verify that **Newest** orders a result set with multiple matching products. |
+| Offline boundary | Visit a published storefront online, then go offline and revisit it. The previously visited public content is available. The owner preview and checkout stay unavailable offline. |
+
+### Roll back the app
+
+| Host | Rollback action |
+|---|---|
+| Docker host | Return the proxy to the previous healthy container or start the previous known-good image with the staging runtime configuration. |
+| Railway | In **Service → Deployments**, choose **Rollback** on the previous healthy deployment. Railway restores the previous image and custom variables. Confirm that the restored variables still point to staging. [Railway rollback](https://docs.railway.com/deployments/deployment-actions#rollback) |
+| Vercel Preview | Redeploy the previous known-good SHA on the selected staging Preview branch. Vercel Instant Rollback applies to deployments previously aliased to production. [Vercel Instant Rollback](https://vercel.com/docs/instant-rollback) |
+| Render | In the web service's **Events**, roll back to a previous healthy deployment or deploy the known-good commit. Free rollback is limited to the two most recent previous deploys. [Render deployments](https://render.com/docs/deploys), [Render Free limits](https://render.com/docs/free) |
+
+Keep PostgreSQL and its data in place. If testers published changes that need undoing, restore the desired content in the owner editor and publish it separately. Repeat sign-in and storefront checks after rollback, and verify that the service worker updates on the staging origin.
+
+### Object storage for the Media phase
+
+The current storefront accepts image addresses. Complete and approve the Media upload flow before connecting a bucket to a deployed app. Store file bytes in object storage and store ownership, object keys, and metadata in PostgreSQL. Use a separate private bucket for staging.
+
+#### Storage option 1. Railway Bucket
+
+1. In the Railway staging project canvas, choose **Create → Bucket**, select a region, and choose a staging name. On Free, usage of up to 10 GB-month is billed at $0.015 per GB-month against the shared credit. S3 operations and bucket egress are included. Bucket access pauses if the Railway credit is used up. [Railway Bucket setup](https://docs.railway.com/storage-buckets), [Bucket billing](https://docs.railway.com/storage-buckets/billing)
+2. Open the bucket's **Credentials** tab. Give the Media service access to `BUCKET`, `ENDPOINT`, `REGION`, `ACCESS_KEY_ID`, and `SECRET_ACCESS_KEY` through Railway variable references. Use the actual S3 bucket name and URL style shown in Credentials. Map them to the server-side variables defined by the Media implementation. [Railway Bucket credentials](https://docs.railway.com/storage-buckets#connecting-to-your-bucket)
+3. For direct uploads, configure the bucket for the tester-facing HTTPS origin and the method used by the Media implementation. Verify the browser upload from that origin. Serve approved published files through the app's stable media route, which can redirect to a fresh presigned download when needed. [Railway upload and serving options](https://docs.railway.com/storage-buckets/uploading-serving)
+
+#### Storage option 2. Cloudflare R2 Standard
+
+1. In **Storage & databases → R2**, activate the R2 subscription and create a private staging bucket with the **Standard** storage class. Standard includes 10 GB-month, 1 million Class A requests and 10 million Class B requests per month, with free egress. Cloudflare bills usage above the allowances. [R2 setup](https://developers.cloudflare.com/r2/get-started/), [R2 pricing](https://developers.cloudflare.com/r2/pricing/)
+2. In **R2 → Overview → API Tokens**, create an **Object Read & Write** credential scoped to the staging bucket. Save the endpoint `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`, bucket name, region `auto`, access key ID, and secret in the hosting provider's server-side secret store. Map them to the Media implementation's configuration. [R2 credentials](https://developers.cloudflare.com/r2/get-started/s3/#2-generate-api-credentials)
+3. Under the bucket's **Settings → CORS Policy**, allow the exact tester-facing origin. For a presigned `PUT`, allow `PUT` and the headers the upload actually sends, such as `Content-Type`. Add `GET` or `HEAD` only if the browser needs those methods. Use the R2 S3 API endpoint for presigned URLs. [R2 CORS](https://developers.cloudflare.com/r2/buckets/cors/), [R2 presigned URLs](https://developers.cloudflare.com/r2/api/s3/presigned-urls/)
+
+For either provider, verify that an authorized owner can upload an allowed image and publish it, a second owner cannot access a private object, and an expired upload URL fails. Confirm that published assets still load after the original signed URL expires. Keep staging bucket credentials and object keys out of public client configuration.
+
 ## Local Development (Dockerized)
 1. **Environment Setup:** 
    - Use a .env file to manage API keys and Stellar network configurations.
