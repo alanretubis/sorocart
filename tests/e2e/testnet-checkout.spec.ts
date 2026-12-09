@@ -1,15 +1,15 @@
 import { Keypair } from '@stellar/stellar-sdk';
 import { expect, test } from './fixtures';
-import { buyTestnetUsdc, fundUsdcWallet } from './helpers/live-testnet';
+import { addUsdcTrustline, buyTestnetUsdc, fundTestnetWallet, fundUsdcWallet } from './helpers/live-testnet';
 import { placeShopperOrderKeepingSession, publishShop } from './helpers/shopper';
 import { installWallet } from './helpers/wallet';
 
-test('Circle USDC settles a shopper order on Stellar Testnet', async ({ owner, browser, baseURL }, testInfo) => {
-  test.setTimeout(180_000);
+test('Circle USDC settles a shopper order after the merchant adds a Testnet trustline', async ({ owner, browser, baseURL }, testInfo) => {
+  test.setTimeout(240_000);
   const shopper = Keypair.random();
   await fundUsdcWallet(shopper);
   await buyTestnetUsdc(shopper);
-  await fundUsdcWallet(owner.keypair);
+  await fundTestnetWallet(owner.keypair);
 
   const [item] = await publishShop(owner.api, [
     { name: 'Testnet demo mug', priceAmount: 1.25, priceAssetCode: 'USDC', inventory: 1 },
@@ -18,8 +18,15 @@ test('Circle USDC settles a shopper order on Stellar Testnet', async ({ owner, b
   try {
     await installWallet(order.page, shopper);
     await order.page.goto(`/store/${owner.publicKey}/order/${order.number}`);
+    const blockedPayment = order.page.getByRole('region', { name: 'Payment', exact: true });
     const payment = order.page.getByRole('region', { name: /^(Pay with Stellar|Payment and refunds)$/ });
-    await payment.getByRole('button', { name: 'Pay with Varial' }).click();
+    await expect(blockedPayment.getByRole('status')).toContainText('needs a trustline for this Testnet USDC', { timeout: 30_000 });
+    await expect(order.page.getByRole('button', { name: 'Pay with Varial' })).toHaveCount(0);
+    await addUsdcTrustline(owner.keypair);
+    await blockedPayment.getByRole('button', { name: 'Check receiving wallet' }).click();
+    const pay = payment.getByRole('button', { name: 'Pay with Varial' });
+    await expect(pay).toBeEnabled({ timeout: 30_000 });
+    await pay.click();
     await expect(payment.getByText('Payment received. Thank you!')).toBeVisible({ timeout: 45_000 });
 
     const response = await order.page.request.get(`/api/shopper/orders/${order.number}/payment?store=${owner.publicKey}`);

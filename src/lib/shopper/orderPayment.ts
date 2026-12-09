@@ -3,6 +3,7 @@ import { prisma } from '@/lib/db/prisma';
 import { formatMoney } from '@/lib/money';
 import { buildPaymentUri, payableAsset } from '@/lib/stellar/payment';
 import { horizonBaseUrl, NETWORK_PASSPHRASE, paymentsEnabled, usdcIssuer } from '@/lib/stellar/paymentConfig';
+import { fetchAccountStatus } from '@/lib/stellar/horizon';
 import { settleStoreOrders } from '@/lib/stellar/settle';
 import { settleOrderWithTransaction } from '@/lib/stellar/verifyTransaction';
 import { refundSummary } from '@/lib/refunds/summary';
@@ -10,6 +11,7 @@ import type { RefundSummary } from '@/lib/refunds/types';
 
 export interface OrderPaymentView {
   payable: boolean;
+  receivingIssue?: 'inactive' | 'missing-usdc-trustline';
   paymentStatus: 'UNPAID' | 'PAID';
   assetCode: string;
   amount: string;
@@ -28,7 +30,7 @@ export interface OrderPaymentView {
   horizonUrl: string | null;
 }
 
-const SELECT = { number: true, assetCode: true, total: true, paymentMemo: true, paymentStatus: true, paidAt: true, paidTxHash: true, paidAmount: true, extraTxHashes: true, refunds: { orderBy: [{ refundedAt: 'asc' }, { id: 'asc' }] } } satisfies Prisma.OrderSelect;
+const SELECT = { number: true, status: true, assetCode: true, total: true, paymentMemo: true, paymentStatus: true, paidAt: true, paidTxHash: true, paidAmount: true, extraTxHashes: true, refunds: { orderBy: [{ refundedAt: 'asc' }, { id: 'asc' }] } } satisfies Prisma.OrderSelect;
 
 // What the shopper needs to pay an order, only for the shopper who placed it. Looking at an unpaid
 // order also checks the network for its payment first.
@@ -51,9 +53,16 @@ export async function getOrderPayment(accountId: string, storeId: string, number
     const store = await prisma.store.findUnique({ where: { id: storeId }, select: { paymentAddress: true, user: { select: { publicKey: true } } } });
     destination = store ? store.paymentAddress ?? store.user.publicKey : null;
   }
-  const ready = payable && destination !== null && asset !== null && order.paymentMemo !== null;
+  const receiving = destination && order.paymentStatus === 'UNPAID' && order.status !== 'CANCELLED'
+    ? await fetchAccountStatus(destination)
+    : null;
+  let receivingIssue: OrderPaymentView['receivingIssue'];
+  if (receiving?.exists === false) receivingIssue = 'inactive';
+  else if (asset === 'USDC' && receiving?.usdcTrustline === false) receivingIssue = 'missing-usdc-trustline';
+  const ready = payable && !receivingIssue && destination !== null && asset !== null && order.paymentMemo !== null;
   return {
     payable: ready,
+    ...(receivingIssue && { receivingIssue }),
     paymentStatus: order.paymentStatus,
     assetCode: order.assetCode,
     amount: formatMoney(total),

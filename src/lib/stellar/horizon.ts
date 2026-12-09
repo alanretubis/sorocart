@@ -99,7 +99,7 @@ export async function fetchAccountStatus(address: string): Promise<{ exists: boo
   if (!isObject(result.body)) return null;
   const issuer = usdcIssuer();
   if (!issuer) return { exists: true, usdcTrustline: null };
-  const balances = Array.isArray(result.body.balances) ? result.body.balances : [];
-  const trustline = balances.some((b) => isObject(b) && b.asset_code === 'USDC' && b.asset_issuer === issuer);
+  if (!Array.isArray(result.body.balances)) return { exists: true, usdcTrustline: null };
+  const trustline = result.body.balances.some((b) => isObject(b) && b.asset_code === 'USDC' && b.asset_issuer === issuer);
   return { exists: true, usdcTrustline: trustline };
 }
