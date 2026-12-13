@@ -150,13 +150,24 @@ export async function changeStatement(actor: string, input: Record<string, unkno
   }
 }
 
-export async function readStatements(query: URLSearchParams, ownerWallet?: string) {
-  const wallet = ownerWallet ?? query.get('wallet')?.trim().slice(0, 56);
-  const where = wallet ? { store: { user: { publicKey: wallet } } } : {};
+// With `ownerStoreId` (a store the caller has verified the session wallet owns) only that store's statements are
+// read and the query's `wallet` is ignored; null (an owner with no store yet) has no statements and reads nothing.
+// Without it (platform admin) the query's `wallet` filters.
+export async function readStatements(query: URLSearchParams, ownerStoreId?: string | null) {
   const id = query.get('id');
+  const rawPage = Number(query.get('page'));
+  const page = Number.isSafeInteger(rawPage) && rawPage > 0 ? Math.min(rawPage, 100_000) : 1;
+  if (ownerStoreId === null) {
+    if (id) throw new ApiError(404, 'Statement not found.');
+    return { statements: [], page, hasNext: false };
+  }
+  const wallet = ownerStoreId === undefined ? query.get('wallet')?.trim().slice(0, 56) : undefined;
+  const where: Prisma.CommissionStatementWhereInput = ownerStoreId !== undefined ? { storeId: ownerStoreId }
+    : wallet ? { store: { user: { publicKey: wallet } } } : {};
   if (id) {
+    // AND keeps the scope and the id as separate conditions, so neither can overwrite the other.
     const detail = await prisma.commissionStatement.findFirst({
-      where: { ...where, id }, select: {
+      where: { AND: [where, { id }] }, select: {
         lines: { orderBy: [{ postedAt: 'asc' }, { id: 'asc' }], select: { id: true, amount: true, orderNumber: true, transactionHash: true, postedAt: true } },
       },
     });
@@ -164,8 +175,6 @@ export async function readStatements(query: URLSearchParams, ownerWallet?: strin
     return { lines: detail.lines.map((row) => ({ ...row, amount: row.amount.toFixed() })) };
   }
 
-  const rawPage = Number(query.get('page'));
-  const page = Number.isSafeInteger(rawPage) && rawPage > 0 ? Math.min(rawPage, 100_000) : 1;
   const rows = await prisma.commissionStatement.findMany({
     where, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE + 1,
     orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }],

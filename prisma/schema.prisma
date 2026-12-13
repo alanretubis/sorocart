@@ -12,13 +12,17 @@ model User {
   publicKey String   @unique
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-  store     Store?
+  stores    Store[]
 }
 
 model Store {
   id          String   @id @default(cuid())
-  userId      String   @unique
+  userId      String
   user        User     @relation(fields: [userId], references: [id])
+  // Public address /s/{handle}, stored lowercase. Nullable until the backfill has given every store one.
+  handle      String?  @unique
+  // When the handle was changed; renameHandle keeps only the last 30 days and allows 3 changes in that window.
+  handleRenamedAt DateTime[] @default([])
   name        String?
   layout      Json     // Stores the StoreComponent[] array
   theme       Json     // Stores colors, fonts
@@ -49,6 +53,20 @@ model Store {
   paymentAddress     String?
   // Throttles payment checks against Horizon to one per few seconds per store.
   lastPaymentCheckAt DateTime?
+  handleRedirects    StoreHandleRedirect[]
+
+  // An owner's first store is the earliest createdAt, ties by id.
+  @@index([userId, createdAt])
+}
+
+// An old handle keeps pointing at its store after a rename, and no other store can claim it.
+model StoreHandleRedirect {
+  handle    String   @id
+  storeId   String
+  store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@index([storeId, createdAt])
 }
 
 model Product {

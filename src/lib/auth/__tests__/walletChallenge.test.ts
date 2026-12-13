@@ -3,7 +3,7 @@ import { Keypair } from '@stellar/stellar-sdk';
 import { createHash } from 'node:crypto';
 import { prisma } from '@/lib/db/prisma';
 import { issueChallenge, verifyChallenge, signedMessageHash } from '@/lib/auth/walletChallenge';
-import { cookieName, getSession, requireOrigin, requireStoreOwner, tokenHash } from '@/lib/auth/session';
+import { cookieName, getSession, requireOrigin, requireOwnedStore, tokenHash } from '@/lib/auth/session';
 import { POST as issue } from '@/app/api/auth/challenge/route';
 import { POST as verify } from '@/app/api/auth/verify/route';
 import { POST as logout } from '@/app/api/auth/logout/route';
@@ -13,6 +13,7 @@ import { apiRoute, readJson } from '@/lib/auth/http';
 jest.mock('@/lib/db/prisma', () => ({ prisma: {
   walletChallenge: { findMany: jest.fn(), findUnique: jest.fn(), create: jest.fn(), deleteMany: jest.fn() },
   walletSession: { findMany: jest.fn(), findFirst: jest.fn(), create: jest.fn(), deleteMany: jest.fn() },
+  store: { findFirst: jest.fn() },
   $transaction: jest.fn(),
 } }));
 
@@ -101,8 +102,11 @@ test('session cookies are HttpOnly and logout revokes the server session', async
   const token = /sorocart-session=([a-f0-9]{64})/.exec(verified.headers.get('set-cookie')!)![1];
   const cookie = `sorocart-session=${token}`;
   expect(await (await status(req('session', undefined, cookie))).json()).toHaveProperty('publicKey', key.publicKey());
-  expect(await requireStoreOwner(req('session', undefined, cookie), key.publicKey())).toBe(key.publicKey());
-  await expect(requireStoreOwner(req('session', undefined, cookie), Keypair.random().publicKey())).rejects.toMatchObject({ status: 403 });
+  // The session wallet owns store s1 only.
+  (prisma.store.findFirst as jest.Mock).mockImplementation(async ({ where }: { where: { id: string; user: { publicKey: string } } }) =>
+    (where.id === 's1' && where.user.publicKey === key.publicKey() ? { id: 's1' } : null));
+  expect(await requireOwnedStore(req('session', undefined, cookie), 's1')).toEqual({ wallet: key.publicKey(), storeId: 's1' });
+  await expect(requireOwnedStore(req('session', undefined, cookie), 's-foreign')).rejects.toMatchObject({ status: 404, message: 'Store not found.' });
   expect((await logout(req('logout', {}, cookie))).status).toBe(200);
   expect(await getSession(req('session', undefined, cookie))).toBeNull();
 });
@@ -110,7 +114,7 @@ test('session cookies are HttpOnly and logout revokes the server session', async
 test('missing, expired and duplicate cookies never authenticate', async () => {
   const token = 'a'.repeat(64); sessions.set(tokenHash(token), { publicKey: Keypair.random().publicKey(), tokenHash: tokenHash(token), expiresAt: new Date(0) });
   for (const cookie of ['', `sorocart-session=${token}`, `sorocart-session=${token}; sorocart-session=${token}`]) {
-    await expect(requireStoreOwner(req('session', undefined, cookie))).rejects.toMatchObject({ status: 401 });
+    await expect(requireOwnedStore(req('session', undefined, cookie), 's1')).rejects.toMatchObject({ status: 401 });
   }
 });
 

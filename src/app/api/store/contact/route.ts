@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { apiRoute, ApiError, readJson } from '@/lib/auth/http';
-import { requireOrigin, requireStoreOwner } from '@/lib/auth/session';
+import { ownedStoreIfAny, queryStoreId, requireOrigin } from '@/lib/auth/session';
 
 export const POST = apiRoute(async (request: Request) => {
   requireOrigin(request);
@@ -17,21 +17,11 @@ export const POST = apiRoute(async (request: Request) => {
 });
 
 async function get(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const publicKey = searchParams.get('publicKey');
-
-  if (!publicKey) {
-    return NextResponse.json({ error: 'Public key required' }, { status: 400 });
-  }
-
-  await requireStoreOwner(request, publicKey);
+  const { storeId } = await ownedStoreIfAny(request, queryStoreId(request));
+  if (storeId === null) return NextResponse.json({ count: 0 });
 
   try {
-    const store = await prisma.store.findFirst({ where: { user: { publicKey } } });
-    if (!store) {
-      return NextResponse.json({ count: 0 });
-    }
-    const count = await prisma.contactSubmission.count({ where: { storeId: store.id } });
+    const count = await prisma.contactSubmission.count({ where: { storeId } });
     return NextResponse.json({ count });
   } catch {
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });

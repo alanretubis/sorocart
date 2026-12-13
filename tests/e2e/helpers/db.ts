@@ -175,10 +175,11 @@ export async function cleanupAdminBilling(actor: string, storeWallet: string, re
 
 export async function seedStatementFee(publicKey: string, paidAt: Date, fee: string) {
   return db().$transaction(async (tx) => {
-    const store = await tx.store.update({
-      where: { userId: (await tx.user.findUniqueOrThrow({ where: { publicKey }, select: { id: true } })).id },
-      data: { orderCounter: { increment: 1 } },
+    // The owner's first store: earliest createdAt, ties by id.
+    const first = await tx.store.findFirstOrThrow({
+      where: { user: { publicKey } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true },
     });
+    const store = await tx.store.update({ where: { id: first.id }, data: { orderCounter: { increment: 1 } } });
     const email = 'commission-statements@example.test';
     const account = await tx.shopperAccount.upsert({
       where: { storeId_email: { storeId: store.id, email } },

@@ -91,29 +91,28 @@ function toView(order: OrderRow): OwnerOrderView {
 
 // Newest first: the newest 200 orders plus any older order with an issue that is not closed (an owner must not lose sight
 // of one). `pendingCount` covers every pending order, `issueCount` every order with a non-closed issue, not just the
-// ones returned. `truncated` means more than 200 orders exist.
+// ones returned. `truncated` means more than 200 orders exist. `storeId` is a store the caller has verified the session
+// wallet owns.
 export async function listOwnerOrders(
-  publicKey: string, now: Date = new Date(),
+  storeId: string, now: Date = new Date(),
 ): Promise<{ orders: OwnerOrderView[]; pendingCount: number; truncated: boolean; issueCount: number; unreadIssueCount: number }> {
-  const store = await prisma.store.findFirst({ where: { user: { publicKey } }, select: { id: true } });
-  if (!store) return { orders: [], pendingCount: 0, truncated: false, issueCount: 0, unreadIssueCount: 0 };
   // Payments that arrived since the last look are recorded first, so the list is current.
-  try { await settleStoreOrders(store.id); } catch { /* the list is still useful without it */ }
+  try { await settleStoreOrders(storeId); } catch { /* the list is still useful without it */ }
   // A proposal nobody answered for 7 days is saved as closed by this look.
-  try { await closeLapsedIssues({ storeId: store.id }, now); } catch { /* likewise */ }
+  try { await closeLapsedIssues({ storeId }, now); } catch { /* likewise */ }
   const include = { items: { orderBy: { id: 'asc' } }, issues: NEWEST_ISSUE, refunds: { orderBy: [{ refundedAt: 'asc' }, { id: 'asc' }] } } satisfies Prisma.OrderInclude;
   const [rows, pendingCount, issueCount, counts] = await Promise.all([
-    prisma.order.findMany({ where: { storeId: store.id }, orderBy: [{ createdAt: 'desc' }, { number: 'desc' }], take: MAX_OWNER_ORDERS + 1, include }),
-    prisma.order.count({ where: { storeId: store.id, status: 'PENDING' } }),
-    prisma.order.count({ where: { storeId: store.id, issues: { some: { status: { in: [...NON_CLOSED] } } } } }),
-    ownerIssueCounts(publicKey, now),
+    prisma.order.findMany({ where: { storeId }, orderBy: [{ createdAt: 'desc' }, { number: 'desc' }], take: MAX_OWNER_ORDERS + 1, include }),
+    prisma.order.count({ where: { storeId, status: 'PENDING' } }),
+    prisma.order.count({ where: { storeId, issues: { some: { status: { in: [...NON_CLOSED] } } } } }),
+    ownerIssueCounts(storeId, now),
   ]);
   const truncated = rows.length > MAX_OWNER_ORDERS;
   const newest = rows.slice(0, MAX_OWNER_ORDERS);
   let orders = newest;
   if (truncated) {
     const older = await prisma.order.findMany({
-      where: { storeId: store.id, id: { notIn: newest.map((o) => o.id) }, issues: { some: { status: { in: [...NON_CLOSED] } } } },
+      where: { storeId, id: { notIn: newest.map((o) => o.id) }, issues: { some: { status: { in: [...NON_CLOSED] } } } },
       include,
     });
     const seen = new Set(newest.map((o) => o.id));
@@ -125,10 +124,11 @@ export async function listOwnerOrders(
 
 // The status change is a conditional update (still PENDING), so of two requests racing for the
 // same order exactly one changes a row. Stock and the discount code's use go back only for that one, in the same transaction.
-export async function changeOrderStatus(publicKey: string, number: number, action: 'fulfill' | 'cancel'): Promise<OwnerOrderView> {
+// `storeId` is a store the caller has verified the session wallet owns.
+export async function changeOrderStatus(storeId: string, number: number, action: 'fulfill' | 'cancel'): Promise<OwnerOrderView> {
   if (!Number.isInteger(number) || number < 1 || number > MAX_ORDER_NUMBER) throw new ApiError(404, 'Order not found');
   return prisma.$transaction(async (tx) => {
-    const order = await tx.order.findFirst({ where: { number, store: { user: { publicKey } } }, include: { items: { orderBy: { id: 'asc' } }, issues: NEWEST_ISSUE, refunds: { orderBy: [{ refundedAt: 'asc' }, { id: 'asc' }] } } });
+    const order = await tx.order.findFirst({ where: { number, storeId }, include: { items: { orderBy: { id: 'asc' } }, issues: NEWEST_ISSUE, refunds: { orderBy: [{ refundedAt: 'asc' }, { id: 'asc' }] } } });
     if (!order) throw new ApiError(404, 'Order not found');
     const status: OrderStatusName = action === 'fulfill' ? 'FULFILLED' : 'CANCELLED';
     // statusChangedAt starts the 15-day window for raising an issue; it moves only with the status.

@@ -13,12 +13,13 @@ import type { RefundDetails } from './types';
 
 const include = { refunds: { orderBy: [{ refundedAt: 'asc' }, { id: 'asc' }] } } satisfies Prisma.OrderInclude;
 type Row = Prisma.OrderGetPayload<{ include: typeof include }>;
-type Key = { publicKey: string; number: number };
+// `storeId` is a store the caller has verified `wallet` owns; `wallet` is recorded as who recorded a refund.
+type Key = { storeId: string; wallet: string; number: number };
 const conflict = () => new ApiError(409, 'The payment or refund record has changed. Reload the order and check the existing transaction.');
 
 async function owned(key: Key, db: Prisma.TransactionClient = prisma): Promise<Row> {
   ownerOrderNumber(String(key.number));
-  const order = await db.order.findFirst({ where: { number: key.number, store: { user: { publicKey: key.publicKey } } }, include });
+  const order = await db.order.findFirst({ where: { number: key.number, storeId: key.storeId }, include });
   if (!order) throw new ApiError(404, 'Order not found');
   return order;
 }
@@ -99,7 +100,7 @@ export async function recordOwnerRefund(key: Key, input: { originalPaymentTxHash
         orderId: fresh.id, originalPaymentTxHash: originalHash, originalPaymentOperationId: original.operationId,
         originalAmount: original.amount, refundTxHash: hash, refundOperationId: refund.operationId, amount,
         assetCode: original.assetCode, assetIssuer: original.assetIssuer, fromAddress: refund.from, toAddress: refund.to,
-        memo: refund.memo, refundedAt: refund.at, recordedByPublicKey: key.publicKey,
+        memo: refund.memo, refundedAt: refund.at, recordedByPublicKey: key.wallet,
       } });
       if (fresh.paidTxHash === originalHash) await recordCommissionCredit(tx, record, returned.plus(amount));
       return { created: true, refunds: refundSummary({ ...fresh, refunds: [...fresh.refunds, record] }) };

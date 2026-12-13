@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Keypair } from '@stellar/stellar-sdk';
+import type { APIResponse } from '@playwright/test';
 import { test, expect, requireBaseUrl, seedWallet, withOwner } from './fixtures';
 import { deleteOwner, expireOwnerSessions } from './helpers/db';
 import { installHana, installWallet, installXBull } from './helpers/wallet';
@@ -47,14 +48,25 @@ for (const name of ['Hana', 'xBull'] as const) {
 }
 
 test('another owner cannot read drafts/counts, edit products or publish a store', async ({ owner, playwright, baseURL }) => {
-  await owner.api.saveDraft({ components: [hero('private', 'Unpublished private title')] });
+  const storeId = await owner.api.saveDraft({ components: [hero('private', 'Unpublished private title')] });
   const product = await owner.api.addProduct({ name: 'Original product' });
+  const notFound = async (response: APIResponse) => {
+    expect(response.status()).toBe(404);
+    expect((await response.json()).error).toBe('Store not found.');
+  };
   await withOwner({ playwright, baseURL: requireBaseUrl(baseURL) }, async (other) => {
+    // The owner's real storeId, from another wallet: the same 404 as an unknown store.
     for (const route of ['layout', 'contact', 'newsletter']) {
-      expect((await other.api.request.get(`/api/store/${route}?publicKey=${owner.publicKey}`)).status()).toBe(403);
+      await notFound(await other.api.request.get(`/api/store/${route}?storeId=${storeId}`));
     }
-    expect((await other.api.request.post('/api/store/layout', { data: { publicKey: owner.publicKey, layout: [], theme: {} } })).status()).toBe(403);
-    expect((await other.api.request.post('/api/store/published', { data: { publicKey: owner.publicKey } })).status()).toBe(403);
+    await notFound(await other.api.request.post('/api/store/layout', { data: { storeId, layout: [], theme: {} } }));
+    await notFound(await other.api.request.post('/api/store/published', { data: { storeId } }));
+    // A legacy publicKey naming the owner is ignored: the request is about the caller's own (empty) store.
+    const legacyRead = await other.api.request.get(`/api/store/layout?publicKey=${owner.publicKey}`);
+    expect(legacyRead.status()).toBe(200);
+    expect(await legacyRead.text()).not.toContain('Unpublished private title');
+    expect((await other.api.request.post('/api/store/layout', { data: { publicKey: owner.publicKey, layout: [], theme: {} } })).ok()).toBe(true);
+    expect((await other.api.request.post('/api/store/published', { data: { publicKey: owner.publicKey } })).ok()).toBe(false);
     expect((await other.api.request.patch(`/api/store/products/${product.id}`, { data: { name: 'Stolen' } })).status()).toBe(404);
     expect((await other.api.request.delete(`/api/store/products/${product.id}`)).status()).toBe(404);
   });
@@ -163,7 +175,8 @@ test('switching wallets revokes prior authority and clears the prior private dra
     await page.goto('/');
     await page.getByRole('banner').getByRole('button', { name: 'Connect wallet' }).click();
     await expect(page.getByRole('heading', { name: 'Editing: Home' })).toBeVisible();
-    await page.request.post('/api/store/layout', { headers, data: { publicKey: first.publicKey(), layout: [hero('first', 'First wallet private title')], theme: DEFAULT_THEME } });
+    const saved = await page.request.post('/api/store/layout', { headers, data: { layout: [hero('first', 'First wallet private title')], theme: DEFAULT_THEME } });
+    const firstStoreId = (await saved.json() as { storeId: string }).storeId;
     await page.reload();
     await expect(page.getByText('First wallet private title', { exact: true })).toBeVisible();
     const oldCookies = await page.context().cookies();
@@ -172,7 +185,11 @@ test('switching wallets revokes prior authority and clears the prior private dra
     await page.getByRole('menuitem', { name: 'Switch wallet' }).click();
     await expect(page.getByRole('button', { name: shortAddress(second.publicKey()) })).toBeVisible();
     await expect(page.getByText('First wallet private title', { exact: true })).toHaveCount(0);
-    expect((await page.request.get(`/api/store/layout?publicKey=${first.publicKey()}`)).status()).toBe(403);
+    const byId = await page.request.get(`/api/store/layout?storeId=${firstStoreId}`);
+    expect(byId.status()).toBe(404);
+    expect((await byId.json()).error).toBe('Store not found.');
+    const legacy = await page.request.get(`/api/store/layout?publicKey=${first.publicKey()}`);
+    expect(await legacy.text()).not.toContain('First wallet private title');
     const prior = oldCookies.find((cookie) => cookie.name === 'sorocart-session')!;
     const old = await page.request.get('/api/auth/session', { headers: { Cookie: `${prior.name}=${prior.value}` } });
     expect((await old.json()).publicKey).toBeNull();

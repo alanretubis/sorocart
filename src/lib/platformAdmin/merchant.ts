@@ -8,18 +8,19 @@ import { readCommissionRows, readCommissionTotals } from './commissionLedger';
 const planTerms = { id: true, name: true, priceCents: true, cadence: true } as const;
 const subscriptionDetails = { planName: true, priceCents: true, cadence: true, status: true, renewsAt: true } as const;
 
-function findStore(publicKey: string, db: Pick<typeof prisma, 'store'> = prisma) {
-  return db.store.findFirst({ where: { user: { publicKey } }, select: { id: true } });
+function findStore(storeId: string, db: Pick<typeof prisma, 'store'> = prisma) {
+  return db.store.findUnique({ where: { id: storeId }, select: { id: true } });
 }
 
-export async function readMerchantBilling(publicKey: string) {
+// Owner billing for one store. `storeId` is a store the caller has verified the session wallet owns, or null
+// for a wallet with no store yet (hasStore false).
+export async function readMerchantBilling(storeId: string | null) {
   const now = new Date();
   const [store, policy, scheduled] = await Promise.all([
-    findStore(publicKey), currentBillingPolicy(prisma, now), scheduledBillingPolicy(prisma, now),
+    storeId === null ? null : findStore(storeId), currentBillingPolicy(prisma, now), scheduledBillingPolicy(prisma, now),
   ]);
   const mode = policy?.mode ?? 'OFF';
   const enrollmentOpen = mode === 'SUBSCRIPTIONS' && scheduled?.mode !== 'COMMISSION';
-  const commissionScope = { order: { store: { user: { publicKey } } } };
   const [subscription, plans, invoices, commissions, commissionTotals] = await Promise.all([
     store ? prisma.merchantSubscription.findFirst({
       where: { storeId: store.id, ...openSubscription }, select: subscriptionDetails,
@@ -36,13 +37,14 @@ export async function readMerchantBilling(publicKey: string) {
       orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }],
       take: 20,
     }) : [],
-    store ? readCommissionRows(commissionScope, 20) : [],
-    store ? readCommissionTotals(commissionScope) : [],
+    store ? readCommissionRows({ order: { storeId: store.id } }, 20) : [],
+    store ? readCommissionTotals({ order: { storeId: store.id } }) : [],
   ]);
   return { mode, commissionBps: policy?.commissionBps ?? null, hasStore: Boolean(store), enrollmentOpen, subscription, plans, invoices, commissions, commissionTotals };
 }
 
-export async function enrollMerchant(publicKey: string, input: Record<string, unknown>) {
+// `owner.storeId` is a store the caller has verified `owner.wallet` owns; the wallet is the audit actor.
+export async function enrollMerchant(owner: { storeId: string; wallet: string }, input: Record<string, unknown>) {
   const { id, name, priceCents, cadence } = input;
   if ('storeId' in input || typeof id !== 'string' || !id || id.length > 100) {
     throw new ApiError(400, 'Choose a billing plan for your store.');
@@ -50,7 +52,7 @@ export async function enrollMerchant(publicKey: string, input: Record<string, un
   return retrySerializable(async (tx) => {
     const now = new Date();
     const [store, policy, scheduled, plan] = await Promise.all([
-      findStore(publicKey, tx), currentBillingPolicy(tx, now), scheduledBillingPolicy(tx, now),
+      findStore(owner.storeId, tx), currentBillingPolicy(tx, now), scheduledBillingPolicy(tx, now),
       tx.merchantBillingPlan.findFirst({ where: { id, archivedAt: null }, select: planTerms }),
     ]);
     if (!store) throw new ApiError(409, 'Save your store before choosing a plan.');
@@ -60,6 +62,6 @@ export async function enrollMerchant(publicKey: string, input: Record<string, un
     if (!plan || plan.name !== name || plan.priceCents !== priceCents || plan.cadence !== cadence) {
       throw new ApiError(409, 'This plan has changed or is unavailable. Refresh the plans before continuing.');
     }
-    return createSubscription(tx, publicKey, 'Store owner opted in', store.id, plan, now, nextRenewal(now, plan.cadence));
+    return createSubscription(tx, owner.wallet, 'Store owner opted in', store.id, plan, now, nextRenewal(now, plan.cadence));
   });
 }

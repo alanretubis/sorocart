@@ -2,6 +2,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { ApiError } from './http';
+import { firstStoreOf } from '@/lib/stores/queries';
+import { ensureFirstStore } from '@/lib/stores/create';
 
 export const CHALLENGE_SECONDS = 5 * 60;
 export const SESSION_SECONDS = 12 * 60 * 60;
@@ -55,10 +57,70 @@ export async function getSession(request: Request) {
   return prisma.walletSession.findFirst({ where: { tokenHash: tokenHash(token), expiresAt: { gt: new Date() } } });
 }
 
-export async function requireStoreOwner(request: Request, claimedKey?: unknown): Promise<string> {
+type OwnedStore = { wallet: string; storeId: string };
+
+const STORE_NOT_FOUND = 'Store not found.';
+// Longer than any id Prisma generates; such a value is looked up nowhere.
+const MAX_STORE_ID_LENGTH = 64;
+
+// Origin (on anything but GET/HEAD) and wallet session. Routes call it before reading a body, so a caller
+// without a session or from another origin gets 401/403 and never a body error.
+export async function requireOwnerSession(request: Request): Promise<string> {
   if (!['GET', 'HEAD'].includes(request.method)) requireOrigin(request);
   const session = await getSession(request);
   if (!session) throw new ApiError(401, 'Verify your wallet to continue.');
-  if (claimedKey !== undefined && claimedKey !== session.publicKey) throw new ApiError(403, 'This store belongs to another wallet.');
   return session.publicKey;
+}
+
+// A storeId the wallet does not own, an unknown one and a malformed one all give the same 404, so the
+// answer never says whether a store exists. Ownership is decided by the session wallet and storeId only;
+// a publicKey sent by the client is never consulted.
+async function ownedStoreId(wallet: string, storeId: unknown): Promise<string> {
+  if (typeof storeId !== 'string' || !storeId || storeId.length > MAX_STORE_ID_LENGTH) throw new ApiError(404, STORE_NOT_FOUND);
+  const store = await prisma.store.findFirst({ where: { id: storeId, user: { publicKey: wallet } }, select: { id: true } });
+  if (!store) throw new ApiError(404, STORE_NOT_FOUND);
+  return store.id;
+}
+
+// The `storeId` of a GET or HEAD request: undefined when the query has none (an empty value is present).
+export function queryStoreId(request: Request): string | undefined {
+  return new URL(request.url).searchParams.get('storeId') ?? undefined;
+}
+
+// A store `wallet` owns. Without a storeId (undefined): the wallet's first store, or 404 if it has none.
+export async function resolveOwnedStore(wallet: string, storeId: unknown): Promise<OwnedStore> {
+  if (storeId !== undefined) return { wallet, storeId: await ownedStoreId(wallet, storeId) };
+  const first = await firstStoreOf(wallet);
+  if (!first) throw new ApiError(404, STORE_NOT_FOUND);
+  return { wallet, storeId: first.id };
+}
+
+// For the first-save routes only (layout save, product create, payment settings): without a storeId the
+// wallet's first store, created if the wallet has none.
+export async function resolveStoreOrFirst(wallet: string, storeId: unknown): Promise<OwnedStore> {
+  if (storeId !== undefined) return { wallet, storeId: await ownedStoreId(wallet, storeId) };
+  return { wallet, storeId: (await ensureFirstStore(wallet)).id };
+}
+
+// Session plus store, for requests whose storeId is not in a body (GET/HEAD query).
+export async function requireOwnedStore(request: Request, storeId: unknown): Promise<OwnedStore> {
+  return resolveOwnedStore(await requireOwnerSession(request), storeId);
+}
+
+export async function ownedStoreOrFirst(request: Request, storeId: unknown): Promise<OwnedStore> {
+  return resolveStoreOrFirst(await requireOwnerSession(request), storeId);
+}
+
+// For owner reads (GET/HEAD): like requireOwnedStore, but without a storeId a wallet that has no store yet
+// gets storeId null, so the read can answer as for an empty store. An explicit storeId it does not own is 404.
+export async function ownedStoreIfAny(request: Request, storeId: unknown): Promise<{ wallet: string; storeId: string | null }> {
+  const wallet = await requireOwnerSession(request);
+  return { wallet, storeId: await resolveStoreIfAny(wallet, storeId) };
+}
+
+// A store `wallet` owns; without a storeId, its first store or null if it has none (an explicit storeId it does
+// not own is 404). For routes that answer a wallet with no store with their own message.
+export async function resolveStoreIfAny(wallet: string, storeId: unknown): Promise<string | null> {
+  if (storeId !== undefined) return ownedStoreId(wallet, storeId);
+  return (await firstStoreOf(wallet))?.id ?? null;
 }

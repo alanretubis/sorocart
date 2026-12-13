@@ -2,6 +2,7 @@
 import { ownerRequest } from '@/lib/auth/__tests__/testRequest';
 import { GET, POST } from '@/app/api/store/newsletter/route';
 import { prisma } from '@/lib/db/prisma';
+import { mockStoreTable } from '@/lib/auth/__tests__/testStores';
 
 jest.mock('@/lib/db/prisma', () => ({
   prisma: {
@@ -217,41 +218,44 @@ describe('POST /api/store/newsletter', () => {
 });
 
 describe('GET /api/store/newsletter', () => {
-  test('returns the count, and 0 for an unknown store', async () => {
-    findFirst.mockResolvedValueOnce({ id: 's1' });
-    subCount.mockResolvedValueOnce(3);
-    const res = await GET(ownerRequest(`${URL_BASE}?publicKey=GABC`));
+  beforeEach(() => {
+    (prisma.walletSession.findFirst as jest.Mock).mockResolvedValue({ publicKey: 'OWNER', expiresAt: new Date(Date.now() + 60000) });
+    mockStoreTable(findFirst);
+  });
+
+  test("returns the count for the given owned store, or the wallet's first store without a storeId", async () => {
+    subCount.mockResolvedValue(3);
+    const res = await GET(ownerRequest(`${URL_BASE}?storeId=s2`));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ count: 3 });
-    expect(subCount).toHaveBeenCalledWith({ where: { storeId: 's1' } });
-    expect(findFirst).toHaveBeenCalledWith({ where: { user: { publicKey: 'GABC' } }, select: { id: true } });
-
-    findFirst.mockResolvedValueOnce(null);
-    (prisma.walletSession.findFirst as jest.Mock).mockResolvedValue({ publicKey: 'GUNKNOWN' });
-    const unknown = await GET(ownerRequest(`${URL_BASE}?publicKey=GUNKNOWN`));
-    expect(await unknown.json()).toEqual({ count: 0 });
+    expect(subCount).toHaveBeenCalledWith({ where: { storeId: 's2' } });
+    await GET(ownerRequest(`${URL_BASE}?publicKey=FOREIGN`));
+    expect(subCount).toHaveBeenLastCalledWith({ where: { storeId: 's1' } });
     expectNoWrites();
   });
 
-  test('a missing publicKey returns 400', async () => {
-    const res = await GET(ownerRequest(URL_BASE));
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: 'Public key required' });
+  test("another wallet's or an unknown storeId is 404 Store not found. without counting", async () => {
+    for (const storeId of ['s-foreign', 'missing', 'G'.repeat(129), 'GA\u0000BC']) {
+      const res = await GET(ownerRequest(`${URL_BASE}?storeId=${encodeURIComponent(storeId)}`));
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ error: 'Store not found.' });
+    }
+    expect(subCount).not.toHaveBeenCalled();
   });
 
-  test('invalid targets are rejected without a private database lookup', async () => {
-    for (const key of ['G'.repeat(129), 'GA\u0000BC', 'GABC\u007f']) {
-      const res = await GET(ownerRequest(`${URL_BASE}?publicKey=${encodeURIComponent(key)}`));
-      expect(res.status).toBe(403);
-      expect(await res.json()).toHaveProperty('error');
-    }
-    expect(findFirst).not.toHaveBeenCalled();
+  test('a wallet with no store counts 0 without a storeId, and gets 404 for an explicit one', async () => {
+    (prisma.walletSession.findFirst as jest.Mock).mockResolvedValue({ publicKey: 'GUNKNOWN' });
+    const res = await GET(ownerRequest(URL_BASE));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ count: 0 });
     expect(subCount).not.toHaveBeenCalled();
+    expect((await GET(ownerRequest(`${URL_BASE}?storeId=s1`))).status).toBe(404);
+    expectNoWrites();
   });
 
   test('a database failure returns 500 without leaking the message', async () => {
     findFirst.mockRejectedValue(new Error('SECRET'));
-    const res = await GET(ownerRequest(`${URL_BASE}?publicKey=GABC`));
+    const res = await GET(ownerRequest(`${URL_BASE}?storeId=s1`));
     expect(res.status).toBe(500);
     expect(await res.text()).not.toContain('SECRET');
   });

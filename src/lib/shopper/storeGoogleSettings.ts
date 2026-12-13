@@ -40,8 +40,10 @@ export function storeGoogleCredentials(storeId: string, settings: StoredGoogle |
   }
 }
 
-export async function readStoreGoogleSettings(publicKey: string) {
-  const store = await prisma.store.findFirst({ where: { user: { publicKey } }, select: { id: true, googleSignIn: { select: storeGoogleSelect } } });
+// Owner settings. `storeId` is a store the caller has verified the session wallet owns, or null for a wallet
+// with no store yet (nothing configured).
+export async function readStoreGoogleSettings(storeId: string | null) {
+  const store = storeId === null ? null : await prisma.store.findUnique({ where: { id: storeId }, select: { id: true, googleSignIn: { select: storeGoogleSelect } } });
   const configured = Boolean(store?.googleSignIn?.clientId && store.googleSignIn.secretCiphertext);
   return {
     configured,
@@ -52,8 +54,8 @@ export async function readStoreGoogleSettings(publicKey: string) {
   };
 }
 
-export async function saveStoreGoogleSettings(publicKey: string, input: { clientId?: unknown; clientSecret?: unknown } | null) {
-  const store = await prisma.store.findFirst({ where: { user: { publicKey } }, select: { id: true } });
+export async function saveStoreGoogleSettings(storeId: string, input: { clientId?: unknown; clientSecret?: unknown } | null) {
+  const store = await prisma.store.findUnique({ where: { id: storeId }, select: { id: true } });
   if (!store) throw new ApiError(404, 'Save your store before setting up Google sign-in.');
   let data: StoredGoogle = { clientId: null, secretCiphertext: null };
   if (input) {
@@ -72,5 +74,5 @@ export async function saveStoreGoogleSettings(publicKey: string, input: { client
   await retryUpsert(() => prisma.storeGoogleSignIn.upsert({
     where: { storeId: store.id }, create: { storeId: store.id, ...data }, update: data,
   }));
-  return readStoreGoogleSettings(publicKey);
+  return readStoreGoogleSettings(store.id);
 }

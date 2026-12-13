@@ -1,5 +1,5 @@
 import { apiRoute, readJson } from '@/lib/auth/http';
-import { requireOrigin, requireStoreOwner } from '@/lib/auth/session';
+import { ownedStoreIfAny, queryStoreId, requireOrigin } from '@/lib/auth/session';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 
@@ -76,27 +76,11 @@ async function post(request: Request) {
 }
 
 async function get(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const rawKey = searchParams.get('publicKey');
-
-  if (!rawKey) {
-    return badRequest('Public key required');
-  }
-
-  await requireStoreOwner(request, rawKey);
-
-  // A key that could never exist (too long, control characters) counts like an unknown store.
-  const publicKey = readPublicKey(rawKey);
-  if (!publicKey) {
-    return NextResponse.json({ count: 0 });
-  }
+  const { storeId } = await ownedStoreIfAny(request, queryStoreId(request));
+  if (storeId === null) return NextResponse.json({ count: 0 });
 
   try {
-    const store = await prisma.store.findFirst({ where: { user: { publicKey } }, select: { id: true } });
-    if (!store) {
-      return NextResponse.json({ count: 0 });
-    }
-    const count = await prisma.newsletterSubscription.count({ where: { storeId: store.id } });
+    const count = await prisma.newsletterSubscription.count({ where: { storeId } });
     return NextResponse.json({ count });
   } catch {
     return serverError();

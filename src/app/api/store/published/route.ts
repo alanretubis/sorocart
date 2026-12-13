@@ -1,5 +1,5 @@
 import { apiRoute, readJson } from '@/lib/auth/http';
-import { requireStoreOwner } from '@/lib/auth/session';
+import { requireOwnerSession, resolveStoreIfAny } from '@/lib/auth/session';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { Prisma } from '@prisma/client';
@@ -38,19 +38,14 @@ async function get(request: Request) {
 }
 
 async function post(request: Request) {
+  const wallet = await requireOwnerSession(request);
   const body = await readJson(request, 8192);
-  const { publicKey } = body;
-
-  if (!publicKey) {
-    return NextResponse.json({ error: 'Public key required' }, { status: 400 });
-  }
-
-  const owner = await requireStoreOwner(request, publicKey);
+  const storeId = await resolveStoreIfAny(wallet, body.storeId);
+  // A wallet with no store yet gets the same answer as before stores were explicit.
+  if (storeId === null) return NextResponse.json({ error: EMPTY_DRAFT_MESSAGE }, { status: 404 });
 
   try {
-    const store = await prisma.store.findFirst({
-      where: { user: { publicKey: owner } },
-    });
+    const store = await prisma.store.findUnique({ where: { id: storeId } });
 
     if (!store) {
       return NextResponse.json({ error: EMPTY_DRAFT_MESSAGE }, { status: 404 });

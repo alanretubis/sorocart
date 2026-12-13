@@ -49,7 +49,7 @@ test('an admin manages plans and subscription records and can then switch to com
   const tag = `Billing QA ${randomUUID()}`;
   const planName = 'Starter membership';
   const renewal = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
-  await owner.api.saveDraft({ components: [hero('admin-merchant', 'Merchant billing QA')] });
+  const ownerStoreId = await owner.api.saveDraft({ components: [hero('admin-merchant', 'Merchant billing QA')] });
   await owner.api.publish();
   const context = await browser.newContext({ baseURL: origin });
   try {
@@ -105,9 +105,10 @@ test('an admin manages plans and subscription records and can then switch to com
     expect((await merchant.request.post(billingUrl, { headers: { Origin: origin }, data: {
       ...plan, ownerWallet: owner.publicKey, priceCents: 1,
     } })).status()).toBe(409);
-    expect((await merchant.request.post(billingUrl, { headers: { Origin: origin }, data: {
-      ...plan, ownerWallet: wallet.publicKey(),
-    } })).status()).toBe(403);
+    // Another wallet (the admin's) naming the merchant's store is refused like an unknown store, and enrolls nothing.
+    const foreign = await context.request.post(billingUrl, { headers: { Origin: origin }, data: { ...plan, storeId: ownerStoreId } });
+    expect(foreign.status()).toBe(404);
+    expect((await foreign.json()).error).toBe('Store not found.');
     await billing.getByRole('radio', { name: `${planName} · $12.50 · Monthly` }).check();
     const enrollment = merchant.waitForResponse((response) => response.url().endsWith(billingUrl) && response.request().method() === 'POST');
     await billing.getByRole('button', { name: 'Enroll in plan' }).click();

@@ -1,26 +1,16 @@
 import { apiRoute, readJson } from '@/lib/auth/http';
-import { requireStoreOwner } from '@/lib/auth/session';
+import { ownedStoreIfAny, queryStoreId, requireOwnerSession, resolveStoreOrFirst } from '@/lib/auth/session';
 import { NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
-import { retryUpsert } from '@/lib/db/upsertRetry';
 import { normalizeNavigation, normalizePages, validateContent, validateStorefrontSettings } from '@/lib/storeContent';
 
 async function get(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const publicKey = searchParams.get('publicKey');
-
-  if (!publicKey) {
-    return NextResponse.json({ error: 'Public key required' }, { status: 400 });
-  }
-
-  await requireStoreOwner(request, publicKey);
+  const { storeId } = await ownedStoreIfAny(request, queryStoreId(request));
 
   try {
-    const store = await prisma.store.findFirst({
-      where: { user: { publicKey } },
-      include: { user: true }
-    });
+    // A wallet with no store yet reads an empty draft.
+    const store = storeId === null ? null : await prisma.store.findUnique({ where: { id: storeId } });
 
     if (!store) {
       return NextResponse.json({ layout: [], theme: {}, pages: [], navigation: null }, { status: 200 });
@@ -38,14 +28,9 @@ async function get(request: Request) {
 }
 
 async function post(request: Request) {
+  const wallet = await requireOwnerSession(request);
   const body = await readJson(request);
-  const { publicKey, theme } = body;
-
-  if (!publicKey) {
-    return NextResponse.json({ error: 'Public key required' }, { status: 400 });
-  }
-
-  await requireStoreOwner(request, publicKey);
+  const { theme } = body;
 
   const content = validateContent({ layout: body.layout, pages: body.pages, navigation: body.navigation });
   if (!content.ok) {
@@ -62,25 +47,14 @@ async function post(request: Request) {
       content.navigation === null ? Prisma.DbNull : (content.navigation as unknown as Prisma.InputJsonValue);
   }
 
-  try {
-    // Ensure user exists
-    const user = await retryUpsert(() => prisma.user.upsert({
-      where: { publicKey: publicKey as string },
-      update: {},
-      create: { publicKey: publicKey as string },
-    }));
+  // Checked after the content so an invalid save never creates the owner's first store.
+  const { storeId } = await resolveStoreOrFirst(wallet, body.storeId);
 
-    // Update or create store
-    const store = await retryUpsert(() => prisma.store.upsert({
-      where: { userId: user.id },
-      update: { layout, theme: theme as Prisma.InputJsonValue, ...extra },
-      create: {
-        userId: user.id,
-        layout,
-        theme: theme as Prisma.InputJsonValue,
-        ...extra,
-      },
-    }));
+  try {
+    const store = await prisma.store.update({
+      where: { id: storeId },
+      data: { layout, theme: theme as Prisma.InputJsonValue, ...extra },
+    });
 
     return NextResponse.json({ success: true, storeId: store.id });
   } catch (error) {

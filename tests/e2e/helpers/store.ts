@@ -32,8 +32,8 @@ export class StoreApi {
     readonly publicKey: string,
   ) {}
 
-  /** Saves the draft. Omitted fields keep their stored values (read-merge with the current draft). */
-  async saveDraft(draft: Partial<StoreDraft>): Promise<void> {
+  /** Saves the draft and returns the saved store's id. Omitted fields keep their stored values (read-merge with the current draft). */
+  async saveDraft(draft: Partial<StoreDraft>): Promise<string> {
     const current = await this.readDraft();
     const res = await this.request.post('/api/store/layout', {
       data: {
@@ -45,6 +45,7 @@ export class StoreApi {
       },
     });
     await ok(res, 'saveDraft');
+    return (await res.json() as { storeId: string }).storeId;
   }
 
   /** Posts a layout as-is, with no read-merge and no success check, so a test can see the server refuse it. */
