@@ -176,6 +176,8 @@ test('contact details with markup render as text on the confirmation page', asyn
 
 test('cart, checkout and confirmation pages have no axe violations in light and dark and never overflow', async ({ owner }) => {
   const { page, api, publicKey } = owner;
+  // Ten axe scans plus a full checkout: about 30s on a loaded machine, so this test gets the slow-test time limit.
+  test.slow();
   await publishShop(api, [MUG]);
   await page.goto(`/store/${publicKey}`);
   await addToCartButton(page, 'Mug').click();

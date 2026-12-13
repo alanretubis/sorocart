@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 import { CacheFirst, ExpirationPlugin, NetworkFirst, NetworkOnly, Serwist, type PrecacheEntry, type SerwistGlobalConfig, type SerwistPlugin } from 'serwist';
 import { tileUrlPattern } from '../lib/map/tileCacheRule.js';
+import { storeBrand } from '../lib/themePresets';
 import {
   isStorefrontData, OFFLINE_STOREFRONT_HEADER, publicStorefrontKey,
   PUBLISHED_STOREFRONT_HEADER, storefrontDataPath,
@@ -80,8 +81,7 @@ async function offlineHome(): Promise<Response> {
     const savedAt = Date.parse(saved?.headers.get('date') ?? '');
     if (!saved || !Number.isFinite(savedAt) || Date.now() - savedAt >= day * 1000) return '';
     const snapshot = await saved.json().catch(() => null);
-    const brand: unknown = snapshot?.navigation?.brand;
-    const name = typeof brand === 'string' && brand.trim() ? brand.trim().slice(0, 100) : `Store …${key.slice(-8)}`;
+    const name = storeBrand(snapshot?.theme, snapshot?.navigation).slice(0, 100) || `Store …${key.slice(-8)}`;
     const slug = url.pathname.split('/')[3];
     return `<li><a href="${url.pathname}">${escapeHtml(name)}${slug ? ` · ${slug}` : ''}</a></li>`;
   }));

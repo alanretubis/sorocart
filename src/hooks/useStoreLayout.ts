@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { StoreDraft, StoreTheme } from '@/types/store';
 import { normalizeComponents, normalizeNavigation, normalizePages } from '@/lib/storeContent';
-import { DEFAULT_THEME } from '@/lib/themePresets';
+import { DEFAULT_THEME, storeBrand } from '@/lib/themePresets';
 
 const EMPTY_DRAFT: StoreDraft = { components: [], theme: DEFAULT_THEME, pages: [], navigation: null };
 
@@ -23,13 +23,17 @@ function normalizeDraft(raw: {
   pages?: unknown;
   navigation?: unknown;
 }): StoreDraft {
+  const navigation = normalizeNavigation(raw.navigation);
+  const theme: StoreTheme = { ...DEFAULT_THEME, ...(raw.theme ?? {}) };
+  const brand = storeBrand(theme, navigation);
+  if (typeof theme.brandName !== 'string' && brand) theme.brandName = brand;
   return {
     components: normalizeComponents(raw.components),
     // Merge over defaults: the API returns `theme: {}` for stores that have
     // never been saved, and any missing field must keep its default value.
-    theme: { ...DEFAULT_THEME, ...(raw.theme ?? {}) },
+    theme,
     pages: normalizePages(raw.pages),
-    navigation: normalizeNavigation(raw.navigation),
+    navigation,
   };
 }
 

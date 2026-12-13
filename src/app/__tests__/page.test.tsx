@@ -358,11 +358,12 @@ test('Store settings opens the editor and sign-in tabs', async () => {
   await openStoreMenu();
   await userEvent.click(await screen.findByRole('button', { name: 'Store settings' }));
   const dialog = await screen.findByRole('dialog', { name: 'Store settings' });
-  expect(within(dialog).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Pages', 'Navigation', 'Theme', 'Sign-in', 'Dashboard']);
-  expect(within(dialog).getByRole('tab', { name: 'Theme' })).toHaveAttribute('aria-selected', 'true');
+  expect(within(dialog).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Pages', 'Navigation', 'Identity', 'Storefront', 'Sign-in', 'Dashboard']);
+  expect(within(dialog).getByRole('tab', { name: 'Identity' })).toHaveAttribute('aria-selected', 'true');
   await userEvent.click(within(dialog).getByRole('tab', { name: 'Pages' }));
   expect(within(dialog).getByLabelText('New page title')).toBeInTheDocument();
-  await userEvent.click(within(dialog).getByRole('tab', { name: 'Theme' }));
+  await userEvent.click(within(dialog).getByRole('tab', { name: 'Identity' }));
+  expect(within(dialog).getByLabelText('Store name')).toBeInTheDocument();
   expect(within(dialog).getByRole('heading', { name: 'Store Theme' })).toBeInTheDocument();
   await userEvent.click(within(dialog).getByRole('tab', { name: 'Dashboard' }));
   expect(within(dialog).getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();

@@ -70,12 +70,17 @@ test('an added page and nav link show in the builder and on the published store'
   await closeStoreSettings(page);
   await expect(page.getByRole('heading', { name: 'Editing: About us' })).toBeVisible();
 
+  const settings = await openStoreSettings(page, 'Identity');
+  const name = settings.getByLabel('Store name', { exact: true });
+  await name.fill('Test brand');
+  await settings.getByRole('button', { name: 'Forest', exact: true }).click();
+  await expect(name).toHaveValue('Test brand');
   await openStoreSettings(page, 'Navigation');
   const nav = navigationPanel(page);
   // The radio input is visually hidden; people click its visible label.
   await nav.getByText('Navbar', { exact: true }).click();
   await expect(nav.getByRole('radio', { name: 'Navbar' })).toBeChecked();
-  await nav.getByLabel('Brand', { exact: true }).fill('Test brand');
+  await expect(nav.getByLabel('Store name', { exact: true })).toHaveCount(0);
   await nav.getByRole('button', { name: 'Add link' }).click();
   await nav.getByLabel('Label for link 1', { exact: true }).fill('About link');
   await nav.getByLabel('Link', { exact: true }).click();
@@ -88,11 +93,12 @@ test('an added page and nav link show in the builder and on the published store'
       const d = await api.readDraft();
       const about = d.pages[0];
       return {
+        name: d.theme.brandName,
         pages: d.pages.map((p) => [p.title, p.slug]),
         links: d.navigation?.links.map((l) => [l.label, l.target.kind === 'page' && l.target.pageId === about?.id]),
       };
     })
-    .toEqual({ pages: [['About us', 'about-us']], links: [['About link', true]] });
+    .toEqual({ name: 'Test brand', pages: [['About us', 'about-us']], links: [['About link', true]] });
 
   const links = await publishedNavLinks(page, api, publicKey);
   await expect(storeNav(page)).toContainText('Test brand');

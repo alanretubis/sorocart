@@ -1,3 +1,4 @@
+import type { ListingSearch } from '@/lib/productListing';
 import { PublishedStorefront } from '@/components/storefront/PublishedStorefront';
 
 export default async function StorefrontPageBySlug({
@@ -5,7 +6,7 @@ export default async function StorefrontPageBySlug({
   searchParams,
 }: {
   params: Promise<{ publicKey: string; slug: string }>;
-  searchParams: Promise<{ q?: string | string[]; sort?: string | string[] }>;
+  searchParams: Promise<ListingSearch>;
 }) {
   const { publicKey, slug } = await params;
   const search = await searchParams;

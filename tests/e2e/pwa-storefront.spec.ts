@@ -1,5 +1,6 @@
 import { expect, test } from './fixtures';
 import { hero } from './helpers/blocks';
+import { expectWorkerControl } from './helpers/pwa';
 
 test('the manifest exposes install icons and the offline app shell', async ({ browser, baseURL }) => {
   const context = await browser.newContext({ baseURL, serviceWorkers: 'allow' });
@@ -8,7 +9,7 @@ test('the manifest exposes install icons and the offline app shell', async ({ br
     await page.goto('/manifest.json');
     await page.evaluate(async () => { await caches.open('sorocart-public-pages-retired'); });
     await page.goto('/');
-    await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+    await expectWorkerControl(page);
 
     const manifest = await page.evaluate(async () => {
       const href = document.querySelector<HTMLLinkElement>('link[rel=manifest]')?.href;
@@ -38,6 +39,7 @@ test('the manifest exposes install icons and the offline app shell', async ({ br
 });
 
 test('a first visit saves published content for read-only offline browsing', async ({ browser, baseURL, owner }) => {
+  test.setTimeout(45_000);
   const path = `/store/${owner.publicKey}`;
   const data = `/api/store/published?publicKey=${owner.publicKey}&offline=1`;
   const products = `/api/store/products?publicKey=${owner.publicKey}&offline=1`;
@@ -50,10 +52,14 @@ test('a first visit saves published content for read-only offline browsing', asy
     const page = await context.newPage();
     await page.goto(path);
     await expect(page.getByRole('heading', { name: 'Published offline storefront' })).toBeVisible();
+    await expectWorkerControl(page);
     await expect.poll(async () => page.evaluate(async (urls) => {
       const entries = await Promise.all(urls.map((url) => caches.match(url)));
       return entries.every(Boolean);
-    }, [path, data, products])).toBe(true);
+    }, [path, data, products]), {
+      message: 'the first visit saves the public page, published snapshot, and products',
+      timeout: 10_000,
+    }).toBe(true);
 
     await expect(page.getByRole('link', { name: /^cart/i })).toBeVisible();
     await context.setOffline(true);

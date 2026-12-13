@@ -88,17 +88,6 @@ export const NavigationEditor = ({ navigation, pages, onChange }: Props) => {
       )}
       {navigation && (
         <div className="flex flex-col gap-4">
-          <div>
-            <Label htmlFor={`${uid}-brand`} className={labelClass}>Brand</Label>
-            <Input
-              id={`${uid}-brand`}
-              type="text"
-              value={navigation.brand}
-              maxLength={MAX_LABEL}
-              onChange={(e) => onChange({ ...navigation, brand: e.target.value })}
-              className={fieldClass}
-            />
-          </div>
           <SortableList
             items={navigation.links}
             onReorder={setLinks}

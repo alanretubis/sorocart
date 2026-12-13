@@ -4,7 +4,7 @@ import { NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import { retryUpsert } from '@/lib/db/upsertRetry';
-import { normalizeNavigation, normalizePages, validateContent } from '@/lib/storeContent';
+import { normalizeNavigation, normalizePages, validateContent, validateStorefrontSettings } from '@/lib/storeContent';
 
 async function get(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -51,6 +51,8 @@ async function post(request: Request) {
   if (!content.ok) {
     return NextResponse.json({ error: content.error }, { status: 400 });
   }
+  const settingsError = validateStorefrontSettings(theme);
+  if (settingsError) return NextResponse.json({ error: settingsError }, { status: 400 });
   const layout = content.layout as unknown as Prisma.InputJsonValue;
   // Omitted fields stay out of the payload so a layout-only save keeps the stored values.
   const extra: { pages?: Prisma.InputJsonValue; navigation?: Prisma.InputJsonValue | typeof Prisma.DbNull } = {};

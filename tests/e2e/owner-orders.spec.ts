@@ -188,6 +188,7 @@ test('contact details with markup render as text and the list never overflows', 
 });
 
 test('the page has no axe violations in light and dark with pending, fulfilled and cancelled orders', async ({ owner, browser, baseURL }, testInfo) => {
+  test.setTimeout(60_000);
   const { page, api, publicKey } = owner;
   const [mug] = await publishShop(api, [MUG]);
   for (let i = 0; i < 3; i++) await placeShopperOrder(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1);

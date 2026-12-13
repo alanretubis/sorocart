@@ -17,7 +17,7 @@ describe('parseListingParams', () => {
     expect(parseListingParams({ q: 'a'.repeat(5000) }).q).toHaveLength(100);
   });
   test('an unknown sort is default', () => {
-    expect(parseListingParams({ sort: 'newest' }).sort).toBe('default');
+    expect(parseListingParams({ sort: 'unsupported' }).sort).toBe('default');
   });
   test('missing params give an empty query and default sort', () => {
     expect(parseListingParams({})).toEqual({ q: '', sort: 'default' });
@@ -53,4 +53,16 @@ describe('filterAndSortProducts', () => {
     filterAndSortProducts(items, '', 'price-desc');
     expect(items).toEqual(copy);
   });
+});
+
+test('applies category, stock and sale filters before newest sorting', () => {
+  const products: ProductDTO[] = [
+    { ...p('fixture', 'Mug', 2), id: 'old', category: 'Mugs', inventory: 2, priceAmount: 2, compareAtPrice: 5, createdAt: '2026-01-01' },
+    { ...p('fixture', 'Mug', 2), id: 'new', category: 'mugs', inventory: 2, priceAmount: 2, compareAtPrice: 5, createdAt: '2026-02-01' },
+    { ...p('fixture', 'Mug', 2), id: 'hat', category: 'Hats', inventory: 2, priceAmount: 2, compareAtPrice: 5 },
+    { ...p('fixture', 'Mug', 2), id: 'sold', category: 'Mugs', inventory: 0, priceAmount: 2, compareAtPrice: 5 },
+    { ...p('fixture', 'Mug', 2), id: 'regular', category: 'Mugs', inventory: 2, priceAmount: 2 },
+  ];
+  const params = parseListingParams({ sort: 'newest', category: ' Mugs ', inStock: '1', onSale: '1' });
+  expect(filterAndSortProducts(products, params.q, params.sort, params).map(({ id }) => id)).toEqual(['new', 'old']);
 });

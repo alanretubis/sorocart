@@ -10,6 +10,9 @@ import {
   FeatureIcon,
   FooterColumn,
   FooterLink,
+  FooterProps,
+  HeroContent,
+  HeroSlide,
   GalleryColumns,
   GalleryImage,
   FeatureItem,
@@ -62,6 +65,7 @@ export const MAX_QUOTE = 400;
 export const MAX_GALLERY = 12;
 export const MAX_FOOTER_COLUMNS = 4;
 export const MAX_FOOTER_LINKS = 6;
+export const MAX_HERO_SLIDES = 4;
 export const MAX_ROW_LIMIT = 12;
 export const MAX_PICKED = 24;
 export const MAX_PRODUCT_ID = 64;
@@ -291,6 +295,32 @@ function normalizeComponent(raw: unknown, index: number): StoreComponent | null 
   return layout ? { ...c, layout } : c;
 }
 
+function normalizeHero(p: Obj): HeroContent {
+  return {
+    title: str(p.title),
+    subtitle: str(p.subtitle),
+    buttonLabel: str(p.buttonLabel),
+    buttonLink: normalizeLink(p.buttonLink),
+    ...(typeof p.imageUrl === 'string' && p.imageUrl !== '' ? { imageUrl: p.imageUrl } : {}),
+  };
+}
+
+function heroSlide(id: string, p: Obj): HeroSlide {
+  return { id, ...normalizeHero(p) };
+}
+
+function footerProps(p: Obj): FooterProps {
+  return {
+    columns: normalizeItems(p.columns, footerColumn),
+    copyright: str(p.copyright),
+    backToTop: typeof p.backToTop === 'boolean' ? p.backToTop : true,
+  };
+}
+
+export function normalizeSharedFooter(raw: unknown): FooterProps | null {
+  return isObj(raw) ? footerProps(raw) : null;
+}
+
 function normalizeBase(raw: unknown, index: number): StoreComponent | null {
   if (!isObj(raw) || typeof raw.id !== 'string' || !isBlockType(raw.type)) return null;
   const id = raw.id;
@@ -303,13 +333,9 @@ function normalizeBase(raw: unknown, index: number): StoreComponent | null {
         position,
         type: 'HERO',
         props: {
-          title: str(p.title),
-          subtitle: str(p.subtitle),
-          buttonLabel: str(p.buttonLabel),
-          buttonLink: normalizeLink(p.buttonLink),
+          ...normalizeHero(p),
           align: p.align === 'left' ? 'left' : 'center',
-          // Kept only when a non-empty string; an absent address stays absent.
-          ...(typeof p.imageUrl === 'string' && p.imageUrl !== '' ? { imageUrl: p.imageUrl } : {}),
+          ...(Array.isArray(p.slides) ? { slides: normalizeItems(p.slides, heroSlide) } : {}),
         },
       };
     case 'TEXT_BLOCK':
@@ -390,7 +416,7 @@ function normalizeBase(raw: unknown, index: number): StoreComponent | null {
         id,
         position,
         type: 'FOOTER',
-        props: { columns: normalizeItems(p.columns, footerColumn), copyright: str(p.copyright), backToTop: typeof p.backToTop === 'boolean' ? p.backToTop : true },
+        props: footerProps(p),
       };
     case 'NEWSLETTER': {
       // A missing or non-text field gets its default; text the owner cleared stays cleared.
@@ -535,10 +561,25 @@ export function resolveLink(
 
 const pointsAt = (target: LinkTarget, pageId: string): boolean => target.kind === 'page' && target.pageId === pageId;
 
-const clearHeroLinks = (components: StoreComponent[], pageId: string): StoreComponent[] =>
+const withoutPage = (target: LinkTarget | null, pageId: string) => target && pointsAt(target, pageId) ? null : target;
+
+function clearFooterLinks(footer: FooterProps, pageId: string): FooterProps {
+  return {
+    ...footer,
+    columns: footer.columns.map((col) => ({ ...col, links: col.links.filter((l) => !pointsAt(l.target, pageId)) })),
+  };
+}
+
+const clearPageLinks = (components: StoreComponent[], pageId: string): StoreComponent[] =>
   components.map((c) => {
-    if (c.type === 'HERO' && c.props.buttonLink?.kind === 'page' && c.props.buttonLink.pageId === pageId)
-      return { ...c, props: { ...c.props, buttonLink: null } };
+    if (c.type === 'HERO') {
+      const { buttonLink, slides } = c.props;
+      return { ...c, props: {
+        ...c.props,
+        buttonLink: withoutPage(buttonLink, pageId),
+        ...(slides ? { slides: slides.map((s) => ({ ...s, buttonLink: withoutPage(s.buttonLink, pageId) })) } : {}),
+      } };
+    }
     if (c.type === 'BUTTON' && c.props.link?.kind === 'page' && c.props.link.pageId === pageId)
       return { ...c, props: { ...c.props, link: null } };
     if (c.type === 'NOTICE_BANNER' && c.props.link?.kind === 'page' && c.props.link.pageId === pageId)
@@ -548,19 +589,21 @@ const clearHeroLinks = (components: StoreComponent[], pageId: string): StoreComp
     if (c.type === 'FOOTER' && c.props.columns.some((col) => col.links.some((l) => pointsAt(l.target, pageId))))
       return {
         ...c,
-        props: { ...c.props, columns: c.props.columns.map((col) => ({ ...col, links: col.links.filter((l) => !pointsAt(l.target, pageId)) })) },
+        props: clearFooterLinks(c.props, pageId),
       };
     return c;
   });
 
 export function removePage(draft: StoreDraft, pageId: string): StoreDraft {
   if (pageId === HOME_PAGE_ID) return draft;
+  const footer = normalizeSharedFooter(draft.theme?.sharedFooter);
   return {
     ...draft,
-    components: clearHeroLinks(draft.components, pageId),
+    components: clearPageLinks(draft.components, pageId),
+    ...(footer ? { theme: { ...draft.theme, sharedFooter: clearFooterLinks(footer, pageId) } } : {}),
     pages: draft.pages
       .filter((p) => p.id !== pageId)
-      .map((p) => ({ ...p, components: clearHeroLinks(p.components, pageId) })),
+      .map((p) => ({ ...p, components: clearPageLinks(p.components, pageId) })),
     navigation: draft.navigation && {
       ...draft.navigation,
       links: draft.navigation.links.filter((l) => !(l.target.kind === 'page' && l.target.pageId === pageId)),
@@ -650,11 +693,12 @@ function checkGalleryBlock(b: Extract<StoreComponent, { type: 'GALLERY' }>, rawP
   return null;
 }
 
-function checkFooterBlock(b: Extract<StoreComponent, { type: 'FOOTER' }>, rawProps: unknown, where: string): string | null {
+function checkFooter(footer: FooterProps, rawProps: unknown, where: string, blockId?: string): string | null {
+  const subject = blockId ? `${where}: block "${blockId}"` : where;
   const rawColumns = isObj(rawProps) ? rawProps.columns : undefined;
-  if (rawColumns !== undefined && !Array.isArray(rawColumns)) return `${where}: block "${b.id}" columns must be a list`;
+  if (rawColumns !== undefined && !Array.isArray(rawColumns)) return `${subject} columns must be a list`;
   if (Array.isArray(rawColumns) && rawColumns.some((c) => isObj(c) && c.links !== undefined && !Array.isArray(c.links))) {
-    return `${where}: block "${b.id}" links must be a list`;
+    return `${subject} links must be a list`;
   }
   // Normalizing drops a link without a valid target, so check what was sent.
   if (Array.isArray(rawColumns)) {
@@ -664,15 +708,15 @@ function checkFooterBlock(b: Extract<StoreComponent, { type: 'FOOTER' }>, rawPro
       }
     }
   }
-  if (b.props.columns.length > MAX_FOOTER_COLUMNS) return `${where}: footer has more than ${MAX_FOOTER_COLUMNS} columns`;
-  if (b.props.copyright.length > MAX_SUBTITLE) return `${where}: footer copyright is too long`;
+  if (footer.columns.length > MAX_FOOTER_COLUMNS) return `${where}: footer has more than ${MAX_FOOTER_COLUMNS} columns`;
+  if (footer.copyright.length > MAX_SUBTITLE) return `${where}: footer copyright is too long`;
   const ids = new Set<string>();
   const seen = (id: string) => {
     if (ids.has(id)) return true;
     ids.add(id);
     return false;
   };
-  for (const column of b.props.columns) {
+  for (const column of footer.columns) {
     if (seen(column.id)) return `${where}: duplicate item id "${column.id}"`;
     if (column.heading.length > MAX_LABEL) return `${where}: footer heading is too long`;
     if (column.links.length > MAX_FOOTER_LINKS) return `${where}: footer has more than ${MAX_FOOTER_LINKS} links per column`;
@@ -727,6 +771,33 @@ function checkProductRow(b: Extract<StoreComponent, { type: 'PRODUCT_ROW' }>, ra
   return null;
 }
 
+function checkHeroContent(hero: HeroContent, where: string): string | null {
+  if (hero.title.length > MAX_TITLE) return `${where}: hero title is too long`;
+  if (hero.subtitle.length > MAX_SUBTITLE) return `${where}: hero subtitle is too long`;
+  if (hero.buttonLabel.length > MAX_LABEL) return `${where}: hero button label is too long`;
+  const linkError = checkLink(hero.buttonLink, `${where}: hero button`, `${where}: hero button link`);
+  if (linkError) return linkError;
+  if (hero.imageUrl !== undefined) {
+    if (hero.imageUrl.length > MAX_URL) return `${where}: hero image address is too long`;
+    if (!safeImageSrc(hero.imageUrl)) return `${where}: hero image address is unsafe`;
+  }
+  return null;
+}
+
+export function validateStorefrontSettings(theme: unknown): string | null {
+  if (!isObj(theme)) return null;
+  // The store name moved here from navigation.brand, which was limited the same way.
+  if (theme.brandName !== undefined && (typeof theme.brandName !== 'string' || theme.brandName.length > MAX_LABEL)) {
+    return 'Store name is invalid or too long.';
+  }
+  if (theme.showCategoryLinks !== undefined && typeof theme.showCategoryLinks !== 'boolean') {
+    return 'Category navigation setting is invalid.';
+  }
+  if (theme.sharedFooter == null) return null;
+  const footer = normalizeSharedFooter(theme.sharedFooter);
+  return footer ? checkFooter(footer, theme.sharedFooter, 'Shared footer') : 'Shared footer is invalid.';
+}
+
 function checkBlocks(raw: unknown, where: string): { error: string } | { blocks: StoreComponent[] } {
   if (!Array.isArray(raw)) return { error: `${where} must be a list` };
   if (raw.some((b) => !isObj(b) || !isBlockType(b.type))) return { error: `${where} has an unknown block type` };
@@ -740,15 +811,18 @@ function checkBlocks(raw: unknown, where: string): { error: string } | { blocks:
     const tooLong = (v: string, max: number) => v.length > max;
     switch (b.type) {
       case 'HERO': {
-        const { title, subtitle, buttonLabel, buttonLink } = b.props;
-        if (tooLong(title, MAX_TITLE)) return { error: `${where}: hero title is too long` };
-        if (tooLong(subtitle, MAX_SUBTITLE)) return { error: `${where}: hero subtitle is too long` };
-        if (tooLong(buttonLabel, MAX_LABEL)) return { error: `${where}: hero button label is too long` };
-        const linkError = checkLink(buttonLink, `${where}: hero button`, `${where}: hero button link`);
-        if (linkError) return { error: linkError };
-        if (b.props.imageUrl !== undefined) {
-          if (tooLong(b.props.imageUrl, MAX_URL)) return { error: `${where}: hero image address is too long` };
-          if (!safeImageSrc(b.props.imageUrl)) return { error: `${where}: hero image address is unsafe` };
+        const error = checkHeroContent(b.props, where);
+        if (error) return { error };
+        const rawProps = (raw[i] as Obj).props;
+        const slides = b.props.slides ?? [];
+        if (isObj(rawProps) && rawProps.slides !== undefined &&
+          (!Array.isArray(rawProps.slides) || rawProps.slides.length !== slides.length || slides.length > MAX_HERO_SLIDES ||
+            new Set(slides.map(({ id }) => id)).size !== slides.length)) {
+          return { error: `${where}: invalid hero slides` };
+        }
+        for (const slide of slides) {
+          const slideError = checkHeroContent(slide, where);
+          if (slideError) return { error: slideError };
         }
         break;
       }
@@ -820,7 +894,7 @@ function checkBlocks(raw: unknown, where: string): { error: string } | { blocks:
         break;
       }
       case 'FOOTER': {
-        const error = checkFooterBlock(b, (raw[i] as Obj).props, where);
+        const error = checkFooter(b.props, (raw[i] as Obj).props, where, b.id);
         if (error) return { error };
         break;
       }

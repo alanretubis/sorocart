@@ -41,7 +41,7 @@ export const ThemeEditor = ({ theme, onChange }: Props) => {
                 key={preset.name}
                 type="button"
                 variant="outline"
-                onClick={() => onChange(preset.theme)}
+                onClick={() => onChange({ ...theme, ...preset.theme })}
                 className="justify-start text-slate-700 bg-slate-50"
               >
                 <span

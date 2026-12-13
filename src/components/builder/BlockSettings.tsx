@@ -69,7 +69,7 @@ export const BlockSettings = ({ component, pages, products = [], onChange }: Pro
       fields = <GallerySettings component={component} pages={pages} onChange={onChange} />;
       break;
     case 'FOOTER':
-      fields = <FooterSettings component={component} pages={pages} onChange={onChange} />;
+      fields = <FooterSettings id={component.id} value={component.props} pages={pages} onChange={(props) => onChange({ ...component, props })} />;
       break;
     case 'PRODUCT_ROW':
       fields = <ProductRowSettings component={component} pages={pages} products={products} onChange={onChange} />;

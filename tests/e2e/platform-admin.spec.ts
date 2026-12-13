@@ -135,7 +135,7 @@ test('an admin manages plans and subscription records and can then switch to com
     } });
     expect(duplicate.status()).toBe(409);
     expect((await request.get(billingUrl).then((response) => response.json())).invoices).toEqual([]);
-    await merchant.getByRole('tab', { name: 'Theme', exact: true }).click();
+    await merchant.getByRole('tab', { name: 'Identity', exact: true }).click();
     await merchant.getByRole('tab', { name: 'Dashboard', exact: true }).click();
     await expect(billing.getByText(`${planName} · $12.50 · Issued`)).toBeVisible();
 
@@ -163,7 +163,7 @@ test('an admin manages plans and subscription records and can then switch to com
     await payment.getByLabel('Reason for change').fill(`${tag} record remaining payment`);
     await payment.getByRole('button', { name: 'Record payment' }).click();
     await expect(invoice.getByText(`${planName} · $12.50 · Paid`)).toBeVisible();
-    await merchant.getByRole('tab', { name: 'Theme', exact: true }).click();
+    await merchant.getByRole('tab', { name: 'Identity', exact: true }).click();
     await merchant.getByRole('tab', { name: 'Dashboard', exact: true }).click();
     await expect(billing.getByText('Recorded payments $12.50 · Balance due $0.00')).toBeVisible();
 
@@ -237,7 +237,7 @@ test('an admin manages plans and subscription records and can then switch to com
       await expect(ledger.getByText(`Order #${order.number} · 0.125 XLM net commission`)).toBeVisible();
       await ledger.getByText('Commission details', { exact: true }).click();
       await expect(ledger.getByText(/0.125 XLM credit/)).toBeVisible();
-      await merchant.getByRole('tab', { name: 'Theme', exact: true }).click();
+      await merchant.getByRole('tab', { name: 'Identity', exact: true }).click();
       await merchant.getByRole('tab', { name: 'Dashboard', exact: true }).click();
       await expect(billing.getByText(`Order #${order.number} · 0.125 XLM net commission`)).toBeVisible();
     } finally {
