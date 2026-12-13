@@ -158,7 +158,7 @@ function StatementPreview({ post, refresh }: { post: (input: Record<string, stri
   );
 }
 
-function StatementLines({ endpoint, id, asset }: { endpoint: string; id: string; asset: string }) {
+function StatementLines({ endpoint, id, asset, storeQuery = '' }: { endpoint: string; id: string; asset: string; storeQuery?: string }) {
   const [lines, setLines] = useState<Line[] | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -168,7 +168,7 @@ function StatementLines({ endpoint, id, asset }: { endpoint: string; id: string;
     setPending(true);
     setError('');
     try {
-      const result = await fetchJson<{ lines: Line[] }>(`${endpoint}?id=${encodeURIComponent(id)}`);
+      const result = await fetchJson<{ lines: Line[] }>(`${endpoint}?id=${encodeURIComponent(id)}${storeQuery}`);
       setLines(result.lines);
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Could not load statement lines.');
@@ -186,7 +186,7 @@ function StatementLines({ endpoint, id, asset }: { endpoint: string; id: string;
   );
 }
 
-function StatementCard({ statement, endpoint, save }: { statement: Statement; endpoint: string; save?: SaveBilling }) {
+function StatementCard({ statement, endpoint, save, storeQuery }: { statement: Statement; endpoint: string; save?: SaveBilling; storeQuery?: string }) {
   const { assetCode, id } = statement;
   return (
     <li className="space-y-3 rounded-lg border p-4">
@@ -197,7 +197,7 @@ function StatementCard({ statement, endpoint, save }: { statement: Statement; en
       </div>
       <StatementTotals totals={statement} />
       {statement.status !== 'Credit carried forward' && <p className="text-sm">Recorded payments {statement.paid} {assetCode} · Balance due {statement.due} {assetCode}</p>}
-      <StatementLines endpoint={endpoint} id={id} asset={assetCode} />
+      <StatementLines endpoint={endpoint} id={id} asset={assetCode} storeQuery={storeQuery} />
       {statement.payments.length > 0 && (
         <StatementDisclosure label="Payment history">
           <ul className="divide-y text-sm">
@@ -233,8 +233,10 @@ function StatementCard({ statement, endpoint, save }: { statement: Statement; en
   );
 }
 
-export function CommissionStatements({ admin = false }: { admin?: boolean }) {
+// storeId (owner only): the store whose statements to read; null or omitted means the owner's first store.
+export function CommissionStatements({ admin = false, storeId = null }: { admin?: boolean; storeId?: string | null }) {
   const endpoint = admin ? '/api/admin/statements' : '/api/store/billing/statements';
+  const storeQuery = !admin && storeId ? `&storeId=${encodeURIComponent(storeId)}` : '';
   const [view, setView] = useState<StatementPage | null>(null);
   const [page, setPage] = useState(1);
   const [version, setVersion] = useState(0);
@@ -244,11 +246,11 @@ export function CommissionStatements({ admin = false }: { admin?: boolean }) {
   useEffect(() => {
     const controller = new AbortController();
     setError('');
-    void fetchJson<StatementPage>(`${endpoint}?page=${page}`, { signal: controller.signal })
+    void fetchJson<StatementPage>(`${endpoint}?page=${page}${storeQuery}`, { signal: controller.signal })
       .then((result) => { if (!controller.signal.aborted) setView(result); })
       .catch((error: Error) => { if (!controller.signal.aborted) setError(error.message); });
     return () => controller.abort();
-  }, [endpoint, page, version]);
+  }, [endpoint, page, version, storeQuery]);
 
   async function post<T>(input: Record<string, string>) {
     return fetchJson<T>(endpoint, {
@@ -273,7 +275,7 @@ export function CommissionStatements({ admin = false }: { admin?: boolean }) {
         <>
           {current.statements.length ? (
             <ul className="space-y-3">
-              {current.statements.map((statement) => <StatementCard key={statement.id} {...{ statement, endpoint, save }} />)}
+              {current.statements.map((statement) => <StatementCard key={statement.id} {...{ statement, endpoint, save, storeQuery }} />)}
             </ul>
           ) : <p className="text-sm text-muted-foreground">No commission statements have been issued.</p>}
           {(current.page > 1 || current.hasNext) && (

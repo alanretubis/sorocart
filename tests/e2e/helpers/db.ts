@@ -23,13 +23,15 @@ export async function disconnectDb(): Promise<void> {
 /** Deletes every row belonging to the owner. Tolerates a missing owner. */
 export async function deleteOwner(publicKey: string): Promise<void> {
   const prisma = db();
-  const store = await prisma.store.findFirst({ where: { user: { publicKey } }, select: { id: true } });
+  // Every store the owner has (an owner can have several).
+  const storeIds = (await prisma.store.findMany({ where: { user: { publicKey } }, select: { id: true } })).map((s) => s.id);
+  const inStores = { in: storeIds };
   await prisma.$transaction([
     // Shopper rows go first: the account's store relation restricts store deletes.
-    prisma.oAuthState.deleteMany({ where: { storeId: store?.id ?? '' } }),
-    prisma.commissionStatementPayment.deleteMany({ where: { statement: { storeId: store?.id ?? '' } } }),
-    prisma.commissionStatementLine.deleteMany({ where: { statement: { storeId: store?.id ?? '' } } }),
-    prisma.commissionStatement.deleteMany({ where: { storeId: store?.id ?? '' } }),
+    prisma.oAuthState.deleteMany({ where: { storeId: inStores } }),
+    prisma.commissionStatementPayment.deleteMany({ where: { statement: { storeId: inStores } } }),
+    prisma.commissionStatementLine.deleteMany({ where: { statement: { storeId: inStores } } }),
+    prisma.commissionStatement.deleteMany({ where: { storeId: inStores } }),
     prisma.commissionRefundCredit.deleteMany({ where: { commission: { order: { store: { user: { publicKey } } } } } }),
     prisma.merchantCommission.deleteMany({ where: { order: { store: { user: { publicKey } } } } }),
     prisma.orderItem.deleteMany({ where: { order: { store: { user: { publicKey } } } } }),
@@ -70,6 +72,25 @@ export async function ownerRowCount(publicKey: string): Promise<number> {
     prisma.cart.count({ where: { store: { user: { publicKey } } } }),
   ]);
   return users + stores + products + submissions + subscriptions + shoppers + orders + carts;
+}
+
+/** Places an unpaid order straight in the database on one store (`storeId`), as shopper checkout would. Test database only. */
+export async function seedOrder(storeId: string, name: string): Promise<number> {
+  return db().$transaction(async (tx) => {
+    const store = await tx.store.update({ where: { id: storeId }, data: { orderCounter: { increment: 1 } } });
+    const email = `${randomBytes(6).toString('hex')}@example.test`;
+    const account = await tx.shopperAccount.create({ data: { storeId, email } });
+    await tx.order.create({ data: {
+      storeId, accountId: account.id, number: store.orderCounter, assetCode: 'XLM', total: '5', name, email,
+      phone: '+63 917 123 4567', address: '12 Mango St, Cebu City',
+    } });
+    return store.orderCounter;
+  });
+}
+
+/** The store an old handle redirects to, or null when the handle is not a redirect. */
+export async function handleRedirectStoreId(handle: string): Promise<string | null> {
+  return (await db().storeHandleRedirect.findUnique({ where: { handle }, select: { storeId: true } }))?.storeId ?? null;
 }
 
 /** Number of newsletter subscriptions stored for the owner's store. */

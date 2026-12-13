@@ -3,6 +3,13 @@ import userEvent from '@testing-library/user-event';
 import Home from '@/app/page';
 import { DEFAULT_THEME } from '@/lib/themePresets';
 
+// The selected store: none chosen in the URL, the first store (null here: the hooks are mocked).
+jest.mock('@/hooks/useSelectedStore', () => ({
+  ...jest.requireActual('@/hooks/useSelectedStore'),
+  useSelectedStore: () => ({ storeId: null, requestedId: null, stores: [], limit: 1, ready: true, notFound: false, select: jest.fn(), refresh: jest.fn() }),
+}));
+jest.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), usePathname: () => '/', useRouter: () => ({ replace: jest.fn(), push: jest.fn() }) }));
+
 // The real useAuthHydrated, with a controllable stand-in for the auth store and
 // its persist API. The builder's data hooks are stubbed.
 jest.setTimeout(20_000);
@@ -60,6 +67,7 @@ jest.mock('@/hooks/useStoreLayout', () => ({
     hasUnsavedChanges: false,
     isSaving: false,
     flushSaves: jest.fn(async () => true),
+    discard: jest.fn(),
     refreshDraft: jest.fn(async () => 'unchanged' as const),
     isLoading: false,
     loadError: false,

@@ -7,14 +7,19 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ThemeEditor } from './ThemeEditor';
+import { StoreAddressField } from './StoreAddressField';
+import type { StoreSummary } from '@/hooks/useSelectedStore';
 
 interface Props {
   theme: StoreTheme;
   legacyBrand?: string;
   onChange: (theme: StoreTheme) => void;
+  // The store's address field: shown when `store` is given (null: a store not saved yet).
+  store?: StoreSummary | null;
+  onHandleRenamed?: (handle: string) => void;
 }
 
-export function IdentityEditor({ theme, legacyBrand, onChange }: Props) {
+export function IdentityEditor({ theme, legacyBrand, onChange, store, onHandleRenamed }: Props) {
   const nameId = useId();
 
   return (
@@ -29,6 +34,7 @@ export function IdentityEditor({ theme, legacyBrand, onChange }: Props) {
           className="mt-2"
         />
       </Card>
+      {store !== undefined && <StoreAddressField store={store} onRenamed={(handle) => onHandleRenamed?.(handle)} />}
       <ThemeEditor theme={theme} onChange={onChange} />
     </div>
   );

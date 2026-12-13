@@ -16,12 +16,14 @@ interface Props {
   // Slug of the page being edited; omitted for Home.
   previewSlug?: string;
   hasUnsavedChanges?: boolean;
+  // The store to publish (null: the owner's first store).
+  storeId?: string | null;
 }
 
 // Compact Preview and Publish buttons with the publish status beside them, for the
 // builder toolbar. The status is a live region so a publish result is announced.
-export const PublishPanel = ({ publicKey, flushDraft, canPublish, previewSlug, hasUnsavedChanges = false }: Props) => {
-  const { publishedAt, isLoading, statusError, isPublishing, publish, error } = useStorePublish(publicKey, flushDraft);
+export const PublishPanel = ({ publicKey, flushDraft, canPublish, previewSlug, hasUnsavedChanges = false, storeId = null }: Props) => {
+  const { publishedAt, isLoading, statusError, isPublishing, publish, error } = useStorePublish(publicKey, flushDraft, storeId);
   const previewHint = useId();
   const publishHint = useId();
 

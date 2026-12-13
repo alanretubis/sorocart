@@ -1,12 +1,24 @@
 import { apiRoute, readJson } from '@/lib/auth/http';
-import { requireOwnerSession, resolveStoreOrFirst } from '@/lib/auth/session';
+import { ownedStoreIfAny, queryStoreId, requireOwnerSession, resolveStoreOrFirst } from '@/lib/auth/session';
 import { productInput } from '@/lib/productInput';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { toProductDTO } from '@/lib/productDto';
 import { PUBLISHED_STOREFRONT_HEADER } from '@/pwa/storefront';
 
+// The owner's read of one of their stores (`?storeId=`): signed in, that store only, never cached.
+async function ownerGet(request: Request, rawStoreId: string) {
+  const { storeId } = await ownedStoreIfAny(request, rawStoreId);
+  const products = storeId === null ? [] : await prisma.product.findMany({
+    where: { storeId },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  });
+  return NextResponse.json({ products: products.map(toProductDTO) }, { headers: { 'Cache-Control': 'private, no-store' } });
+}
+
 async function get(request: Request) {
+  const ownerStoreId = queryStoreId(request);
+  if (ownerStoreId !== undefined) return ownerGet(request, ownerStoreId);
   const { searchParams } = new URL(request.url);
   const publicKey = searchParams.get('publicKey');
 

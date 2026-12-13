@@ -1,5 +1,5 @@
 import { apiRoute, readJson } from '@/lib/auth/http';
-import { requireOwnerSession, resolveStoreIfAny } from '@/lib/auth/session';
+import { ownedStoreIfAny, queryStoreId, requireOwnerSession, resolveStoreIfAny } from '@/lib/auth/session';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { Prisma } from '@prisma/client';
@@ -8,7 +8,27 @@ import { PUBLISHED_STOREFRONT_HEADER } from '@/pwa/storefront';
 
 const EMPTY_DRAFT_MESSAGE = 'Add at least one block before publishing.';
 
+// The owner's read of one of their stores' published snapshot (`?storeId=`): the builder's publish status.
+// Signed in, that store only, never cached.
+async function ownerGet(request: Request, rawStoreId: string) {
+  const { storeId } = await ownedStoreIfAny(request, rawStoreId);
+  const store = storeId === null ? null : await prisma.store.findUnique({ where: { id: storeId } });
+  const headers = { 'Cache-Control': 'private, no-store' };
+  if (!store || store.publishedLayout === null) {
+    return NextResponse.json({ layout: [], theme: {}, pages: [], navigation: null, publishedAt: null }, { headers });
+  }
+  return NextResponse.json({
+    layout: store.publishedLayout,
+    theme: store.publishedTheme,
+    pages: normalizePages(store.publishedPages),
+    navigation: normalizeNavigation(store.publishedNavigation),
+    publishedAt: store.publishedAt?.toISOString() ?? null,
+  }, { headers });
+}
+
 async function get(request: Request) {
+  const ownerStoreId = queryStoreId(request);
+  if (ownerStoreId !== undefined) return ownerGet(request, ownerStoreId);
   const { searchParams } = new URL(request.url);
   const publicKey = searchParams.get('publicKey');
 

@@ -10,7 +10,9 @@ import { cadences, formatDate, formatMoney, subscriptionStatuses, type MerchantB
 
 const endpoint = '/api/store/billing';
 
-export function MerchantBilling({ ownerWallet }: { ownerWallet: string }) {
+// storeId: the store whose billing this is (null: the owner's first store). The page remounts this (key)
+// when the store changes.
+export function MerchantBilling({ ownerWallet, storeId = null }: { ownerWallet: string; storeId?: string | null }) {
   const [view, setView] = useState<MerchantBillingView | null>(null);
   const [selected, setSelected] = useState('');
   const [error, setError] = useState('');
@@ -22,7 +24,8 @@ export function MerchantBilling({ ownerWallet }: { ownerWallet: string }) {
     const controller = new AbortController();
     async function load() {
       try {
-        const response = await fetch(endpoint, { cache: 'no-store', signal: controller.signal });
+        const url = storeId ? `${endpoint}?storeId=${encodeURIComponent(storeId)}` : endpoint;
+        const response = await fetch(url, { cache: 'no-store', signal: controller.signal });
         if (!response.ok) throw new Error('Could not load billing. Verify your wallet and try again.');
         const data: MerchantBillingView = await response.json();
         if (!controller.signal.aborted) setView(data);
@@ -32,7 +35,7 @@ export function MerchantBilling({ ownerWallet }: { ownerWallet: string }) {
     }
     void load();
     return () => controller.abort();
-  }, [revision]);
+  }, [revision, storeId]);
 
   function refresh() {
     setView(null);
@@ -49,7 +52,7 @@ export function MerchantBilling({ ownerWallet }: { ownerWallet: string }) {
     setError('');
     try {
       const response = await fetch(endpoint, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...plan, ownerWallet }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...plan, ownerWallet, ...(storeId ? { storeId } : {}) }),
       });
       if (!response.ok) {
         const payload = await response.json();
@@ -123,7 +126,7 @@ export function MerchantBilling({ ownerWallet }: { ownerWallet: string }) {
           <CommissionEntries entries={view.commissions} totals={view.commissionTotals} />
         </div>
       )}
-      {view?.hasStore && <CommissionStatements />}
+      {view?.hasStore && <CommissionStatements storeId={storeId} />}
     </section>
   );
 }

@@ -16,10 +16,12 @@ export interface UseOrdersResult {
   markIssueRead: (number: number) => void;
 }
 
-// The signed-in owner's orders. Call this ONCE per page and pass the result down, like useProducts.
-export function useOrders(publicKey: string | null): UseOrdersResult {
-  const activeKey = useRef(publicKey);
-  activeKey.current = publicKey;
+// The signed-in owner's orders of one store (storeId; null means the first store). Call this ONCE per page and
+// pass the result down, like useProducts.
+export function useOrders(publicKey: string | null, storeId: string | null = null): UseOrdersResult {
+  const scope = publicKey === null ? null : `${publicKey}|${storeId ?? ''}`;
+  const activeKey = useRef(scope);
+  activeKey.current = scope;
   const [orders, setOrders] = useState<OwnerOrderView[]>([]);
   const ordersRef = useRef(orders);
   ordersRef.current = orders;
@@ -31,14 +33,14 @@ export function useOrders(publicKey: string | null): UseOrdersResult {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    // This hook outlives wallet switches, so the previous wallet's orders go at once.
+    // This hook outlives wallet and store switches, so the previous store's orders go at once.
     setOrders([]); setPendingCount(0); setTruncated(false); setIssueCount(0); setUnreadIssueCount(0); setError(null);
-    if (!publicKey) { setIsLoading(false); return; }
+    if (!scope) { setIsLoading(false); return; }
     let cancelled = false;
     setIsLoading(true);
     (async () => {
       try {
-        const res = await fetch('/api/store/orders');
+        const res = await fetch(storeId ? `/api/store/orders?storeId=${encodeURIComponent(storeId)}` : '/api/store/orders');
         if (res.status === 401) window.dispatchEvent(new Event('sorocart-session-expired'));
         const data = await res.json().catch(() => ({}));
         if (cancelled) return;
@@ -55,16 +57,18 @@ export function useOrders(publicKey: string | null): UseOrdersResult {
       }
     })();
     return () => { cancelled = true; };
-  }, [publicKey]);
+    // scope is publicKey and storeId.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scope]);
 
   // The list changes only on confirmed success, and only if the wallet is still the same one.
   const change = async (number: number, action: 'fulfill' | 'cancel') => {
-    if (!publicKey || activeKey.current !== publicKey) return;
-    const owner = publicKey;
+    if (!scope || activeKey.current !== scope) return;
+    const owner = scope;
     const res = await fetch(`/api/store/orders/${number}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action }),
+      body: JSON.stringify(storeId ? { action, storeId } : { action }),
     });
     if (!res.ok) {
       if (res.status === 401 && activeKey.current === owner) window.dispatchEvent(new Event('sorocart-session-expired'));

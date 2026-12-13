@@ -17,11 +17,13 @@ interface Props {
   canSave: boolean;
   onSave: () => void;
   saveError: string | null;
+  // The store being edited (null: the owner's first store), for the settings saved outside the draft.
+  storeId?: string | null;
 }
 
 // Pages, navigation, identity and the dashboard summary. They edit the builder's own draft, so
 // they open over it (not on another page) and unsaved changes stay in the same session.
-export function StoreSettingsDialog({ pages, navigation, identity, storefront, dashboard, editingHeading, canSave, onSave, saveError }: Props) {
+export function StoreSettingsDialog({ pages, navigation, identity, storefront, dashboard, editingHeading, canSave, onSave, saveError, storeId = null }: Props) {
   const [open, setOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('pages');
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -66,7 +68,7 @@ export function StoreSettingsDialog({ pages, navigation, identity, storefront, d
           <TabsContent value="navigation">{navigation}</TabsContent>
           <TabsContent value="identity">{identity}</TabsContent>
           <TabsContent value="storefront">{storefront}</TabsContent>
-          <TabsContent value="sign-in"><StoreGoogleSignIn /></TabsContent>
+          <TabsContent value="sign-in"><StoreGoogleSignIn key={storeId ?? ''} storeId={storeId} /></TabsContent>
           <TabsContent value="dashboard">{dashboard}</TabsContent>
         </Tabs>
         {activeTab !== 'sign-in' && saveError && <Alert variant="destructive">{saveError}</Alert>}

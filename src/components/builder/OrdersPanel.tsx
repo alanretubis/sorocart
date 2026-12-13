@@ -19,6 +19,8 @@ interface Props {
   initialFilter?: OrdersFilter;
   // The signed-in owner, so an issue response for a wallet that has since changed is dropped.
   publicKey?: string | null;
+  // The store these orders belong to (null: the owner's first store); order numbers repeat across stores.
+  storeId?: string | null;
   // An order's issue thread was opened (and marked read on the server).
   onIssueRead?: (number: number) => void;
   // Signs the owner in again when their session expires while they record a refund.
@@ -41,7 +43,7 @@ const STATUS_CLASS: Record<OrderStatusName, string> = {
   CANCELLED: 'bg-slate-200 text-slate-800',
 };
 
-export function OrdersPanel({ orders, isLoading, truncated, onFulfill, onCancel, initialFilter = 'ALL', publicKey = null, onIssueRead, onVerifyWallet }: Props) {
+export function OrdersPanel({ orders, isLoading, truncated, onFulfill, onCancel, initialFilter = 'ALL', publicKey = null, storeId = null, onIssueRead, onVerifyWallet }: Props) {
   const [filter, setFilter] = useState<OrdersFilter>(initialFilter);
   const [openOrder, setOpenOrder] = useState<number | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
@@ -49,7 +51,7 @@ export function OrdersPanel({ orders, isLoading, truncated, onFulfill, onCancel,
   const [refunds, setRefunds] = useState<Record<number, RefundSummary>>({});
   // Refunds being entered outlive their card, which a filter can remove. Keys include the wallet.
   const drafts = useRef(new Map<string, RefundDraft>());
-  useEffect(() => { setRefunds({}); setOpenOrder(null); }, [publicKey]);
+  useEffect(() => { setRefunds({}); setOpenOrder(null); }, [publicKey, storeId]);
 
   if (isLoading) return <div role="status" className="text-sm text-slate-600 dark:text-slate-400">Loading orders...</div>;
 
@@ -129,7 +131,7 @@ export function OrdersPanel({ orders, isLoading, truncated, onFulfill, onCancel,
               </Button>
               <div id={`order-details-${order.number}`} hidden={openOrder !== order.number}>
                 {openOrder === order.number && (
-                  <OrderDetails order={order} publicKey={publicKey} busy={busy === order.number}
+                  <OrderDetails order={order} publicKey={publicKey} storeId={storeId} busy={busy === order.number}
                     error={problem?.number === order.number ? problem.message : undefined}
                     drafts={drafts.current}
                     onFulfill={() => { void run(order.number, () => onFulfill(order.number), `Order #${order.number} fulfilled`); }}

@@ -29,7 +29,7 @@ import { readStoreGoogleSettings } from '@/lib/shopper/storeGoogleSettings';
 jest.mock('@/lib/db/prisma', () => ({ prisma: {
   walletSession: { findFirst: jest.fn() }, user: { upsert: jest.fn() },
   store: { findFirst: jest.fn(), findUnique: jest.fn(), upsert: jest.fn(), update: jest.fn(), create: jest.fn() },
-  product: { create: jest.fn(), updateMany: jest.fn(), deleteMany: jest.fn(), findFirst: jest.fn() },
+  product: { create: jest.fn(), updateMany: jest.fn(), deleteMany: jest.fn(), findFirst: jest.fn(), findMany: jest.fn() },
   contactSubmission: { create: jest.fn(), count: jest.fn() },
   newsletterSubscription: { upsert: jest.fn(), count: jest.fn() }, $transaction: jest.fn(),
 } }));
@@ -322,4 +322,40 @@ test('valid owner product changes succeed and preserve the store predicate', asy
   // A DELETE with no body falls back to the first store.
   expect((await DELETE(request('products/owned', 'DELETE'), id('owned'))).status).toBe(200);
   expect(prisma.product.deleteMany).toHaveBeenLastCalledWith({ where: { id: 'owned', storeId: 's-own' } });
+});
+
+describe('owner reads of the catalog and publish status by storeId', () => {
+  const ownerReads = (q: string, cookie = true) => [
+    ['products GET', () => products(request(`products${q}`, 'GET', undefined, cookie))],
+    ['published GET', () => published(request(`published${q}`, 'GET', undefined, cookie))],
+  ] as const;
+
+  test('need a session', async () => {
+    for (const [name, call] of ownerReads('?storeId=s-own', false)) {
+      const response = await call();
+      expect([name, response.status]).toEqual([name, 401]);
+      expect(response.headers.get('cache-control')).toContain('no-store');
+    }
+  });
+
+  test.each([['s-foreign'], ['s-missing'], ['']])('a storeId %j the wallet does not own is 404 Store not found.', async (storeId) => {
+    for (const [name, call] of ownerReads(`?storeId=${storeId}&publicKey=OWNER`)) {
+      const response = await call();
+      expect([name, response.status, (await response.json()).error]).toEqual([name, 404, 'Store not found.']);
+    }
+    expect(prisma.product.findMany).not.toHaveBeenCalled();
+  });
+
+  test('read only the selected store, never cached, even with a publicKey naming the first store', async () => {
+    (prisma.product.findMany as jest.Mock).mockResolvedValue([]);
+    const list = await products(request('products?storeId=s-own-2&publicKey=OWNER'));
+    expect(list.status).toBe(200);
+    expect(list.headers.get('cache-control')).toContain('no-store');
+    expect(prisma.product.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { storeId: 's-own-2' } }));
+    const status = await published(request('published?storeId=s-own-2'));
+    expect(status.status).toBe(200);
+    expect(status.headers.get('cache-control')).toContain('no-store');
+    expect(await status.json()).toMatchObject({ publishedAt: null });
+    expect(prisma.store.findUnique).toHaveBeenLastCalledWith({ where: { id: 's-own-2' } });
+  });
 });

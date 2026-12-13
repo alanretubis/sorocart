@@ -6,7 +6,8 @@ export interface UseContactSubmissionCountResult {
 }
 
 // Call this ONCE per page (src/app/page.tsx), mirroring useProducts's shape.
-export function useContactSubmissionCount(publicKey: string | null): UseContactSubmissionCountResult {
+// storeId: the store to count (null: the wallet's first store).
+export function useContactSubmissionCount(publicKey: string | null, storeId: string | null = null): UseContactSubmissionCountResult {
   const [count, setCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -22,7 +23,8 @@ export function useContactSubmissionCount(publicKey: string | null): UseContactS
     setIsLoading(true);
     async function loadCount() {
       try {
-        const res = await fetch(`/api/store/contact?publicKey=${publicKey}`);
+        const store = storeId ? `&storeId=${encodeURIComponent(storeId)}` : '';
+        const res = await fetch(`/api/store/contact?publicKey=${publicKey}${store}`);
         if (!res.ok) {
           if (!cancelled && res.status === 401) window.dispatchEvent(new Event('sorocart-session-expired'));
           throw new Error('Could not load private store count');
@@ -41,7 +43,7 @@ export function useContactSubmissionCount(publicKey: string | null): UseContactS
     return () => {
       cancelled = true;
     };
-  }, [publicKey]);
+  }, [publicKey, storeId]);
 
   return { count, isLoading };
 }

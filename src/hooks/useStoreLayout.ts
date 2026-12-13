@@ -39,8 +39,9 @@ function normalizeDraft(raw: {
 
 // Throws on a non-2xx response or a network failure, so a failed request can
 // never be mistaken for an empty draft.
-async function fetchDraft(publicKey: string): Promise<StoreDraft> {
-  const res = await fetch(`/api/store/layout?publicKey=${encodeURIComponent(publicKey)}`);
+async function fetchDraft(publicKey: string, storeId: string | null): Promise<StoreDraft> {
+  const store = storeId ? `&storeId=${encodeURIComponent(storeId)}` : '';
+  const res = await fetch(`/api/store/layout?publicKey=${encodeURIComponent(publicKey)}${store}`);
   if (!res.ok) {
     throw new Error(`Layout request failed with status ${res.status}`);
   }
@@ -56,7 +57,12 @@ async function fetchDraft(publicKey: string): Promise<StoreDraft> {
 const GENERIC_SAVE_ERROR = "Your latest changes couldn't be saved.";
 
 interface SaveSession {
+  // The wallet and store this session saves to, as one string (see scopeOf).
   key: string | null;
+  wallet: string | null;
+  // The store saves go to; null sends no storeId (the wallet's first store, created by the first save) until
+  // a save's response says which store that is.
+  storeId: string | null;
   cancelled: boolean;
   blocked: boolean;
   inFlight: boolean;
@@ -67,11 +73,15 @@ interface SaveSession {
   lastOk: boolean;
   // Edits made while auto-save was off that no save has been queued for yet.
   unsaved: boolean;
+  // The draft as the server last confirmed it (loaded, or last saved), for discard.
+  saved: StoreDraft | null;
   waiters: Array<() => void>;
 }
 
-const newSession = (key: string | null): SaveSession => ({
+const newSession = (key: string | null, wallet: string | null, storeId: string | null): SaveSession => ({
   key,
+  wallet,
+  storeId,
   cancelled: false,
   blocked: false,
   inFlight: false,
@@ -79,8 +89,14 @@ const newSession = (key: string | null): SaveSession => ({
   latest: null,
   lastOk: true,
   unsaved: false,
+  saved: null,
   waiters: [],
 });
+// The draft a save body (see bodyOf) carries.
+const draftOfBody = (body: string): StoreDraft => {
+  const b = JSON.parse(body) as { layout: StoreDraft['components']; theme: StoreDraft['theme']; pages: StoreDraft['pages']; navigation: StoreDraft['navigation'] };
+  return { components: b.layout, theme: b.theme, pages: b.pages, navigation: b.navigation };
+};
 const isBusy = (s: SaveSession) => s.inFlight || s.pending !== null;
 const wakeWaiters = (s: SaveSession) => {
   const waiters = s.waiters;
@@ -88,14 +104,19 @@ const wakeWaiters = (s: SaveSession) => {
   waiters.forEach((w) => w());
 };
 
-async function postDraft(body: string): Promise<{ ok: true } | { ok: false; error: string; auth?: boolean }> {
+async function postDraft(body: string): Promise<{ ok: true; storeId: string | null } | { ok: false; error: string; auth?: boolean }> {
   try {
     const res = await fetch('/api/store/layout', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body,
     });
-    if (res.ok) return { ok: true };
+    if (res.ok) {
+      // A body that is missing or not JSON still counts as saved.
+      const data: unknown = await Promise.resolve().then(() => res.json()).catch(() => null);
+      const storeId = typeof data === 'object' && data !== null ? (data as { storeId?: unknown }).storeId : null;
+      return { ok: true, storeId: typeof storeId === 'string' && storeId ? storeId : null };
+    }
     const auth = res.status === 401 || res.status === 403;
     const data: unknown = await res.json().catch(() => null);
     const message =
@@ -111,9 +132,29 @@ interface StoreLayoutOptions {
   // When false, edits stay on screen and are only sent by flushSaves (the Save
   // button, Publish). Defaults to true, the behaviour every other caller has.
   autoSave?: boolean;
+  // The store to edit; null or omitted means the wallet's first store (created by the first save).
+  storeId?: string | null;
+  // Called once a save with no storeId reports the store it went to (for a new wallet, the store that save
+  // created), so the page can put it in the URL. The hook keeps its session: no reload, no lost edits.
+  onStoreCreated?: (storeId: string) => void;
 }
 
-export function useStoreLayout(publicKey: string | null, { autoSave = true }: StoreLayoutOptions = {}) {
+// One string per wallet and store; every piece of state below is keyed by it.
+const scopeOf = (publicKey: string | null, storeId: string | null): string | null =>
+  publicKey === null ? null : `${publicKey}|${storeId ?? ''}`;
+
+export function useStoreLayout(publicKey: string | null, { autoSave = true, storeId = null, onStoreCreated }: StoreLayoutOptions = {}) {
+  // The store a save with no storeId landed in. When the page then selects that same store, the session
+  // carries on (same scope) instead of reloading: the store did not change, only its id became known.
+  const [learned, setLearned] = useState<{ wallet: string; storeId: string } | null>(null);
+  const adopted = learned !== null && learned.wallet === publicKey;
+  const scopeStoreId = storeId !== null && learned !== null && adopted && learned.storeId === storeId ? null : storeId;
+  const scope = scopeOf(publicKey, scopeStoreId);
+  // The store requests go to, read when a session starts: the one asked for, or the learned first store.
+  const targetStoreRef = useRef<string | null>(null);
+  targetStoreRef.current = scopeStoreId ?? (learned !== null && adopted ? learned.storeId : null);
+  const onStoreCreatedRef = useRef(onStoreCreated);
+  onStoreCreatedRef.current = onStoreCreated;
   const [draft, setDraft] = useState<StoreDraft>(EMPTY_DRAFT);
   // The latest draft, so a patch is always applied to the newest values and
   // never to a stale render's copy.
@@ -128,8 +169,8 @@ export function useStoreLayout(publicKey: string | null, { autoSave = true }: St
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const isLoading = publicKey !== null && loadedKey !== publicKey && failedKey !== publicKey;
-  const loadError = publicKey !== null && failedKey === publicKey;
+  const isLoading = scope !== null && loadedKey !== scope && failedKey !== scope;
+  const loadError = scope !== null && failedKey === scope;
 
   // Saves are coalesced: at most one POST is in flight and at most one payload
   // waits behind it. A new edit replaces the waiting payload, so typing never
@@ -159,7 +200,7 @@ export function useStoreLayout(publicKey: string | null, { autoSave = true }: St
     epochRef.current += 1;
     loadedKeyRef.current = null;
     const previous = sessionRef.current;
-    const session = newSession(publicKey);
+    const session = newSession(scope, publicKey, targetStoreRef.current);
     sessionRef.current = session;
     if (previous) { previous.cancelled = true; previous.pending = null; wakeWaiters(previous); }
     // Previous flushSaves calls return false after the identity change.
@@ -171,7 +212,8 @@ export function useStoreLayout(publicKey: string | null, { autoSave = true }: St
     setIsSaving(false);
     setLoadedKey(null);
     setFailedKey(null);
-    if (!publicKey) return;
+    if (!scope || !publicKey) return;
+    const wallet = publicKey;
     let cancelled = false;
     async function loadLayout(key: string) {
       try {
@@ -184,8 +226,9 @@ export function useStoreLayout(publicKey: string | null, { autoSave = true }: St
           }
         }
         if (cancelled) return;
-        const loadedDraft = await fetchDraft(key);
+        const loadedDraft = await fetchDraft(wallet, session.storeId);
         if (cancelled) return;
+        session.saved = loadedDraft;
         draftRef.current = loadedDraft;
         setDraft(loadedDraft);
         loadedKeyRef.current = key;
@@ -200,14 +243,16 @@ export function useStoreLayout(publicKey: string | null, { autoSave = true }: St
         }
       }
     }
-    loadLayout(publicKey);
+    loadLayout(scope);
     return () => {
       cancelled = true;
       session.cancelled = true;
       session.pending = null;
       wakeWaiters(session);
     };
-  }, [publicKey, loadAttempt]);
+    // publicKey is part of scope.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scope, loadAttempt]);
 
   // Warn before the tab closes while this session has a save in flight,
   // pending or failed. Reads the session at event time, so one listener covers
@@ -250,6 +295,15 @@ export function useStoreLayout(publicKey: string | null, { autoSave = true }: St
         session.pending = null;
         const result = await postDraft(body);
         session.lastOk = result.ok;
+        if (result.ok) session.saved = draftOfBody(body);
+        if (result.ok && result.storeId && session.storeId === null && !session.cancelled) {
+          // The first store is now known: later saves and reads name it.
+          session.storeId = result.storeId;
+          if (sessionRef.current === session && session.wallet) {
+            setLearned({ wallet: session.wallet, storeId: result.storeId });
+            onStoreCreatedRef.current?.(result.storeId);
+          }
+        }
         if (!result.ok && result.auth) {
           session.blocked = true;
           session.pending = null;
@@ -283,21 +337,25 @@ export function useStoreLayout(publicKey: string | null, { autoSave = true }: St
     void pump(session);
   };
 
-  const bodyOf = (key: string, d: StoreDraft) =>
-    JSON.stringify({ publicKey: key, layout: d.components, theme: d.theme, pages: d.pages, navigation: d.navigation });
+  const bodyOf = (session: SaveSession, d: StoreDraft) =>
+    JSON.stringify({
+      publicKey: session.wallet,
+      ...(session.storeId ? { storeId: session.storeId } : {}),
+      layout: d.components, theme: d.theme, pages: d.pages, navigation: d.navigation,
+    });
 
   // Applies a patch to the latest draft and saves it. Does nothing at all
   // until this key has loaded successfully: anything on screen before then is
   // not the owner's draft, so it must not overwrite it.
   const updateDraft = (patch: Partial<StoreDraft>) => {
     const session = sessionRef.current;
-    if (!publicKey || !session || session.key !== publicKey || loadedKeyRef.current !== publicKey) return;
+    if (!scope || !session || session.key !== scope || loadedKeyRef.current !== scope) return;
     const defined = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
     const next: StoreDraft = { ...draftRef.current, ...defined };
     draftRef.current = next;
     setDraft(next);
     if (autoSave) {
-      queueSave(session, bodyOf(publicKey, next));
+      queueSave(session, bodyOf(session, next));
     } else {
       session.unsaved = true;
       setHasUnsavedChanges(true);
@@ -318,11 +376,11 @@ export function useStoreLayout(publicKey: string | null, { autoSave = true }: St
   // (including if the key changes while waiting).
   const flushSaves = async (): Promise<boolean> => {
     const session = sessionRef.current;
-    if (!publicKey || !session || session.key !== publicKey || loadedKeyRef.current !== publicKey) return false;
+    if (!scope || !session || session.key !== scope || loadedKeyRef.current !== scope) return false;
     // Edits held back while auto-save was off are sent now: Save, Publish and
     // switching auto-save on all come through here.
     session.blocked = false;
-    if (session.unsaved) queueSave(session, bodyOf(publicKey, draftRef.current));
+    if (session.unsaved) queueSave(session, bodyOf(session, draftRef.current));
     await waitForIdle(session);
     if (sessionRef.current !== session) return false;
     if (session.lastOk || session.latest === null) return true;
@@ -332,24 +390,40 @@ export function useStoreLayout(publicKey: string | null, { autoSave = true }: St
     return session.lastOk;
   };
 
+  // Drops edits that are not saved (held back, or whose save failed) and puts back the draft as the
+  // server last confirmed it. A save already in flight still finishes. Does nothing before the load.
+  const discard = () => {
+    const session = sessionRef.current;
+    if (!scope || !session || session.key !== scope || loadedKeyRef.current !== scope || !session.saved) return;
+    session.pending = null;
+    session.unsaved = false;
+    session.latest = null;
+    session.lastOk = true;
+    draftRef.current = session.saved;
+    setDraft(session.saved);
+    setHasUnsavedChanges(false);
+    setSaveError(null);
+  };
+
   // Replaces the draft: must not be called from an editor with unsaved changes.
   // Refetches the draft and compares it with what is currently rendered,
   // swapping in the new draft if it differs. Both sides go through
   // normalizeDraft, so a legacy or sparse draft doesn't count as changed.
   // A failed refetch leaves the rendered draft alone.
   const refreshDraft = async (): Promise<DraftRefreshResult> => {
-    if (!publicKey || loadedKeyRef.current !== publicKey) return 'failed';
+    const session = sessionRef.current;
+    if (!scope || !publicKey || !session || loadedKeyRef.current !== scope) return 'failed';
     const epoch = epochRef.current;
     try {
-      const latest = await fetchDraft(publicKey);
-      if (epoch !== epochRef.current || loadedKeyRef.current !== publicKey) return 'failed';
+      const latest = await fetchDraft(publicKey, session.storeId);
+      if (epoch !== epochRef.current || loadedKeyRef.current !== scope) return 'failed';
       const current = normalizeDraft(draftRef.current);
       if (JSON.stringify(latest) === JSON.stringify(current)) return 'unchanged';
       draftRef.current = latest;
       setDraft(latest);
       return 'changed';
     } catch (e) {
-      if (epoch !== epochRef.current || loadedKeyRef.current !== publicKey) return 'failed';
+      if (epoch !== epochRef.current || loadedKeyRef.current !== scope) return 'failed';
       if (e instanceof Error && /status (401|403)/.test(e.message)) { setAuthError(true); window.dispatchEvent(new Event('sorocart-session-expired')); }
       return 'failed';
     }
@@ -365,6 +439,7 @@ export function useStoreLayout(publicKey: string | null, { autoSave = true }: St
     hasUnsavedChanges,
     isSaving,
     flushSaves,
+    discard,
     refreshDraft,
     isLoading,
     loadError,

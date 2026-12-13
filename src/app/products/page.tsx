@@ -1,11 +1,16 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 
 import { useAuthStore } from '@/store/authStore';
 import { useStellarWallet } from '@/hooks/useStellarWallet';
 import { useAuthHydrated } from '@/hooks/useAuthHydrated';
+import { ownerHref, useSelectedStore } from '@/hooks/useSelectedStore';
+import { StoreSwitcher } from '@/components/builder/StoreSwitcher';
+import { StoreNotFound } from '@/components/builder/StoreNotFound';
+import { OwnerPageFallback } from '@/components/site/OwnerPageFallback';
 import { useProducts } from '@/hooks/useProducts';
 import { SiteHeader } from '@/components/site/SiteHeader';
 import type { WalletState } from '@/components/site/WalletButton';
@@ -16,7 +21,17 @@ import { buttonVariants } from '@/components/ui/button';
 
 // The owner's product list, search, filters and add/edit form. Owner-only, like the builder:
 // the API enforces ownership, and this page shows nothing without a verified wallet session.
+// The page reads the selected store from the URL (?store=), which needs a Suspense boundary.
 export default function ProductsPage() {
+  return (
+    <Suspense fallback={<OwnerPageFallback />}>
+      <ProductsPageContent />
+    </Suspense>
+  );
+}
+
+function ProductsPageContent() {
+  const router = useRouter();
   const { publicKey, isConnected } = useAuthStore();
   const [darkMode, setDarkMode] = useState(false);
 
@@ -40,13 +55,18 @@ export default function ProductsPage() {
     needsVerification,
   };
 
-  const productsHook = useProducts(hydrated && isConnected ? publicKey : null);
+  // The store this page shows: ?store= in the URL, else the owner's first store.
+  const selected = useSelectedStore(hydrated && isConnected ? publicKey : null);
+  const storeId = selected.storeId;
+  const owner = hydrated && isConnected && selected.ready && !selected.notFound ? publicKey : null;
+  const productsHook = useProducts(owner, false, storeId);
 
   const header = (
     <SiteHeader wallet={wallet} ready={hydrated} darkMode={darkMode} onToggleDarkMode={() => setDarkMode((d) => !d)} />
   );
 
-  if (!hydrated) {
+  // Also while the owner's stores load: the store is not known yet.
+  if (!hydrated || (isConnected && !selected.ready)) {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-900">
         {header}
@@ -81,9 +101,13 @@ export default function ProductsPage() {
               <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Products</h1>
               <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Add, edit, search and filter the products in your store.</p>
             </div>
-            <Link href="/" className={buttonVariants({ variant: 'outline' })}>Back to builder</Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <StoreSwitcher stores={selected.stores} storeId={storeId} limit={selected.limit} onSelect={selected.select}
+                onCreated={(store) => router.push(ownerHref('/', store.id))} />
+              <Link href={ownerHref('/', selected.requestedId)} className={buttonVariants({ variant: 'outline' })}>Back to builder</Link>
+            </div>
           </div>
-          <Card className="p-4 sm:p-6">
+          {selected.notFound ? <StoreNotFound href="/products" /> : <Card className="p-4 sm:p-6">
             <ProductManagerPanel
               products={productsHook.products}
               isLoading={productsHook.isLoading}
@@ -91,7 +115,7 @@ export default function ProductsPage() {
               updateProduct={productsHook.updateProduct}
               removeProduct={productsHook.removeProduct}
             />
-          </Card>
+          </Card>}
         </div>
       </main>
       <Toaster />
