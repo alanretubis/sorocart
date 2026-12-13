@@ -6,11 +6,11 @@ import { useProducts } from '@/hooks/useProducts';
 import { useStorePublish } from '@/hooks/useStorePublish';
 import { StorefrontView } from '@/components/storefront/StorefrontView';
 import { LISTING_SLUG, selectPage } from '@/lib/storeContent';
-import { parseListingParams } from '@/lib/productListing';
+import { parseListingParams, type ListingSearch, listingHref } from '@/lib/productListing';
 
 type PublishFeedback = 'published' | 'draft-changed' | 'check-failed' | null;
 
-export function PreviewStorefront({ publicKey, slug, search }: { publicKey: string; slug?: string; search?: { q?: string | string[]; sort?: string | string[] } }) {
+export function PreviewStorefront({ publicKey, slug, search }: { publicKey: string; slug?: string; search?: ListingSearch }) {
   const {
     components,
     theme,
@@ -81,13 +81,7 @@ export function PreviewStorefront({ publicKey, slug, search }: { publicKey: stri
   // Publishing copies the draft, so the live page exists exactly when this
   // draft still has it; otherwise send shoppers Home.
   let liveHref = slug && !shown.pageNotFound ? `/store/${publicKey}/${slug}` : `/store/${publicKey}`;
-  if (showListing) {
-    const query = new URLSearchParams();
-    if (params.q) query.set('q', params.q);
-    if (params.sort !== 'default') query.set('sort', params.sort);
-    const qs = query.toString();
-    liveHref = `/store/${publicKey}/${LISTING_SLUG}${qs ? `?${qs}` : ''}`;
-  }
+  if (showListing) liveHref = listingHref(`/store/${publicKey}`, params);
 
   return (
     <div>
@@ -136,7 +130,7 @@ export function PreviewStorefront({ publicKey, slug, search }: { publicKey: stri
         basePath={`/store/${publicKey}/preview`}
         pageNotFound={shown.pageNotFound}
         activeSlug={slug ?? null}
-        listing={showListing ? { query: params.q, sort: params.sort } : undefined}
+        listing={showListing ? { query: params.q, sort: params.sort, filters: params } : undefined}
         preview
       />
     </div>

@@ -63,4 +63,8 @@ The Serwist activation test seeds a legacy cache with a public response and a pr
 
 `tests/e2e/pwa-storefront.spec.ts` verifies automatic worker registration, the dimensions of both manifest icons, the offline launcher, and read-only browsing after a first visit. It checks that draft and shopper endpoints fail offline, that owner product reads have no offline fallback, and that reloading after reconnecting shows the latest publication.
 
+`tests/e2e/pages-and-nav.spec.ts` edits the store name in **Store settings → Identity**, applies a theme preset, and adds a link from **Navigation**. It verifies the name survives the preset change and appears in the published navigation. Losing the name during a preset change or showing the name field in Navigation fails the check.
+
+`tests/e2e/storefront-settings.spec.ts` edits a shared footer and a hero slide in the builder, checks the old publication, publishes, and checks the footer on Home and a second page. It verifies shoppers can move between slides and combine category, in-stock and on-sale filtering with newest-first sorting.
+
 Passing example: owner B cannot mutate owner A's product; the response is 404 and the stored name is unchanged. A forged localStorage address granting draft access is a failing regression that the suite must reject. Signature unit tests use a published public SEP-53 vector and runtime-generated keys, never committed private keys. For UI verification, obtain build and guarded `sorocart_test` schema authorization first, then run the unchanged full `npm run test:ui` gate.

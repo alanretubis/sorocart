@@ -2,7 +2,8 @@ import React from 'react';
 import { StoreNavigation as StoreNavigationConfig, StorePage, StoreTheme } from '@/types/store';
 import { HOME_PAGE_ID, LISTING_SLUG, MAX_QUERY, resolveLink } from '@/lib/storeContent';
 import { readableTextOn } from '@/lib/blockLayout';
-import { fontStack } from '@/lib/themePresets';
+import { fontStack, storeBrand } from '@/lib/themePresets';
+import { listingHref } from '@/lib/productListing';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
@@ -17,10 +18,19 @@ interface Props {
   // ignores them; the page shows them in its content instead.
   actions?: React.ReactNode;
   offline?: boolean;
+  departments?: { key: string; label: string }[];
+  listingCategory?: string;
 }
 
-export function StoreNavigation({ navigation, pages, basePath, activeSlug, theme, actions, offline = false }: Props) {
-  if (!navigation) return null;
+export function StoreNavigation({ navigation, pages, basePath, activeSlug, theme, actions, offline = false, departments = [], listingCategory }: Props) {
+  const brand = storeBrand(theme, navigation);
+  if (!navigation) {
+    return brand ? (
+      <header className="px-4 py-3 md:px-6" style={{ fontFamily: fontStack(theme) }}>
+        <p className="break-words text-2xl font-bold tracking-tight">{brand}</p>
+      </header>
+    ) : null;
+  }
 
   // Only links a shopper can use: they have a label and point somewhere that
   // exists and is safe.
@@ -36,7 +46,6 @@ export function StoreNavigation({ navigation, pages, basePath, activeSlug, theme
         : activeSlug !== null && pages.some((p) => p.id === target.pageId && p.slug === activeSlug));
     return [{ id: link.id, label, ...resolved, current }];
   });
-  const brand = navigation.brand.trim();
   const header = navigation.style === 'header' && !offline;
   // The header always shows its search, so it is never empty.
   const sidebar = navigation.style === 'sidebar';
@@ -115,6 +124,21 @@ export function StoreNavigation({ navigation, pages, basePath, activeSlug, theme
           )}
           {topActions && <div className="order-2 ml-auto flex shrink-0 justify-end sm:order-3">{topActions}</div>}
         </div>
+      )}
+      {header && departments.length > 0 && !pages.some((p) => p.slug === LISTING_SLUG) && (
+        <ul aria-label="Shop by category" className="flex flex-wrap gap-x-4 gap-y-2 border-t border-current/30 px-4 py-2 text-sm md:px-6">
+          <li>
+            <a href={listingHref(basePath)} aria-current={activeSlug === LISTING_SLUG && !listingCategory ? 'page' : undefined}
+              className="rounded-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2">All products</a>
+          </li>
+          {departments.map(({ key, label }) => (
+            <li key={key} className="min-w-0 max-w-full break-words">
+              <a href={listingHref(basePath, { category: key })}
+                aria-current={activeSlug === LISTING_SLUG && listingCategory === key ? 'page' : undefined}
+                className="rounded-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2">{label}</a>
+            </li>
+          ))}
+        </ul>
       )}
       {links.length > 0 && (
         <div className="border-t border-current/30 px-3 py-1 md:px-5">

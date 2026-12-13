@@ -12,5 +12,11 @@ export const THEME_PRESETS: { name: string; theme: StoreTheme }[] = [
 export const fontStack = (theme: StoreTheme): string =>
   `${theme.fontFamily}, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Arial, sans-serif`;
 
+// Older drafts and publications stored the brand alongside navigation links.
+export function storeBrand(theme?: { brandName?: unknown } | null, navigation?: { brand?: unknown } | null): string {
+  const brand = typeof theme?.brandName === 'string' ? theme.brandName : navigation?.brand;
+  return typeof brand === 'string' ? brand.trim() : '';
+}
+
 // The theme of a store that has never saved one: the Classic preset.
 export const DEFAULT_THEME: StoreTheme = { ...THEME_PRESETS[0].theme };

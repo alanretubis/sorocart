@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { FooterColumn, FooterLink, StoreComponent, StorePage } from '@/types/store';
+import { FooterColumn, FooterLink, FooterProps, StorePage } from '@/types/store';
 import { HOME_PAGE_ID, MAX_FOOTER_COLUMNS, MAX_FOOTER_LINKS, MAX_LABEL, MAX_SUBTITLE, linkTargetName } from '@/lib/storeContent';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -10,20 +10,20 @@ import { TextField } from './fields';
 import { ItemListEditor } from './ItemListEditor';
 
 interface Props {
-  component: Extract<StoreComponent, { type: 'FOOTER' }>;
+  id: string;
+  value: FooterProps;
   pages: StorePage[];
-  onChange: (component: StoreComponent) => void;
+  onChange: (footer: FooterProps) => void;
 }
 
-export const FooterSettings = ({ component, pages, onChange }: Props) => {
-  const { props } = component;
-  const set = (patch: Partial<typeof props>) => onChange({ ...component, props: { ...props, ...patch } });
+export const FooterSettings = ({ id, value: props, pages, onChange }: Props) => {
+  const set = (patch: Partial<FooterProps>) => onChange({ ...props, ...patch });
   return (
     <>
-      <TextField id={`${component.id}-copyright`} label="Copyright" value={props.copyright} max={MAX_SUBTITLE} onChange={(copyright) => set({ copyright })} />
+      <TextField id={`${id}-copyright`} label="Copyright" value={props.copyright} max={MAX_SUBTITLE} onChange={(copyright) => set({ copyright })} />
       <div className="flex items-center gap-2">
-        <Switch id={`${component.id}-backToTop`} checked={props.backToTop} onCheckedChange={(backToTop) => set({ backToTop })} />
-        <Label htmlFor={`${component.id}-backToTop`} className="text-sm text-slate-700">Show a Back to top button</Label>
+        <Switch id={`${id}-backToTop`} checked={props.backToTop} onCheckedChange={(backToTop) => set({ backToTop })} />
+        <Label htmlFor={`${id}-backToTop`} className="text-sm text-slate-700">Show a Back to top button</Label>
       </div>
       <ItemListEditor<FooterColumn>
         label="Columns"

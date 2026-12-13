@@ -10,7 +10,8 @@ import { SiteHeader } from '@/components/site/SiteHeader';
 import { LandingPage } from '@/components/site/LandingPage';
 import type { WalletState } from '@/components/site/WalletButton';
 import { Canvas } from '@/components/builder/Canvas';
-import { ThemeEditor } from '@/components/builder/ThemeEditor';
+import { IdentityEditor } from '@/components/builder/IdentityEditor';
+import { StorefrontSettings } from '@/components/builder/StorefrontSettings';
 import { StoreSettingsDialog } from '@/components/builder/StoreSettingsDialog';
 import { PageSwitcher } from '@/components/builder/PageSwitcher';
 import Link from 'next/link';
@@ -81,7 +82,7 @@ export default function Home() {
     if (wasConnected.current && !isConnected) mainRef.current?.focus({ preventScroll: true });
     wasConnected.current = isConnected;
   }, [isConnected]);
-  // Single owner of the draft (components, theme, pages, navigation), shared by ThemeEditor
+  // Single owner of the draft (components, theme, pages, navigation), shared by IdentityEditor
   // (sidebar) and Canvas. Both must read and save the SAME copy: with separate
   // hook instances, a theme edit would persist stale components (deleting
   // blocks) and a canvas edit would persist a stale theme (reverting presets).
@@ -248,8 +249,20 @@ export default function Home() {
       onSave={() => { void layoutHook.flushSaves(); }}
       saveError={layoutHook.saveError}
       pages={<PageManager draft={draft} activePageId={activePageId} onSelect={setSelectedPageId} onChange={layoutHook.updateDraft} />}
-      navigation={<NavigationEditor navigation={layoutHook.navigation} pages={layoutHook.pages} onChange={(navigation) => layoutHook.updateDraft({ navigation })} />}
-      theme={<ThemeEditor theme={layoutHook.theme} onChange={(theme) => layoutHook.updateDraft({ theme })} />}
+      navigation={<NavigationEditor navigation={layoutHook.navigation} pages={layoutHook.pages} onChange={(navigation) => {
+        const brand = layoutHook.navigation?.brand;
+        const theme = layoutHook.theme;
+        layoutHook.updateDraft({
+          navigation,
+          ...(!navigation && brand && theme.brandName === undefined ? { theme: { ...theme, brandName: brand } } : {}),
+        });
+      }} />}
+      identity={<IdentityEditor
+        theme={layoutHook.theme}
+        legacyBrand={layoutHook.navigation?.brand}
+        onChange={(theme) => layoutHook.updateDraft({ theme })}
+      />}
+      storefront={<StorefrontSettings theme={layoutHook.theme} pages={layoutHook.pages} onChange={(theme) => layoutHook.updateDraft({ theme })} />}
       dashboard={
         <>
           <DashboardSummary

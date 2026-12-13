@@ -41,7 +41,7 @@ test.describe('with manual saving', () => {
     const { page, api } = owner;
     await api.saveDraft({ components: ordered([hero('h', 'Saved draft title')]), theme: DEFAULT_THEME });
     await openBuilder(page, 1);
-    const dialog = await openStoreSettings(page, 'Theme');
+    const dialog = await openStoreSettings(page, 'Identity');
     await dialog.getByRole('button', { name: 'Forest', exact: true }).click();
     expect((await api.readDraft()).theme.fontFamily).toBe('Inter');
     await dialog.getByRole('button', { name: 'Save changes', exact: true }).click();

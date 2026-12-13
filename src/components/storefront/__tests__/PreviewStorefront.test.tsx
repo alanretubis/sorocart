@@ -65,12 +65,15 @@ test('the live link goes Home when the page no longer exists', async () => {
   expect(screen.getByRole('link', { name: 'View live store' })).toHaveAttribute('href', '/store/GABC');
 });
 
-test('the live link keeps the results address and its query', async () => {
+test('the live link keeps the results address, search, and filters', async () => {
   layout([text('h1', 'Home draft')], [about]);
-  render(<PreviewStorefront publicKey="GABC" slug="products" search={{ q: ' mug ', sort: 'price-asc' }} />);
+  render(<PreviewStorefront publicKey="GABC" slug="products"
+    search={{ q: ' mug ', sort: 'price-asc', category: 'Kitchen & Dining', inStock: '1', onSale: '1' }} />);
   fireEvent.click(screen.getByRole('button', { name: 'Publish Now' }));
   await waitFor(() => expect(screen.getByText(/Published\./)).toBeInTheDocument());
-  expect(screen.getByRole('link', { name: 'View live store' })).toHaveAttribute('href', '/store/GABC/products?q=mug&sort=price-asc');
+  expect(screen.getByRole('link', { name: 'View live store' })).toHaveAttribute(
+    'href', '/store/GABC/products?q=mug&sort=price-asc&category=kitchen+%26+dining&inStock=1&onSale=1',
+  );
 });
 
 test('the live link to the results page has no query when there is none', async () => {

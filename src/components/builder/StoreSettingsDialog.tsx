@@ -10,7 +10,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 interface Props {
   pages: React.ReactNode;
   navigation: React.ReactNode;
-  theme: React.ReactNode;
+  identity: React.ReactNode;
+  storefront: React.ReactNode;
   dashboard: React.ReactNode;
   editingHeading: React.RefObject<HTMLElement | null>;
   canSave: boolean;
@@ -18,14 +19,14 @@ interface Props {
   saveError: string | null;
 }
 
-// Pages, navigation, theme and the dashboard summary. They edit the builder's own draft, so
+// Pages, navigation, identity and the dashboard summary. They edit the builder's own draft, so
 // they open over it (not on another page) and unsaved changes stay in the same session.
-export function StoreSettingsDialog({ pages, navigation, theme, dashboard, editingHeading, canSave, onSave, saveError }: Props) {
+export function StoreSettingsDialog({ pages, navigation, identity, storefront, dashboard, editingHeading, canSave, onSave, saveError }: Props) {
   const [open, setOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('pages');
   const returnFocus = useRef<HTMLElement | null>(null);
 
-  const launch = (event: React.MouseEvent<HTMLButtonElement>, tab: 'pages' | 'navigation' | 'theme') => {
+  const launch = (event: React.MouseEvent<HTMLButtonElement>, tab: 'pages' | 'navigation' | 'identity') => {
     returnFocus.current = event.currentTarget;
     setActiveTab(tab);
     setOpen(true);
@@ -35,7 +36,7 @@ export function StoreSettingsDialog({ pages, navigation, theme, dashboard, editi
     <Dialog open={open} onOpenChange={setOpen}>
       <Button type="button" variant="outline" size="sm" aria-haspopup="dialog" onClick={(event) => launch(event, 'pages')}>Manage pages</Button>
       <Button type="button" variant="outline" size="sm" aria-haspopup="dialog" onClick={(event) => launch(event, 'navigation')}>Store navigation</Button>
-      <Button type="button" variant="outline" size="sm" aria-haspopup="dialog" onClick={(event) => launch(event, 'theme')}>Store settings</Button>
+      <Button type="button" variant="outline" size="sm" aria-haspopup="dialog" onClick={(event) => launch(event, 'identity')}>Store settings</Button>
       <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-2xl overflow-y-auto p-4 sm:p-6"
         onCloseAutoFocus={(event) => {
           if (!returnFocus.current?.isConnected) return;
@@ -50,7 +51,8 @@ export function StoreSettingsDialog({ pages, navigation, theme, dashboard, editi
           <TabsList className="flex h-auto flex-wrap justify-start">
             <TabsTrigger value="pages">Pages</TabsTrigger>
             <TabsTrigger value="navigation">Navigation</TabsTrigger>
-            <TabsTrigger value="theme">Theme</TabsTrigger>
+            <TabsTrigger value="identity">Identity</TabsTrigger>
+            <TabsTrigger value="storefront">Storefront</TabsTrigger>
             <TabsTrigger value="sign-in">Sign-in</TabsTrigger>
             <TabsTrigger value="dashboard">Dashboard</TabsTrigger>
           </TabsList>
@@ -62,7 +64,8 @@ export function StoreSettingsDialog({ pages, navigation, theme, dashboard, editi
             }}>Edit selected page</Button>
           </TabsContent>
           <TabsContent value="navigation">{navigation}</TabsContent>
-          <TabsContent value="theme">{theme}</TabsContent>
+          <TabsContent value="identity">{identity}</TabsContent>
+          <TabsContent value="storefront">{storefront}</TabsContent>
           <TabsContent value="sign-in"><StoreGoogleSignIn /></TabsContent>
           <TabsContent value="dashboard">{dashboard}</TabsContent>
         </Tabs>

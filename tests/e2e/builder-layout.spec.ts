@@ -212,8 +212,8 @@ test('Store settings opens over the builder, switches tabs and returns focus to 
   const trigger = page.getByRole('button', { name: 'Store settings', exact: true });
   await trigger.click();
   const dialog = page.getByRole('dialog', { name: 'Store settings' });
-  await expect(dialog.getByRole('tab')).toHaveText(['Pages', 'Navigation', 'Theme', 'Sign-in', 'Dashboard']);
-  await dialog.getByRole('tab', { name: 'Theme' }).click();
+  await expect(dialog.getByRole('tab')).toHaveText(['Pages', 'Navigation', 'Identity', 'Storefront', 'Sign-in', 'Dashboard']);
+  await dialog.getByRole('tab', { name: 'Identity' }).click();
   await expect(dialog.getByRole('heading', { name: 'Store Theme' })).toBeVisible();
   const typography = dialog.getByRole('combobox', { name: 'Typography' });
   await typography.click();

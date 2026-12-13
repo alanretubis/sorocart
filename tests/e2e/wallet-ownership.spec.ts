@@ -6,6 +6,7 @@ import { installHana, installWallet, installXBull } from './helpers/wallet';
 import { hero } from './helpers/blocks';
 import { closeStoreSettings, openStoreSettings } from './helpers/builder';
 import { noHorizontalOverflow } from './helpers/layout';
+import { expectWorkerControl } from './helpers/pwa';
 import { shortAddress } from '../../src/lib/shortAddress';
 import { DEFAULT_THEME } from '../../src/lib/themePresets';
 import { formatViolations, unexpectedViolations } from './helpers/axe';
@@ -136,7 +137,7 @@ test('expired saves preserve edits and verification requires an explicit save re
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Editing: Home' })).toBeVisible();
     await expireOwnerSessions(key.publicKey());
-    await openStoreSettings(page, 'Theme');
+    await openStoreSettings(page, 'Identity');
     await page.getByLabel('Primary Color', { exact: true }).fill('#123456');
     await closeStoreSettings(page);
     await page.getByRole('button', { name: 'Save changes', exact: true }).click();
@@ -145,7 +146,7 @@ test('expired saves preserve edits and verification requires an explicit save re
     const verify = page.getByRole('menuitem', { name: 'Verify wallet' });
     await verify.focus(); await page.keyboard.press('Enter');
     await expect(page.getByRole('banner').getByRole('alert')).toHaveCount(0);
-    await openStoreSettings(page, 'Theme');
+    await openStoreSettings(page, 'Identity');
     await expect(page.getByLabel('Primary Color', { exact: true })).toHaveValue('#123456');
     await closeStoreSettings(page);
     await page.getByRole('button', { name: 'Save changes', exact: true }).click();
@@ -222,7 +223,7 @@ test('the service worker precaches the app shell without bulk store media', asyn
       await legacy.put('/cached-public-probe', new Response('public response'));
     });
     await page.goto('/');
-    await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+    await expectWorkerControl(page);
     const cachedPaths = () => page.evaluate(async () => {
       const entries = await Promise.all((await caches.keys()).map(async (name) => (await (await caches.open(name)).keys())));
       return entries.flat().map((request) => new URL(request.url).pathname);

@@ -5,9 +5,9 @@ import { usePublishedStore } from '@/hooks/usePublishedStore';
 import { useProducts } from '@/hooks/useProducts';
 import { StorefrontView } from '@/components/storefront/StorefrontView';
 import { LISTING_SLUG, selectPage } from '@/lib/storeContent';
-import { parseListingParams } from '@/lib/productListing';
+import { parseListingParams, type ListingSearch } from '@/lib/productListing';
 
-export function PublishedStorefront({ publicKey, slug, search }: { publicKey: string; slug?: string; search?: { q?: string | string[]; sort?: string | string[] } }) {
+export function PublishedStorefront({ publicKey, slug, search }: { publicKey: string; slug?: string; search?: ListingSearch }) {
   const { components, theme, pages, navigation, isLoading: layoutLoading, error, isOffline } = usePublishedStore(publicKey, true);
   const { products, isLoading: productsLoading, isOffline: productsOffline } = useProducts(publicKey, true);
 
@@ -52,7 +52,7 @@ export function PublishedStorefront({ publicKey, slug, search }: { publicKey: st
       basePath={`/store/${publicKey}`}
       pageNotFound={shown.pageNotFound}
       activeSlug={isLive ? slug ?? null : null}
-      listing={showListing ? { query: params.q, sort: params.sort } : undefined}
+      listing={showListing ? { query: params.q, sort: params.sort, filters: params } : undefined}
     />
   );
 }
