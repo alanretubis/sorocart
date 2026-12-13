@@ -14,6 +14,7 @@ Rules for AI agents working on SoroCart, for consistency, security and the estab
 - **UI:** Next.js with the Shadcn UI design system, utility-first Tailwind (no raw CSS files unless a complex animation needs one), `dnd-kit`. New components are responsive and PWA-compliant.
 - **Blockchain:** Rust/Soroban contracts and `stellar-sdk` default to **Stellar Testnet**. No contract code is merged without a successful Testnet transaction hash.
 - **Infrastructure:** keep the `docker-compose` environment stable and reproducible; PostgreSQL schema and domain-routing changes follow the roadmap.
+- **AI models:** choose by task: Claude Opus 5.5 for planning and coordination, Sonnet 5.5 for everyday coding, Opus 5.5 for high-risk code (contracts, wallet auth, payments, migrations, security), Codex for independent QA, Haiku 5.5 for mechanical subagent work. Fable 5.2 only when the owner asks. Table and model IDs: [docs/agent-workflow.md](docs/agent-workflow.md#model-selection).
 
 ## Git workflow
 - **Branching:** follow `docs/git-strategy.md`.

@@ -1,0 +1,32 @@
+{
+  "max_cycles": 3,
+  "roles": {
+    "conductor": [
+      { "engine": "claude", "model": "claude-opus-5-5", "effort": "high" },
+      { "engine": "codex", "model": "gpt-6.2-sol", "effort": "high" }
+    ],
+    "forge": {
+      "low": [
+        { "engine": "claude", "model": "claude-sonnet-5-5", "effort": "high" },
+        { "engine": "codex", "model": "gpt-6.2-sol", "effort": "high" }
+      ],
+      "medium": [
+        { "engine": "claude", "model": "claude-sonnet-5-5", "effort": "high" },
+        { "engine": "codex", "model": "gpt-6.2-sol", "effort": "high" }
+      ],
+      "high": [
+        { "engine": "claude", "model": "claude-opus-5-5", "effort": "xhigh" },
+        { "engine": "codex", "model": "gpt-6.2-sol", "effort": "high" }
+      ]
+    },
+    "sentinel": [
+      { "engine": "codex", "model": "gpt-6.2-sol", "effort": "high" },
+      { "engine": "claude", "model": "claude-opus-5-5", "effort": "xhigh" }
+    ]
+  },
+  "fallback": {
+    "triggers": ["engine_missing", "auth_failed", "usage_limit", "provider_outage"],
+    "max_switches_per_role_per_cycle": 1,
+    "forge_mid_task_switch_needs_human": true
+  }
+}
