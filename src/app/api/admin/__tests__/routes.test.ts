@@ -1,0 +1,44 @@
+/** @jest-environment node */
+import { ApiError } from '@/lib/auth/http';
+import { requirePlatformAdmin } from '@/lib/platformAdmin/access';
+import { changeBilling } from '@/lib/platformAdmin/billing';
+import { readDashboard } from '@/lib/platformAdmin/dashboard';
+import { changeStatement, previewStatement, readStatements } from '@/lib/platformAdmin/statements';
+import { GET as dashboard, POST as billing } from '@/app/api/admin/route';
+import { GET as statements, POST as statement } from '@/app/api/admin/statements/route';
+
+jest.mock('@/lib/platformAdmin/access', () => ({ requirePlatformAdmin: jest.fn() }));
+jest.mock('@/lib/platformAdmin/billing', () => ({ changeBilling: jest.fn() }));
+jest.mock('@/lib/platformAdmin/dashboard', () => ({ readDashboard: jest.fn() }));
+jest.mock('@/lib/platformAdmin/statements', () => ({ changeStatement: jest.fn(), previewStatement: jest.fn(), readStatements: jest.fn() }));
+
+const access = requirePlatformAdmin as jest.Mock;
+const work = [changeBilling, readDashboard, changeStatement, previewStatement, readStatements] as jest.Mock[];
+const post = (path: string, body: unknown) => new Request(`http://localhost${path}`, { method: 'POST', body: JSON.stringify(body) });
+const STORE_ACTION = { action: 'issue', storeId: 's2', asset: 'XLM', month: '2026-01', token: 't', reason: 'r' };
+
+beforeEach(() => {
+  jest.resetAllMocks();
+  access.mockRejectedValue(new ApiError(403, 'This wallet does not have platform admin access.'));
+});
+
+test.each([
+  ['GET /api/admin', () => dashboard(new Request('http://localhost/api/admin?q=G'))],
+  ['POST /api/admin', () => billing(post('/api/admin', { ...STORE_ACTION, action: 'saveSubscription' }))],
+  ['GET /api/admin/statements', () => statements(new Request('http://localhost/api/admin/statements?wallet=G'))],
+  ['POST /api/admin/statements (preview)', () => statement(post('/api/admin/statements', { ...STORE_ACTION, action: 'preview' }))],
+  ['POST /api/admin/statements (issue)', () => statement(post('/api/admin/statements', STORE_ACTION))],
+])('%s checks platform admin access before doing anything', async (_name, call) => {
+  const response = await call();
+  expect(response.status).toBe(403);
+  expect(access).toHaveBeenCalledTimes(1);
+  for (const fn of work) expect(fn).not.toHaveBeenCalled();
+});
+
+test('an admin store action passes the storeId it was sent through unchanged', async () => {
+  access.mockResolvedValue('GADMIN');
+  (changeStatement as jest.Mock).mockResolvedValue({ id: 'st' });
+  const response = await statement(post('/api/admin/statements', STORE_ACTION));
+  expect(response.status).toBe(200);
+  expect(changeStatement).toHaveBeenCalledWith('GADMIN', STORE_ACTION);
+});

@@ -39,6 +39,20 @@ export function date(value: unknown, label: string): Date {
   return result;
 }
 
+// The store an admin billing write is for. Every store-scoped admin action names it by `storeId`; a wallet alone
+// is never enough, because one wallet can own several stores.
+export async function adminStore<S extends Prisma.StoreSelect>(
+  tx: Prisma.TransactionClient, input: Input, select: S,
+): Promise<Prisma.StoreGetPayload<{ select: S }>> {
+  const raw = input.storeId;
+  if (typeof raw !== 'string' || !raw.trim() || raw.length > 100) throw new ApiError(400, 'Choose a store.');
+  const store = await tx.store.findUnique({ where: { id: raw.trim() }, select });
+  if (!store) throw new ApiError(404, 'Store not found.');
+  return store;
+}
+
+const idOnly = { id: true } as const;
+
 export async function retrySerializable<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
   for (let attempt = 0; ; attempt += 1) {
     try {
@@ -137,22 +151,20 @@ export async function changeBilling(actor: string, input: Input) {
         return { id };
       }
       case 'saveSubscription': {
-        const storeId = text(input.storeId, 100, 'A store');
+        const store = await adminStore(tx, input, idOnly);
         const planId = text(input.planId, 100, 'A plan');
         const renewsAt = date(input.renewalDate, 'renewal date');
         if (renewsAt <= now) throw new ApiError(400, 'Choose a future renewal date.');
         await requireSubscriptionMode(tx, now);
-        const [store, plan] = await Promise.all([
-          tx.store.findUnique({ where: { id: storeId }, select: { id: true } }),
-          tx.merchantBillingPlan.findUnique({ where: { id: planId } }),
-        ]);
-        if (!store || !plan || plan.archivedAt) throw new ApiError(404, 'Choose an existing store and a current plan.');
-        return createSubscription(tx, actor, reason, storeId, plan, now, renewsAt);
+        const plan = await tx.merchantBillingPlan.findUnique({ where: { id: planId } });
+        if (!plan || plan.archivedAt) throw new ApiError(404, 'Choose a current plan.');
+        return createSubscription(tx, actor, reason, store.id, plan, now, renewsAt);
       }
       case 'updateSubscription': {
+        const store = await adminStore(tx, input, idOnly);
         const id = text(input.id, 100, 'A subscription');
         const status = choice(input.status, ['ACTIVE', 'PAUSED', 'CANCELED'] as const, 'subscription status');
-        const prior = await tx.merchantSubscription.findUnique({ where: { id } });
+        const prior = await tx.merchantSubscription.findFirst({ where: { id, storeId: store.id } });
         if (!prior || prior.status === 'CANCELED') throw new ApiError(409, 'Canceled subscriptions stay in billing history.');
         if (status === 'ACTIVE' && prior.status !== 'ACTIVE') await requireSubscriptionMode(tx, now);
         const renewsAt = input.renewalDate === '' ? prior.renewsAt : date(input.renewalDate, 'renewal date');
@@ -168,10 +180,11 @@ export async function changeBilling(actor: string, input: Input) {
         return { id };
       }
       case 'issueInvoice': {
+        const store = await adminStore(tx, input, idOnly);
         const subscriptionId = text(input.id, 100, 'A subscription');
         const periodStart = date(input.periodStart, 'period start date');
         const [record, policy] = await Promise.all([
-          tx.merchantSubscription.findUnique({ where: { id: subscriptionId } }),
+          tx.merchantSubscription.findFirst({ where: { id: subscriptionId, storeId: store.id } }),
           currentBillingPolicy(tx, now),
         ]);
         if (!record || record.status !== 'ACTIVE' || policy?.mode !== 'SUBSCRIPTIONS') {
@@ -199,23 +212,28 @@ export async function changeBilling(actor: string, input: Input) {
         return { id: invoice.id };
       }
       case 'voidInvoice': {
+        const store = await adminStore(tx, input, idOnly);
         const id = text(input.id, 100, 'An invoice');
-        if (await tx.merchantInvoicePayment.findFirst({ where: { invoiceId: id, reversedAt: null }, select: { id: true } })) {
+        const scoped = { invoiceId: id, reversedAt: null, invoice: { subscription: { storeId: store.id } } };
+        if (await tx.merchantInvoicePayment.findFirst({ where: scoped, select: { id: true } })) {
           throw new ApiError(409, 'Reverse the recorded payments before voiding this invoice.');
         }
-        const changed = await tx.merchantInvoice.updateMany({ where: { id, voidedAt: null }, data: { voidedAt: now } });
+        const changed = await tx.merchantInvoice.updateMany({
+          where: { id, voidedAt: null, subscription: { storeId: store.id } }, data: { voidedAt: now },
+        });
         if (changed.count !== 1) throw new ApiError(409, 'This invoice has already been voided or could not be found.');
-        await audit('Merchant invoice voided', id, { voidedAt: now.toISOString() });
+        await audit('Merchant invoice voided', id, { storeId: store.id, voidedAt: now.toISOString() });
         return { id };
       }
       case 'recordInvoicePayment': {
+        const store = await adminStore(tx, input, idOnly);
         const invoiceId = text(input.id, 100, 'An invoice');
         const amountCents = amount(input.amount, 10_000_000, 'a payment amount in USD');
         const reference = text(input.reference, 120, 'A payment reference');
         const receivedOn = date(input.receivedOn, 'payment received date');
         if (receivedOn > now) throw new ApiError(400, 'Choose a payment date on or before today.');
-        const invoice = await tx.merchantInvoice.findUnique({
-          where: { id: invoiceId },
+        const invoice = await tx.merchantInvoice.findFirst({
+          where: { id: invoiceId, subscription: { storeId: store.id } },
           include: { payments: { where: { reversedAt: null }, select: { amountCents: true, reference: true } } },
         });
         if (!invoice || invoice.voidedAt) throw new ApiError(409, 'Choose an issued invoice to record a payment.');
@@ -226,18 +244,19 @@ export async function changeBilling(actor: string, input: Input) {
         }
         const payment = await tx.merchantInvoicePayment.create({ data: { invoiceId, amountCents, reference, receivedOn } });
         await audit('Invoice payment recorded', payment.id, {
-          invoiceId, amountCents, reference, receivedOn: receivedOn.toISOString(), balanceCents: invoice.priceCents - paidCents - amountCents,
+          storeId: store.id, invoiceId, amountCents, reference, receivedOn: receivedOn.toISOString(), balanceCents: invoice.priceCents - paidCents - amountCents,
         });
         return { id: payment.id };
       }
       case 'reverseInvoicePayment': {
+        const store = await adminStore(tx, input, idOnly);
         const id = text(input.id, 100, 'A payment');
-        const payment = await tx.merchantInvoicePayment.findUnique({
-          where: { id }, select: { invoiceId: true, amountCents: true, reversedAt: true },
+        const payment = await tx.merchantInvoicePayment.findFirst({
+          where: { id, invoice: { subscription: { storeId: store.id } } }, select: { invoiceId: true, amountCents: true, reversedAt: true },
         });
         if (!payment || payment.reversedAt) throw new ApiError(409, 'This payment was already reversed or could not be found.');
         await tx.merchantInvoicePayment.update({ where: { id }, data: { reversedAt: now } });
-        await audit('Invoice payment reversed', id, { invoiceId: payment.invoiceId, amountCents: payment.amountCents });
+        await audit('Invoice payment reversed', id, { storeId: store.id, invoiceId: payment.invoiceId, amountCents: payment.amountCents });
         return { id };
       }
       default:

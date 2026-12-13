@@ -3,7 +3,7 @@ import { Keypair } from '@stellar/stellar-sdk';
 import type { AdminDashboardView } from '@/lib/platformAdmin/view';
 import { expect, requireBaseUrl, test } from './fixtures';
 import { authenticate } from './helpers/auth';
-import { cleanupAdminBilling } from './helpers/db';
+import { cleanupAdminBilling, seedStatementFee } from './helpers/db';
 import { hero, openBuilder } from './helpers/blocks';
 import { openBuilderStoreMenu } from './helpers/builder';
 import { noHorizontalOverflow } from './helpers/layout';
@@ -70,7 +70,7 @@ test('an admin manages plans and subscription records and can then switch to com
     await createPlan.getByRole('button', { name: 'Create plan' }).click();
     await expect(page.getByText(planName, { exact: true })).toBeVisible();
     await page.getByRole('tab', { name: 'Stores', exact: true }).click();
-    await page.getByLabel('Search by store name or wallet address').fill(owner.publicKey);
+    await page.getByLabel('Search by store name, handle or wallet address').fill(owner.publicKey);
     await page.getByRole('button', { name: 'Search' }).click();
     const ownStore = page.getByRole('listitem').filter({ hasText: owner.publicKey });
     await ownStore.getByRole('button', { name: 'Add subscription' }).click();
@@ -133,7 +133,7 @@ test('an admin manages plans and subscription records and can then switch to com
     await issue.getByRole('button', { name: 'Issue invoice' }).click();
     await expect(issue.getByRole('status')).toHaveText('Saved.');
     const duplicate = await request.post(url, { data: {
-      action: 'issueInvoice', id: subscription.id, periodStart: subscription.startsAt.slice(0, 10), reason: `${tag} duplicate invoice`,
+      action: 'issueInvoice', id: subscription.id, storeId: ownerStoreId, periodStart: subscription.startsAt.slice(0, 10), reason: `${tag} duplicate invoice`,
     } });
     expect(duplicate.status()).toBe(409);
     expect((await request.get(billingUrl).then((response) => response.json())).invoices).toEqual([]);
@@ -155,10 +155,10 @@ test('an admin manages plans and subscription records and can then switch to com
     await payment.getByLabel('Reason for change').fill(`${tag} record partial payment`);
     await payment.getByRole('button', { name: 'Record payment' }).click();
     await expect(invoice.getByText('Recorded payments $5.00 · Balance due $7.50')).toBeVisible();
-    const attempt = { action: 'recordInvoicePayment', id: issued.id, receivedOn, reason: `${tag} rejected payment` };
+    const attempt = { action: 'recordInvoicePayment', id: issued.id, storeId: ownerStoreId, receivedOn, reason: `${tag} rejected payment` };
     expect((await request.post(url, { data: { ...attempt, amount: '1.00', reference: 'Receipt one' } })).status()).toBe(409);
     expect((await request.post(url, { data: { ...attempt, amount: '7.51', reference: 'Overpayment' } })).status()).toBe(409);
-    expect((await request.post(url, { data: { action: 'voidInvoice', id: issued.id, reason: `${tag} premature void` } })).status()).toBe(409);
+    expect((await request.post(url, { data: { action: 'voidInvoice', id: issued.id, storeId: ownerStoreId, reason: `${tag} premature void` } })).status()).toBe(409);
     await payment.getByLabel('Amount received in USD').fill('7.50');
     await payment.getByLabel('Payment reference').fill('Receipt two');
     await payment.getByLabel('Received date (UTC)').fill(receivedOn);
@@ -185,7 +185,7 @@ test('an admin manages plans and subscription records and can then switch to com
     await expect(invoice.getByText(`${planName} · $12.50 · Voided`)).toBeVisible();
 
     expect((await request.post(url, { data: {
-      action: 'updateSubscription', id: subscription.id, status: 'CANCELED', renewalDate: '', reason: `${tag} close self-enrollment`,
+      action: 'updateSubscription', id: subscription.id, storeId: ownerStoreId, status: 'CANCELED', renewalDate: '', reason: `${tag} close self-enrollment`,
     } })).ok()).toBe(true);
 
     await page.getByRole('tab', { name: 'Billing settings' }).click();
@@ -248,5 +248,74 @@ test('an admin manages plans and subscription records and can then switch to com
   } finally {
     await context.close();
     await cleanupAdminBilling(wallet.publicKey(), owner.publicKey, tag);
+  }
+});
+
+// Runs with MAX_STORES_PER_OWNER=2 (playwright.config.ts).
+test('an owner with two stores is listed per store, and a statement for store 2 changes only store 2', async ({ request, owner, browser, baseURL }, testInfo) => {
+  test.setTimeout(120_000);
+  const origin = requireBaseUrl(baseURL);
+  const admin = adminKey();
+  const tag = `Per-store QA ${randomUUID()}`;
+  const firstId = await owner.api.saveDraft({ components: [hero('per-store-first', 'Per-store first')] });
+  const first = await owner.api.handle();
+  const second = await owner.api.createStore('Per-store second', `second-${randomUUID().slice(0, 8)}`);
+  const now = new Date();
+  const paidAt = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 10));
+  const month = paidAt.toISOString().slice(0, 7);
+  await seedStatementFee(owner.publicKey, paidAt, '0.25', firstId);
+  await seedStatementFee(owner.publicKey, paidAt, '0.5', second.id);
+  const { viewport, hasTouch, isMobile } = testInfo.project.use;
+  const context = await browser.newContext({ baseURL: origin, viewport, hasTouch, isMobile });
+  const statementsUrl = '/api/admin/statements';
+  const ownerStatements = (storeId: string) => owner.api.request.get(`/api/store/billing/statements?storeId=${storeId}`)
+    .then((response) => response.json() as Promise<{ statements: { netAmount: string }[] }>);
+  try {
+    await context.addCookies(await authenticate(request, admin, origin));
+    const post = (data: Record<string, string>) => context.request.post(statementsUrl, { headers: { Origin: origin }, data });
+    // A wallet alone never chooses a store for an admin write; an unknown store is not found.
+    const walletOnly = await post({ action: 'preview', wallet: owner.publicKey, asset: 'XLM', month });
+    expect(walletOnly.status()).toBe(400);
+    expect((await walletOnly.json()).error).toBe('Choose a store.');
+    const unknown = await post({ action: 'preview', storeId: 'no-such-store', asset: 'XLM', month });
+    expect(unknown.status()).toBe(404);
+    expect((await unknown.json()).error).toBe('Store not found.');
+
+    const page = await context.newPage();
+    await page.goto('/admin');
+    await page.getByLabel('Search by store name, handle or wallet address').fill(owner.publicKey);
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    const rows = page.getByRole('tabpanel', { name: 'Stores' }).getByRole('listitem');
+    await expect(rows).toHaveCount(2);
+    const firstRow = rows.filter({ hasText: first });
+    const secondRow = rows.filter({ hasText: second.handle });
+    await expect(firstRow.getByText(owner.publicKey)).toBeVisible();
+    await expect(secondRow.getByText(owner.publicKey)).toBeVisible();
+    await expect(secondRow.getByText('Per-store second', { exact: true })).toBeVisible();
+
+    await page.getByLabel('Search by store name, handle or wallet address').fill(second.handle);
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(rows).toHaveCount(1);
+    await secondRow.getByRole('button', { name: 'Prepare statement' }).click();
+
+    const statements = page.getByRole('region', { name: 'Commission statements' });
+    await expect(statements.getByText(second.handle, { exact: true })).toBeVisible();
+    await statements.getByLabel('Billing month (UTC)').fill(month);
+    await statements.getByRole('button', { name: 'Preview statement', exact: true }).click();
+    await expect(statements.getByRole('heading', { name: `Per-store second · ${month} · 1 entries` })).toBeVisible();
+    const issue = statements.getByRole('group', { name: 'Issue this statement' });
+    await issue.getByLabel('Reason for change').fill(`${tag} issue store 2`);
+    await issue.getByRole('button', { name: 'Issue statement' }).click();
+    await expect(statements.getByText('Statement issued.', { exact: true })).toBeVisible();
+    const card = statements.getByRole('listitem').filter({ hasText: second.handle })
+      .filter({ has: page.getByRole('heading', { name: `${month} · XLM · Due`, exact: true }) });
+    await expect(card.getByText('Recorded payments 0 XLM · Balance due 0.5 XLM')).toBeVisible();
+    expect(await noHorizontalOverflow(page)).toBe(true);
+
+    expect((await ownerStatements(second.id)).statements.map((row) => row.netAmount)).toEqual(['0.5']);
+    expect((await ownerStatements(firstId)).statements).toEqual([]);
+  } finally {
+    await context.close();
+    await cleanupAdminBilling(admin.publicKey(), owner.publicKey, tag);
   }
 });

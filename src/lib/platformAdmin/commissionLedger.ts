@@ -4,7 +4,7 @@ import { prisma } from '@/lib/db/prisma';
 const select = {
   id: true, policyId: true, rateBps: true, assetCode: true, paidTxHash: true, paidAt: true,
   payable: true, originalFee: true, balance: true,
-  order: { select: { number: true, store: { select: { name: true, user: { select: { publicKey: true } } } } } },
+  order: { select: { number: true, store: { select: { id: true, name: true, handle: true, user: { select: { publicKey: true } } } } } },
   credits: {
     orderBy: [{ recordedAt: 'asc' }, { id: 'asc' }],
     select: { id: true, amount: true, refund: { select: { refundTxHash: true, refundedAt: true } } },
@@ -26,6 +26,7 @@ export function commissionFilter(query: URLSearchParams): Prisma.MerchantCommiss
   return {
     ...(store && { order: { store: { OR: [
       { name: { contains: store, mode: 'insensitive' } },
+      { handle: { contains: store.toLowerCase() } },
       { user: { publicKey: { contains: store.toUpperCase() } } },
     ] } } }),
     ...((asset === 'XLM' || asset === 'USDC') && { assetCode: asset }),

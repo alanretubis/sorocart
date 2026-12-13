@@ -4,7 +4,7 @@ import { ADMIN_PAGE_SIZE } from './view';
 import { commissionFilter, readCommissionRows, readCommissionTotals } from './commissionLedger';
 
 const storeSelect = {
-  id: true, name: true, publishedAt: true, user: { select: { publicKey: true } },
+  id: true, name: true, handle: true, publishedAt: true, user: { select: { publicKey: true } },
 } as const;
 
 export const invoicePayments = {
@@ -40,8 +40,10 @@ export function scheduledBillingPolicy(db: Prisma.TransactionClient, now: Date) 
 export async function readDashboard(query: URLSearchParams) {
   const now = new Date();
   const search = query.get('q')?.trim().slice(0, 100);
+  // One row per store: a wallet search lists every store that wallet owns.
   const storesFilter: Prisma.StoreWhereInput = search ? { OR: [
     { name: { contains: search, mode: 'insensitive' } },
+    { handle: { contains: search.toLowerCase() } },
     { user: { publicKey: { contains: search.toUpperCase() } } },
   ] } : {};
   const planQuery = query.get('plan')?.trim().slice(0, 100);

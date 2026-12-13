@@ -23,6 +23,7 @@ import {
   BillingPolicyForm, IssueInvoiceForm, panelClass, PlanForm, RecordInvoicePaymentForm,
   ReverseInvoicePaymentForm, SubscriptionForm, UpdateSubscriptionForm, VoidInvoiceForm,
 } from './BillingForms';
+import { StoreIdentity } from './StoreIdentity';
 
 type List = 'stores' | 'plans' | 'subscriptions' | 'invoices' | 'commissions' | 'audit';
 type CommissionFilters = 'commissionStore' | 'commissionAsset' | 'commissionFrom' | 'commissionTo';
@@ -58,9 +59,10 @@ function Search({ id, label, value, onSearch }: { id: string; label: string; val
   );
 }
 
-function StoreList({ stores, select, paginate, search, filter, enrolledMode }: {
+function StoreList({ stores, select, prepareStatement, paginate, search, filter, enrolledMode }: {
   stores: AdminDashboardView['stores'];
   select: (store: BillingStore) => void;
+  prepareStatement: (store: BillingStore) => void;
   paginate: (page: number) => void;
   search: (query: string) => void;
   filter?: string;
@@ -69,17 +71,19 @@ function StoreList({ stores, select, paginate, search, filter, enrolledMode }: {
   return (
     <section className={panelClass}>
       <h2 className="text-lg font-semibold">Merchant stores</h2>
-      <Search id="merchant-search" label="Search by store name or wallet address" value={filter} onSearch={search} />
+      <Search id="merchant-search" label="Search by store name, handle or wallet address" value={filter} onSearch={search} />
       {stores.items.length ? (
         <ul className="divide-y">
           {stores.items.map((store) => (
             <li key={store.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
               <div className="min-w-0">
-                <p className="font-medium">{store.name || 'Unnamed store'}</p>
-                <p className="break-all font-mono text-xs">{store.user.publicKey}</p>
+                <StoreIdentity store={store} link={Boolean(store.publishedAt)} />
                 <p className="mt-1 text-sm text-muted-foreground">{store.publishedAt ? 'Published' : 'Draft'}</p>
               </div>
-              {enrolledMode && <Button type="button" variant="outline" onClick={() => select(store)}>Add subscription</Button>}
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" onClick={() => prepareStatement(store)}>Prepare statement</Button>
+                {enrolledMode && <Button type="button" variant="outline" onClick={() => select(store)}>Add subscription</Button>}
+              </div>
             </li>
           ))}
         </ul>
@@ -99,6 +103,7 @@ export function PlatformAdminDashboard() {
   const [problem, setProblem] = useState<{ owner: string; message: string } | null>(null);
   const [tab, setTab] = useState('overview');
   const [store, setStore] = useState<BillingStore | null>(null);
+  const [statementStore, setStatementStore] = useState<BillingStore | null>(null);
   const [plan, setPlan] = useState<MerchantPlan | null>(null);
   const [subscription, setSubscription] = useState<SubscriptionRecord | null>(null);
   const ready = storageReady && wallet.sessionReady && !wallet.isLoading;
@@ -139,6 +144,7 @@ export function PlatformAdminDashboard() {
     }));
   }
   const pickStore = (next: BillingStore) => { setStore(next); setTab('subscriptions'); };
+  const pickStatementStore = (next: BillingStore) => { setStatementStore(next); setTab('statements'); };
 
   const save = async (values: Record<string, string>) => {
     const response = await fetch('/api/admin', {
@@ -167,6 +173,7 @@ export function PlatformAdminDashboard() {
             onConnect: wallet.connectFreighter, onDisconnect: () => {
               setLoaded(null);
               setStore(null);
+              setStatementStore(null);
               setPlan(null);
               setSubscription(null);
               void wallet.handleDisconnect();
@@ -206,7 +213,7 @@ export function PlatformAdminDashboard() {
                 <TabsTrigger value="audit">Audit log</TabsTrigger>
               </TabsList>
               <TabsContent value="overview">
-                <StoreList stores={data.stores} select={pickStore} paginate={(page) => goToPage('stores', page)} search={searchStores} filter={query.q}
+                <StoreList stores={data.stores} select={pickStore} prepareStatement={pickStatementStore} paginate={(page) => goToPage('stores', page)} search={searchStores} filter={query.q}
                   enrolledMode={data.policy?.mode === 'SUBSCRIPTIONS' && data.scheduledPolicy?.mode !== 'COMMISSION'} />
               </TabsContent>
               <TabsContent value="billing">
@@ -242,9 +249,9 @@ export function PlatformAdminDashboard() {
                       {data.subscriptions.items.map((record) => (
                         <li key={record.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
                           <div className="min-w-0">
-                            <p className="font-medium">{record.store.name || 'Unnamed store'} · {record.planName}</p>
-                            <p className="break-all font-mono text-xs">{record.store.user.publicKey}</p>
-                            <p className="mt-1 text-sm">{formatMoney(record.priceCents)} · {cadences[record.cadence]} · {subscriptionStatuses[record.status]}</p>
+                            <StoreIdentity store={record.store} />
+                            <p className="mt-1 text-sm font-medium">{record.planName}</p>
+                            <p className="text-sm">{formatMoney(record.priceCents)} · {cadences[record.cadence]} · {subscriptionStatuses[record.status]}</p>
                             <p className="text-sm text-muted-foreground">Renewal {formatDate(record.renewsAt)} UTC</p>
                           </div>
                           {record.status !== 'CANCELED' && (
@@ -283,15 +290,15 @@ export function PlatformAdminDashboard() {
                     <ul className="divide-y">
                       {data.invoices.items.map((invoice) => {
                         const paid = paidInvoiceCents(invoice.payments);
+                        const storeOf = invoice.subscription.store;
                         return (
                           <li key={invoice.id} className="py-3">
-                            <p className="font-medium">{invoice.subscription.store.name || 'Unnamed store'}</p>
-                            <p className="mb-2 break-all font-mono text-xs">{invoice.subscription.store.user.publicKey}</p>
-                            <InvoiceSummary invoice={invoice} paymentAction={(payment) => <ReverseInvoicePaymentForm id={payment.id} save={save} />} />
+                            <div className="mb-2"><StoreIdentity store={storeOf} /></div>
+                            <InvoiceSummary invoice={invoice} paymentAction={(payment) => <ReverseInvoicePaymentForm id={payment.id} storeId={storeOf.id} save={save} />} />
                             {!invoice.voidedAt && paid < invoice.priceCents && (
-                              <RecordInvoicePaymentForm id={invoice.id} balance={invoice.priceCents - paid} save={save} />
+                              <RecordInvoicePaymentForm id={invoice.id} storeId={storeOf.id} balance={invoice.priceCents - paid} save={save} />
                             )}
-                            {!invoice.voidedAt && paid === 0 && <VoidInvoiceForm id={invoice.id} save={save} />}
+                            {!invoice.voidedAt && paid === 0 && <VoidInvoiceForm id={invoice.id} storeId={storeOf.id} save={save} />}
                           </li>
                         );
                       })}
@@ -331,7 +338,7 @@ export function PlatformAdminDashboard() {
                 </section>
               </TabsContent>
               <TabsContent value="statements" className={panelClass}>
-                <CommissionStatements key={publicKey} admin />
+                <CommissionStatements key={publicKey} admin previewStore={statementStore} />
               </TabsContent>
               <TabsContent value="audit">
                 <section className={panelClass}>

@@ -194,11 +194,12 @@ export async function cleanupAdminBilling(actor: string, storeWallet: string, re
   ]);
 }
 
-export async function seedStatementFee(publicKey: string, paidAt: Date, fee: string) {
+/** A paid order with a commission fee on one of the owner's stores: `storeId`, or the owner's first store. */
+export async function seedStatementFee(publicKey: string, paidAt: Date, fee: string, storeId?: string) {
   return db().$transaction(async (tx) => {
-    // The owner's first store: earliest createdAt, ties by id.
+    // The named store, else the owner's first store: earliest createdAt, ties by id.
     const first = await tx.store.findFirstOrThrow({
-      where: { user: { publicKey } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true },
+      where: { user: { publicKey }, ...(storeId && { id: storeId }) }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true },
     });
     const store = await tx.store.update({ where: { id: first.id }, data: { orderCounter: { increment: 1 } } });
     const email = 'commission-statements@example.test';

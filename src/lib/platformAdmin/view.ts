@@ -32,6 +32,7 @@ export interface MerchantPlan {
 export interface BillingStore {
   id: string;
   name: string | null;
+  handle: string | null;
   publishedAt: string | null;
   user: { publicKey: string };
 }
@@ -62,7 +63,7 @@ export interface MerchantBillingView {
 export interface CommissionEntryView {
   id: string;
   policyId: string;
-  order: { number: number; store: { name: string | null; user: { publicKey: string } } };
+  order: { number: number; store: Pick<BillingStore, 'id' | 'name' | 'handle' | 'user'> };
   assetCode: string;
   rateBps: number;
   paidAt: string;
