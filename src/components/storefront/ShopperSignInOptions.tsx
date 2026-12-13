@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 import { GoogleSignInButton } from './GoogleSignInButton';
 
 interface Props {
-  publicKey: string;
+  handle: string;
   emailEnabled?: boolean;
   googleEnabled?: boolean;
   busy?: boolean;
@@ -21,7 +21,7 @@ interface Props {
 
 const failure = 'Sign-in is temporarily unavailable. Please try again.';
 
-export function ShopperSignInOptions({ publicKey, emailEnabled, googleEnabled = true, busy, compact, className, onGoogleSignIn }: Props) {
+export function ShopperSignInOptions({ handle, emailEnabled, googleEnabled = true, busy, compact, className, onGoogleSignIn }: Props) {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<'email' | 'code'>('email');
   const [email, setEmail] = useState('');
@@ -57,7 +57,7 @@ export function ShopperSignInOptions({ publicKey, emailEnabled, googleEnabled = 
     try {
       const response = await fetch(`/api/shopper/auth/email/${starting ? 'start' : 'verify'}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(starting ? { store: publicKey, email } : { store: publicKey, code }),
+        body: JSON.stringify(starting ? { store: handle, email } : { store: handle, code }),
       });
       if (!response.ok) {
         const data = await response.json().catch(() => null);

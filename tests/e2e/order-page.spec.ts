@@ -5,6 +5,7 @@ import { formatViolations, WCAG_TAGS } from './helpers/axe';
 import { noHorizontalOverflow } from './helpers/layout';
 import { addToCartButton, cartLink, newIdentity, publishShop, signInShopper } from './helpers/shopper';
 import type { StoreApi } from './helpers/store';
+import { storefrontUrl } from './helpers/store';
 
 const MUG = { name: 'Mug', priceAmount: 2.5, inventory: 5 };
 
@@ -13,11 +14,11 @@ async function placePinnedOrder(owner: { page: Page; api: StoreApi; publicKey: s
   const { page, api, publicKey } = owner;
   await api.saveDraft({ theme: { ...(await api.readDraft()).theme, primaryColor } });
   await publishShop(api, [MUG]);
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await addToCartButton(page, 'Mug').click();
   await expect(cartLink(page, 1)).toBeVisible();
   await signInShopper(page, newIdentity());
-  await page.goto(`/store/${publicKey}/checkout`);
+  await page.goto(`${await storefrontUrl(api)}/checkout`);
   await page.context().grantPermissions(['geolocation']);
   await page.context().setGeolocation({ latitude: 10.3157, longitude: 123.8854 });
   await page.getByLabel('Phone').fill('+63 917 123 4567');

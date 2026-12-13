@@ -1,15 +1,16 @@
 import { prisma } from '@/lib/db/prisma';
 import { slugifyHandle } from '@/lib/stores/handle';
 import { firstStoreOrder } from '@/lib/stores/queries';
-import { handleNameOf, isUniqueViolation, lockKey, pickFreeHandle } from '@/lib/stores/create';
+import { handleNameOf, handleNameSelect, isUniqueViolation, lockKey, pickFreeHandle } from '@/lib/stores/create';
 
 const BACKFILL_LOCK = 'store-handle-backfill';
 const ATTEMPTS = 3;
 // One transaction for every store without a handle; allow far more than the default 5 seconds.
 const TRANSACTION_TIMEOUT_MS = 5 * 60 * 1000;
 
-// Gives every store without a handle one from its name: theme.brandName, then name, then 'my-store',
-// made unique with -2, -3… Idempotent; server instances starting together take turns on a global lock.
+// Gives every store without a handle one from its name (handleNameOf: theme.brandName, the navigation brands,
+// name, else 'my-store'), made unique with -2, -3… Idempotent; server instances starting together take turns
+// on a global lock.
 export async function backfillStoreHandles(): Promise<{ assigned: number }> {
   if (await prisma.store.count({ where: { handle: null } }) === 0) return { assigned: 0 };
   for (let attempt = 1; ; attempt++) {
@@ -17,7 +18,7 @@ export async function backfillStoreHandles(): Promise<{ assigned: number }> {
       return await prisma.$transaction(async (tx) => {
         await lockKey(tx, BACKFILL_LOCK);
         const stores = await tx.store.findMany({
-          where: { handle: null }, orderBy: firstStoreOrder, select: { id: true, name: true, theme: true },
+          where: { handle: null }, orderBy: firstStoreOrder, select: { id: true, ...handleNameSelect },
         });
         const given = new Set<string>();
         let assigned = 0;

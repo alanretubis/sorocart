@@ -35,11 +35,11 @@ const renderBlock = (component: StoreComponent, interactive = true) =>
     <ComponentRenderer
       component={component}
       theme={theme}
-      publicKey="GABC"
+      store={{ handle: 'gabc', ownerWallet: 'GABC' }}
       products={[]}
       productsLoading={false}
       pages={[ABOUT]}
-      basePath="/store/GABC"
+      basePath="/s/gabc"
       interactive={interactive}
     />,
   );
@@ -79,7 +79,7 @@ describe('PromoRailBlock', () => {
     renderBlock(rail([pc('a', { heading: 'Summer sale', subline: 'Up to half off', finePrint: 'Ends soon', link: { kind: 'page', pageId: 'about-id' } }), pc('b', { link: { kind: 'url', href: 'https://elsewhere.example.com/x' } })]));
     const links = screen.getAllByRole('link');
     expect(links).toHaveLength(2);
-    expect(screen.getByRole('link', { name: /^Summer sale/ })).toHaveAttribute('href', '/store/GABC/about');
+    expect(screen.getByRole('link', { name: /^Summer sale/ })).toHaveAttribute('href', '/s/gabc/about');
     const out = screen.getByRole('link', { name: /^Card b/ });
     expect(out).toHaveAttribute('href', 'https://elsewhere.example.com/x');
     expect(out).toHaveAttribute('rel', 'noopener noreferrer');

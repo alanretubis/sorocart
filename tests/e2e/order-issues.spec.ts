@@ -9,13 +9,14 @@ import { openBuilder, ordered } from './helpers/blocks';
 import { noHorizontalOverflow, setColorScheme } from './helpers/layout';
 import { placeShopperOrderKeepingSession, productGrid, publishShop, shopperGroup } from './helpers/shopper';
 import type { StoreApi } from './helpers/store';
+import { storefrontUrl, storeHandle } from './helpers/store';
 
 const MUG = { name: 'Mug', priceAmount: 2.5, inventory: 20 };
 const WINDOW_CLOSED = 'Problems with this order can no longer be raised here.';
 
 // ---- Shopper side ----
 
-const orderPage = (publicKey: string, number: number) => `/store/${publicKey}/order/${number}`;
+const orderPage = (handle: string, number: number) => `/s/${handle}/order/${number}`;
 /** The issue panel on the order page; its name is its heading ("Problem with this order?" or "Problem: …"). */
 const panel = (page: Page) => page.getByRole('region', { name: /^Problem/ });
 const panelHeading = (page: Page) => panel(page).getByRole('heading', { level: 2 });
@@ -59,10 +60,10 @@ test('the full loop: a shopper reports a problem, the owner replies and marks it
   const mug = await api.addProduct(MUG);
   await api.saveDraft({ components: ordered([productGrid()]), navigation: { style: 'header', brand: 'Issue shop', links: [] } });
   await api.publish();
-  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1);
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 1);
   try {
     const shopper = placed.page;
-    await shopper.goto(orderPage(publicKey, placed.number));
+    await shopper.goto(orderPage(await storeHandle(owner.api), placed.number));
     await expect(panelHeading(shopper)).toHaveText('Problem with this order?');
     await shopper.getByRole('button', { name: 'Report a problem' }).click();
     await shopper.getByRole('combobox', { name: 'What went wrong?' }).click();
@@ -100,11 +101,11 @@ test('the full loop: a shopper reports a problem, the owner replies and marks it
     await expect(conversation).toContainText('You marked this resolved: Replaced or re-sent');
 
     // The shopper: My orders and the header say there is an answer to give.
-    await shopper.goto(`/store/${publicKey}/orders`);
+    await shopper.goto(`${await storefrontUrl(api)}/orders`);
     const row = shopper.getByRole('list', { name: 'Your orders' }).getByRole('listitem').filter({ hasText: `Order #${placed.number}` });
     await expect(row.getByText('Issue · awaiting your answer')).toBeVisible();
     await expectMyOrdersNewReply(shopper);
-    await shopper.goto(orderPage(publicKey, placed.number));
+    await shopper.goto(orderPage(await storeHandle(owner.api), placed.number));
     await expect(panel(shopper).getByText('New reply from the store')).toBeVisible();
     await expect(panelHeading(shopper)).toHaveText("Problem: Didn't arrive · Marked resolved");
     const thread = panel(shopper).getByRole('list', { name: 'Conversation' });
@@ -135,11 +136,11 @@ test('a message while marked resolved keeps the proposal, Not fixed reopens it, 
   test.setTimeout(120_000);
   const { page, api, publicKey } = owner;
   const [mug] = await publishShop(api, [MUG]);
-  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1);
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 1);
   try {
     const shopper = placed.page;
     const n = placed.number;
-    await shopper.goto(orderPage(publicKey, n));
+    await shopper.goto(orderPage(await storeHandle(owner.api), n));
     await openIssueByRequest(shopper, publicKey, n);
     await proposeByRequest(api, n, 'REFUNDED', 'Refunded in full.');
     // The owner reads it, so anything new afterwards comes from the shopper.
@@ -209,10 +210,10 @@ test('a message while marked resolved keeps the proposal, Not fixed reopens it, 
 test('a proposal left unanswered for 7 days closes as unconfirmed when the shopper next looks', async ({ owner, browser, baseURL }, testInfo) => {
   const { api, publicKey } = owner;
   const [mug] = await publishShop(api, [MUG]);
-  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1);
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 1);
   try {
     const shopper = placed.page;
-    await shopper.goto(`/store/${publicKey}`);
+    await shopper.goto(await storefrontUrl(api));
     await openIssueByRequest(shopper, publicKey, placed.number);
     await proposeByRequest(api, placed.number, 'EXPLAINED', 'It was delivered to your neighbour.');
     await lapseIssueProposal(publicKey, placed.number);
@@ -223,7 +224,7 @@ test('a proposal left unanswered for 7 days closes as unconfirmed when the shopp
     expect(await (await api.request.get('/api/store/issues')).json()).toEqual({ unread: 0, open: 0 });
     expect(await storedIssueStatus(publicKey, placed.number)).toEqual({ status: 'PROPOSED', closeReason: null });
 
-    await shopper.goto(orderPage(publicKey, placed.number));
+    await shopper.goto(orderPage(await storeHandle(owner.api), placed.number));
     await expect(panelHeading(shopper)).toHaveText("Problem: Didn't arrive · Closed, unconfirmed");
     await expect(panel(shopper).getByRole('list', { name: 'Conversation' })).toContainText('Closed automatically after 7 days');
     await expect(shopper.getByRole('button', { name: 'That fixed it' })).toHaveCount(0);
@@ -235,11 +236,11 @@ test('a proposal left unanswered for 7 days closes as unconfirmed when the shopp
 test('issues can be raised until 15 days after fulfilment, and not after', async ({ owner, browser, baseURL }, testInfo) => {
   const { api, publicKey } = owner;
   const [mug] = await publishShop(api, [MUG]);
-  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1);
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 1);
   try {
     const shopper = placed.page;
     await ageOrderStatusChange(publicKey, placed.number, 16);
-    await shopper.goto(orderPage(publicKey, placed.number));
+    await shopper.goto(orderPage(await storeHandle(owner.api), placed.number));
     await expect(panel(shopper).getByText(WINDOW_CLOSED)).toBeVisible();
     await expect(shopper.getByRole('button', { name: 'Report a problem' })).toHaveCount(0);
     const refused = await shopper.request.post(`/api/shopper/orders/${placed.number}/issue`, { headers: origin(shopper), data: { store: publicKey, reason: 'NOT_ARRIVED', body: 'Late.' } });
@@ -257,8 +258,8 @@ test('another shopper and another owner see nothing, and two opens at once give 
   test.skip(testInfo.project.name === 'mobile', 'Request-level privacy and race checks; the device shape adds nothing.');
   const { api, publicKey } = owner;
   const [mug] = await publishShop(api, [MUG]);
-  const mine = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1);
-  const other = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1);
+  const mine = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 1);
+  const other = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 1);
   try {
     const secret = 'My flat is 4B, the code is 1234.';
     await openIssueByRequest(mine.page, publicKey, mine.number, secret);
@@ -272,7 +273,7 @@ test('another shopper and another owner see nothing, and two opens at once give 
     ];
     expect(asOther.map((r) => r.status())).toEqual([404, 404, 404, 404]);
     for (const r of asOther) expect(await r.text()).not.toContain('4B');
-    await other.page.goto(orderPage(publicKey, n));
+    await other.page.goto(orderPage(await storeHandle(owner.api), n));
     await expect(other.page.getByText(secret)).toHaveCount(0);
     expect(await (await other.page.request.get(`/api/shopper/issues?store=${publicKey}`)).json()).toEqual({ alert: false });
 
@@ -307,12 +308,12 @@ test('another shopper and another owner see nothing, and two opens at once give 
 test('markup and a 1,000-character word show as text and never overflow at phone width', async ({ owner, browser, baseURL }, testInfo) => {
   const { page, api, publicKey } = owner;
   const [mug] = await publishShop(api, [MUG]);
-  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1);
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 1);
   try {
     const shopper = placed.page;
     const word = 'W'.repeat(1000);
     await shopper.setViewportSize({ width: 375, height: 667 });
-    await shopper.goto(orderPage(publicKey, placed.number));
+    await shopper.goto(orderPage(await storeHandle(owner.api), placed.number));
     await openIssueByRequest(shopper, publicKey, placed.number, '<b>x</b>');
     await shopperMessageByRequest(shopper, publicKey, placed.number, word);
     await shopper.reload();
@@ -338,7 +339,7 @@ test('the order page with an open and a proposed issue, and the Issues list, hav
   test.setTimeout(120_000);
   const { page, api, publicKey } = owner;
   const [mug] = await publishShop(api, [MUG]);
-  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1);
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 1);
   try {
     const shopper = placed.page;
     const scan = async (target: Page, include: string, state: string) => {
@@ -350,11 +351,11 @@ test('the order page with an open and a proposed issue, and the Issues list, hav
       await setColorScheme(target, 'light');
       expect(await noHorizontalOverflow(target), `overflow ${state}`).toBe(true);
     };
-    await shopper.goto(`/store/${publicKey}`);
+    await shopper.goto(await storefrontUrl(api));
     await openIssueByRequest(shopper, publicKey, placed.number);
     // A store reply, so the "New reply from the store" marker is part of the scan.
     expect((await api.request.post(`/api/store/orders/${placed.number}/issue/messages`, { data: { body: 'Looking into it.' } })).status()).toBe(200);
-    await shopper.goto(orderPage(publicKey, placed.number));
+    await shopper.goto(orderPage(await storeHandle(owner.api), placed.number));
     await expect(panelHeading(shopper)).toHaveText("Problem: Didn't arrive · Open");
     await expect(panel(shopper).getByText('New reply from the store')).toBeVisible();
     await scan(shopper, 'section', 'open issue');
@@ -381,13 +382,13 @@ test('a store with a sidebar navigation still shows the new-reply dot on My orde
   const mug = await api.addProduct(MUG);
   await api.saveDraft({ components: ordered([productGrid()]), navigation: { style: 'sidebar', brand: 'Side shop', links: [] } });
   await api.publish();
-  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1);
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 1);
   try {
     const shopper = placed.page;
     await openIssueByRequest(shopper, publicKey, placed.number);
     const reply = await api.request.post(`/api/store/orders/${placed.number}/issue/messages`, { data: { body: 'Looking into it.' } });
     expect(reply.status(), await reply.text()).toBe(200);
-    await shopper.goto(`/store/${publicKey}`);
+    await shopper.goto(await storefrontUrl(api));
     await expect(shopperGroup(shopper).getByRole('link', { name: 'My orders (new reply)' })).toBeVisible();
   } finally { await placed.close(); }
 });

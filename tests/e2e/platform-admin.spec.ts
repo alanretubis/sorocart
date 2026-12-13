@@ -9,6 +9,7 @@ import { openBuilderStoreMenu } from './helpers/builder';
 import { noHorizontalOverflow } from './helpers/layout';
 import { fakeHorizon } from './helpers/fakeHorizon';
 import { placeShopperOrderKeepingSession } from './helpers/shopper';
+import { storeHandle } from './helpers/store';
 
 const url = '/api/admin';
 const billingUrl = '/api/store/billing';
@@ -210,7 +211,7 @@ test('an admin manages plans and subscription records and can then switch to com
       .getByText('Store owner opted in', { exact: true })).toBeVisible();
 
     const product = await owner.api.addProduct({ name: 'Commission example', priceAmount: 10, inventory: 5 });
-    const order = await placeShopperOrderKeepingSession(browser, origin, testInfo.project.use, owner.publicKey, product.id, 1);
+    const order = await placeShopperOrderKeepingSession(browser, origin, testInfo.project.use, await storeHandle(owner.api), product.id, 1);
     try {
       const paymentUrl = `/api/shopper/orders/${order.number}/payment?store=${owner.publicKey}`;
       const { payment } = await order.page.request.get(paymentUrl).then((response) => response.json());

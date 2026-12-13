@@ -6,10 +6,13 @@ import { useProducts } from '@/hooks/useProducts';
 import { StorefrontView } from '@/components/storefront/StorefrontView';
 import { LISTING_SLUG, selectPage } from '@/lib/storeContent';
 import { parseListingParams, type ListingSearch } from '@/lib/productListing';
+import { storefrontPath, type StorefrontStore } from '@/lib/stores/paths';
 
-export function PublishedStorefront({ publicKey, slug, search }: { publicKey: string; slug?: string; search?: ListingSearch }) {
-  const { components, theme, pages, navigation, isLoading: layoutLoading, error, isOffline } = usePublishedStore(publicKey, true);
-  const { products, isLoading: productsLoading, isOffline: productsOffline } = useProducts(publicKey, true);
+// The live storefront of one store. Its data is read by handle (a handle is a public store value the
+// storefront APIs accept, as `publicKey` too until the offline cache moves to `store=`).
+export function PublishedStorefront({ store, slug, search }: { store: StorefrontStore; slug?: string; search?: ListingSearch }) {
+  const { components, theme, pages, navigation, isLoading: layoutLoading, error, isOffline } = usePublishedStore(store.handle, true);
+  const { products, isLoading: productsLoading, isOffline: productsOffline } = useProducts(store.handle, true);
 
   if (layoutLoading) {
     return (
@@ -43,13 +46,13 @@ export function PublishedStorefront({ publicKey, slug, search }: { publicKey: st
     <StorefrontView
       components={shown.components}
       theme={theme}
-      publicKey={publicKey}
+      store={store}
       products={products}
       productsLoading={productsLoading}
       offline={isOffline || productsOffline}
       pages={pages}
       navigation={isLive ? navigation : null}
-      basePath={`/store/${publicKey}`}
+      basePath={storefrontPath(store.handle)}
       pageNotFound={shown.pageNotFound}
       activeSlug={isLive ? slug ?? null : null}
       listing={showListing ? { query: params.q, sort: params.sort, filters: params } : undefined}

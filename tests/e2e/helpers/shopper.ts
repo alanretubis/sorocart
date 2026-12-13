@@ -43,8 +43,8 @@ export async function newShopperContext(browser: import('@playwright/test').Brow
  * account only on the next cart read (src/lib/shopper/cart.ts), so a test that then checks out by request, or races
  * two checkouts, calls this first: the carts are in place before the requests go out.
  */
-export async function expectCartHolds(page: Page, publicKey: string, itemCount: number): Promise<void> {
-  const res = await page.request.get(`/api/shopper/cart?store=${publicKey}`);
+export async function expectCartHolds(page: Page, store: string, itemCount: number): Promise<void> {
+  const res = await page.request.get(`/api/shopper/cart?store=${store}`);
   expect(res.status()).toBe(200);
   expect((await res.json()).cart.itemCount).toBe(itemCount);
 }
@@ -64,17 +64,17 @@ export const DEFAULT_CONTACT: Contact = { name: 'Order Shopper', email: 'order@e
  */
 export async function placeShopperOrderKeepingSession(
   browser: import('@playwright/test').Browser, baseURL: string, use: { viewport?: { width: number; height: number } | null; hasTouch?: boolean; isMobile?: boolean },
-  publicKey: string, productId: string, quantity: number, contact: OrderDetails = {},
+  handle: string, productId: string, quantity: number, contact: OrderDetails = {},
 ): Promise<PlacedOrder> {
   const context = await newShopperContext(browser, baseURL, use);
   const page = await context.newPage();
   try {
-    await page.goto(`/store/${publicKey}`);
+    await page.goto(`/s/${handle}`);
     await signInShopper(page, newIdentity());
     const headers = { Origin: new URL(baseURL).origin };
-    const add = await page.request.post('/api/shopper/cart/items', { headers, data: { store: publicKey, productId, quantity } });
+    const add = await page.request.post('/api/shopper/cart/items', { headers, data: { store: handle, productId, quantity } });
     expect(add.status()).toBe(200);
-    const placed = await page.request.post('/api/shopper/checkout', { headers, data: { store: publicKey, ...DEFAULT_CONTACT, ...contact } });
+    const placed = await page.request.post('/api/shopper/checkout', { headers, data: { store: handle, ...DEFAULT_CONTACT, ...contact } });
     expect(placed.status()).toBe(201);
     const { number } = await placed.json();
     return { number, page, context, close: () => context.close() };
@@ -87,9 +87,9 @@ export async function placeShopperOrderKeepingSession(
 /** The same, for tests that only need the order to exist. */
 export async function placeShopperOrder(
   browser: import('@playwright/test').Browser, baseURL: string, use: { viewport?: { width: number; height: number } | null; hasTouch?: boolean; isMobile?: boolean },
-  publicKey: string, productId: string, quantity: number, contact: OrderDetails = {},
+  handle: string, productId: string, quantity: number, contact: OrderDetails = {},
 ): Promise<number> {
-  const placed = await placeShopperOrderKeepingSession(browser, baseURL, use, publicKey, productId, quantity, contact);
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL, use, handle, productId, quantity, contact);
   await placed.close();
   return placed.number;
 }

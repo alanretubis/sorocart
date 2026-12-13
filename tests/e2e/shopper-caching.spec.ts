@@ -3,6 +3,7 @@ import { expect, seedWallet, test } from './fixtures';
 import { fakeGoogle } from './helpers/fakeGoogle';
 import { hero, ordered } from './helpers/blocks';
 import { addToCartButton, newIdentity, publishShop, signInShopper } from './helpers/shopper';
+import { storefrontUrl } from './helpers/store';
 
 // Shopper data (who is signed in, their email) must never be answered from a service-worker cache,
 // under any spelling of the address. Same approach as the owner checks in wallet-ownership.spec.ts.
@@ -14,7 +15,7 @@ test('shopper session responses are never cached by the service worker', async (
   try {
     await fakeGoogle.setIdentity(context.request, { sub: `sub-${randomUUID()}`, email: `${randomUUID()}@example.com`, name: 'Cache Probe' });
     const page = await context.newPage();
-    await page.goto(`/store/${publicKey}`);
+    await page.goto(await storefrontUrl(api));
     await page.getByRole('button', { name: 'Sign in with Google' }).click();
     await expect(page.getByText('Signed in as Cache Probe')).toBeVisible();
     await page.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; });
@@ -51,7 +52,7 @@ test('cart and order responses and pages are never cached by the service worker'
   const context = await browser.newContext({ baseURL, serviceWorkers: 'allow' });
   try {
     const page = await context.newPage();
-    await page.goto(`/store/${publicKey}`);
+    await page.goto(await storefrontUrl(api));
     await addToCartButton(page, 'Probe Mug').click();
     await expect(page.getByRole('link', { name: 'Cart (1)' })).toBeVisible();
     await signInShopper(page, newIdentity('Cache Probe'));
@@ -62,7 +63,7 @@ test('cart and order responses and pages are never cached by the service worker'
     expect(placed.status()).toBe(201);
     await page.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; });
     for (const path of ['cart', 'checkout', 'orders', 'order/1']) {
-      await page.goto(`/store/${publicKey}/${path}`);
+      await page.goto(`${await storefrontUrl(api)}/${path}`);
       await expect(page.getByRole('group', { name: 'Shopper account' })).toBeVisible();
     }
     await expect(page.getByText('1 Secret Lane, Cebu')).toBeVisible();
@@ -80,7 +81,7 @@ test('cart and order responses and pages are never cached by the service worker'
     expect(offline.filter((r) => r.status !== 0 || r.body)).toEqual([]);
     const cached = await page.evaluate(async () => {
       const keys = await Promise.all((await caches.keys()).map(async (name) => (await (await caches.open(name)).keys()).map((r) => new URL(r.url).pathname)));
-      return keys.flat().filter((p) => /^\/*api\/shopper/.test(p) || /^\/store\/[^/]+\/(cart|checkout|orders|order)(\/|$)/.test(p));
+      return keys.flat().filter((p) => /^\/*api\/shopper/.test(p) || /^\/s\/[^/]+\/(cart|checkout|orders|order)(\/|$)/.test(p));
     });
     expect(cached).toEqual([]);
   } finally { await context.setOffline(false); await context.close(); }
@@ -94,12 +95,12 @@ test('the discount check is never cached by the service worker', async ({ owner,
   const context = await browser.newContext({ baseURL, serviceWorkers: 'allow' });
   try {
     const page = await context.newPage();
-    await page.goto(`/store/${publicKey}`);
+    await page.goto(await storefrontUrl(api));
     await signInShopper(page, newIdentity('Cache Probe'));
     const added = await page.request.post('/api/shopper/cart/items', { headers: { Origin: new URL(page.url()).origin }, data: { store: publicKey, productId: mug.id, quantity: 2 } });
     expect(added.status()).toBe(200);
     await page.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; });
-    await page.goto(`/store/${publicKey}/checkout`);
+    await page.goto(`${await storefrontUrl(api)}/checkout`);
     await page.getByLabel('Discount code').fill('cache10');
     await page.getByRole('button', { name: 'Apply' }).click();
     await expect(page.getByText('Total: 4.50 XLM', { exact: true })).toBeVisible();
@@ -118,7 +119,7 @@ test('the discount check is never cached by the service worker', async ({ owner,
     expect(offline).toEqual({ status: 0, body: false });
     const cached = await page.evaluate(async () => {
       const keys = await Promise.all((await caches.keys()).map(async (name) => (await (await caches.open(name)).keys()).map((r) => new URL(r.url).pathname)));
-      return keys.flat().filter((p) => /^\/*api\/shopper/.test(p) || /^\/store\/[^/]+\/checkout(\/|$)/.test(p));
+      return keys.flat().filter((p) => /^\/*api\/shopper/.test(p) || /^\/s\/[^/]+\/checkout(\/|$)/.test(p));
     });
     expect(cached).toEqual([]);
   } finally { await context.setOffline(false); await context.close(); }
@@ -135,7 +136,7 @@ test('order issue and refund responses are never cached by the service worker', 
     await context.addCookies((await api.request.storageState()).cookies);
     await seedWallet(context, publicKey);
     const page = await context.newPage();
-    await page.goto(`/store/${publicKey}`);
+    await page.goto(await storefrontUrl(api));
     await signInShopper(page, newIdentity('Cache Probe'));
     const headers = { Origin: new URL(page.url()).origin };
     expect((await page.request.post('/api/shopper/cart/items', { headers, data: { store: publicKey, productId: mug.id, quantity: 1 } })).status()).toBe(200);
@@ -144,7 +145,7 @@ test('order issue and refund responses are never cached by the service worker', 
     })).status()).toBe(201);
     expect((await page.request.post('/api/shopper/orders/1/issue', { headers, data: { store: publicKey, reason: 'OTHER', body: 'Secret issue words' } })).status()).toBe(201);
     await page.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; });
-    await page.goto(`/store/${publicKey}/order/1`);
+    await page.goto(`${await storefrontUrl(api)}/order/1`);
     await expect(page.getByText('Secret issue words')).toBeVisible();
 
     const urls = [`/api/shopper/orders/1/issue?store=${publicKey}`, `/api/shopper/orders/1/issue/?store=${publicKey}`,

@@ -40,7 +40,7 @@ function TxLink({ network, hash, children = 'View transaction' }: { network: Ord
 }
 
 // How to pay an order on Stellar: amount, address, memo and a QR code, kept up to date until it is paid.
-export function PaymentPanel({ publicKey, number, orderStatus, onPayment, onDenied, refresh = 0 }: { publicKey: string; number: string; orderStatus: string; onPayment?: (view: OrderPaymentView) => void; onDenied?: () => void; refresh?: number }) {
+export function PaymentPanel({ handle, number, orderStatus, onPayment, onDenied, refresh = 0 }: { handle: string; number: string; orderStatus: string; onPayment?: (view: OrderPaymentView) => void; onDenied?: () => void; refresh?: number }) {
   const [payment, setPayment] = useState<OrderPaymentView | null>(null);
   const [failed, setFailed] = useState(false);
   // The last re-read failed, so what is on screen may be out of date.
@@ -72,7 +72,7 @@ export function PaymentPanel({ publicKey, number, orderStatus, onPayment, onDeni
   const load = useCallback(async () => {
     paymentRequests.current += 1;
     try {
-      const res = await fetch(`/api/shopper/orders/${encodeURIComponent(number)}/payment?store=${encodeURIComponent(publicKey)}`);
+      const res = await fetch(`/api/shopper/orders/${encodeURIComponent(number)}/payment?store=${encodeURIComponent(handle)}`);
       const data = await res.json();
       // Not while the wallet is open: the sign-in view would replace this panel in the middle of a payment.
       if (res.status === 404 && !inFlight.current) denied.current?.();
@@ -89,7 +89,7 @@ export function PaymentPanel({ publicKey, number, orderStatus, onPayment, onDeni
     } finally {
       paymentRequests.current -= 1;
     }
-  }, [publicKey, number]);
+  }, [handle, number]);
 
   // `refresh` is bumped by the page when the refund records may have changed.
   useEffect(() => { void load(); }, [load, refresh]);
@@ -100,7 +100,7 @@ export function PaymentPanel({ publicKey, number, orderStatus, onPayment, onDeni
     let view: OrderPaymentView | null = null;
     try {
       const res = await fetch(`/api/shopper/orders/${encodeURIComponent(number)}/payment`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ store: publicKey, txHash }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ store: handle, txHash }),
       });
       const data = await res.json();
       if (res.ok && data.payment) { view = data.payment as OrderPaymentView; setPayment(view); }
@@ -108,7 +108,7 @@ export function PaymentPanel({ publicKey, number, orderStatus, onPayment, onDeni
     const accounted = view !== null && (view.txHash === txHash || (view.extraTxHashes ?? []).includes(txHash));
     if (accounted || attempt >= REPORT_RETRY_MS.length) return;
     retryTimer.current = setTimeout(() => { void reportPayment(txHash, attempt + 1); }, REPORT_RETRY_MS[attempt]);
-  }, [publicKey, number]);
+  }, [handle, number]);
 
   const payNow = async (wallet: StellarWallet) => {
     if (inFlight.current || !payment) return;

@@ -4,6 +4,7 @@ import { clickEdit, hero, openBuilder, ordered } from './helpers/blocks';
 import { noHorizontalOverflow } from './helpers/layout';
 import { SELECTABLE_STARTER_IMAGES } from '../../src/lib/starterMedia';
 import type { StoreComponent } from '../../src/types/store';
+import { storefrontUrl } from './helpers/store';
 
 const FIRST = '/media/clothing/product-1.svg';
 const SECOND = '/media/sports/hero.svg';
@@ -53,12 +54,12 @@ test.describe('manual save and publication', () => {
     await edit(page, 'image');
     await expect(page.getByLabel('Image address', { exact: true })).toHaveValue(FIRST);
     await loaded(page.locator(`figure img[src="${FIRST}"]`));
-    await page.goto(`/store/${publicKey}/preview`);
+    await page.goto(`${await storefrontUrl(api)}/preview`);
     await loaded(page.locator(`figure img[src="${FIRST}"]`));
     await openBuilder(page, 1);
     await page.getByRole('button', { name: 'Publish', exact: true }).click();
     await expect(page.getByText('Store published', { exact: true })).toBeVisible();
-    await page.goto(`/store/${publicKey}`);
+    await page.goto(await storefrontUrl(api));
     await loaded(page.getByRole('img', { name: 'Authored picture' }));
     await expect(page.getByRole('img', { name: 'Authored picture' })).toHaveAttribute('src', FIRST);
 
@@ -68,7 +69,7 @@ test.describe('manual save and publication', () => {
     await page.getByRole('button', { name: 'Save changes' }).focus();
     await page.keyboard.press('Enter');
     await expect.poll(async () => (await api.readDraft()).components[0]).toMatchObject({ props: { imageUrl: SECOND } });
-    await page.goto(`/store/${publicKey}`);
+    await page.goto(await storefrontUrl(api));
     await expect(page.getByRole('img', { name: 'Authored picture' })).toHaveAttribute('src', FIRST);
     await api.publish();
     await page.reload();
@@ -89,10 +90,10 @@ test.describe('manual save and publication', () => {
     await page.reload();
     await edit(page, 'hero');
     await expect(page.getByLabel('Background image address', { exact: true })).toHaveValue(SECOND);
-    await page.goto(`/store/${publicKey}/preview`);
+    await page.goto(`${await storefrontUrl(api)}/preview`);
     await loaded(page.locator(`img[src="${SECOND}"]`));
     await api.publish();
-    await page.goto(`/store/${publicKey}`);
+    await page.goto(await storefrontUrl(api));
     await loaded(page.locator(`img[src="${SECOND}"]`));
     await expect(page.getByRole('heading', { name: 'Picker hero', exact: true })).toBeVisible();
   });

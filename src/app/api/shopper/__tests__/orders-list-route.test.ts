@@ -26,7 +26,7 @@ beforeEach(() => {
 
 test("the signed-in shopper gets their orders in this store, privately", async () => {
   const cookie = signIn('acc-1', 'st-a', 'a'.repeat(64));
-  const res = await read('GA', cookie);
+  const res = await read('store-a', cookie);
   expect(res.status).toBe(200);
   expect(await res.json()).toEqual(list);
   expect(res.headers.get('Cache-Control')).toBe('private, no-store');
@@ -34,16 +34,16 @@ test("the signed-in shopper gets their orders in this store, privately", async (
 });
 
 test('signed out, or signed in to another store, is a 401 and nothing is read', async () => {
-  const signedOut = await read('GA');
+  const signedOut = await read('store-a');
   expect(signedOut.status).toBe(401);
   expect(await signedOut.json()).toEqual({ error: 'Sign in to see your orders.' });
   const other = signIn('acc-b', 'st-b', 'b'.repeat(64));
-  expect((await read('GA', other)).status).toBe(401);
+  expect((await read('store-a', other)).status).toBe(401);
   expect(listShopperOrders).not.toHaveBeenCalled();
 });
 
 test('an unpublished or unknown store is a 404', async () => {
   const cookie = signIn('acc-1', 'st-a', 'a'.repeat(64));
-  expect((await read('GD', cookie)).status).toBe(404);
+  expect((await read('store-draft', cookie)).status).toBe(404);
   expect((await read('GNOPE', cookie)).status).toBe(404);
 });

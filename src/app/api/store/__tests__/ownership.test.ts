@@ -29,6 +29,7 @@ import { readStoreGoogleSettings } from '@/lib/shopper/storeGoogleSettings';
 jest.mock('@/lib/db/prisma', () => ({ prisma: {
   walletSession: { findFirst: jest.fn() }, user: { upsert: jest.fn() },
   store: { findFirst: jest.fn(), findUnique: jest.fn(), upsert: jest.fn(), update: jest.fn(), create: jest.fn() },
+  storeHandleRedirect: { findUnique: jest.fn() },
   product: { create: jest.fn(), updateMany: jest.fn(), deleteMany: jest.fn(), findFirst: jest.fn(), findMany: jest.fn() },
   contactSubmission: { create: jest.fn(), count: jest.fn() },
   newsletterSubscription: { upsert: jest.fn(), count: jest.fn() }, $transaction: jest.fn(),
@@ -287,19 +288,26 @@ test('cross-origin writes are rejected even with a valid session and an owned st
 
 test('public catalog and published snapshot remain readable without a session', async () => {
   (prisma.store.findFirst as jest.Mock).mockResolvedValue(null);
+  (prisma.store.findUnique as jest.Mock).mockResolvedValue(null);
+  expect((await published(request('published?store=own', 'GET', undefined, false))).status).toBe(200);
+  expect((await products(request('products?store=own', 'GET', undefined, false))).status).toBe(200);
   expect((await published(request('published?publicKey=OWNER', 'GET', undefined, false))).status).toBe(200);
   expect((await products(request('products?publicKey=OWNER', 'GET', undefined, false))).status).toBe(200);
   expect(prisma.walletSession.findFirst).not.toHaveBeenCalled();
 });
 
 test('anonymous contact submissions require a published store, never create stores and retain neutral failure', async () => {
-  const body = { publicKey: 'OWNER', name: 'Shopper', email: 'a@b.co', message: 'Hello' };
-  for (const store of [null, { id: 's1', publishedLayout: null }]) {
-    (prisma.store.findFirst as jest.Mock).mockResolvedValue(store);
-    expect((await contact(request('contact', 'POST', body, false))).status).toBe(404);
-  }
+  // `store` is the handle; the route reads the resolved store by id.
+  const body = { store: 'own', name: 'Shopper', email: 'a@b.co', message: 'Hello' };
+  const ref = { id: 's1', handle: 'own', name: null, createdAt: new Date(0), user: { publicKey: 'OWNER' } };
+  const byHandleThenId = (publishedLayout: unknown) => (prisma.store.findUnique as jest.Mock)
+    .mockImplementation(async ({ where }: { where: { id?: string; handle?: string } }) => (where.handle === 'own' || where.id === 's1' ? { ...ref, publishedLayout } : null));
+  (prisma.store.findUnique as jest.Mock).mockResolvedValue(null);
+  expect((await contact(request('contact', 'POST', { ...body, store: 'nobody' }, false))).status).toBe(404);
+  byHandleThenId(null);
+  expect((await contact(request('contact', 'POST', body, false))).status).toBe(404);
   noWrites();
-  (prisma.store.findFirst as jest.Mock).mockResolvedValue({ id: 's1', publishedLayout: [] });
+  byHandleThenId([]);
   expect((await contact(request('contact', 'POST', body, false))).status).toBe(201);
   expect(prisma.user.upsert).not.toHaveBeenCalled(); expect(prisma.store.upsert).not.toHaveBeenCalled();
 });

@@ -15,7 +15,7 @@ let fetchMock: jest.Mock;
 beforeEach(() => { jest.useFakeTimers(); fetchMock = jest.fn(); global.fetch = fetchMock; (payWithFreighter as jest.Mock).mockReset(); });
 afterEach(() => { jest.useRealTimers(); });
 const flush = async (ms = 0) => { await act(async () => { await jest.advanceTimersByTimeAsync(ms); }); };
-const renderPanel = (props: { orderStatus?: string } = {}) => render(<PaymentPanel publicKey="GABC" number="3" orderStatus={props.orderStatus ?? 'PENDING'} />);
+const renderPanel = (props: { orderStatus?: string } = {}) => render(<PaymentPanel handle="GABC" number="3" orderStatus={props.orderStatus ?? 'PENDING'} />);
 
 test('an unpaid order shows the amount, address, memo, a warning, the QR code and a waiting status', async () => {
   fetchMock.mockImplementation(() => json(200, { payment: payment() }));
@@ -114,7 +114,7 @@ test('a paid order with extra payments warns that it was paid twice, after a rel
 test('every payment view is reported to the page', async () => {
   const onPayment = jest.fn();
   fetchMock.mockImplementationOnce(() => json(200, { payment: payment() })).mockImplementation(() => json(200, { payment: payment({ paymentStatus: 'PAID', txHash: 'h' }) }));
-  render(<PaymentPanel publicKey="GABC" number="3" orderStatus="PENDING" onPayment={onPayment} />);
+  render(<PaymentPanel handle="GABC" number="3" orderStatus="PENDING" onPayment={onPayment} />);
   await flush();
   expect(onPayment).toHaveBeenLastCalledWith(expect.objectContaining({ paymentStatus: 'UNPAID' }));
   await flush(5000);
@@ -410,11 +410,11 @@ describe('Pay with Varial', () => {
 test('a cancelled, fully refunded order says so, and a refresh re-reads the records', async () => {
   const refunds = (state: 'NONE' | 'FULL') => ({ payments: [{ hash: 'h1', kind: 'PRIMARY', originalAmount: '20.00', refunded: state === 'FULL' ? '20.00' : '0.00', remaining: state === 'FULL' ? '0.00' : '20.00', state }], records: [] });
   fetchMock.mockImplementationOnce(() => json(200, { payment: payment({ paymentStatus: 'PAID', txHash: 'h1', refunds: refunds('NONE') }) }));
-  const view = render(<PaymentPanel publicKey="GABC" number="3" orderStatus="CANCELLED" />);
+  const view = render(<PaymentPanel handle="GABC" number="3" orderStatus="CANCELLED" />);
   await flush();
   expect(screen.getByText(/contact the store about a refund/)).toBeInTheDocument();
   fetchMock.mockImplementation(() => json(200, { payment: payment({ paymentStatus: 'PAID', txHash: 'h1', refunds: refunds('FULL') }) }));
-  view.rerender(<PaymentPanel publicKey="GABC" number="3" orderStatus="CANCELLED" refresh={1} />);
+  view.rerender(<PaymentPanel handle="GABC" number="3" orderStatus="CANCELLED" refresh={1} />);
   await flush();
   expect(screen.getByText('This order was cancelled and your payment was refunded.')).toBeInTheDocument();
   expect(screen.queryByText('Payment received. Thank you!')).not.toBeInTheDocument();
@@ -423,9 +423,9 @@ test('a cancelled, fully refunded order says so, and a refresh re-reads the reco
 test('a paid order says when its refund records could not be refreshed, and recovers', async () => {
   const paid = () => json(200, { payment: payment({ paymentStatus: 'PAID', txHash: 'h1' }) });
   fetchMock.mockImplementationOnce(paid).mockImplementationOnce(() => json(500, {})).mockImplementation(paid);
-  const view = render(<PaymentPanel publicKey="GABC" number="3" orderStatus="PENDING" />);
+  const view = render(<PaymentPanel handle="GABC" number="3" orderStatus="PENDING" />);
   await flush();
-  view.rerender(<PaymentPanel publicKey="GABC" number="3" orderStatus="PENDING" refresh={1} />);
+  view.rerender(<PaymentPanel handle="GABC" number="3" orderStatus="PENDING" refresh={1} />);
   await flush();
   expect(screen.getByText(/Couldn't refresh the refund records/)).toBeInTheDocument();
   await act(async () => { screen.getByRole('button', { name: 'Try again' }).click(); });
@@ -437,7 +437,7 @@ describe('polling an unpaid order that cannot be read', () => {
   const setupDenied = (answer: () => Promise<Response>) => {
     const onDenied = jest.fn();
     fetchMock.mockImplementationOnce(() => json(200, { payment: payment() })).mockImplementation(answer);
-    render(<PaymentPanel publicKey="GABC" number="3" orderStatus="PENDING" onDenied={onDenied} />);
+    render(<PaymentPanel handle="GABC" number="3" orderStatus="PENDING" onDenied={onDenied} />);
     return onDenied;
   };
 

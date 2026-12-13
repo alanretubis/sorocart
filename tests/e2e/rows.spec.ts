@@ -8,6 +8,7 @@ import { noHorizontalOverflow } from './helpers/layout';
 import type { StoreApi } from './helpers/store';
 import type { ProductDTO } from '../../src/types/product';
 import type { PromoCard, ProductRowProps, StoreComponent } from '../../src/types/store';
+import { storefrontUrl } from './helpers/store';
 
 /** Opens a block's settings; a block just added from the palette may already have them open. */
 async function openSettings(page: Page, name: string): Promise<void> {
@@ -61,7 +62,7 @@ test('a product row shows all products, then a picked selection in pick order, a
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
   await expect(page.getByText('Store published')).toBeVisible();
 
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await expect(page.getByRole('heading', { name: 'Featured products' })).toBeVisible();
   await expect(cards(page)).toHaveCount(3);
   for (const name of [one, two, three]) await expect(cards(page).filter({ hasText: name })).toHaveCount(1);
@@ -83,7 +84,7 @@ test('a product row shows all products, then a picked selection in pick order, a
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
   await expect(page.getByText('Store published')).toBeVisible();
 
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await expect(cards(page)).toHaveCount(2);
   await expect(cards(page).nth(0)).toContainText(three);
   await expect(cards(page).nth(1)).toContainText(one);
@@ -95,7 +96,7 @@ test('deleting a picked product leaves the others and no error', async ({ owner 
   await api.saveDraft({ components: ordered([hero('h', 'Welcome'), row({ source: 'picked', productIds: [b.id, a.id, c.id] })]) });
   await api.publish();
 
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await expect(cards(page)).toHaveCount(3);
 
   const res = await page.request.delete(`/api/store/products/${a.id}`, { headers: { Origin: new URL(page.url()).origin } });
@@ -124,7 +125,7 @@ test('the row scrolls (by touch at 375 px, with the arrow buttons at 1280 px) an
 
   for (const width of [375, 1280]) {
     await page.setViewportSize({ width, height: 800 });
-    await page.goto(`/store/${publicKey}`);
+    await page.goto(await storefrontUrl(api));
     await expect(cards(page)).toHaveCount(12);
     const left = page.getByRole('button', { name: 'Scroll left' });
     const right = page.getByRole('button', { name: 'Scroll right' });
@@ -163,11 +164,11 @@ test('See all opens the results page', async ({ owner }) => {
   await api.saveDraft({ components: [row()] });
   await api.publish();
 
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   const link = page.getByRole('link', { name: 'See all' });
-  await expect(link).toHaveAttribute('href', `/store/${publicKey}/products`);
+  await expect(link).toHaveAttribute('href', `${await storefrontUrl(api)}/products`);
   await link.click();
-  await expect(page).toHaveURL(`/store/${publicKey}/products`);
+  await expect(page).toHaveURL(`${await storefrontUrl(api)}/products`);
   await expect(page.getByText(a.name, { exact: true })).toBeVisible();
 });
 
@@ -177,7 +178,7 @@ test('the row is a labelled region that Tab reaches and the arrow keys scroll, w
   await api.saveDraft({ components: [row()] });
   await api.publish();
 
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await expect(cards(page)).toHaveCount(12);
   const region = page.getByRole('region', { name: 'Featured products' });
   await expect(region).toBeVisible();
@@ -200,7 +201,7 @@ test('the arrows do not cover the first or last card', async ({ owner }) => {
   await api.saveDraft({ components: [row()] });
   await api.publish();
 
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await expect(cards(page)).toHaveCount(12);
   const right = page.getByRole('button', { name: 'Scroll right' });
   await expect(right).toBeVisible();
@@ -266,17 +267,17 @@ test('a promo rail is added, edited and published, and its card link navigates',
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
   await expect(page.getByText('Store published')).toBeVisible();
 
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await expect(page.getByRole('heading', { name: 'Weekend deals' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Weekend deals' })).toBeVisible();
   await expect(cards(page)).toHaveCount(3);
   const first = page.getByRole('link', { name: 'Hot <b>picks</b>' });
-  await expect(first).toHaveAttribute('href', `/store/${publicKey}/about-us`);
+  await expect(first).toHaveAttribute('href', `${await storefrontUrl(api)}/about-us`);
   expect(await computedStyle(first, 'background-color')).toBe('rgb(17, 34, 51)');
   expect(contrastRatio(await computedStyle(first, 'color'), 'rgb(17, 34, 51)')).toBeGreaterThanOrEqual(4.5);
   await expect(first.locator('img')).toHaveAttribute('alt', '');
   await first.click();
-  await expect(page).toHaveURL(`/store/${publicKey}/about-us`);
+  await expect(page).toHaveURL(`${await storefrontUrl(api)}/about-us`);
   await expect(page.getByRole('heading', { name: 'About heading' })).toBeVisible();
 });
 
@@ -297,7 +298,7 @@ test('a promo rail with images, links and colours is published and each card lin
     ]),
   });
   await api.publish();
-  const home = `/store/${publicKey}`;
+  const home = await storefrontUrl(api);
 
   await page.goto(home);
   await expect(cards(page)).toHaveCount(4);
@@ -330,7 +331,7 @@ test('a card whose image fails still shows its heading, readable', async ({ owne
   });
   await api.publish();
 
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   const broken = cards(page).filter({ hasText: 'Lost picture' });
   await expect(broken).toBeVisible();
   // The failed picture is removed, not left as a broken icon; the working one stays.
@@ -363,7 +364,7 @@ test('the rail scrolls (by touch at 375 px, with the buttons at 1280 px), never 
 
   for (const width of [375, 1280]) {
     await page.setViewportSize({ width, height: 800 });
-    await page.goto(`/store/${publicKey}`);
+    await page.goto(await storefrontUrl(api));
     await expect(cards(page)).toHaveCount(8);
     const left = page.getByRole('button', { name: 'Scroll left' });
     const right = page.getByRole('button', { name: 'Scroll right' });
@@ -391,7 +392,7 @@ test('the rail scrolls (by touch at 375 px, with the buttons at 1280 px), never 
   }
   // About five cards show at 1280 px.
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   const trackBox = await track(page).boundingBox();
   const visible = await cards(page).evaluateAll((els, box) => els.filter((el) => {
     const r = el.getBoundingClientRect();
@@ -410,7 +411,7 @@ test('the arrows do not intercept a click on the first or last promo card', asyn
   });
   await api.publish();
 
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await expect(cards(page)).toHaveCount(8);
   const right = page.getByRole('button', { name: 'Scroll right' });
   await expect(right).toBeVisible();
@@ -431,7 +432,7 @@ test('the arrows do not intercept a click on the first or last promo card', asyn
   expect(await reaches(cards(page).last(), 'right')).toBe(true);
   // A real click on the last card goes to its link, not to an arrow.
   await cards(page).last().click();
-  await expect(page).toHaveURL(`/store/${publicKey}/about-us`);
+  await expect(page).toHaveURL(`${await storefrontUrl(api)}/about-us`);
 });
 
 test('Tab visits the linked promo cards in order and each shows a visible focus ring inside the card', async ({ owner }) => {
@@ -448,7 +449,7 @@ test('Tab visits the linked promo cards in order and each shows a visible focus 
     ]),
   });
   await api.publish();
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await expect(cards(page)).toHaveCount(4);
 
   const expected: Array<[RegExp, string]> = [
@@ -493,7 +494,7 @@ for (const kind of ['product row', 'promo rail'] as const) {
     }
     await api.publish();
     await page.setViewportSize({ width: 375, height: 800 });
-    await page.goto(`/store/${publicKey}`);
+    await page.goto(await storefrontUrl(api));
     await expect(cards(page)).toHaveCount(6);
     await expect(track(page)).toHaveAttribute('tabindex', '0');
     await expect(page.getByRole('group', { name: kind === 'product row' ? 'Featured products' : 'Deals' })).toHaveAttribute('data-scroll-track', '');

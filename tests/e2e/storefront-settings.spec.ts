@@ -1,6 +1,7 @@
 import { expect, test } from './fixtures';
 import { clickEdit, hero, openBuilder } from './helpers/blocks';
 import { closeStoreSettings, openStoreSettings, storePage } from './helpers/builder';
+import { storefrontUrl } from './helpers/store';
 
 test('publishes a shared footer and optional hero slides from the owner editor', async ({ owner }) => {
   const { page, api, publicKey } = owner;
@@ -25,7 +26,7 @@ test('publishes a shared footer and optional hero slides from the owner editor',
     return [draft.theme.sharedFooter?.copyright, heroBlock?.props.slides?.[0]?.title];
   }).toEqual(['© Cedar Studio', 'New collection']);
 
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await expect(page.getByText('© Cedar Studio')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Next slide' })).toHaveCount(0);
 
@@ -37,7 +38,7 @@ test('publishes a shared footer and optional hero slides from the owner editor',
   await expect(page.getByRole('heading', { name: 'New collection' })).toBeVisible();
   await page.getByRole('button', { name: 'Previous slide' }).click();
   await expect(page.getByRole('heading', { name: 'Welcome' })).toBeVisible();
-  await page.goto(`/store/${publicKey}/about`);
+  await page.goto(`${await storefrontUrl(api)}/about`);
   await expect(page.getByRole('contentinfo')).toContainText('© Cedar Studio');
 });
 
@@ -57,7 +58,7 @@ test('lets shoppers browse categories and combine stock, sale and sort controls'
   await expect.poll(async () => (await api.readDraft()).theme.showCategoryLinks).toBe(true);
   await api.publish();
 
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   const departments = page.getByRole('list', { name: 'Shop by category' });
   await expect(departments.getByRole('link', { name: 'All products' })).toBeVisible();
   await departments.getByRole('link', { name: 'Mugs' }).click();

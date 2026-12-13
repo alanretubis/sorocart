@@ -4,6 +4,7 @@ import { clickEdit, hero, openBuilder, ordered } from './helpers/blocks';
 import { openStoreSettings, storePage } from './helpers/builder';
 import type { StoreApi } from './helpers/store';
 import { DEFAULT_THEME } from '../../src/lib/themePresets';
+import { storefrontUrl } from './helpers/store';
 
 // Titles carry part of the owner's key, so a version seen on a page can only be this test's.
 const titles = (publicKey: string) => {
@@ -55,7 +56,7 @@ test.describe('with manual saving', () => {
     await clickEdit(page, page.getByRole('button', { name: 'Edit hero block' }));
     await page.getByLabel('Title', { exact: true }).fill('Unsaved draft title');
     const preview = page.getByRole('link', { name: 'Preview saved draft' });
-    await expect(preview).toHaveAttribute('href', `/store/${publicKey}/preview`);
+    await expect(preview).toHaveAttribute('href', `${await storefrontUrl(api)}/preview`);
     await expect(page.getByText('Save changes to include them in the preview.')).toBeVisible();
     const popup = page.waitForEvent('popup');
     await preview.click();
@@ -66,7 +67,7 @@ test.describe('with manual saving', () => {
     await previewPage.close();
     await page.getByRole('button', { name: 'Save and publish', exact: true }).click();
     await expect(page.getByRole('link', { name: 'Open store', exact: true })).toBeVisible();
-    await page.goto(`/store/${publicKey}`);
+    await page.goto(await storefrontUrl(api));
     await expect(page.getByRole('heading', { name: 'Unsaved draft title' })).toBeVisible();
     await expect(page.getByRole('complementary', { name: 'Draft preview' })).toHaveCount(0);
   });
@@ -75,9 +76,9 @@ test.describe('with manual saving', () => {
 test('a draft change shows in preview only, until Publish is clicked in the builder', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   const { v1, v2 } = titles(publicKey);
-  const live = `/store/${publicKey}`;
-  const preview = `/store/${publicKey}/preview`;
   await api.saveDraft({ components: ordered([hero('h', v1)]) });
+  const live = await storefrontUrl(api);
+  const preview = `${live}/preview`;
   await api.publish();
 
   await openBuilder(page, 1);
@@ -106,9 +107,9 @@ test('a draft change shows in preview only, until Publish is clicked in the buil
 test('an edit made after publishing does not change the public page', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   const { v1, v2, v3 } = titles(publicKey);
-  const live = `/store/${publicKey}`;
-  const preview = `/store/${publicKey}/preview`;
   await api.saveDraft({ components: ordered([hero('h', v1)]) });
+  const live = await storefrontUrl(api);
+  const preview = `${live}/preview`;
 
   // Never published: the live address says so, even though the draft has content.
   await page.goto(live);
@@ -146,7 +147,7 @@ test('an unknown page address says it could not be found and links home', async 
   });
   await api.publish();
 
-  for (const base of [`/store/${publicKey}`, `/store/${publicKey}/preview`]) {
+  for (const base of [await storefrontUrl(api), `${await storefrontUrl(api)}/preview`]) {
     // A page that exists loads, so the store itself is fine.
     await page.goto(`${base}/about`);
     await expect(page.getByRole('heading', { name: 'About hero' })).toBeVisible();

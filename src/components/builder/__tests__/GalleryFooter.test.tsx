@@ -20,11 +20,11 @@ const renderBlock = (component: StoreComponent, interactive = true, pages: Store
     <ComponentRenderer
       component={component}
       theme={theme}
-      publicKey="GABC"
+      store={{ handle: 'gabc', ownerWallet: 'GABC' }}
       products={[]}
       productsLoading={false}
       pages={pages}
-      basePath="/store/GABC"
+      basePath="/s/gabc"
       interactive={interactive}
     />,
   );
@@ -115,8 +115,8 @@ describe('FooterBlock', () => {
     );
     expect(screen.getByRole('heading', { name: 'Shop' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Help' })).toBeInTheDocument();
-    expect(book('About us')).toHaveAttribute('href', '/store/GABC/about');
-    expect(book('Home')).toHaveAttribute('href', '/store/GABC');
+    expect(book('About us')).toHaveAttribute('href', '/s/gabc/about');
+    expect(book('Home')).toHaveAttribute('href', '/s/gabc');
     expect(book('Elsewhere')).toHaveAttribute('href', 'https://elsewhere.example.com');
     expect(book('Elsewhere')).toHaveAttribute('rel', 'noopener noreferrer');
     expect(book('About us')).not.toHaveAttribute('rel');

@@ -3,6 +3,7 @@ import { expect, test } from './fixtures';
 import { clickEdit, hero, openBuilder, ordered } from './helpers/blocks';
 import { computedStyle, contrastRatio, parseColor } from './helpers/layout';
 import type { StoreComponent } from '../../src/types/store';
+import { storefrontUrl } from './helpers/store';
 
 const PNG_1X1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const IMAGE_URL = 'https://images.test/photo.png';
@@ -54,7 +55,7 @@ test('an owner adds an image block, publishes, and the public page shows it', as
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
   await expect(page.getByText('Store published')).toBeVisible();
 
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   const img = page.getByRole('img', { name: alt });
   await expect(img).toBeVisible();
   await expect.poll(() => img.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
@@ -64,7 +65,7 @@ test('a hero background image shows behind readable text', async ({ owner }) => 
   const { page, api, publicKey } = owner;
   await serveImages(page);
   await api.saveDraft({ components: ordered([heroWithImage('h', 'Image hero', IMAGE_URL)]) });
-  await page.goto(`/store/${publicKey}/preview`);
+  await page.goto(`${await storefrontUrl(api)}/preview`);
 
   const heading = page.getByRole('heading', { name: 'Image hero' });
   await expect(heading).toBeVisible();
@@ -83,7 +84,7 @@ test('a hero image that fails to load falls back to the theme colour', async ({ 
   const { page, api, publicKey } = owner;
   await serveImages(page, 404);
   await api.saveDraft({ components: ordered([heroWithImage('h', 'Fallback hero', IMAGE_URL)]) });
-  await page.goto(`/store/${publicKey}/preview`);
+  await page.goto(`${await storefrontUrl(api)}/preview`);
 
   const heading = page.getByRole('heading', { name: 'Fallback hero' });
   await expect(heading).toBeVisible();
@@ -115,7 +116,7 @@ test('an image block whose image fails shows its alt text', async ({ owner }) =>
   await serveImages(page, 404);
   await api.saveDraft({ components: ordered([imageBlock('i', IMAGE_URL, 'Missing picture')]) });
   await api.publish();
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
 
   await expect(page.getByText('Missing picture', { exact: true })).toBeVisible();
   await expect(page.locator('figure img')).toHaveCount(0);

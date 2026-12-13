@@ -32,11 +32,11 @@ const renderBlock = (component: Row, over: { products?: ProductDTO[]; loading?: 
     <ComponentRenderer
       component={component}
       theme={theme}
-      publicKey="GABC"
+      store={{ handle: 'gabc', ownerWallet: 'GABC' }}
       products={over.products ?? PRODUCTS}
       productsLoading={over.loading ?? false}
       pages={[]}
-      basePath="/store/GABC"
+      basePath="/s/gabc"
       interactive={over.interactive ?? true}
     />,
   );
@@ -93,7 +93,7 @@ describe('ProductRowBlock', () => {
 
   test('See all points at the results page and is hidden when off', () => {
     const { unmount } = renderBlock(rowOf());
-    expect(screen.getByRole('link', { name: 'See all' })).toHaveAttribute('href', '/store/GABC/products');
+    expect(screen.getByRole('link', { name: 'See all' })).toHaveAttribute('href', '/s/gabc/products');
     unmount();
     renderBlock(rowOf({ showSeeAll: false }));
     expect(screen.queryByRole('link', { name: 'See all' })).not.toBeInTheDocument();

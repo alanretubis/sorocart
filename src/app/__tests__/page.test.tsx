@@ -277,6 +277,7 @@ describe.each([['narrow', false], ['wide', true]])('%s layout', (_name, isWide) 
   });
 
   test('Preview and Publish are visible while Store groups owner tools', async () => {
+    mockSelected = { ...noStore(), storeId: 's-1', stores: [{ id: 's-1', handle: 'cedar-goods', name: 'Cedar' }] };
     layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)] });
     render(<Home />);
     await openStoreMenu();
@@ -284,7 +285,7 @@ describe.each([['narrow', false], ['wide', true]])('%s layout', (_name, isWide) 
     for (const name of ['Start from template', 'Store settings', 'Publish']) {
       expect(within(row).getByRole('button', { name })).toBeInTheDocument();
     }
-    expect(within(row).getByRole('link', { name: 'Preview' })).toHaveAttribute('href', `/store/${KEY}/preview`);
+    expect(within(row).getByRole('link', { name: 'Preview' })).toHaveAttribute('href', '/s/cedar-goods/preview');
     expect(within(row).getByRole('link', { name: /^Products/ })).toHaveAttribute('href', '/products');
     expect(within(row).getByText(/Not published yet/)).toBeInTheDocument();
   });
@@ -361,10 +362,11 @@ describe('the Discounts link in the toolbar', () => {
 
 test('Preview follows the page being edited', async () => {
   const about: StorePage = { id: 'p-about', title: 'About', slug: 'about', components: [] };
+  mockSelected = { ...noStore(), storeId: 's-1', stores: [{ id: 's-1', handle: 'cedar-goods', name: 'Cedar' }] };
   layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)], pages: [about] });
   render(<Home />);
   await userEvent.selectOptions(await screen.findByLabelText('Editing page'), 'p-about');
-  expect(screen.getByRole('link', { name: 'Preview' })).toHaveAttribute('href', `/store/${KEY}/preview/about`);
+  expect(screen.getByRole('link', { name: 'Preview' })).toHaveAttribute('href', '/s/cedar-goods/preview/about');
 });
 
 test('Store settings opens the editor and sign-in tabs', async () => {
@@ -497,7 +499,7 @@ test('with samples ticked and no products on the server, addProduct is called on
   await applyWithSamples();
   await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Added 8 sample products'));
   expect(updateDraft).toHaveBeenCalledTimes(1);
-  expect(fetchMock).toHaveBeenCalledWith(`/api/store/products?publicKey=${KEY}`);
+  expect(fetchMock).toHaveBeenCalledWith(`/api/store/products?store=${KEY}`);
   expect(addProduct.mock.calls.map((c) => c[0])).toEqual(SAMPLES);
   expect(mockToast).toHaveBeenCalledWith('Template applied');
 });

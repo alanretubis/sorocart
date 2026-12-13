@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 import { useShopper } from '@/hooks/useShopper';
 import { useCart } from '@/hooks/useCart';
 import { useShopperIssueAlert } from '@/hooks/useShopperIssueAlert';
+import { storefrontPath } from '@/lib/stores/paths';
 
 // Fixed colours, like the Google button: they must read on any store colour.
 const CONTROL = cn(buttonVariants({ variant: 'outline' }), 'h-12 min-w-12 gap-2 border-slate-300 bg-white px-2.5 font-medium text-slate-900 hover:bg-slate-100 hover:text-slate-900 md:h-9 md:min-w-0 lg:px-3');
@@ -19,15 +20,15 @@ const DOT = 'h-2 w-2 shrink-0 rounded-full bg-red-600';
 // The shopper's controls in the store header's top bar: an account button that opens a small panel (who is signed
 // in, My orders, Sign out) and Cart; from lg My orders is also a button of its own. Signed out: Sign in with Google
 // and Cart. One compact row at every width.
-export function ShopperHeaderControls({ publicKey }: { publicKey: string }) {
-  const { status, account, emailSignInEnabled, googleSignInEnabled, error, errorAction, isSigningIn, isSigningOut, signIn, signOut } = useShopper(publicKey);
+export function ShopperHeaderControls({ handle }: { handle: string }) {
+  const { status, account, emailSignInEnabled, googleSignInEnabled, error, errorAction, isSigningIn, isSigningOut, signIn, signOut } = useShopper(handle);
   const cart = useCart();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();
   const signedInNow = status === 'signedIn' && !!account;
-  const issueAlert = useShopperIssueAlert(publicKey, signedInNow);
+  const issueAlert = useShopperIssueAlert(handle, signedInNow);
 
   // A press anywhere else closes the panel.
   useEffect(() => {
@@ -54,7 +55,7 @@ export function ShopperHeaderControls({ publicKey }: { publicKey: string }) {
       onBlur={(e) => { if (open && !rootRef.current?.contains(e.relatedTarget as Node | null)) setOpen(false); }}
     >
       {signedIn && (
-        <a href={`/store/${publicKey}/orders`} className={cn(CONTROL, 'hidden lg:inline-flex')}>
+        <a href={storefrontPath(handle, 'orders')} className={cn(CONTROL, 'hidden lg:inline-flex')}>
           <ClipboardDocumentListIcon aria-hidden="true" className="h-4 w-4 shrink-0" />
           <span className={WORDS}>My orders</span>
           {issueAlert && <><span data-testid="issue-dot" aria-hidden="true" className={DOT} /><span className="sr-only"> (new reply)</span></>}
@@ -83,7 +84,7 @@ export function ShopperHeaderControls({ publicKey }: { publicKey: string }) {
           {open && (
             <div id={panelId} className="absolute right-0 top-full z-40 mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-lg border border-slate-200 bg-white p-3 text-slate-900 shadow-lg">
               <p className="break-words text-sm">{`Signed in as ${label}`}</p>
-              <a href={`/store/${publicKey}/orders`} className="mt-3 flex items-center gap-2 rounded-md px-2 py-1.5 font-medium hover:bg-slate-100">
+              <a href={storefrontPath(handle, 'orders')} className="mt-3 flex items-center gap-2 rounded-md px-2 py-1.5 font-medium hover:bg-slate-100">
                 <ClipboardDocumentListIcon aria-hidden="true" className="h-4 w-4 shrink-0" />
                 My orders
                 {issueAlert && <><span data-testid="issue-dot" aria-hidden="true" className={DOT} /><span className="sr-only"> (new reply)</span></>}
@@ -97,10 +98,10 @@ export function ShopperHeaderControls({ publicKey }: { publicKey: string }) {
           )}
         </>
       ) : (
-        <ShopperSignInOptions publicKey={publicKey} emailEnabled={emailSignInEnabled} googleEnabled={googleSignInEnabled} compact busy={isSigningIn} onGoogleSignIn={() => { void signIn(); }} className="h-12 px-2.5 md:h-9 lg:px-3" />
+        <ShopperSignInOptions handle={handle} emailEnabled={emailSignInEnabled} googleEnabled={googleSignInEnabled} compact busy={isSigningIn} onGoogleSignIn={() => { void signIn(); }} className="h-12 px-2.5 md:h-9 lg:px-3" />
       )}
       {cart && (
-        <a href={`/store/${publicKey}/cart`} className={CONTROL}>
+        <a href={storefrontPath(handle, 'cart')} className={CONTROL}>
           <ShoppingCartIcon aria-hidden="true" className="h-4 w-4 shrink-0" />
           <span className={WORDS}>Cart</span>
           {/* The badge is for the eye; the count is read as "(n)" so the name stays "Cart (n)". */}

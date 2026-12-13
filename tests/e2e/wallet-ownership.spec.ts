@@ -12,6 +12,7 @@ import { shortAddress } from '../../src/lib/shortAddress';
 import { DEFAULT_THEME } from '../../src/lib/themePresets';
 import { formatViolations, unexpectedViolations } from './helpers/axe';
 import { KNOWN_EXCEPTIONS } from './helpers/a11yExceptions';
+import { storefrontUrl } from './helpers/store';
 
 test('forged localStorage does not unlock private requests or the builder', async ({ context, owner, baseURL }) => {
   // Use a fresh context: the owner fixture's page has real authenticated cookies.
@@ -82,9 +83,9 @@ test('anonymous shoppers browse published stores and use public forms, but previ
   const fresh = await browser.newContext({ baseURL });
   try {
     const shopper = await fresh.newPage();
-    await shopper.goto(`/store/${owner.publicKey}`);
+    await shopper.goto(await storefrontUrl(owner.api));
     await expect(shopper.getByRole('heading', { name: 'Public store title' })).toBeVisible();
-    await shopper.goto(`/store/${owner.publicKey}/preview`);
+    await shopper.goto(`${await storefrontUrl(owner.api)}/preview`);
     await expect(shopper.getByRole('heading', { name: 'Verify your wallet to preview this store' })).toBeVisible();
     await expect(shopper.getByText('Public store title')).toHaveCount(0);
     expect((await request.post('/api/store/contact', { data: { publicKey: owner.publicKey, name: 'Shopper', email: 'shopper@example.com', message: 'Hello' } })).status()).toBe(201);
@@ -202,7 +203,7 @@ test('private drafts are not served offline from service-worker caches after log
   try {
     await context.addCookies((await owner.api.request.storageState()).cookies);
     const page = await context.newPage();
-    await page.goto(`/store/${owner.publicKey}/preview`);
+    await page.goto(`${await storefrontUrl(owner.api)}/preview`);
     await expect(page.getByRole('heading', { name: 'Private cached title' })).toBeVisible();
     // Wait for the production worker before fetching and checking the private page again.
     await page.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; });
@@ -254,13 +255,13 @@ test('the service worker precaches the app shell without bulk store media', asyn
 });
 
 // Alias spellings of private GET endpoints. The service worker matcher must treat each like its canonical path.
-function privateAliases(key: string): string[] {
+function privateAliases(key: string, storefront: string): string[] {
   const query = `?publicKey=${key}`;
   const paths = ['/api/store/layout', '/api/store/contact', '/api/store/newsletter'];
   return [
     ...paths.flatMap((p) => [`${p}${query}`, `${p}/${query}`, `${p}//${query}`]),
     '/api/auth/session', '/api/auth/session/',
-    `/store/${key}/preview`, `/store/${key}/preview/`,
+    `${storefront}/preview`, `${storefront}/preview/`,
   ];
 }
 
@@ -270,12 +271,12 @@ test('private API aliases (trailing slash, repeated slash) are never cached by t
   try {
     await context.addCookies((await owner.api.request.storageState()).cookies);
     const page = await context.newPage();
-    await page.goto(`/store/${owner.publicKey}/preview`);
+    await page.goto(`${await storefrontUrl(owner.api)}/preview`);
     await expect(page.getByRole('heading', { name: 'Alias private title' })).toBeVisible();
     await page.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; });
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Alias private title' })).toBeVisible();
-    const aliases = privateAliases(owner.publicKey);
+    const aliases = privateAliases(owner.publicKey, await storefrontUrl(owner.api));
     const fetchAll = (urls: string[]) => page.evaluate(async (list) => Promise.all(list.map(async (url) => {
       try { const r = await fetch(url, { redirect: 'follow' }); return { url, status: r.status, body: (await r.text()).includes('Alias private title') }; }
       catch { return { url, status: 0, body: false }; }

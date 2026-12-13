@@ -3,6 +3,7 @@ import { expect, test } from './fixtures';
 import { addUsdcTrustline, buyTestnetUsdc, fundTestnetWallet, fundUsdcWallet } from './helpers/live-testnet';
 import { placeShopperOrderKeepingSession, publishShop } from './helpers/shopper';
 import { installWallet } from './helpers/wallet';
+import { storefrontUrl, storeHandle } from './helpers/store';
 
 test('Circle USDC settles a shopper order after the merchant adds a Testnet trustline', async ({ owner, browser, baseURL }, testInfo) => {
   test.setTimeout(240_000);
@@ -14,10 +15,10 @@ test('Circle USDC settles a shopper order after the merchant adds a Testnet trus
   const [item] = await publishShop(owner.api, [
     { name: 'Testnet demo mug', priceAmount: 1.25, priceAssetCode: 'USDC', inventory: 1 },
   ]);
-  const order = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, owner.publicKey, item.id, 1);
+  const order = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(owner.api), item.id, 1);
   try {
     await installWallet(order.page, shopper);
-    await order.page.goto(`/store/${owner.publicKey}/order/${order.number}`);
+    await order.page.goto(`${await storefrontUrl(owner.api)}/order/${order.number}`);
     const blockedPayment = order.page.getByRole('region', { name: 'Payment', exact: true });
     const payment = order.page.getByRole('region', { name: /^(Pay with Stellar|Payment and refunds)$/ });
     await expect(blockedPayment.getByRole('status')).toContainText('needs a trustline for this Testnet USDC', { timeout: 30_000 });

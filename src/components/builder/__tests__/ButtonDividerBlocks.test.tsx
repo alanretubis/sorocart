@@ -16,11 +16,11 @@ const renderBlock = (component: StoreComponent, interactive = true) =>
     <ComponentRenderer
       component={component}
       theme={theme}
-      publicKey="GABC"
+      store={{ handle: 'gabc', ownerWallet: 'GABC' }}
       products={[]}
       productsLoading={false}
       pages={pages}
-      basePath="/store/GABC"
+      basePath="/s/gabc"
       interactive={interactive}
     />,
   );
@@ -39,7 +39,7 @@ const divider = (props: Partial<Extract<StoreComponent, { type: 'DIVIDER' }>['pr
 describe('ButtonBlock outline contrast', () => {
   test.each(THEME_PRESETS.map((p) => [p.name, p] as const))('the outline label is at least 4.5:1 on the page background in %s', (_name, preset) => {
     render(
-      <ComponentRenderer component={button({ style: 'outline', label: 'Outline' })} theme={preset.theme} publicKey="GABC" products={[]} productsLoading={false} pages={pages} basePath="/store/GABC" />,
+      <ComponentRenderer component={button({ style: 'outline', label: 'Outline' })} theme={preset.theme} store={{ handle: 'gabc', ownerWallet: 'GABC' }} products={[]} productsLoading={false} pages={pages} basePath="/s/gabc" />,
     );
     const el = screen.getByRole('link', { name: 'Outline' });
     expect(el).toHaveStyle({ color: preset.theme.textColor, borderColor: preset.theme.primaryColor });
@@ -51,7 +51,7 @@ describe('ButtonBlock', () => {
   test('renders a link with the label for a page target', () => {
     renderBlock(button());
     const link = screen.getByRole('link', { name: 'Shop now' });
-    expect(link).toHaveAttribute('href', '/store/GABC/about');
+    expect(link).toHaveAttribute('href', '/s/gabc/about');
     expect(link).not.toHaveAttribute('target');
   });
 

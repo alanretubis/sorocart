@@ -4,6 +4,7 @@ import { openBuilder, ordered } from './helpers/blocks';
 import { openProductManager } from './helpers/builder';
 import { noHorizontalOverflow } from './helpers/layout';
 import type { ProductGridProps, ProductRowProps, StoreComponent } from '../../src/types/store';
+import { storefrontUrl } from './helpers/store';
 
 const grid = (props: Partial<ProductGridProps> = {}): StoreComponent => ({
   id: 'grid1', position: 0, type: 'PRODUCT_GRID', props: { heading: 'Shop', showSearch: true, ...props },
@@ -33,7 +34,7 @@ test('a featured-only grid drops a product after its live update, without republ
   await api.saveDraft({ components: ordered([grid({ source: 'featured' })]) });
   await api.publish();
 
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await expect.poll(() => gridNames(page)).toEqual(['Star lamp']);
 
   expect((await api.patchProduct(star.id, { featured: false })).ok()).toBe(true);
@@ -49,7 +50,7 @@ test('category, sort and limit shape the public grid; a missing category is empt
   await api.addProduct({ name: 'Hat', priceAmount: 1, category: 'Hats' });
   await api.saveDraft({ components: ordered([grid({ source: 'category', category: 'Mugs', sort: 'price-desc', limit: 2 })]) });
   await api.publish();
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await expect.poll(() => gridNames(page)).toEqual(['Dear mug', 'Mid mug']);
 
   await api.saveDraft({ components: ordered([grid({ source: 'category', category: 'Gone' })]) });
@@ -71,7 +72,7 @@ test('collection settings follow draft and publish, while product data is live',
   expect(draft.type === 'PRODUCT_GRID' && draft.props.source).toBe('featured');
   const published = (await api.readPublic()).layout[0];
   expect(published.type === 'PRODUCT_GRID' && published.props.source).toBeUndefined();
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await expect.poll(() => gridNames(page)).toEqual(['Alpha', 'Beta']);
   // A product edit is live immediately.
   expect((await api.patchProduct(beta.id, { name: 'Beta renamed' })).ok()).toBe(true);
@@ -88,7 +89,7 @@ test('sale pricing agrees on the grid and the row, and a product without compare
   await api.addProduct({ name: 'Regular', priceAmount: 10 });
   await api.saveDraft({ components: ordered([grid(), row()]) });
   await api.publish();
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await expect(page.getByText('Sale', { exact: true })).toHaveCount(2);
   for (const scope of [page.locator('[data-row-card]').filter({ hasText: 'Discounted' }), page.locator('div').filter({ has: page.locator('p[title="Discounted"]') }).last()]) {
     await expect(scope.getByText('Was 14.00 XLM')).toHaveCount(1);

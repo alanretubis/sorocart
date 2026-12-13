@@ -8,6 +8,7 @@ import { useShopper } from '@/hooks/useShopper';
 import { cn } from '@/lib/utils';
 import { orderLabel, type OrderFilter, type OrderSummary } from '@/lib/shopper/orderStatus';
 import { refundLabels } from '@/lib/refunds/types';
+import { storefrontPath } from '@/lib/stores/paths';
 
 const subCard = 'rounded-lg border border-slate-200 bg-slate-50 p-4';
 const FILTERS: { key: OrderFilter | 'ALL'; name: string }[] = [
@@ -36,13 +37,13 @@ const formatDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, 
 type Load = { state: 'loading' } | { state: 'error' } | { state: 'ready'; orders: OrderSummary[]; truncated: boolean };
 
 // The signed-in shopper's orders in this store, to track them and to pay one still owed.
-export function OrderHistory({ publicKey }: { publicKey: string }) {
-  const shopper = useShopper(publicKey);
+export function OrderHistory({ handle }: { handle: string }) {
+  const shopper = useShopper(handle);
   const { recheck } = shopper;
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [filter, setFilter] = useState<OrderFilter | 'ALL'>('ALL');
   const [attempt, setAttempt] = useState(0);
-  const base = `/store/${publicKey}`;
+  const base = storefrontPath(handle);
 
   useEffect(() => {
     if (shopper.status !== 'signedIn') return;
@@ -50,7 +51,7 @@ export function OrderHistory({ publicKey }: { publicKey: string }) {
     setLoad({ state: 'loading' });
     (async () => {
       try {
-        const res = await fetch(`/api/shopper/orders?store=${encodeURIComponent(publicKey)}`);
+        const res = await fetch(`/api/shopper/orders?store=${encodeURIComponent(handle)}`);
         const data = await res.json();
         if (res.status === 401) await recheck();
         if (cancelled) return;
@@ -61,7 +62,7 @@ export function OrderHistory({ publicKey }: { publicKey: string }) {
       }
     })();
     return () => { cancelled = true; };
-  }, [shopper.status, publicKey, attempt, recheck]);
+  }, [shopper.status, handle, attempt, recheck]);
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   const heading = <h1 id="orders-heading" className="text-2xl font-semibold">My orders</h1>;
@@ -74,7 +75,7 @@ export function OrderHistory({ publicKey }: { publicKey: string }) {
         {shopper.expired
           ? <p role="alert" className="mt-3">Your session ended. Sign in again to see your orders.</p>
           : <p className="mt-3">Sign in to see your orders.</p>}
-        <ShopperSignInOptions publicKey={publicKey} emailEnabled={shopper.emailSignInEnabled} googleEnabled={shopper.googleSignInEnabled} busy={shopper.isSigningIn} onGoogleSignIn={() => { void shopper.signIn(); }} className="mt-4 w-full sm:w-auto" />
+        <ShopperSignInOptions handle={handle} emailEnabled={shopper.emailSignInEnabled} googleEnabled={shopper.googleSignInEnabled} busy={shopper.isSigningIn} onGoogleSignIn={() => { void shopper.signIn(); }} className="mt-4 w-full sm:w-auto" />
       </section>
     );
   }

@@ -15,7 +15,7 @@ jest.mock('@/lib/db/prisma', () => ({
 const db = jest.mocked(prisma, { shallow: false });
 type FindArgs = { where: { handle: null | { in: string[] } } };
 let existing: string[];
-let pending: Array<{ id: string; name: string | null; theme: unknown }>;
+let pending: Array<{ id: string; name: string | null; theme: unknown; navigation?: unknown; publishedNavigation?: unknown }>;
 
 beforeEach(() => {
   jest.resetAllMocks();
@@ -44,6 +44,16 @@ test('names from theme.brandName, then name, then my-store', async () => {
   await expect(backfillStoreHandles()).resolves.toEqual({ assigned: 4 });
   expect(assigned()).toEqual([['a', 'cedar-goods'], ['b', 'pine-shop'], ['c', 'my-store'], ['d', 'my-store-2']]);
   expect(db.store.updateMany).toHaveBeenCalledWith({ where: { id: 'a', handle: null }, data: { handle: 'cedar-goods' } });
+});
+
+test('a legacy store is named from its navigation brand, draft before published', async () => {
+  pending = [
+    { id: 'a', name: null, theme: {}, navigation: { brand: 'Harbor Books' }, publishedNavigation: { brand: 'Ignored' } },
+    { id: 'b', name: 'Ignored', theme: {}, navigation: null, publishedNavigation: { brand: 'Fern Co' } },
+  ];
+  await backfillStoreHandles();
+  expect(assigned()).toEqual([['a', 'harbor-books'], ['b', 'fern-co']]);
+  expect(db.store.findMany).toHaveBeenCalledWith(expect.objectContaining({ select: expect.objectContaining({ navigation: true, publishedNavigation: true }) }));
 });
 
 test('suffixes -2, -3 past handles and redirects already taken', async () => {

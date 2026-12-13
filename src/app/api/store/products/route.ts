@@ -4,6 +4,7 @@ import { productInput } from '@/lib/productInput';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { toProductDTO } from '@/lib/productDto';
+import { resolvePublicStore } from '@/lib/stores/queries';
 import { PUBLISHED_STOREFRONT_HEADER } from '@/pwa/storefront';
 
 // The owner's read of one of their stores (`?storeId=`): signed in, that store only, never cached.
@@ -20,16 +21,14 @@ async function get(request: Request) {
   const ownerStoreId = queryStoreId(request);
   if (ownerStoreId !== undefined) return ownerGet(request, ownerStoreId);
   const { searchParams } = new URL(request.url);
-  const publicKey = searchParams.get('publicKey');
-
-  if (!publicKey) {
-    return NextResponse.json({ error: 'Public key required' }, { status: 400 });
+  // The storefront reads `store={handle}`; the old `publicKey={wallet}` still reads the first store.
+  if (!searchParams.get('store') && !searchParams.get('publicKey')) {
+    return NextResponse.json({ error: 'Store required' }, { status: 400 });
   }
 
   try {
-    const store = await prisma.store.findFirst({
-      where: { user: { publicKey } },
-    });
+    const ref = await resolvePublicStore(searchParams);
+    const store = ref ? await prisma.store.findUnique({ where: { id: ref.id }, select: { id: true, publishedLayout: true } }) : null;
 
     if (!store) {
       return NextResponse.json({ products: [] }, { status: 200 });

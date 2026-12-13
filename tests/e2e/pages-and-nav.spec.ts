@@ -21,6 +21,7 @@ import {
   storePage,
 } from './helpers/builder';
 import type { StoreApi } from './helpers/store';
+import { storefrontUrl } from './helpers/store';
 
 const MOBILE_DRAG =
   'Pointer drags of the sidebar grips are a desktop interaction: the mobile project emulates touch, not a mouse. The keyboard reorder tests below cover reordering on the mobile project.';
@@ -39,7 +40,7 @@ const draftLinkLabels = async (api: StoreApi) => (await api.readDraft()).navigat
 /** Publishes the draft and returns the live store's navigation link texts, in order. */
 async function publishedNavLinks(page: Page, api: StoreApi, publicKey: string): Promise<Locator> {
   await api.publish();
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await expect(page.getByRole('heading', { name: 'Home hero' })).toBeVisible();
   // The owner's links are list items; the shopper's Cart and account controls share the bar but are not.
   return storeNav(page).getByRole('listitem').getByRole('link');
@@ -103,9 +104,9 @@ test('an added page and nav link show in the builder and on the published store'
   const links = await publishedNavLinks(page, api, publicKey);
   await expect(storeNav(page)).toContainText('Test brand');
   await expect(links).toHaveText(['About link']);
-  await expect(links.first()).toHaveAttribute('href', `/store/${publicKey}/about-us`);
+  await expect(links.first()).toHaveAttribute('href', `${await storefrontUrl(api)}/about-us`);
   await links.first().click();
-  await expect(page).toHaveURL(`/store/${publicKey}/about-us`);
+  await expect(page).toHaveURL(`${await storefrontUrl(api)}/about-us`);
   await expect(page.getByText("This page doesn't have any content yet.")).toBeVisible();
   await expect(storeNav(page).getByRole('link', { name: 'About link' })).toHaveAttribute('aria-current', 'page');
 });
@@ -246,6 +247,6 @@ test('deleting a page asks first: Cancel and Escape keep it, Confirm removes it 
     .toEqual({ pages: ['FAQ'], links: ['Home link', 'FAQ link'] });
 
   await expect(await publishedNavLinks(page, api, publicKey)).toHaveText(['Home link', 'FAQ link']);
-  await page.goto(`/store/${publicKey}/about`);
+  await page.goto(`${await storefrontUrl(api)}/about`);
   await expect(page.getByText("We couldn't find that page.")).toBeVisible();
 });

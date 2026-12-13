@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/db/prisma';
 import { ApiError } from '@/lib/auth/http';
-import { randomToken, readCookie, tokenHash } from '@/lib/auth/session';
+import type { NextResponse } from 'next/server';
+import { randomToken, readCookie, setAuthCookie, tokenHash, type CookieKind } from '@/lib/auth/session';
 import { formatMoney } from '@/lib/money';
 import { CartIssue, priceCart, ProductRow } from './cartPricing';
 import { getShopperSession } from './shopperSession';
@@ -22,26 +23,64 @@ const EMPTY: CartView = { lines: [], total: null, assetCode: null, itemCount: 0,
 const toRow = (p: { id: string; name: string; imageUrl: string | null; priceAmount: number; priceAssetCode: string; inventory: number }): ProductRow =>
   ({ id: p.id, name: p.name, imageUrl: p.imageUrl, priceAmount: p.priceAmount, priceAssetCode: p.priceAssetCode, inventory: p.inventory });
 
-const findCart = (owner: CartOwner) => {
+// A guest cookie names one cart, in the store it was made in: in another store the guest has no cart yet
+// (adding there starts that store's cart under a new cookie, and the first store's cart is left as it is).
+// An account belongs to one store, so its cart is that store's.
+const findCart = async (owner: CartOwner, storeId: string) => {
   if (owner.kind === 'account') return prisma.cart.findUnique({ where: { accountId: owner.accountId }, include: { items: { orderBy: { id: 'asc' } } } });
-  return owner.token ? prisma.cart.findUnique({ where: { guestHash: tokenHash(owner.token) }, include: { items: { orderBy: { id: 'asc' } } } }) : Promise.resolve(null);
+  if (!owner.token) return null;
+  const cart = await prisma.cart.findUnique({ where: { guestHash: tokenHash(owner.token) }, include: { items: { orderBy: { id: 'asc' } } } });
+  return cart?.storeId === storeId ? cart : null;
 };
 
-// A shopper signed in to this store owns an account cart. Anyone else (including a shopper
-// signed in to another store) is a guest. A guest cart cookie is merged into the account cart
-// at once, and the caller clears the cookie.
-export async function loadCartOwner(request: Request, storeId: string): Promise<{ owner: CartOwner; clearGuestCookie: boolean }> {
-  const guestToken = readCookie(request, 'cart');
+// A guest has one cart per store, each under its own cookie, so shopping in another store never replaces it.
+export function storeCartCookie(storeId: string): CookieKind {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(storeId)) throw new Error('Invalid store id for a cookie name');
+  return `cart-${storeId}`;
+}
+
+export type CartCookie = { kind: CookieKind; value: string; maxAge: number };
+const clear = (kind: CookieKind): CartCookie => ({ kind, value: '', maxAge: 0 });
+
+export function writeCartCookies(response: NextResponse, cookies: CartCookie[]): void {
+  for (const c of cookies) setAuthCookie(response, c.kind, c.value, c.maxAge, 'lax');
+}
+
+// Before stores had their own cookie a guest had a single `cart` cookie. The store its cart belongs to adopts
+// it (moved to that store's cookie, the old one cleared); other stores leave it for that store; a cookie
+// that names no cart is cleared.
+async function adoptSingleCartCookie(request: Request, storeId: string, cookies: CartCookie[]): Promise<string | null> {
+  // `cookies` receives the changes: the store cookie set and the single cookie cleared, or just the clear.
+  const token = readCookie(request, 'cart');
+  if (!token) return null;
+  const cart = await prisma.cart.findUnique({ where: { guestHash: tokenHash(token) }, select: { storeId: true } });
+  if (!cart) { cookies.push(clear('cart')); return null; }
+  if (cart.storeId !== storeId) return null;
+  cookies.push({ kind: storeCartCookie(storeId), value: token, maxAge: CART_COOKIE_SECONDS }, clear('cart'));
+  return token;
+}
+
+// A shopper signed in to this store owns an account cart. Anyone else (including a shopper signed in to
+// another store) is a guest with this store's cart cookie. This store's guest cart is merged into the account
+// cart at once and its cookie cleared; other stores' guest carts and cookies are left alone. `cookies` are the
+// changes for the caller to write (writeCartCookies).
+export async function loadCartOwner(request: Request, storeId: string): Promise<{ owner: CartOwner; cookies: CartCookie[] }> {
+  const kind = storeCartCookie(storeId);
+  const storeToken = readCookie(request, kind);
+  const singleCookie: CartCookie[] = [];
+  const guestToken = storeToken ?? await adoptSingleCartCookie(request, storeId, singleCookie);
   const session = await getShopperSession(request);
   if (session && session.account.storeId === storeId) {
     if (guestToken) await mergeGuestCart(guestToken, session.accountId, storeId);
-    return { owner: { kind: 'account', accountId: session.accountId }, clearGuestCookie: guestToken !== null };
+    // The merged cart's cookie is cleared: this store's cookie, or the single cookie it was adopted from.
+    const cookies = storeToken ? [clear(kind)] : singleCookie.filter((c) => c.kind === 'cart');
+    return { owner: { kind: 'account', accountId: session.accountId }, cookies };
   }
-  return { owner: { kind: 'guest', token: guestToken }, clearGuestCookie: false };
+  return { owner: { kind: 'guest', token: guestToken }, cookies: singleCookie };
 }
 
 export async function getCartView(owner: CartOwner, storeId: string): Promise<CartView> {
-  const cart = await findCart(owner);
+  const cart = await findCart(owner, storeId);
   if (!cart || cart.items.length === 0) return EMPTY;
   const products = await prisma.product.findMany({ where: { storeId, id: { in: cart.items.map((i) => i.productId) } } });
   const priced = priceCart(cart.items.map((i) => ({ productId: i.productId, quantity: i.quantity })), products.map(toRow));
@@ -71,7 +110,7 @@ export async function addToCart(owner: CartOwner, storeId: string, productId: st
   if (!product) throw new ApiError(404, 'Product not found');
   if (product.inventory <= 0) throw new ApiError(409, 'This product is out of stock.');
 
-  let cart = await findCart(owner);
+  let cart = await findCart(owner, storeId);
   let newGuestToken: string | undefined;
   if (cart) {
     const others = cart.items.filter((i) => i.productId !== productId);
@@ -99,7 +138,7 @@ export async function addToCart(owner: CartOwner, storeId: string, productId: st
 
 export async function setQuantity(owner: CartOwner, storeId: string, productId: string, quantity: number): Promise<CartView> {
   if (!validQuantity(quantity, 0)) throw new ApiError(400, 'Choose a quantity between 0 and 99.');
-  const cart = await findCart(owner);
+  const cart = await findCart(owner, storeId);
   const line = typeof productId === 'string' ? cart?.items.find((i) => i.productId === productId) : undefined;
   if (!cart || !line) throw new ApiError(404, 'That product is not in your cart.');
   if (quantity === 0) await prisma.cartItem.delete({ where: { id: line.id } });

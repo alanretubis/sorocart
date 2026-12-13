@@ -7,6 +7,9 @@ const MAX_LENGTH = 63;
 const FORMAT_PATTERN = /^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$/;
 const FORMAT_ERROR = 'Use 3 to 63 lowercase letters, numbers or hyphens, not starting or ending with a hyphen.';
 const RESERVED_ERROR = 'That handle is reserved.';
+// A Stellar wallet in lower case. /s/{value} and store= read such a value as a wallet (R3), so no handle may have this shape.
+const WALLET_SHAPE = /^g[a-z2-7]{55}$/;
+const isReserved = (handle: string) => RESERVED_HANDLES.has(handle) || WALLET_SHAPE.test(handle);
 
 export type HandleResult = { ok: true; handle: string } | { ok: false; error: string };
 
@@ -18,7 +21,7 @@ export function validateHandle(raw: unknown): HandleResult {
   if (typeof raw !== 'string') return { ok: false, error: FORMAT_ERROR };
   const handle = normalizeHandle(raw);
   if (!FORMAT_PATTERN.test(handle)) return { ok: false, error: FORMAT_ERROR };
-  if (RESERVED_HANDLES.has(handle)) return { ok: false, error: RESERVED_ERROR };
+  if (isReserved(handle)) return { ok: false, error: RESERVED_ERROR };
   return { ok: true, handle };
 }
 
@@ -33,6 +36,6 @@ export function slugifyHandle(name: string): string {
     .slice(0, MAX_LENGTH)
     .replace(/-+$/, '');
   if (slug === '') return 'my-store';
-  // Only short or reserved bases need the suffix; both are far below MAX_LENGTH.
-  return slug.length < 3 || RESERVED_HANDLES.has(slug) ? `${slug}-store` : slug;
+  // Only short, reserved or wallet-shaped bases need the suffix; all are far below MAX_LENGTH.
+  return slug.length < 3 || isReserved(slug) ? `${slug}-store` : slug;
 }

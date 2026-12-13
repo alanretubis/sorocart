@@ -1,6 +1,7 @@
 import { expect, test, requireBaseUrl } from './fixtures';
 import { openStoreSettings } from './helpers/builder';
 import { newShopperContext, publishShop, shopperGroup, signInShopper } from './helpers/shopper';
+import { storefrontUrl } from './helpers/store';
 
 const settingsPath = '/api/store/google-sign-in';
 const clientId = 'merchant-test.apps.googleusercontent.com';
@@ -32,7 +33,7 @@ test('a store owner sets Google credentials and can turn the shopper button off'
   const context = await newShopperContext(browser, origin, testInfo.project.use);
   try {
     const shopper = await context.newPage();
-    await shopper.goto(`/store/${publicKey}`);
+    await shopper.goto(await storefrontUrl(api));
     await signInShopper(shopper);
     await dialog.getByRole('button', { name: 'Turn off Google sign-in' }).click();
     await dialog.getByRole('button', { name: 'Confirm turn off' }).click();

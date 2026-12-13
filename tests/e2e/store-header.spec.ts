@@ -7,6 +7,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { formatViolations, WCAG_TAGS } from './helpers/axe';
 import { noHorizontalOverflow, setColorScheme } from './helpers/layout';
 import { newIdentity, shopperGroup, signInShopper } from './helpers/shopper';
+import { storefrontUrl } from './helpers/store';
 
 const HEADER_NAV = { style: 'header' as const, brand: 'Test brand', links: [] };
 
@@ -30,7 +31,7 @@ test('at 320px keyboard shoppers skip the header to the store content', async ({
   const { page, api, publicKey } = owner;
   await seedStore(api);
   await page.setViewportSize({ width: 320, height: 740 });
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   const main = page.getByRole('main');
   await expect(main.getByRole('heading', { name: 'Home hero' })).toBeVisible();
   await page.keyboard.press('Tab');
@@ -45,9 +46,9 @@ test('at 320px keyboard shoppers skip the header to the store content', async ({
 test('searching from the header shows matching products', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   await seedStore(api);
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await search(page, 'mug');
-  await expect(page).toHaveURL(`/store/${publicKey}/products?q=mug`);
+  await expect(page).toHaveURL(`${await storefrontUrl(api)}/products?q=mug`);
   await expect(cardNames(page)).toHaveCount(2);
   expect(await cardNames(page).allTextContents()).toEqual(expect.arrayContaining(['Ceramic mug', 'Mug warmer']));
   await expect(page.getByRole('status')).toHaveText('2 results for “mug”');
@@ -57,9 +58,9 @@ test('searching from the header shows matching products', async ({ owner }) => {
 test('searching from the preview stays in the preview', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   await seedStore(api);
-  await page.goto(`/store/${publicKey}/preview`);
+  await page.goto(`${await storefrontUrl(api)}/preview`);
   await search(page, 'mug');
-  await expect(page).toHaveURL(new RegExp(`/store/${publicKey}/preview/products\\?q=mug$`));
+  await expect(page).toHaveURL(new RegExp(`${await storefrontUrl(api)}/preview/products\\?q=mug$`));
   await expect(cardNames(page)).toHaveCount(2);
   expect(await cardNames(page).allTextContents()).toEqual(expect.arrayContaining(['Ceramic mug', 'Mug warmer']));
 });
@@ -67,7 +68,7 @@ test('searching from the preview stays in the preview', async ({ owner }) => {
 test('sorting by price reorders the results', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   await seedStore(api);
-  await page.goto(`/store/${publicKey}/products?q=mug`);
+  await page.goto(`${await storefrontUrl(api)}/products?q=mug`);
   await expect(cardNames(page)).toHaveCount(2);
   await page.getByLabel('Sort by').selectOption('price-asc');
   await page.getByRole('button', { name: 'Apply' }).click();
@@ -78,9 +79,9 @@ test('sorting by price reorders the results', async ({ owner }) => {
 test('an empty search lists every product', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   await seedStore(api);
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await search(page, '');
-  await expect(page).toHaveURL(new RegExp(`/store/${publicKey}/products\\?q=$`));
+  await expect(page).toHaveURL(new RegExp(`${await storefrontUrl(api)}/products\\?q=$`));
   await expect(page.getByRole('heading', { name: 'All products' })).toBeVisible();
   await expect(cardNames(page)).toHaveCount(3);
 });
@@ -89,7 +90,7 @@ test('a search with markup shows it as text and runs nothing', async ({ owner })
   const { page, api, publicKey } = owner;
   const q = '<img src=x onerror=window.__pwned=1>';
   await seedStore(api);
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await search(page, q);
   await expect(page.getByText(`No products match “${q}”.`)).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined();
@@ -99,21 +100,21 @@ test('a search with markup shows it as text and runs nothing', async ({ owner })
 test('a very long query is cut to 100 characters', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   await seedStore(api);
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   const box = page.getByRole('searchbox', { name: 'Search products' });
   await box.pressSequentially('a'.repeat(150));
   await expect(box).toHaveValue('a'.repeat(100));
   await box.press('Enter');
   await expect(page.getByRole('status')).toHaveText(`0 results for “${'a'.repeat(100)}”`);
   // A hand-made address is cut by the server side too.
-  await page.goto(`/store/${publicKey}/products?q=${'b'.repeat(150)}`);
+  await page.goto(`${await storefrontUrl(api)}/products?q=${'b'.repeat(150)}`);
   await expect(page.getByRole('status')).toHaveText(`0 results for “${'b'.repeat(100)}”`);
 });
 
 test('an owner page called products still wins', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   await seedStore(api, [{ id: 'pp', title: 'Products', slug: 'products', components: ordered([hero('ph', 'Owner products hero')]) }]);
-  await page.goto(`/store/${publicKey}/products`);
+  await page.goto(`${await storefrontUrl(api)}/products`);
   await expect(page.getByRole('heading', { name: 'Owner products hero' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'All products' })).toHaveCount(0);
 });
@@ -121,7 +122,7 @@ test('an owner page called products still wins', async ({ owner }) => {
 test('the search form is usable at any width without horizontal scroll', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   await seedStore(api);
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await expect(page.getByRole('search')).toBeVisible();
   await search(page, 'bottle');
   await expect(cardNames(page)).toHaveText(['Steel bottle']);
@@ -132,7 +133,7 @@ test('the search form is usable at any width without horizontal scroll', async (
 test('the search box shows a visible hint', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   await seedStore(api);
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   const box = page.getByRole('searchbox', { name: 'Search products' });
   await expect(box).toHaveAttribute('placeholder', 'Search products');
   await expect(box).toBeVisible();
@@ -160,7 +161,7 @@ test('the builder warns when a "products" page takes over the header search', as
 test("the shopper's controls sit in the header's top bar and never cover the search", async ({ owner }) => {
   const { page, api, publicKey } = owner;
   await seedStore(api);
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   const nav = page.getByRole('navigation', { name: 'Store navigation' });
   const overlaps = async () => {
     const s = (await page.getByRole('search').boundingBox())!;
@@ -201,7 +202,7 @@ test('with a sidebar the shopper controls stay at the top of the page, outside t
   const { page, api, publicKey } = owner;
   await api.saveDraft({ components: ordered([hero('h', 'Home hero')]), navigation: { style: 'sidebar', brand: 'Side brand', links: [] } });
   await api.publish();
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await expect(shopperGroup(page)).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Store navigation' }).getByRole('group', { name: 'Shopper account' })).toHaveCount(0);
 });
@@ -209,7 +210,7 @@ test('with a sidebar the shopper controls stay at the top of the page, outside t
 test('the account panel leads to My orders and signs out, and closes on a click elsewhere', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   await seedStore(api);
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await signInShopper(page, newIdentity('Panel Shopper'));
   const nav = page.getByRole('navigation', { name: 'Store navigation' });
   const account = nav.getByRole('button', { name: 'Account: Panel Shopper' });
@@ -218,7 +219,7 @@ test('the account panel leads to My orders and signs out, and closes on a click 
   await expect(account).toHaveAttribute('aria-expanded', 'false');
   await account.click();
   await nav.locator(`[id="${await account.getAttribute('aria-controls')}"]`).getByRole('link', { name: 'My orders' }).click();
-  await expect(page).toHaveURL(new RegExp(`/store/${publicKey}/orders$`));
+  await expect(page).toHaveURL(new RegExp(`${await storefrontUrl(api)}/orders$`));
   await nav.getByRole('button', { name: 'Account: Panel Shopper' }).click();
   await nav.getByRole('button', { name: 'Sign out' }).click();
   await expect(nav.getByRole('button', { name: 'Sign in with Google' })).toBeVisible();

@@ -1,13 +1,18 @@
 import { headers } from 'next/headers';
 import Link from 'next/link';
 import { appOrigin, getSession } from '@/lib/auth/session';
+import { currentStore } from '@/lib/stores/storefrontPage';
 
 export const dynamic = 'force-dynamic';
-export default async function PreviewLayout({ children, params }: { children: React.ReactNode; params: Promise<{ publicKey: string }> }) {
-  const { publicKey } = await params;
+// Drafts are shown only to the wallet that owns the store. An old or unknown handle passes through to the
+// page, which redirects to the current handle or shows the 404 page.
+export default async function PreviewLayout({ children, params }: { children: React.ReactNode; params: Promise<{ handle: string }> }) {
+  const { handle } = await params;
+  const store = await currentStore(handle);
+  if (!store) return children;
   const request = new Request(`${appOrigin()}/`, { headers: { cookie: (await headers()).get('cookie') ?? '' } });
   const session = await getSession(request);
-  if (!session || session.publicKey !== publicKey) return (
+  if (!session || session.publicKey !== store.ownerWallet) return (
     <main className="mx-auto max-w-xl p-8 text-center">
       <h1 className="text-xl font-semibold">Verify your wallet to preview this store</h1>
       <p className="my-4">Drafts are private to the store owner.</p>

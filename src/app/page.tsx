@@ -284,6 +284,7 @@ function Builder() {
   const publishPanel = (
     <PublishPanel
       publicKey={publicKey!}
+      handle={currentStore?.handle ?? null}
       flushDraft={layoutHook.flushSaves}
       canPublish={!layoutHook.isLoading && !layoutHook.loadError}
       previewSlug={activePage?.slug}
@@ -461,6 +462,7 @@ function Builder() {
             <Canvas
               key={activePageId}
               publicKey={publicKey!}
+              handle={currentStore?.handle ?? null}
               components={activeComponents}
               onChange={handleCanvasChange}
               theme={layoutHook.theme}

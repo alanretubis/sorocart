@@ -12,7 +12,8 @@ import { BlockShell } from './BlockShell';
 interface NewsletterBlockProps extends NewsletterProps {
   layout: BlockLayout;
   theme: StoreTheme;
-  publicKey: string;
+  // The store's handle: where a submission goes.
+  handle: string;
   // False on the builder canvas; true in the draft preview. Either way nothing is sent.
   interactive: boolean;
   preview: boolean;
@@ -34,7 +35,7 @@ const FIELD = `h-auto w-full min-w-0 p-2 text-base md:text-sm text-slate-900 bg-
 // Messages carry their own background so they stay readable on any theme or block colour.
 const MESSAGE = 'rounded-md px-3 py-2 text-sm break-words';
 
-export const NewsletterBlock = ({ heading, intro, buttonLabel, successMessage, layout, theme, publicKey, interactive, preview }: NewsletterBlockProps) => {
+export const NewsletterBlock = ({ heading, intro, buttonLabel, successMessage, layout, theme, handle, interactive, preview }: NewsletterBlockProps) => {
   const id = useId();
   const fieldId = `${id}-email`;
   const alertId = `${id}-alert`;
@@ -77,7 +78,7 @@ export const NewsletterBlock = ({ heading, intro, buttonLabel, successMessage, l
       const response = await fetch('/api/store/newsletter', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ publicKey, email: value }),
+        body: JSON.stringify({ store: handle, email: value }),
       });
       if (response.ok) {
         setStatus('success');

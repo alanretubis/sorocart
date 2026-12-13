@@ -13,11 +13,11 @@ const renderView = (props: { components?: StoreComponent[]; pageNotFound?: boole
     <StorefrontView
       components={props.components ?? []}
       theme={DEFAULT_THEME}
-      publicKey="GABC"
+      store={{ handle: 'GABC', ownerWallet: 'GABC' }}
       products={[]}
       productsLoading={false}
       pages={[]}
-      basePath="/store/GABC"
+      basePath="/s/GABC"
       pageNotFound={props.pageNotFound ?? false}
       activeSlug={props.activeSlug === undefined ? null : props.activeSlug}
       navigation={props.navigation ?? null}
@@ -28,7 +28,7 @@ const renderView = (props: { components?: StoreComponent[]; pageNotFound?: boole
 test('an unknown slug shows "We couldn\'t find that page." with a link to basePath', () => {
   renderView({ pageNotFound: true, activeSlug: 'nope' });
   expect(screen.getByText("We couldn't find that page.")).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'Back to home' })).toHaveAttribute('href', '/store/GABC');
+  expect(screen.getByRole('link', { name: 'Back to home' })).toHaveAttribute('href', '/s/GABC');
   expect(screen.queryByText("This store hasn't been set up yet.")).not.toBeInTheDocument();
 });
 
@@ -59,11 +59,11 @@ describe('navigation', () => {
       <StorefrontView
         components={[]}
         theme={DEFAULT_THEME}
-        publicKey="GABC"
+        store={{ handle: 'GABC', ownerWallet: 'GABC' }}
         products={[]}
         productsLoading={false}
         pages={[]}
-        basePath="/store/GABC"
+        basePath="/s/GABC"
         pageNotFound={over.pageNotFound ?? false}
         activeSlug={over.activeSlug === undefined ? null : over.activeSlug}
         navigation={over.navigation === undefined ? { ...navigation, style: over.style ?? 'navbar' } : over.navigation}
@@ -108,11 +108,11 @@ describe('grid', () => {
       <StorefrontView
         components={[createComponent('TEXT_BLOCK', 't', 0)]}
         theme={DEFAULT_THEME}
-        publicKey="GABC"
+        store={{ handle: 'GABC', ownerWallet: 'GABC' }}
         products={[]}
         productsLoading={false}
         pages={[]}
-        basePath="/store/GABC"
+        basePath="/s/GABC"
         pageNotFound={false}
         activeSlug={null}
         navigation={{ style: 'sidebar', brand: 'Acme', links: [] }}
@@ -129,11 +129,11 @@ describe('listing', () => {
       <StorefrontView
         components={[createComponent('TEXT_BLOCK', 't1', 0)]}
         theme={DEFAULT_THEME}
-        publicKey="GABC"
+        store={{ handle: 'GABC', ownerWallet: 'GABC' }}
         products={[]}
         productsLoading={false}
         pages={[]}
-        basePath="/store/GABC"
+        basePath="/s/GABC"
         pageNotFound={false}
         activeSlug="products"
         navigation={{ style: 'navbar', brand: 'Acme', links: [] }}
@@ -159,7 +159,7 @@ test('the public page offers shopper sign-in, and the owner preview does not', a
 test('custom content replaces the page content and the empty-store message', () => {
   render(
     <StorefrontView
-      components={[]} theme={DEFAULT_THEME} publicKey="GABC" products={[]} productsLoading={false} pages={[]} basePath="/store/GABC"
+      components={[]} theme={DEFAULT_THEME} store={{ handle: 'GABC', ownerWallet: 'GABC' }} products={[]} productsLoading={false} pages={[]} basePath="/s/GABC"
       pageNotFound={false} activeSlug={null} navigation={null} custom={<p>Custom body</p>}
     />,
   );

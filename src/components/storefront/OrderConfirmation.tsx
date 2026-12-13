@@ -11,12 +11,13 @@ import { OrderIssuePanel } from '@/components/storefront/OrderIssuePanel';
 import { LocationMap } from '@/components/map/LocationMap';
 import type { OrderView } from '@/lib/shopper/checkout';
 import type { OrderPaymentView } from '@/lib/shopper/orderPayment';
+import { storefrontPath } from '@/lib/stores/paths';
 
 const subCard = 'rounded-lg border border-slate-200 bg-slate-50 p-4';
 type Status = 'PENDING' | 'FULFILLED' | 'CANCELLED';
 
-export function OrderConfirmation({ publicKey, number }: { publicKey: string; number: string }) {
-  const shopper = useShopper(publicKey);
+export function OrderConfirmation({ handle, number }: { handle: string; number: string }) {
+  const shopper = useShopper(handle);
   const [order, setOrder] = useState<OrderView | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'notFound' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0);
@@ -24,7 +25,7 @@ export function OrderConfirmation({ publicKey, number }: { publicKey: string; nu
   // The latest payment view from the panel, so the progress bar follows the payment as it lands.
   const [payment, setPayment] = useState<OrderPaymentView | null>(null);
   const [refresh, setRefresh] = useState(0);
-  const base = `/store/${publicKey}`;
+  const base = storefrontPath(handle);
 
   useEffect(() => {
     if (shopper.status !== 'signedIn') return;
@@ -32,7 +33,7 @@ export function OrderConfirmation({ publicKey, number }: { publicKey: string; nu
     setState('loading');
     (async () => {
       try {
-        const res = await fetch(`/api/shopper/orders/${encodeURIComponent(number)}?store=${encodeURIComponent(publicKey)}`);
+        const res = await fetch(`/api/shopper/orders/${encodeURIComponent(number)}?store=${encodeURIComponent(handle)}`);
         const data = await res.json();
         // The server answers a missing order and an ended session with the same 404, so ask which one it is.
         const session = res.status === 404 ? await recheck() : null;
@@ -44,7 +45,7 @@ export function OrderConfirmation({ publicKey, number }: { publicKey: string; nu
       }
     })();
     return () => { cancelled = true; };
-  }, [shopper.status, publicKey, number, attempt, recheck]);
+  }, [shopper.status, handle, number, attempt, recheck]);
 
   if (shopper.status === 'loading') return <div role="status" className={shopperCard}>Loading...</div>;
   if (shopper.status === 'signedOut') {
@@ -54,7 +55,7 @@ export function OrderConfirmation({ publicKey, number }: { publicKey: string; nu
         {shopper.expired
           ? <p role="alert" className="mt-3">Your session ended. Sign in again to see your order. If you already sent a payment, don&apos;t send it again.</p>
           : <p className="mt-3">Sign in to see your order.</p>}
-        <ShopperSignInOptions publicKey={publicKey} emailEnabled={shopper.emailSignInEnabled} googleEnabled={shopper.googleSignInEnabled} busy={shopper.isSigningIn} onGoogleSignIn={() => { void shopper.signIn(); }} className="mt-4 w-full sm:w-auto" />
+        <ShopperSignInOptions handle={handle} emailEnabled={shopper.emailSignInEnabled} googleEnabled={shopper.googleSignInEnabled} busy={shopper.isSigningIn} onGoogleSignIn={() => { void shopper.signIn(); }} className="mt-4 w-full sm:w-auto" />
       </section>
     );
   }
@@ -83,7 +84,7 @@ export function OrderConfirmation({ publicKey, number }: { publicKey: string; nu
       <OrderProgress status={order.status as Status} paymentStatus={payment?.paymentStatus ?? 'UNPAID'} payable={payment ? payment.payable : true} />
       <div className="mt-4 grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
         <div className="min-w-0">
-          <PaymentPanel publicKey={publicKey} number={String(order.number)} orderStatus={order.status} onPayment={setPayment} refresh={refresh} onDenied={() => { void recheck(); }} />
+          <PaymentPanel handle={handle} number={String(order.number)} orderStatus={order.status} onPayment={setPayment} refresh={refresh} onDenied={() => { void recheck(); }} />
         </div>
         <div className="flex min-w-0 flex-col gap-4">
           <section aria-labelledby="order-items-heading" className={subCard}>
@@ -112,7 +113,7 @@ export function OrderConfirmation({ publicKey, number }: { publicKey: string; nu
         </div>
       </div>
       <div className="mt-4">
-        <OrderIssuePanel publicKey={publicKey} number={String(order.number)} hasVerifiedRefunds={payment?.refunds ? payment.refunds.records.length > 0 : undefined}
+        <OrderIssuePanel handle={handle} number={String(order.number)} hasVerifiedRefunds={payment?.refunds ? payment.refunds.records.length > 0 : undefined}
           // A paid order's payment is not polled, so its refund records are re-read with each issue check.
           onThread={() => { if (payment?.paymentStatus === 'PAID') setRefresh((n) => n + 1); }} />
       </div>

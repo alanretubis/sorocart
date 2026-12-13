@@ -5,6 +5,7 @@ import { formatViolations, WCAG_TAGS } from './helpers/axe';
 import { noHorizontalOverflow } from './helpers/layout';
 import { addToCartButton, cartLink, expectCartHolds, newIdentity, newShopperContext, publishShop, shopperGroup, signInShopper } from './helpers/shopper';
 import type { Page } from '@playwright/test';
+import { storefrontUrl } from './helpers/store';
 
 const MUG = { name: 'Mug', priceAmount: 2.5, inventory: 5 };
 const PHONE = '+63 917 123 4567';
@@ -19,34 +20,34 @@ async function fillDetails(page: Page, over: { name?: string; phone?: string; ad
 test('a signed-in shopper checks out, sees Order #1 Pending, and stock drops', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   const [mug] = await publishShop(api, [MUG]);
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await addToCartButton(page, 'Mug').click();
   await addToCartButton(page, 'Mug').click();
   await expect(cartLink(page, 2)).toBeVisible();
   await signInShopper(page, newIdentity('Sam Shopper'));
-  await page.goto(`/store/${publicKey}/checkout`);
+  await page.goto(`${await storefrontUrl(api)}/checkout`);
   await expect(page.getByLabel('Name')).toHaveValue('Sam Shopper');
   await expect(page.getByText('Total: 5.00 XLM')).toBeVisible();
   await fillDetails(page);
   await page.getByRole('button', { name: 'Place order' }).click();
-  await expect(page).toHaveURL(new RegExp(`/store/${publicKey}/order/1$`));
+  await expect(page).toHaveURL(new RegExp(`${await storefrontUrl(api)}/order/1$`));
   await expect(page.getByRole('heading', { level: 1, name: 'Order #1 placed' })).toBeVisible();
   await expect(page.getByRole('list', { name: 'Order progress' }).locator('[aria-current="step"]')).toContainText('Pay');
   await expect(page.getByText('Total: 5.00 XLM')).toBeVisible();
   await expect(page.getByText(ADDRESS)).toBeVisible();
   expect(await productInventory(mug.id)).toBe(3);
   expect(await orderCount(publicKey)).toBe(1);
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await expect(cartLink(page, 0)).toBeVisible();
 });
 
 test('invalid details show field errors and create no order', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   const [mug] = await publishShop(api, [MUG]);
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await addToCartButton(page, 'Mug').click();
   await signInShopper(page, newIdentity());
-  await page.goto(`/store/${publicKey}/checkout`);
+  await page.goto(`${await storefrontUrl(api)}/checkout`);
   await page.getByLabel('Name').fill('');
   await page.getByLabel('Phone').fill('abc');
   await page.getByRole('button', { name: 'Place order' }).click();
@@ -63,10 +64,10 @@ test('mobile checkout keeps the total visible with expandable items', async ({ o
   const { page, api, publicKey } = owner;
   await publishShop(api, [MUG]);
   await page.setViewportSize({ width: 320, height: 740 });
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await addToCartButton(page, 'Mug').click();
   await signInShopper(page, newIdentity());
-  await page.goto(`/store/${publicKey}/checkout`);
+  await page.goto(`${await storefrontUrl(api)}/checkout`);
   const summary = page.getByRole('complementary', { name: 'Your order' });
   await expect(summary.getByText('Total: 2.50 XLM')).toBeVisible();
   await expect(summary.getByText('1 × Mug — 2.50 XLM')).toBeHidden();
@@ -79,14 +80,14 @@ test('mobile checkout keeps the total visible with expandable items', async ({ o
 test('a signed-out shopper is asked to sign in at checkout and comes back to it', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   await publishShop(api, [MUG]);
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await addToCartButton(page, 'Mug').click();
   await expect(cartLink(page, 1)).toBeVisible();
-  await page.goto(`/store/${publicKey}/checkout`);
+  await page.goto(`${await storefrontUrl(api)}/checkout`);
   await expect(page.getByText('Sign in to check out.')).toBeVisible();
   await expect(page.getByLabel('Delivery address')).toHaveCount(0);
   await signInShopper(page, newIdentity());
-  await expect(page).toHaveURL(new RegExp(`/store/${publicKey}/checkout$`));
+  await expect(page).toHaveURL(new RegExp(`${await storefrontUrl(api)}/checkout$`));
   await expect(page.getByLabel('Delivery address')).toBeVisible();
   await expect(page.getByText('Total: 2.50 XLM')).toBeVisible();
 });
@@ -99,7 +100,7 @@ test('two shoppers race for the last unit: exactly one order, stock never goes n
   try {
     const pages = await Promise.all(contexts.map((c) => c.newPage()));
     for (const page of pages) {
-      await page.goto(`/store/${publicKey}`);
+      await page.goto(await storefrontUrl(api));
       await addToCartButton(page, 'Last one').click();
       await expect(cartLink(page, 1)).toBeVisible();
       await signInShopper(page, newIdentity());
@@ -118,10 +119,10 @@ test('two shoppers race for the last unit: exactly one order, stock never goes n
 test("a shopper cannot read another shopper's order or another store's order by number", async ({ owner, browser, baseURL, playwright }, testInfo) => {
   const { page, api, publicKey } = owner;
   await publishShop(api, [MUG]);
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await addToCartButton(page, 'Mug').click();
   await signInShopper(page, newIdentity('Ann'));
-  await page.goto(`/store/${publicKey}/checkout`);
+  await page.goto(`${await storefrontUrl(api)}/checkout`);
   await fillDetails(page);
   await page.getByRole('button', { name: 'Place order' }).click();
   await expect(page).toHaveURL(/\/order\/1$/);
@@ -131,10 +132,10 @@ test("a shopper cannot read another shopper's order or another store's order by 
   const bobCtx = await newShopperContext(browser, baseURL!, testInfo.project.use);
   try {
     const bob = await bobCtx.newPage();
-    await bob.goto(`/store/${publicKey}`);
+    await bob.goto(await storefrontUrl(api));
     await signInShopper(bob, newIdentity('Bob'));
     expect((await get(bob, publicKey)).status()).toBe(404);
-    await bob.goto(`/store/${publicKey}/order/1`);
+    await bob.goto(`${await storefrontUrl(api)}/order/1`);
     await expect(bob.getByText("We couldn't find that order.")).toBeVisible();
   } finally { await bobCtx.close(); }
 
@@ -147,7 +148,7 @@ test("a shopper cannot read another shopper's order or another store's order by 
 test('a tampered price, total or status in the requests is ignored', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   const [mug] = await publishShop(api, [MUG]);
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await signInShopper(page, newIdentity());
   const headers = { Origin: new URL(page.url()).origin };
   const add = await page.request.post('/api/shopper/cart/items', { headers, data: { store: publicKey, productId: mug.id, quantity: 2, price: 0.01, unitPrice: '0.01', total: '0.02' } });
@@ -161,10 +162,10 @@ test('a tampered price, total or status in the requests is ignored', async ({ ow
 test('contact details with markup render as text on the confirmation page', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   await publishShop(api, [MUG]);
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await addToCartButton(page, 'Mug').click();
   await signInShopper(page, newIdentity());
-  await page.goto(`/store/${publicKey}/checkout`);
+  await page.goto(`${await storefrontUrl(api)}/checkout`);
   await fillDetails(page, { name: '<img src=x onerror=alert(1)>', address: '<b>1 Main St</b>' });
   await page.getByRole('button', { name: 'Place order' }).click();
   await expect(page.getByRole('heading', { name: 'Order #1 placed' })).toBeVisible();
@@ -179,7 +180,7 @@ test('cart, checkout and confirmation pages have no axe violations in light and 
   // Ten axe scans plus a full checkout: about 30s on a loaded machine, so this test gets the slow-test time limit.
   test.slow();
   await publishShop(api, [MUG]);
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await addToCartButton(page, 'Mug').click();
   await expect(cartLink(page, 1)).toBeVisible();
   const scan = async (label: string) => {
@@ -190,10 +191,10 @@ test('cart, checkout and confirmation pages have no axe violations in light and 
       expect(await noHorizontalOverflow(page), `${label} overflow`).toBe(true);
     }
   };
-  await page.goto(`/store/${publicKey}/cart`);
+  await page.goto(`${await storefrontUrl(api)}/cart`);
   await expect(page.getByRole('heading', { name: 'Your cart' })).toBeVisible();
   await scan('cart');
-  await page.goto(`/store/${publicKey}/checkout`);
+  await page.goto(`${await storefrontUrl(api)}/checkout`);
   await expect(page.getByText('Sign in to check out.')).toBeVisible();
   await scan('checkout signed out');
   await signInShopper(page, newIdentity());
@@ -224,11 +225,11 @@ async function storedLocation(page: Page, publicKey: string, number = 1) {
 async function toCheckout(owner: { page: Page; api: Parameters<typeof publishShop>[0]; publicKey: string }) {
   const { page, api, publicKey } = owner;
   await publishShop(api, [MUG]);
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await addToCartButton(page, 'Mug').click();
   await expect(cartLink(page, 1)).toBeVisible();
   await signInShopper(page, newIdentity());
-  await page.goto(`/store/${publicKey}/checkout`);
+  await page.goto(`${await storefrontUrl(api)}/checkout`);
   await expect(page.getByLabel('Delivery address')).toBeVisible();
 }
 

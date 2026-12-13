@@ -40,7 +40,7 @@ const issueTitle = (issue: IssueView) => `${reasonLabel(issue.reason)} · ${stat
 
 // The shopper's side of an order's issues, on the order page: report a problem, talk it through with the store,
 // answer a proposed resolution or withdraw. Checks for replies every 30 s while the page is visible.
-export function OrderIssuePanel({ publicKey, number, hasVerifiedRefunds, onThread }: { publicKey: string; number: string; hasVerifiedRefunds?: boolean; onThread?: (thread: IssueThread) => void }) {
+export function OrderIssuePanel({ handle, number, hasVerifiedRefunds, onThread }: { handle: string; number: string; hasVerifiedRefunds?: boolean; onThread?: (thread: IssueThread) => void }) {
   const id = useId();
   const base = `/api/shopper/orders/${encodeURIComponent(number)}/issue`;
   const [thread, setThread] = useState<IssueThread | null>(null);
@@ -85,7 +85,7 @@ export function OrderIssuePanel({ publicKey, number, hasVerifiedRefunds, onThrea
   const read = useCallback(async (poll: boolean) => {
     const n = ++seq.current;
     try {
-      const res = await fetch(`${base}?store=${encodeURIComponent(publicKey)}${poll ? '&poll=1' : ''}`);
+      const res = await fetch(`${base}?store=${encodeURIComponent(handle)}${poll ? '&poll=1' : ''}`);
       const data: unknown = await res.json();
       if (n <= applied.current) return;
       if (res.ok && isThread(data)) {
@@ -98,7 +98,7 @@ export function OrderIssuePanel({ publicKey, number, hasVerifiedRefunds, onThrea
       // Falls through: a failed poll keeps what is shown; a failed first load says so.
     }
     if (!poll) setLoad((l) => (l === 'ready' ? l : 'error'));
-  }, [base, publicKey, accept]);
+  }, [base, handle, accept]);
 
   useEffect(() => { void read(false); }, [read, attempt]);
 
@@ -115,7 +115,7 @@ export function OrderIssuePanel({ publicKey, number, hasVerifiedRefunds, onThrea
       const res = await fetch(`${base}${path}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ store: publicKey, ...payload }),
+        body: JSON.stringify({ store: handle, ...payload }),
       });
       const data: unknown = await res.json().catch(() => ({}));
       if (res.ok && isThread(data)) {

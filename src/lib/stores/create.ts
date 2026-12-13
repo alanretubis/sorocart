@@ -110,20 +110,31 @@ export async function createStore(wallet: string, input: { name: string; handle?
   }
 }
 
-// The name a handle is suggested from: theme.brandName, then name, then '' (which slugifies to 'my-store').
-export function handleNameOf(store: { name: string | null; theme: unknown }): string {
-  const theme = store.theme;
-  if (theme && typeof theme === 'object' && !Array.isArray(theme)) {
-    const brandName = (theme as Record<string, unknown>).brandName;
-    if (typeof brandName === 'string' && brandName.trim()) return brandName;
-  }
-  return store.name?.trim() ? store.name : '';
+// The columns handleNameOf reads.
+export const handleNameSelect = { name: true, theme: true, navigation: true, publishedNavigation: true } as const;
+
+type NameSource = { name: string | null; theme: unknown; navigation?: unknown; publishedNavigation?: unknown };
+
+function textField(value: unknown, key: string): string | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const field = (value as Record<string, unknown>)[key];
+  return typeof field === 'string' && field.trim() ? field : null;
+}
+
+// The name a handle is suggested from: theme.brandName, then the draft navigation's brand, then the published
+// navigation's brand (where stores kept their name before theme.brandName), then name, then '' (which
+// slugifies to 'my-store').
+export function handleNameOf(store: NameSource): string {
+  return textField(store.theme, 'brandName')
+    ?? textField(store.navigation, 'brand')
+    ?? textField(store.publishedNavigation, 'brand')
+    ?? (store.name?.trim() ? store.name : '');
 }
 
 // A store from before handles whose startup backfill failed (for example, the database was not ready).
 // Gives it a handle the way the backfill does; the caller holds the owner lock. Zero rows updated means a
 // backfill filled it meanwhile, so the re-read returns that handle.
-async function assignMissingHandle(tx: Db, store: { id: string; name: string | null; theme: unknown }): Promise<StoreRef> {
+async function assignMissingHandle(tx: Db, store: { id: string } & NameSource): Promise<StoreRef> {
   const handle = await pickFreeHandle(tx, slugifyHandle(handleNameOf(store)));
   await tx.store.updateMany({ where: { id: store.id, handle: null }, data: { handle } });
   const row = await tx.store.findUnique({ where: { id: store.id }, select: storeRefSelect });
@@ -139,7 +150,7 @@ export async function ensureFirstStore(wallet: string): Promise<StoreRef> {
   return withHandleRetry(() => prisma.$transaction(async (tx) => {
     await lockKey(tx, userId);
     const first = await tx.store.findFirst({
-      where: { userId }, orderBy: firstStoreOrder, select: { ...storeRefSelect, theme: true },
+      where: { userId }, orderBy: firstStoreOrder, select: { ...storeRefSelect, ...handleNameSelect },
     });
     if (first?.handle) return toStoreRef(first);
     if (first) return assignMissingHandle(tx, first);

@@ -53,6 +53,14 @@ export class StoreApi {
     return (await res.json()) as { stores: StoreSummary[]; limit: number };
   }
 
+  /** This helper's store's handle: the store it was made for, else the owner's first store. */
+  async handle(): Promise<string> {
+    const { stores } = await this.listStores();
+    const store = this.storeId ? stores.find((s) => s.id === this.storeId) : stores[0];
+    if (!store) throw new Error(`handle: the owner has no store${this.storeId ? ` ${this.storeId}` : ''} yet`);
+    return store.handle;
+  }
+
   /** Creates another store (POST /api/stores); an omitted handle is suggested from the name. */
   async createStore(name: string, handle?: string): Promise<StoreSummary> {
     const res = await this.request.post('/api/stores', { data: handle === undefined ? { name } : { name, handle } });
@@ -111,7 +119,10 @@ export class StoreApi {
 
   /** The published snapshot shoppers see (GET /api/store/published). */
   async readPublic(slug?: string): Promise<PublicSnapshot> {
-    const res = await this.request.get('/api/store/published', { params: { publicKey: this.publicKey } });
+    // By handle; an owner with no store yet is read by wallet, as the API still accepts.
+    const { stores } = await this.listStores();
+    const store = this.storeId ? stores.find((s) => s.id === this.storeId) : stores[0];
+    const res = await this.request.get('/api/store/published', { params: store ? { store: store.handle } : { publicKey: this.publicKey } });
     await ok(res, 'readPublic');
     const snapshot = (await res.json()) as PublicSnapshot;
     return slug ? { ...snapshot, page: snapshot.pages.find((p) => p.slug === slug) } : snapshot;
@@ -124,3 +135,13 @@ export class StoreApi {
     return { components: raw.layout, theme: raw.theme, pages: raw.pages, navigation: raw.navigation };
   }
 }
+
+/** The store's public address, `/s/{handle}`, plus an optional sub-path (`cart`, `order/1`). */
+export async function storefrontUrl(api: StoreApi, rest = ''): Promise<string> {
+  const base = `/s/${await api.handle()}`;
+  const tail = rest.replace(/^\/+/, '');
+  return tail ? `${base}/${tail}` : base;
+}
+
+/** The store's handle, the value shopper pages and APIs name the store by. */
+export const storeHandle = (api: StoreApi): Promise<string> => api.handle();

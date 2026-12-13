@@ -61,7 +61,7 @@ test('an image block uses the block layout', () => {
     layout: { span: 12, minHeight: 'auto', padding: 'none', background: '#000000', corners: 'default' },
   };
   const { container } = render(
-    <ComponentRenderer component={component} theme={theme} publicKey="G" products={[]} productsLoading={false} pages={[]} basePath="/s" />,
+    <ComponentRenderer component={component} theme={theme} store={{ handle: 'g', ownerWallet: 'G' }} products={[]} productsLoading={false} pages={[]} basePath="/s" />,
   );
   const box = (container.firstElementChild as HTMLElement).firstElementChild as HTMLElement;
   expect(box).toHaveStyle({ backgroundColor: '#000000' });

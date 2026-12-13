@@ -1,6 +1,8 @@
 /** @jest-environment node */
 import { prisma } from '@/lib/db/prisma';
-import { firstStoreOf, maxStoresPerOwner, resolvePublicStore, storeByHandle, storesOf } from '@/lib/stores/queries';
+import { firstStoreOf, maxStoresPerOwner, resolvePublicStore, resolveStoreKey, storeByHandle, storefrontPath, storesOf } from '@/lib/stores/queries';
+
+const WALLET = `G${'A'.repeat(55)}`;
 
 jest.mock('@/lib/db/prisma', () => ({
   prisma: {
@@ -69,7 +71,7 @@ describe('first store and store list', () => {
 describe('resolvePublicStore', () => {
   test('uses the store handle', async () => {
     db.store.findUnique.mockResolvedValue(row() as never);
-    await expect(resolvePublicStore(new URLSearchParams('store=new-name&publicKey=OTHER'))).resolves.toEqual(ref);
+    await expect(resolvePublicStore(new URLSearchParams(`store=new-name&publicKey=${WALLET}`))).resolves.toEqual(ref);
     expect(db.store.findFirst).not.toHaveBeenCalled();
   });
 
@@ -79,17 +81,65 @@ describe('resolvePublicStore', () => {
   });
 
   test('an unknown handle is null and does not fall back to publicKey', async () => {
-    await expect(resolvePublicStore(new URLSearchParams('store=missing&publicKey=OWNER'))).resolves.toBeNull();
+    await expect(resolvePublicStore(new URLSearchParams(`store=missing&publicKey=${WALLET}`))).resolves.toBeNull();
     expect(db.store.findFirst).not.toHaveBeenCalled();
   });
 
-  test('falls back to the legacy publicKey as the first store', async () => {
+  test('a legacy publicKey wallet is the first store', async () => {
     db.store.findFirst.mockResolvedValue(row() as never);
-    await expect(resolvePublicStore(new URLSearchParams('publicKey=OWNER'))).resolves.toEqual(ref);
+    await expect(resolvePublicStore(new URLSearchParams(`publicKey=${WALLET}`))).resolves.toEqual(ref);
+    expect(db.store.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { user: { publicKey: WALLET } } }));
+    expect(db.store.findUnique).not.toHaveBeenCalled();
   });
 
-  test('neither parameter is null', async () => {
+  test('a store value in wallet format is the owner\'s first store (shopper clients send store=<wallet>)', async () => {
+    db.store.findFirst.mockResolvedValue(row() as never);
+    await expect(resolvePublicStore(new URLSearchParams(`store=${WALLET}`))).resolves.toEqual(ref);
+    expect(db.store.findUnique).not.toHaveBeenCalled();
+  });
+
+  test('a legacy publicKey that is not a wallet is a handle', async () => {
+    db.store.findUnique.mockResolvedValue(row() as never);
+    await expect(resolvePublicStore(new URLSearchParams('publicKey=New-Name'))).resolves.toEqual(ref);
+    expect(db.store.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { handle: 'new-name' } }));
+    expect(db.store.findFirst).not.toHaveBeenCalled();
+  });
+
+  test('a wallet with no store is null', async () => {
+    db.store.findFirst.mockResolvedValue(null);
+    await expect(resolvePublicStore(new URLSearchParams(`store=${WALLET}`))).resolves.toBeNull();
+  });
+
+  test('neither parameter, or an empty one, is null', async () => {
     await expect(resolvePublicStore(new URLSearchParams())).resolves.toBeNull();
+    await expect(resolvePublicStore(new URLSearchParams('store='))).resolves.toBeNull();
+    expect(db.store.findFirst).not.toHaveBeenCalled();
+  });
+});
+
+describe('resolveStoreKey', () => {
+  test('a wallet is its first store, any other string a handle', async () => {
+    db.store.findFirst.mockResolvedValue(row() as never);
+    await expect(resolveStoreKey(WALLET)).resolves.toEqual(ref);
+    db.store.findUnique.mockResolvedValue(row() as never);
+    await expect(resolveStoreKey('new-name')).resolves.toEqual(ref);
+  });
+
+  test.each([[undefined], [null], [42], [''], ['x'.repeat(200)], [`${WALLET.toLowerCase()}`]])('%p resolves to nothing', async (value) => {
+    await expect(resolveStoreKey(value)).resolves.toBeNull();
+    expect(db.store.findFirst).not.toHaveBeenCalled();
+  });
+});
+
+describe('storefrontPath', () => {
+  test.each([
+    ['cedar', undefined, '/s/cedar'],
+    ['cedar', '', '/s/cedar'],
+    ['cedar', 'cart', '/s/cedar/cart'],
+    ['cedar', '/order/3', '/s/cedar/order/3'],
+    ['cedar', 'products?q=a', '/s/cedar/products?q=a'],
+  ])('(%p, %p) is %p', (handle, rest, expected) => {
+    expect(storefrontPath(handle, rest)).toBe(expected);
   });
 });
 

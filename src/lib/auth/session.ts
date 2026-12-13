@@ -29,7 +29,8 @@ export function requireOrigin(request: Request): void {
   if (site && site !== 'same-origin' && site !== 'none') throw new ApiError(403, 'Request origin is not allowed');
 }
 
-export type CookieKind = 'session' | 'challenge' | 'shopper' | 'oauth' | 'email-code' | 'cart';
+// `cart-<storeId>` is a guest's cart in one store; plain `cart` is the single guest cart cookie used before stores had their own.
+export type CookieKind = 'session' | 'challenge' | 'shopper' | 'oauth' | 'email-code' | 'cart' | `cart-${string}`;
 
 export function cookieName(kind: CookieKind): string {
   return `${appOrigin().startsWith('https:') ? '__Host-' : ''}sorocart-${kind}`;

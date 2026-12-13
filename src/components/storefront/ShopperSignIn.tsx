@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 import { useShopper } from '@/hooks/useShopper';
 import { useCart } from '@/hooks/useCart';
 import { useShopperIssueAlert } from '@/hooks/useShopperIssueAlert';
+import { storefrontPath } from '@/lib/stores/paths';
 
 // Fixed colours, like the Google button: the page's theme text colour can be light while these backgrounds are not.
 // A store reply or proposal waiting on the shopper: a dot for the eye; the words go in the link's name.
@@ -15,10 +16,10 @@ const DOT = 'h-2 w-2 shrink-0 rounded-full bg-red-600';
 const LIGHT = 'border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900';
 
 // Sign in or out as a shopper on this store, with links to their orders and the cart. The name is Google's, shown as plain text.
-export function ShopperSignIn({ publicKey }: { publicKey: string }) {
-  const { status, account, emailSignInEnabled, googleSignInEnabled, error, errorAction, isSigningIn, isSigningOut, signIn, signOut } = useShopper(publicKey);
+export function ShopperSignIn({ handle }: { handle: string }) {
+  const { status, account, emailSignInEnabled, googleSignInEnabled, error, errorAction, isSigningIn, isSigningOut, signIn, signOut } = useShopper(handle);
   const cart = useCart();
-  const issueAlert = useShopperIssueAlert(publicKey, status === 'signedIn' && !!account);
+  const issueAlert = useShopperIssueAlert(handle, status === 'signedIn' && !!account);
   if (status === 'loading') return null;
   const label = account ? account.name ?? account.email : '';
   const initial = Array.from(label)[0]?.toUpperCase() ?? '';
@@ -26,14 +27,14 @@ export function ShopperSignIn({ publicKey }: { publicKey: string }) {
     <div role="group" aria-label="Shopper account" className="mb-3 flex flex-col items-end gap-2 text-sm">
       <div className="flex w-full flex-wrap items-center justify-end gap-2">
         {status === 'signedIn' && account && (
-          <a href={`/store/${publicKey}/orders`} className={cn(buttonVariants({ variant: 'outline' }), LIGHT, 'gap-2 font-medium')}>
+          <a href={storefrontPath(handle, 'orders')} className={cn(buttonVariants({ variant: 'outline' }), LIGHT, 'gap-2 font-medium')}>
             <ClipboardDocumentListIcon aria-hidden="true" className="h-4 w-4" />
             My orders
             {issueAlert && <><span data-testid="issue-dot" aria-hidden="true" className={DOT} /><span className="sr-only"> (new reply)</span></>}
           </a>
         )}
         {cart && (
-          <a href={`/store/${publicKey}/cart`} className={cn(buttonVariants({ variant: 'outline' }), LIGHT, 'gap-2 font-medium')}>
+          <a href={storefrontPath(handle, 'cart')} className={cn(buttonVariants({ variant: 'outline' }), LIGHT, 'gap-2 font-medium')}>
             <ShoppingCartIcon aria-hidden="true" className="h-4 w-4" />
             Cart
             {/* The badge is for the eye; the count is read as "(n)" so the name stays "Cart (n)". */}
@@ -55,7 +56,7 @@ export function ShopperSignIn({ publicKey }: { publicKey: string }) {
             </Button>
           </>
         ) : (
-          <ShopperSignInOptions publicKey={publicKey} emailEnabled={emailSignInEnabled} googleEnabled={googleSignInEnabled} busy={isSigningIn} onGoogleSignIn={() => { void signIn(); }} className="w-full sm:w-auto" />
+          <ShopperSignInOptions handle={handle} emailEnabled={emailSignInEnabled} googleEnabled={googleSignInEnabled} busy={isSigningIn} onGoogleSignIn={() => { void signIn(); }} className="w-full sm:w-auto" />
         )}
       </div>
       {status !== 'signedIn' && <p className="text-xs">Sign in to check out and track your order.</p>}

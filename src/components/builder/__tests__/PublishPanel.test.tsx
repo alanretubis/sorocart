@@ -18,8 +18,8 @@ const mockHook = (over: Partial<ReturnType<typeof useStorePublish>> = {}) =>
     ...over,
   });
 
-const renderPanel = (previewSlug?: string) =>
-  render(<PublishPanel publicKey="GABC" flushDraft={jest.fn()} canPublish previewSlug={previewSlug} />);
+const renderPanel = (previewSlug?: string, handle: string | null = 'cedar-goods') =>
+  render(<PublishPanel publicKey="GABC" handle={handle} flushDraft={jest.fn()} canPublish previewSlug={previewSlug} />);
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -28,19 +28,26 @@ beforeEach(() => {
 
 test('Preview links to the store preview by default', () => {
   renderPanel();
-  expect(screen.getByRole('link', { name: 'Preview' })).toHaveAttribute('href', '/store/GABC/preview');
+  expect(screen.getByRole('link', { name: 'Preview' })).toHaveAttribute('href', '/s/cedar-goods/preview');
 });
 
 test('Preview links to the active page when previewSlug is set', () => {
   renderPanel('about');
-  expect(screen.getByRole('link', { name: 'Preview' })).toHaveAttribute('href', '/store/GABC/preview/about');
+  expect(screen.getByRole('link', { name: 'Preview' })).toHaveAttribute('href', '/s/cedar-goods/preview/about');
+});
+
+test('before the owner has a store (no handle) there is no Preview or Open store link', () => {
+  mockHook({ publishedAt: '2026-01-01T00:00:00Z' });
+  renderPanel(undefined, null);
+  expect(screen.queryByRole('link', { name: 'Preview' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Open store' })).not.toBeInTheDocument();
 });
 
 test('Open store links to the published storefront in a new tab, even when editing another page', () => {
   mockHook({ publishedAt: '2026-01-01T00:00:00Z' });
   renderPanel('about');
   const link = screen.getByRole('link', { name: 'Open store' });
-  expect(link).toHaveAttribute('href', '/store/GABC');
+  expect(link).toHaveAttribute('href', '/s/cedar-goods');
   expect(link).toHaveAttribute('target', '_blank');
   expect(link).toHaveAttribute('rel', 'noopener noreferrer');
 });

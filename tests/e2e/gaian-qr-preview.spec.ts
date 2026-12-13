@@ -2,16 +2,17 @@ import { expect, test } from './fixtures';
 import { orderCount } from './helpers/db';
 import { noHorizontalOverflow } from './helpers/layout';
 import { addToCartButton, publishShop, signInShopper } from './helpers/shopper';
+import { storefrontUrl } from './helpers/store';
 
 test.describe.configure({ timeout: 90_000 });
 
 test('local QR preview is opt-in and simulates separate identity and market checks', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   await publishShop(api, [{ name: 'Preview mug', priceAmount: 2.5, inventory: 5 }]);
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await addToCartButton(page, 'Preview mug').click();
   await signInShopper(page);
-  await page.goto(`/store/${publicKey}/checkout`);
+  await page.goto(`${await storefrontUrl(api)}/checkout`);
   await expect(page.getByRole('button', { name: 'Place order' })).toBeEnabled();
   const preview = page.getByText('Local QR payment preview', { exact: true });
   if (process.env.E2E_GAIAN_QR_PREVIEW !== '1') {

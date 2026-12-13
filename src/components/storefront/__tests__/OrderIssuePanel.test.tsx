@@ -44,7 +44,7 @@ const chooseReason = async (label: string) => {
 
 test('no issue yet: the section offers Report a problem, which reveals the reason, message and Send', async () => {
   serve(thread());
-  render(<OrderIssuePanel publicKey="GABC" number="3" />);
+  render(<OrderIssuePanel handle="GABC" number="3" />);
   expect(await screen.findByRole('heading', { name: 'Problem with this order?' })).toBeInTheDocument();
   expect(getCalls()).toEqual([`${BASE}?store=GABC`]);
   expect(screen.queryByRole('textbox', { name: 'Message' })).not.toBeInTheDocument();
@@ -57,7 +57,7 @@ test('no issue yet: the section offers Report a problem, which reveals the reaso
 test('opening posts store, reason and body, then shows the thread with an empty, focused message box', async () => {
   const opened = thread({ canOpen: false, issues: [issue({ messages: [msg({ body: 'Nothing came' })] })] });
   serve(thread(), { [BASE]: () => json(201, opened) });
-  render(<OrderIssuePanel publicKey="GABC" number="3" />);
+  render(<OrderIssuePanel handle="GABC" number="3" />);
   await userEvent.click(await screen.findByRole('button', { name: 'Report a problem' }));
   await chooseReason("Didn't arrive");
   await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Nothing came');
@@ -72,7 +72,7 @@ test('opening posts store, reason and body, then shows the thread with an empty,
 
 test('Send with no reason or an empty message says what is missing and posts nothing', async () => {
   serve(thread());
-  render(<OrderIssuePanel publicKey="GABC" number="3" />);
+  render(<OrderIssuePanel handle="GABC" number="3" />);
   await userEvent.click(await screen.findByRole('button', { name: 'Report a problem' }));
   await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Hello');
   await userEvent.click(screen.getByRole('button', { name: 'Send' }));
@@ -87,7 +87,7 @@ test('Send with no reason or an empty message says what is missing and posts not
 
 test('an open issue shows its heading, the new-reply marker, the conversation, a reply box and Withdraw issue', async () => {
   serve(thread({ canOpen: false, issues: [issue({ unread: true, messages: [msg(), msg({ id: 'm2', author: 'STORE', body: 'Checking with the courier' })] })] }));
-  render(<OrderIssuePanel publicKey="GABC" number="3" />);
+  render(<OrderIssuePanel handle="GABC" number="3" />);
   expect(await screen.findByRole('heading', { name: "Problem: Didn't arrive · Open" })).toBeInTheDocument();
   expect(screen.getByRole('status')).toHaveTextContent('New reply from the store');
   expect(screen.getByText('Checking with the courier')).toBeInTheDocument();
@@ -101,7 +101,7 @@ test('a reply posts to messages, clears the box and keeps focus there', async ()
   const before = thread({ canOpen: false, issues: [issue()] });
   const after = thread({ canOpen: false, issues: [issue({ messages: [msg(), msg({ id: 'm2', body: 'Any news?' })] })] });
   serve(before, { [`${BASE}/messages`]: () => json(200, after) });
-  render(<OrderIssuePanel publicKey="GABC" number="3" />);
+  render(<OrderIssuePanel handle="GABC" number="3" />);
   await userEvent.type(await screen.findByRole('textbox', { name: 'Message' }), 'Any news?');
   await userEvent.click(screen.getByRole('button', { name: 'Send' }));
   expect(await screen.findByText('Any news?')).toBeInTheDocument();
@@ -113,7 +113,7 @@ test('a reply posts to messages, clears the box and keeps focus there', async ()
 test('a proposal shows the choice; That fixed it posts confirm and moves focus to the heading', async () => {
   const closed = thread({ canOpen: true, issues: [issue({ ...proposed(), status: 'CLOSED', closeReason: 'CONFIRMED', unread: false })] });
   serve(thread({ canOpen: false, issues: [proposed()] }), { [`${BASE}/answer`]: () => json(200, closed) });
-  render(<OrderIssuePanel publicKey="GABC" number="3" />);
+  render(<OrderIssuePanel handle="GABC" number="3" />);
   expect(await screen.findByRole('heading', { name: "Problem: Didn't arrive · Marked resolved" })).toBeInTheDocument();
   expect(screen.getByRole('region', { name: 'The store marked this resolved: Replaced or re-sent' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Not fixed' })).toBeInTheDocument();
@@ -128,7 +128,7 @@ test('a proposal shows the choice; That fixed it posts confirm and moves focus t
 
 test('Not fixed posts reopen', async () => {
   serve(thread({ canOpen: false, issues: [proposed()] }), { [`${BASE}/answer`]: () => json(200, thread({ canOpen: false, issues: [issue()] })) });
-  render(<OrderIssuePanel publicKey="GABC" number="3" />);
+  render(<OrderIssuePanel handle="GABC" number="3" />);
   await userEvent.click(await screen.findByRole('button', { name: 'Not fixed' }));
   expect(await screen.findByRole('heading', { name: "Problem: Didn't arrive · Open" })).toBeInTheDocument();
   expect(bodyOf(`${BASE}/answer`)).toEqual({ store: 'GABC', answer: 'reopen' });
@@ -138,7 +138,7 @@ test('writing while a resolution is proposed keeps the choice on show', async ()
   const after = proposed();
   after.messages.push(msg({ id: 'm3', body: 'Thanks!' }));
   serve(thread({ canOpen: false, issues: [proposed()] }), { [`${BASE}/messages`]: () => json(200, thread({ canOpen: false, issues: [{ ...after, unread: false }] })) });
-  render(<OrderIssuePanel publicKey="GABC" number="3" />);
+  render(<OrderIssuePanel handle="GABC" number="3" />);
   await userEvent.type(await screen.findByRole('textbox', { name: 'Message' }), 'Thanks!');
   await userEvent.click(screen.getByRole('button', { name: 'Send' }));
   expect(await screen.findByText('Thanks!')).toBeInTheDocument();
@@ -149,7 +149,7 @@ test('writing while a resolution is proposed keeps the choice on show', async ()
 test('Withdraw issue asks first, then posts withdraw', async () => {
   const withdrawn = thread({ canOpen: true, issues: [issue({ status: 'CLOSED', closeReason: 'WITHDRAWN' })] });
   serve(thread({ canOpen: false, issues: [issue()] }), { [`${BASE}/answer`]: () => json(200, withdrawn) });
-  render(<OrderIssuePanel publicKey="GABC" number="3" />);
+  render(<OrderIssuePanel handle="GABC" number="3" />);
   await userEvent.click(await screen.findByRole('button', { name: 'Withdraw issue' }));
   const dialog = screen.getByRole('alertdialog', { name: 'Withdraw this issue?' });
   expect(dialog).toHaveTextContent('The store will see that you withdrew it.');
@@ -164,7 +164,7 @@ test('Withdraw issue asks first, then posts withdraw', async () => {
 
 test('no issue and outside the window: the window message, no button', async () => {
   serve(thread({ canOpen: false }));
-  render(<OrderIssuePanel publicKey="GABC" number="3" />);
+  render(<OrderIssuePanel handle="GABC" number="3" />);
   expect(await screen.findByText('Problems with this order can no longer be raised here.')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Report a problem' })).not.toBeInTheDocument();
 });
@@ -174,7 +174,7 @@ test('earlier closed problems sit below in a details element', async () => {
     issue({ id: 'i2', reason: 'REFUND' }),
     issue({ id: 'i1', status: 'CLOSED', closeReason: 'UNCONFIRMED', messages: [msg({ body: 'Old one' })] }),
   ] }));
-  const { container } = render(<OrderIssuePanel publicKey="GABC" number="3" />);
+  const { container } = render(<OrderIssuePanel handle="GABC" number="3" />);
   expect(await screen.findByRole('heading', { name: 'Problem: Refund · Open' })).toBeInTheDocument();
   const details = container.querySelector('details')!;
   expect(details.querySelector('summary')).toHaveTextContent("Earlier problem: Didn't arrive · Closed, unconfirmed");
@@ -183,7 +183,7 @@ test('earlier closed problems sit below in a details element', async () => {
 
 test('message bodies with markup render as text', async () => {
   serve(thread({ canOpen: false, issues: [issue({ messages: [msg({ body: '<img src=x onerror=alert(1)>' }), msg({ id: 'm2', author: 'STORE', body: '<b>bold</b>' })] })] }));
-  const { container } = render(<OrderIssuePanel publicKey="GABC" number="3" />);
+  const { container } = render(<OrderIssuePanel handle="GABC" number="3" />);
   expect(await screen.findByText('<img src=x onerror=alert(1)>')).toBeInTheDocument();
   expect(screen.getByText('<b>bold</b>')).toBeInTheDocument();
   expect(container.querySelector('img, b')).toBeNull();
@@ -191,7 +191,7 @@ test('message bodies with markup render as text', async () => {
 
 test('a 429 shows the limit message in an alert linked to the message box and keeps the text', async () => {
   serve(thread({ canOpen: false, issues: [issue()] }), { [`${BASE}/messages`]: () => json(429, { error: "You've sent a lot of messages today. Please try again tomorrow." }) });
-  render(<OrderIssuePanel publicKey="GABC" number="3" />);
+  render(<OrderIssuePanel handle="GABC" number="3" />);
   const box = await screen.findByRole('textbox', { name: 'Message' });
   await userEvent.type(box, 'One more');
   await userEvent.click(screen.getByRole('button', { name: 'Send' }));
@@ -204,7 +204,7 @@ test('a 429 shows the limit message in an alert linked to the message box and ke
 
 test('a 409 shows the error, keeps the text and re-reads the thread', async () => {
   serve(thread({ canOpen: false, issues: [issue()] }), { [`${BASE}/messages`]: () => json(409, { error: 'This issue has changed. Reload to see the latest.' }) });
-  render(<OrderIssuePanel publicKey="GABC" number="3" />);
+  render(<OrderIssuePanel handle="GABC" number="3" />);
   const box = await screen.findByRole('textbox', { name: 'Message' });
   await userEvent.type(box, 'Hello?');
   await userEvent.click(screen.getByRole('button', { name: 'Send' }));
@@ -216,7 +216,7 @@ test('a 409 shows the error, keeps the text and re-reads the thread', async () =
 test('polls with poll=1 on focus while visible, never while hidden, and keeps the typed text', async () => {
   const later = thread({ canOpen: false, issues: [issue({ unread: true, messages: [msg(), msg({ id: 'm2', author: 'STORE', body: 'Found it' })] })] });
   serve(thread({ canOpen: false, issues: [issue()] }), {}, () => json(200, later));
-  render(<OrderIssuePanel publicKey="GABC" number="3" />);
+  render(<OrderIssuePanel handle="GABC" number="3" />);
   const box = await screen.findByRole('textbox', { name: 'Message' });
   await userEvent.type(box, 'Half a thought');
   visibility = 'hidden';
@@ -234,7 +234,7 @@ test('a message 409 whose re-read finds the issue closed keeps the error, focuse
   const changed = "This issue has changed. Reload to see the latest.";
   const closed = thread({ canOpen: true, issues: [issue({ status: 'CLOSED', closeReason: 'UNCONFIRMED' })] });
   serve(thread({ canOpen: false, issues: [issue()] }), { [`${BASE}/messages`]: () => { serve(closed); return json(409, { error: changed }); } });
-  render(<OrderIssuePanel publicKey="GABC" number="3" />);
+  render(<OrderIssuePanel handle="GABC" number="3" />);
   await userEvent.type(await screen.findByRole('textbox', { name: 'Message' }), 'Still waiting');
   await userEvent.click(screen.getByRole('button', { name: 'Send' }));
   const heading = await screen.findByRole('heading', { name: "Problem: Didn't arrive · Closed, unconfirmed" });
@@ -249,7 +249,7 @@ test('an answer 409 whose re-read finds the issue closed keeps the error and foc
   const changed = "This issue has changed. Reload to see the latest.";
   const closed = thread({ canOpen: true, issues: [issue({ ...proposed(), status: 'CLOSED', closeReason: 'UNCONFIRMED', unread: false })] });
   serve(thread({ canOpen: false, issues: [proposed()] }), { [`${BASE}/answer`]: () => { serve(closed); return json(409, { error: changed }); } });
-  render(<OrderIssuePanel publicKey="GABC" number="3" />);
+  render(<OrderIssuePanel handle="GABC" number="3" />);
   await userEvent.type(await screen.findByRole('textbox', { name: 'Message' }), 'Draft');
   await userEvent.click(screen.getByRole('button', { name: 'Not fixed' }));
   const heading = await screen.findByRole('heading', { name: "Problem: Didn't arrive · Closed, unconfirmed" });

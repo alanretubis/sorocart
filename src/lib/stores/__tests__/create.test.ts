@@ -2,7 +2,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import { ApiError } from '@/lib/auth/http';
-import { createStore, ensureFirstStore, renameHandle } from '@/lib/stores/create';
+import { createStore, ensureFirstStore, handleNameOf, renameHandle } from '@/lib/stores/create';
 
 jest.mock('@/lib/db/prisma', () => ({
   prisma: {
@@ -276,4 +276,30 @@ describe('renameHandle', () => {
     expect(db.store.update).not.toHaveBeenCalled();
     expect(db.storeHandleRedirect.create).not.toHaveBeenCalled();
   });
+});
+
+describe('handleNameOf', () => {
+  const store = (over: Record<string, unknown> = {}) => ({ name: null, theme: null, navigation: null, publishedNavigation: null, ...over });
+
+  test.each([
+    ['theme.brandName first', store({ theme: { brandName: 'Cedar' }, navigation: { brand: 'Nav' }, publishedNavigation: { brand: 'Pub' }, name: 'Name' }), 'Cedar'],
+    ['then the draft navigation brand', store({ theme: { brandName: '  ' }, navigation: { brand: 'Nav Brand' }, publishedNavigation: { brand: 'Pub' }, name: 'Name' }), 'Nav Brand'],
+    ['then the published navigation brand', store({ theme: {}, navigation: { brand: ' ' }, publishedNavigation: { brand: 'Pub Brand' }, name: 'Name' }), 'Pub Brand'],
+    ['then the name', store({ navigation: { style: 'header' }, publishedNavigation: [], name: 'Store Name' }), 'Store Name'],
+    ['else blank', store({ name: '  ', navigation: { brand: 7 } }), ''],
+  ])('%s', (_label, input, expected) => {
+    expect(handleNameOf(input)).toBe(expected);
+  });
+
+  test('a store without navigation columns still works', () => {
+    expect(handleNameOf({ name: 'Cedar', theme: {} })).toBe('Cedar');
+  });
+});
+
+test('ensureFirstStore names a missing handle from a legacy navigation brand', async () => {
+  db.store.findFirst.mockResolvedValue(row({ handle: null, name: null, theme: {}, navigation: { brand: 'Old Brand' }, publishedNavigation: null }) as never);
+  db.store.findUnique.mockResolvedValue(row({ handle: 'old-brand' }) as never);
+  await ensureFirstStore('OWNER');
+  expect(db.store.updateMany).toHaveBeenCalledWith({ where: { id: 's1', handle: null }, data: { handle: 'old-brand' } });
+  expect(db.store.findFirst).toHaveBeenCalledWith(expect.objectContaining({ select: expect.objectContaining({ navigation: true, publishedNavigation: true }) }));
 });

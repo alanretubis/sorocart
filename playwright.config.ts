@@ -67,7 +67,8 @@ export default defineConfig({
       stdout: 'ignore',
     },
     {
-      command: `npm run build && node_modules/.bin/next start -p ${PORT}`,
+      // Keep idle keep-alive sockets open longer than the Playwright client reuses them, to avoid ECONNRESET.
+      command: `npm run build && node_modules/.bin/next start -p ${PORT} --keepAliveTimeout 75000`,
       env: {
         NEXT_DIST_DIR: '.next-e2e', DATABASE_URL: TEST_DATABASE_URL, NEXTAUTH_URL: `http://localhost:${PORT}`,
         GAIAN_QR_PREVIEW: process.env.E2E_GAIAN_QR_PREVIEW === '1' ? '1' : '0',

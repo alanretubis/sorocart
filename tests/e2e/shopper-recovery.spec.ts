@@ -6,6 +6,7 @@ import { noHorizontalOverflow } from './helpers/layout';
 import { reviewShot } from './helpers/review-shots';
 import { DEFAULT_CONTACT, newIdentity, publishShop, shopperGroup, signInShopper, type ShopperIdentity } from './helpers/shopper';
 import type { StoreApi } from './helpers/store';
+import { storefrontUrl } from './helpers/store';
 
 const MUG = { name: 'Mug', priceAmount: 2.5, inventory: 5 };
 type Owner = { page: Page; api: StoreApi; publicKey: string };
@@ -20,7 +21,7 @@ async function expectAccessible(page: Page, label: string) {
 // A signed-in shopper with one mug in the cart.
 async function withCart({ page, api, publicKey }: Owner): Promise<ShopperIdentity> {
   const [mug] = await publishShop(api, [MUG]);
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   const identity = await signInShopper(page, newIdentity());
   const headers = { Origin: new URL(page.url()).origin };
   expect((await page.request.post('/api/shopper/cart/items', { headers, data: { store: publicKey, productId: mug.id, quantity: 1 } })).status()).toBe(200);
@@ -50,7 +51,7 @@ for (const [route, total] of [['cart', 'Total: 2.50 XLM'], ['checkout', 'Total: 
     const { page, publicKey } = owner;
     await withCart(owner);
     await page.route('**/api/shopper/cart?*', (r) => r.fulfill({ status: 500, json: { error: 'x' } }));
-    await page.goto(`/store/${publicKey}/${route}`);
+    await page.goto(`${await storefrontUrl(owner.api)}/${route}`);
     const alert = page.getByRole('alert').filter({ hasText: "Couldn't load your cart." });
     await expect(alert).toBeVisible();
     await reviewShot(page, `recovery ${route} failed`);
@@ -66,7 +67,7 @@ for (const [route, total] of [['cart', 'Total: 2.50 XLM'], ['checkout', 'Total: 
 test('checkout: a failed cart refresh preserves the form and requires a retry before placing the order', async ({ owner }) => {
   const { page, publicKey } = owner;
   await withCart(owner);
-  await page.goto(`/store/${publicKey}/checkout`);
+  await page.goto(`${await storefrontUrl(owner.api)}/checkout`);
   await page.getByLabel('Phone').fill(DEFAULT_CONTACT.phone);
   await page.getByLabel('Delivery address').fill(DEFAULT_CONTACT.address);
   await expect(page.getByText('Total: 2.50 XLM')).toBeVisible();
@@ -91,7 +92,7 @@ test('checkout: a failed cart refresh preserves the form and requires a retry be
 test('checkout: a session that ends before Place order offers sign-in there, and the cart is still saved', async ({ owner }) => {
   const { page, publicKey } = owner;
   const identity = await withCart(owner);
-  await page.goto(`/store/${publicKey}/checkout`);
+  await page.goto(`${await storefrontUrl(owner.api)}/checkout`);
   await page.getByLabel('Phone').fill(DEFAULT_CONTACT.phone);
   await page.getByLabel('Delivery address').fill(DEFAULT_CONTACT.address);
   await page.context().clearCookies();
@@ -103,14 +104,14 @@ test('checkout: a session that ends before Place order offers sign-in there, and
   await reviewShot(page, 'recovery checkout session ended');
   await expectAccessible(page, 'checkout session ended');
   await signInShopper(page, identity);
-  await expect(page).toHaveURL(new RegExp(`/store/${publicKey}/checkout$`));
+  await expect(page).toHaveURL(new RegExp(`${await storefrontUrl(owner.api)}/checkout$`));
   await expect(page.getByText('Total: 2.50 XLM')).toBeVisible();
 });
 
 test('order page: a session that ends while waiting for a payment offers sign-in, then shows the order again', async ({ owner }) => {
   const { page, publicKey } = owner;
   const { identity, number } = await withOrder(owner);
-  await page.goto(`/store/${publicKey}/order/${number}`);
+  await page.goto(`${await storefrontUrl(owner.api)}/order/${number}`);
   await expect(page.getByText('Watching for your payment…')).toBeVisible();
   await page.context().clearCookies();
   await expect(page.getByRole('alert').filter({ hasText: "If you already sent a payment, don't send it again." })).toBeVisible({ timeout: 15_000 });
@@ -126,7 +127,7 @@ test('order page: a failed load is not a missing order, a missing order still is
   const { number } = await withOrder(owner);
   const read = `**/api/shopper/orders/${number}?*`;
   await page.route(read, (r) => r.fulfill({ status: 500, json: { error: 'x' } }));
-  await page.goto(`/store/${publicKey}/order/${number}`);
+  await page.goto(`${await storefrontUrl(owner.api)}/order/${number}`);
   await expect(page.getByRole('alert').filter({ hasText: "Couldn't load your order." })).toBeVisible();
   await reviewShot(page, 'recovery order failed');
   await expectAccessible(page, 'order failed');
@@ -134,10 +135,10 @@ test('order page: a failed load is not a missing order, a missing order still is
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByRole('heading', { level: 1, name: `Order #${number} placed` })).toBeVisible();
 
-  await page.goto(`/store/${publicKey}/order/${number + 1}`);
+  await page.goto(`${await storefrontUrl(owner.api)}/order/${number + 1}`);
   await expect(page.getByText("We couldn't find that order.")).toBeVisible();
 
-  await page.goto(`/store/${publicKey}/order/${number}`);
+  await page.goto(`${await storefrontUrl(owner.api)}/order/${number}`);
   await expect(page.getByText(DEFAULT_CONTACT.address)).toBeVisible();
   const signOut = shopperGroup(page).getByRole('button', { name: 'Sign out' });
   if (!(await signOut.isVisible())) await shopperGroup(page).getByRole('button', { name: /^Account: / }).click();

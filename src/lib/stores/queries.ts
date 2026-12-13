@@ -1,6 +1,12 @@
 import { prisma } from '@/lib/db/prisma';
 import { validateHandle } from '@/lib/stores/handle';
 
+export { storefrontPath, type StorefrontStore } from '@/lib/stores/paths';
+
+// A Stellar account address. As a public store value it means that owner's first store.
+const WALLET_PATTERN = /^G[A-Z2-7]{55}$/;
+const MAX_STORE_KEY_LENGTH = 128;
+
 export type StoreRef = { id: string; handle: string; name: string; ownerWallet: string; createdAt: Date };
 
 export const storeRefSelect = {
@@ -53,13 +59,20 @@ export async function storesOf(wallet: string): Promise<StoreRef[]> {
   return rows.map(toStoreRef);
 }
 
-// Public APIs take `store={handle}`; for one release the old `publicKey` still resolves to the first store.
-// An old handle follows its redirect. A `store` that matches nothing never falls back to `publicKey`.
+// A public store value: a wallet (Stellar account format) is that owner's first store; any other string is a
+// handle, and an old handle follows its redirect. Anything else, or nothing found, is null.
+export async function resolveStoreKey(value: unknown): Promise<StoreRef | null> {
+  if (typeof value !== 'string' || value === '' || value.length > MAX_STORE_KEY_LENGTH) return null;
+  if (WALLET_PATTERN.test(value)) return firstStoreOf(value);
+  return (await lookupHandle(value))?.store ?? null;
+}
+
+// Public APIs take `store=`; for one release the old `publicKey=` is read the same way. Shopper clients sent
+// `store=<wallet>` before handles, so a wallet in either still means the first store. A `store` that matches
+// nothing never falls back to `publicKey`.
 export async function resolvePublicStore(params: URLSearchParams): Promise<StoreRef | null> {
-  const handle = params.get('store');
-  if (handle !== null) return (await lookupHandle(handle))?.store ?? null;
-  const publicKey = params.get('publicKey');
-  return publicKey ? firstStoreOf(publicKey) : null;
+  const store = params.get('store');
+  return resolveStoreKey(store !== null ? store : params.get('publicKey'));
 }
 
 // Server setting until the admin setting replaces it. Unset, malformed or below 1 means 1.

@@ -12,7 +12,7 @@ export interface UseProductsResult {
 }
 
 // The products list request. With a storeId (an owner page) the owner's read of that store; without one the
-// public list of the wallet's first store, as the storefront reads it.
+// public list of the store `key` names (the storefront passes its handle; a wallet is its first store).
 export function productsListPath(publicKey: string, storeId: string | null, offlineEnabled = false): string {
   return storeId ? `/api/store/products?storeId=${encodeURIComponent(storeId)}` : storefrontDataPath('products', publicKey, offlineEnabled);
 }

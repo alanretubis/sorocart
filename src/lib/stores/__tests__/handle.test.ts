@@ -27,3 +27,25 @@ test('every slugified result passes validateHandle', () => {
     expect(validateHandle(slug)).toEqual({ ok: true, handle: slug });
   }
 });
+
+// A handle shaped like a Stellar wallet would be read as a wallet in /s/{value} and store= (R3), so it is reserved.
+const WALLET_SHAPED = `g${'abcdefgh234567'.repeat(4).slice(0, 55)}`;
+
+test('a wallet-shaped handle is reserved, in any case as typed', () => {
+  expect(WALLET_SHAPED).toHaveLength(56);
+  expect(validateHandle(WALLET_SHAPED)).toEqual({ ok: false, error: 'That handle is reserved.' });
+  expect(validateHandle(` ${WALLET_SHAPED.toUpperCase()} `)).toEqual({ ok: false, error: 'That handle is reserved.' });
+});
+
+test('handles that only look close to a wallet are allowed', () => {
+  expect(validateHandle(`${WALLET_SHAPED}x`)).toMatchObject({ ok: true }); // 57 characters
+  expect(validateHandle(WALLET_SHAPED.slice(0, 55))).toMatchObject({ ok: true }); // 55 characters
+  expect(validateHandle(`g${'1'.repeat(55)}`)).toMatchObject({ ok: true }); // 1 is not in the wallet alphabet
+  expect(validateHandle(`h${WALLET_SHAPED.slice(1)}`)).toMatchObject({ ok: true });
+});
+
+test('a store name that slugifies to a wallet shape gets the -store suffix', () => {
+  const slug = slugifyHandle(WALLET_SHAPED.toUpperCase());
+  expect(slug).toBe(`${WALLET_SHAPED}-store`);
+  expect(validateHandle(slug)).toEqual({ ok: true, handle: slug });
+});

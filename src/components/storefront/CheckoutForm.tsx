@@ -17,6 +17,7 @@ import type { Applied } from '@/components/storefront/DiscountField';
 import { CheckoutSummary } from '@/components/storefront/CheckoutSummary';
 import { GaianQrPreview } from '@/components/storefront/GaianQrPreview';
 import { LocationPicker } from '@/components/map/LocationPicker';
+import { storefrontPath } from '@/lib/stores/paths';
 
 type Fields = { name: string; email: string; phone: string; address: string };
 
@@ -33,10 +34,10 @@ function validate(f: Fields): Partial<Record<keyof Fields, string>> {
   return errors;
 }
 
-export function CheckoutForm({ publicKey, gaianQrPreview = false }: { publicKey: string; gaianQrPreview?: boolean }) {
+export function CheckoutForm({ handle, gaianQrPreview = false }: { handle: string; gaianQrPreview?: boolean }) {
   const cartApi = useCart();
-  const shopper = useShopper(publicKey);
-  const base = `/store/${publicKey}`;
+  const shopper = useShopper(handle);
+  const base = storefrontPath(handle);
   const [fields, setFields] = useState<Partial<Fields>>({});
   const [errors, setErrors] = useState<Partial<Record<keyof Fields, string>>>({});
   const formRef = useRef<HTMLFormElement>(null);
@@ -82,7 +83,7 @@ export function CheckoutForm({ publicKey, gaianQrPreview = false }: { publicKey:
             <p className="mt-1 text-sm text-slate-600">{shopper.emailSignInEnabled ? 'Sign in to keep your cart across devices.' : 'We use your Google account so your cart follows you to any device.'}</p>
           </>
         )}
-        <ShopperSignInOptions publicKey={publicKey} emailEnabled={shopper.emailSignInEnabled} googleEnabled={shopper.googleSignInEnabled} busy={shopper.isSigningIn} onGoogleSignIn={() => { void shopper.signIn(); }} className="mt-4 w-full sm:w-auto" />
+        <ShopperSignInOptions handle={handle} emailEnabled={shopper.emailSignInEnabled} googleEnabled={shopper.googleSignInEnabled} busy={shopper.isSigningIn} onGoogleSignIn={() => { void shopper.signIn(); }} className="mt-4 w-full sm:w-auto" />
         {shopper.error && <p role="alert" className="mt-3 text-sm font-medium text-red-700">{shopper.error}</p>}
       </section>
     );
@@ -122,7 +123,7 @@ export function CheckoutForm({ publicKey, gaianQrPreview = false }: { publicKey:
       const res = await fetch('/api/shopper/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ store: publicKey, ...value, location, ...(applied ? { discountCode: applied.code } : {}) }),
+        body: JSON.stringify({ store: handle, ...value, location, ...(applied ? { discountCode: applied.code } : {}) }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 201 && typeof data.number === 'number') { goTo(`${base}/order/${data.number}`); return; }
@@ -193,7 +194,7 @@ export function CheckoutForm({ publicKey, gaianQrPreview = false }: { publicKey:
       <h1 id="checkout-heading" className="text-2xl font-semibold">Checkout</h1>
       {loadNotice}
       <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
-        <CheckoutSummary publicKey={publicKey} cart={cart} applied={applied} notice={notice} onDiscountChange={(discount) => { setApplied(discount); setNotice(null); }} />
+        <CheckoutSummary handle={handle} cart={cart} applied={applied} notice={notice} onDiscountChange={(discount) => { setApplied(discount); setNotice(null); }} />
         <form ref={formRef} onSubmit={(e) => { void submit(e); }} noValidate className="flex min-w-0 flex-col gap-3">
           <div>
             <h2 className="text-lg font-semibold">Delivery details</h2>
