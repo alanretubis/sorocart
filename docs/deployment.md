@@ -146,6 +146,37 @@ The current storefront accepts image addresses. Complete and approve the Media u
 
 For either provider, verify that an authorized owner can upload an allowed image and publish it, a second owner cannot access a private object, and an expired upload URL fails. Confirm that published assets still load after the original signed URL expires. Keep staging bucket credentials and object keys out of public client configuration.
 
+## Multi-store rollout (store handles)
+
+One wallet can own several stores and storefronts are served at `/s/{handle}`. The change ships in two releases so no running app version meets a schema it cannot write to. Design: [multi-store handles](superpowers/specs/2026-12-13-multi-store-handles-design.md#rollout).
+
+### Release A (this release)
+
+The schema adds the nullable, unique `Store.handle`, a `userId, createdAt` index and the handle redirect table, and drops the unique constraint on `Store.userId`.
+
+1. **Back up** the target database first.
+2. **Review the diff.** Generate it with `node_modules/.bin/prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --script`, with the connection supplied by the operator. Expect only the changes above.
+3. **Apply it.** The app container runs `prisma db push --skip-generate` on start, and Prisma stops there with a data-loss warning: it flags the new unique constraint on `Store.handle` and the dropped unique constraint on `Store.userId`. No rows are lost: the column is new and nullable, and dropping a constraint removes no data. After the backup and the reviewed diff, the operator runs `node_modules/.bin/prisma db push --skip-generate --accept-data-loss` once against the target database. This is the only approved use of the flag; [wallet ownership rollout](wallet-ownership-rollout.md) still forbids it for that release, and no other schema change may ride along unreviewed.
+4. **Start the app.** On server start an idempotent backfill gives every existing store a handle. Old `/store/{wallet}` links redirect to the owner's first store.
+5. **Verify every store has a handle.** This must return `0`:
+
+```sql
+SELECT count(*) FROM "Store" WHERE handle IS NULL;
+```
+
+**Environment variable.** `MAX_STORES_PER_OWNER` caps how many stores one wallet can create. When unset it is 1, so production stays at one store per owner until the subscriptions project replaces it with an admin setting. Local, test and staging environments set it to 2 or more (the browser-test app sets 2).
+
+**Verify on staging** with `MAX_STORES_PER_OWNER=2`:
+- an old `/store/{wallet}` link redirects to the store's `/s/{handle}` address;
+- a handle rename redirects the old address to the new one;
+- the offline copy of a storefront works after the service worker updates;
+- checkout and payment on Testnet work for a second store that shares the owner's wallet;
+- wallet A cannot read or write wallet B's store by ID or handle.
+
+### Release B (later)
+
+A separate branch, built only after Release A is deployed and the check above returns `0` in every environment. It makes `Store.handle` required. No app behavior changes. It needs its own backup, reviewed diff and owner approval.
+
 ## Local Development (Dockerized)
 1. **Environment Setup:** 
    - Use a .env file to manage API keys and Stellar network configurations.
