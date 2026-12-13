@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { apiRoute, readJson } from '@/lib/auth/http';
-import { ownedStoreIfAny, queryStoreId, requireOwnerSession, resolveStoreOrFirst } from '@/lib/auth/session';
+import { bodyStoreId, ownedStoreIfAny, queryStoreId, requireOwnerSession, resolveStoreOrFirst } from '@/lib/auth/session';
 import { getPaymentSettings, parsePaymentAddress, setPaymentAddress } from '@/lib/paymentSettings';
 
 export const dynamic = 'force-dynamic';
@@ -15,6 +15,6 @@ export const PATCH = apiRoute(async (request: Request) => {
   const body = await readJson(request, 1024);
   // The address is checked first so an invalid one never creates the owner's first store.
   parsePaymentAddress(body.address);
-  const { storeId, wallet } = await resolveStoreOrFirst(owner, body.storeId);
+  const { storeId, wallet } = await resolveStoreOrFirst(owner, bodyStoreId(request, body));
   return NextResponse.json(await setPaymentAddress(storeId, wallet, body.address));
 });

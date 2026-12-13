@@ -54,7 +54,7 @@ describe('POST /api/store/layout', () => {
     const res = await post({ publicKey: 'GABC', layout: [hero], theme: { a: 1 } });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ success: true, storeId: 's1' });
-    expect(firstStore).toHaveBeenCalledWith('OWNER');
+    expect(firstStore).toHaveBeenCalledWith('OWNER', '');
     const args = updateStore.mock.calls[0][0];
     expect(args.where).toEqual({ id: 's1' });
     expect(Object.keys(args.data).sort()).toEqual(['layout', 'theme']);

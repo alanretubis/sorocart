@@ -6,8 +6,10 @@ const WALLET = `G${'A'.repeat(55)}`;
 
 jest.mock('@/lib/db/prisma', () => ({
   prisma: {
-    store: { findUnique: jest.fn(), findFirst: jest.fn(), findMany: jest.fn() },
-    storeHandleRedirect: { findUnique: jest.fn() },
+    $transaction: jest.fn(),
+    $executeRaw: jest.fn(),
+    store: { findUnique: jest.fn(), findFirst: jest.fn(), findMany: jest.fn(), updateMany: jest.fn() },
+    storeHandleRedirect: { findUnique: jest.fn(), findMany: jest.fn() },
   },
 }));
 
@@ -23,6 +25,8 @@ beforeEach(() => {
   delete process.env.MAX_STORES_PER_OWNER;
   db.store.findUnique.mockResolvedValue(null);
   db.storeHandleRedirect.findUnique.mockResolvedValue(null);
+  (db.$transaction as jest.Mock).mockImplementation((fn: (tx: typeof prisma) => unknown) => fn(prisma));
+  db.storeHandleRedirect.findMany.mockResolvedValue([]);
 });
 
 describe('storeByHandle', () => {
@@ -65,6 +69,37 @@ describe('first store and store list', () => {
     expect(db.store.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: { user: { publicKey: 'OWNER' } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     }));
+  });
+});
+
+describe('a store left without a handle (failed startup backfill)', () => {
+  type FindManyArgs = { where: { handle?: { in: string[] } } };
+  // findMany lists the owner's stores, or (with handle: { in }) checks which handles are taken: none are.
+  const listing = (rows: unknown[]) => db.store.findMany.mockImplementation(((args: FindManyArgs) =>
+    Promise.resolve(args.where.handle ? [] : rows)) as never);
+  const healed = (handle: string) => {
+    db.store.updateMany.mockResolvedValue({ count: 1 });
+    db.store.findUnique.mockImplementation(((args: { select: Record<string, unknown> }) =>
+      Promise.resolve(row(args.select.theme
+        ? { handle: null, theme: { brandName: 'Cedar Goods' }, userId: 'u1' }
+        : { handle }))) as never);
+  };
+
+  test('firstStoreOf gives it a handle from its name and saves it instead of throwing', async () => {
+    db.store.findFirst.mockResolvedValue(row({ handle: null, userId: 'u1' }) as never);
+    listing([]);
+    healed('cedar-goods');
+    await expect(firstStoreOf('OWNER')).resolves.toEqual({ ...ref, handle: 'cedar-goods' });
+    expect(db.store.updateMany).toHaveBeenCalledWith({ where: { id: 's1', handle: null }, data: { handle: 'cedar-goods' } });
+    expect((db.$executeRaw as jest.Mock).mock.calls[0][1]).toBe('u1');
+  });
+
+  test('storesOf heals it the same way and keeps the order', async () => {
+    listing([row({ id: 's0', handle: 'first' }), row({ handle: null, userId: 'u1' })]);
+    healed('cedar-goods');
+    const stores = await storesOf('OWNER');
+    expect(stores.map((s) => s.handle)).toEqual(['first', 'cedar-goods']);
+    expect(db.store.updateMany).toHaveBeenCalledWith({ where: { id: 's1', handle: null }, data: { handle: 'cedar-goods' } });
   });
 });
 

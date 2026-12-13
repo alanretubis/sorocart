@@ -4,7 +4,9 @@ export const RESERVED_HANDLES: ReadonlySet<string> = new Set([
 ]);
 
 const MAX_LENGTH = 63;
-const FORMAT_PATTERN = /^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$/;
+// The handle format (3–63 lowercase letters, digits or hyphens, no hyphen at either end). This module has no
+// server imports, so the service worker (src/pwa/storefront.ts) uses the same pattern.
+export const HANDLE_PATTERN = /^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$/;
 const FORMAT_ERROR = 'Use 3 to 63 lowercase letters, numbers or hyphens, not starting or ending with a hyphen.';
 const RESERVED_ERROR = 'That handle is reserved.';
 // A Stellar wallet in lower case. /s/{value} and store= read such a value as a wallet (R3), so no handle may have this shape.
@@ -20,7 +22,7 @@ export function normalizeHandle(raw: string): string {
 export function validateHandle(raw: unknown): HandleResult {
   if (typeof raw !== 'string') return { ok: false, error: FORMAT_ERROR };
   const handle = normalizeHandle(raw);
-  if (!FORMAT_PATTERN.test(handle)) return { ok: false, error: FORMAT_ERROR };
+  if (!HANDLE_PATTERN.test(handle)) return { ok: false, error: FORMAT_ERROR };
   if (isReserved(handle)) return { ok: false, error: RESERVED_ERROR };
   return { ok: true, handle };
 }

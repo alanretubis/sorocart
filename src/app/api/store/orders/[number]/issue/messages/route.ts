@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { apiRoute, readJson } from '@/lib/auth/http';
-import { requireOwnerSession, resolveOwnedStore } from '@/lib/auth/session';
+import { bodyStoreId, requireOwnerSession, resolveOwnedStore } from '@/lib/auth/session';
 import { ownerMessage } from '@/lib/issues/store';
 import { ownerOrderNumber } from '@/lib/issues/routeHelpers';
 
@@ -10,7 +10,7 @@ export const POST = apiRoute(async (request: Request, { params }: { params: Prom
   const { number: orderNumberParam } = await params;
   const wallet = await requireOwnerSession(request);
   const input = await readJson(request, 4096);
-  const { storeId } = await resolveOwnedStore(wallet, input.storeId);
+  const { storeId } = await resolveOwnedStore(wallet, bodyStoreId(request, input));
   const number = ownerOrderNumber(orderNumberParam);
   return NextResponse.json(await ownerMessage({ storeId, number }, input.body, new Date()));
 });

@@ -57,7 +57,9 @@ const findStore = async ({ where }: { where: StoreWhere }) => {
 };
 
 const token = 'a'.repeat(64);
-const request = (path: string, method = 'GET', body?: unknown, cookie = true, origin = 'http://localhost') => new Request(`http://localhost/api/store/${path}`, {
+// Query added to every request URL (a client sending storeId in the query of a write).
+let extraQuery = '';
+const request = (path: string, method = 'GET', body?: unknown, cookie = true, origin = 'http://localhost') => new Request(`http://localhost/api/store/${path}${extraQuery ? `${path.includes('?') ? '&' : '?'}${extraQuery}` : ''}`, {
   method, headers: { Origin: origin, ...(cookie ? { Cookie: `sorocart-session=${token}` } : {}) },
   ...(body === undefined ? {} : { body: JSON.stringify(body) }),
 });
@@ -68,7 +70,7 @@ const noWrites = () => {
 };
 let wallet = 'OWNER';
 beforeEach(() => {
-  jest.resetAllMocks(); process.env.NEXTAUTH_URL = 'http://localhost'; wallet = 'OWNER';
+  jest.resetAllMocks(); process.env.NEXTAUTH_URL = 'http://localhost'; wallet = 'OWNER'; extraQuery = '';
   (prisma.walletSession.findFirst as jest.Mock).mockImplementation(async () => ({ publicKey: wallet }));
   (prisma.$transaction as jest.Mock).mockImplementation((fn) => fn(prisma));
   (prisma.store.findFirst as jest.Mock).mockImplementation(findStore);
@@ -127,6 +129,24 @@ test.each([['s-foreign'], ['s-missing'], [''], [42], [null]])('storeId %j that t
     expect([name, response.status, (await response.json()).error]).toEqual([name, 404, 'Store not found.']);
   }
   noWrites();
+});
+
+test('a write with storeId in the query but not in the body is 400 on every owner write route', async () => {
+  extraQuery = 'storeId=s-own-2';
+  const writes = ownerCalls(undefined).filter(([name]) => !name.endsWith('GET'));
+  expect(writes.length).toBeGreaterThan(10);
+  for (const [name, call] of writes) {
+    const response = await call();
+    expect([name, response.status, (await response.json()).error]).toEqual([name, 400, 'Send storeId in the request body.']);
+  }
+  noWrites();
+});
+
+test('a write with storeId in both the query and the body uses the body', async () => {
+  extraQuery = 'storeId=s-own';
+  (prisma.store.update as jest.Mock).mockResolvedValue({ id: 's-own-2' });
+  expect((await save(request('layout', 'POST', { storeId: 's-own-2', layout: [], theme: {} }))).status).toBe(200);
+  expect(prisma.store.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 's-own-2' } }));
 });
 
 test('the ownership check looks the store up by id and session wallet together', async () => {
@@ -258,8 +278,9 @@ test('without a storeId, the first-save routes use (and may create) the first st
   wallet = 'WALLETLESS';
   (ensureFirstStore as jest.Mock).mockResolvedValue({ id: 's-new', handle: 'my-store', name: '', ownerWallet: 'WALLETLESS', createdAt: new Date() });
   (prisma.store.update as jest.Mock).mockResolvedValue({ id: 's-new' });
-  expect(await (await save(request('layout', 'POST', { layout: [], theme: {} }))).json()).toEqual({ success: true, storeId: 's-new' });
-  expect(ensureFirstStore).toHaveBeenCalledWith('WALLETLESS');
+  expect(await (await save(request('layout', 'POST', { layout: [], theme: { brandName: 'Cedar Goods' } }))).json()).toEqual({ success: true, storeId: 's-new' });
+  // The first store's handle comes from the store name in the save.
+  expect(ensureFirstStore).toHaveBeenCalledWith('WALLETLESS', 'Cedar Goods');
   expect(prisma.store.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 's-new' } }));
 });
 

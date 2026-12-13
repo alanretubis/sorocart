@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { ApiError, apiRoute, readJson } from '@/lib/auth/http';
-import { ownedStoreIfAny, queryStoreId, requireOwnerSession, resolveOwnedStore } from '@/lib/auth/session';
+import { bodyStoreId, ownedStoreIfAny, queryStoreId, requireOwnerSession, resolveOwnedStore } from '@/lib/auth/session';
 import { ownerOrderNumber } from '@/lib/issues/routeHelpers';
 import { readOwnerRefunds, recordOwnerRefund } from '@/lib/refunds/store';
 
@@ -18,7 +18,7 @@ const record = apiRoute(async (request: Request, { params }: Context) => {
   const { number: orderNumberParam } = await params;
   const owner = await requireOwnerSession(request);
   const input = await readJson(request, 4096);
-  const { storeId, wallet } = await resolveOwnedStore(owner, input.storeId);
+  const { storeId, wallet } = await resolveOwnedStore(owner, bodyStoreId(request, input));
   const result = await recordOwnerRefund({ storeId, wallet, number: ownerOrderNumber(orderNumberParam) }, {
     originalPaymentTxHash: input.originalPaymentTxHash, amount: input.amount, txHash: input.txHash,
   });

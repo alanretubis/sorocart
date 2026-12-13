@@ -1,5 +1,5 @@
 import { apiRoute, readJson } from '@/lib/auth/http';
-import { ownedStoreIfAny, queryStoreId, requireOwnerSession, resolveStoreIfAny } from '@/lib/auth/session';
+import { bodyStoreId, ownedStoreIfAny, queryStoreId, requireOwnerSession, resolveStoreIfAny } from '@/lib/auth/session';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { Prisma } from '@prisma/client';
@@ -59,7 +59,7 @@ async function get(request: Request) {
 async function post(request: Request) {
   const wallet = await requireOwnerSession(request);
   const body = await readJson(request, 8192);
-  const storeId = await resolveStoreIfAny(wallet, body.storeId);
+  const storeId = await resolveStoreIfAny(wallet, bodyStoreId(request, body));
   // A wallet with no store yet gets the same answer as before stores were explicit.
   if (storeId === null) return NextResponse.json({ error: EMPTY_DRAFT_MESSAGE }, { status: 404 });
 

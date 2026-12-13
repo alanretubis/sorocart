@@ -1,5 +1,5 @@
 import { apiRoute, readJson } from '@/lib/auth/http';
-import { ownedStoreIfAny, queryStoreId, requireOwnerSession, resolveStoreOrFirst } from '@/lib/auth/session';
+import { bodyStoreId, ownedStoreIfAny, queryStoreId, requireOwnerSession, resolveStoreOrFirst } from '@/lib/auth/session';
 import { productInput } from '@/lib/productInput';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
@@ -55,7 +55,7 @@ export const POST = apiRoute(async (request: Request) => {
   const body = await readJson(request, 16384);
   const data = productInput(body, true);
   // Checked after the input so an invalid product never creates the owner's first store.
-  const { storeId } = await resolveStoreOrFirst(wallet, body.storeId);
+  const { storeId } = await resolveStoreOrFirst(wallet, bodyStoreId(request, body));
   const product = await prisma.product.create({ data: { ...data, name: data.name!, priceAmount: data.priceAmount!, storeId } });
   return NextResponse.json({ product: toProductDTO(product) }, { status: 201 });
 });

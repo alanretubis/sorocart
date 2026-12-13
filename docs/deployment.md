@@ -154,11 +154,12 @@ One wallet can own several stores and storefronts are served at `/s/{handle}`. T
 
 The schema adds the nullable, unique `Store.handle`, a `userId, createdAt` index and the handle redirect table, and drops the unique constraint on `Store.userId`.
 
-1. **Back up** the target database first.
-2. **Review the diff.** Generate it with `node_modules/.bin/prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --script`, with the connection supplied by the operator. Expect only the changes above.
-3. **Apply it.** The app container runs `prisma db push --skip-generate` on start, and Prisma stops there with a data-loss warning: it flags the new unique constraint on `Store.handle` and the dropped unique constraint on `Store.userId`. No rows are lost: the column is new and nullable, and dropping a constraint removes no data. After the backup and the reviewed diff, the operator runs `node_modules/.bin/prisma db push --skip-generate --accept-data-loss` once against the target database. This is the only approved use of the flag; [wallet ownership rollout](wallet-ownership-rollout.md) still forbids it for that release, and no other schema change may ride along unreviewed.
-4. **Start the app.** On server start an idempotent backfill gives every existing store a handle. Old `/store/{wallet}` links redirect to the owner's first store.
-5. **Verify every store has a handle.** This must return `0`:
+1. **Stop the old app** (or put it in maintenance) before the schema change. The old app saves with `store.upsert({ where: { userId } })`, which fails once the unique constraint on `Store.userId` is dropped.
+2. **Back up** the target database.
+3. **Review the diff.** Generate it with `node_modules/.bin/prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --script`, with the connection supplied by the operator. Expect only the changes above.
+4. **Apply it.** The app container runs `prisma db push --skip-generate` on start, and Prisma stops there with a data-loss warning: it flags the new unique constraint on `Store.handle` and the dropped unique constraint on `Store.userId`. No rows are lost: the column is new and nullable, and dropping a constraint removes no data. After the backup and the reviewed diff, the operator runs `node_modules/.bin/prisma db push --skip-generate --accept-data-loss` once against the target database. This is the only approved use of the flag; [wallet ownership rollout](wallet-ownership-rollout.md) still forbids it for that release, and no other schema change may ride along unreviewed.
+5. **Start the new app** right after. On server start an idempotent backfill gives every existing store a handle; if it fails, it logs the error and retries in the background (5 s, doubling to 5 minutes) until it succeeds, and owner reads and saves give a store they touch its handle meanwhile. Old `/store/{wallet}` links redirect to the owner's first store.
+6. **Verify every store has a handle.** This must return `0`:
 
 ```sql
 SELECT count(*) FROM "Store" WHERE handle IS NULL;

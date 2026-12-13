@@ -1,9 +1,13 @@
 import { apiRoute, readJson } from '@/lib/auth/http';
-import { ownedStoreIfAny, queryStoreId, requireOwnerSession, resolveStoreOrFirst } from '@/lib/auth/session';
+import { bodyStoreId, ownedStoreIfAny, queryStoreId, requireOwnerSession, resolveStoreOrFirst } from '@/lib/auth/session';
 import { NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import { normalizeNavigation, normalizePages, validateContent, validateStorefrontSettings } from '@/lib/storeContent';
+import { storeBrand } from '@/lib/themePresets';
+
+const record = (value: unknown): Record<string, unknown> | null =>
+  value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 
 async function get(request: Request) {
   const { storeId } = await ownedStoreIfAny(request, queryStoreId(request));
@@ -47,8 +51,10 @@ async function post(request: Request) {
       content.navigation === null ? Prisma.DbNull : (content.navigation as unknown as Prisma.InputJsonValue);
   }
 
-  // Checked after the content so an invalid save never creates the owner's first store.
-  const { storeId } = await resolveStoreOrFirst(wallet, body.storeId);
+  // Checked after the content so an invalid save never creates the owner's first store. A created first
+  // store's handle comes from the store name in this save.
+  const storeName = storeBrand(record(theme), record(body.navigation));
+  const { storeId } = await resolveStoreOrFirst(wallet, bodyStoreId(request, body), storeName);
 
   try {
     const store = await prisma.store.update({

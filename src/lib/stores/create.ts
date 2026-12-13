@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import { retryUpsert } from '@/lib/db/upsertRetry';
@@ -8,8 +9,13 @@ import { firstStoreOrder, maxStoresPerOwner, storeRefSelect, toStoreRef, type St
 type Db = Prisma.TransactionClient;
 
 const MAX_HANDLE_LENGTH = 63;
-const CANDIDATES_PER_QUERY = 20;
-const MAX_CANDIDATES = 1000;
+// base, base-2 … base-20, checked in one query.
+const SEQUENTIAL_CANDIDATES = 20;
+// Then base-xxxxx: 36^5 (about 60 million) suffixes per base, so a few tries always find a free one.
+const RANDOM_SUFFIX_LENGTH = 5;
+const RANDOM_CANDIDATES_PER_QUERY = 5;
+const RANDOM_QUERIES = 3;
+const SUFFIX_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
 // How many times an auto-generated handle is chosen again after another request inserted it first.
 const HANDLE_ATTEMPTS = 3;
 const RENAMES_ALLOWED = 3;
@@ -29,25 +35,40 @@ export async function lockKey(tx: Db, key: string): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
 }
 
-// `base`, then `base-2`, `base-3`…; the base is cut so a suffixed handle stays within 63 characters.
-function candidate(base: string, n: number): string {
-  if (n === 1) return base;
-  const suffix = `-${n}`;
-  return `${base.slice(0, MAX_HANDLE_LENGTH - suffix.length).replace(/-+$/, '')}${suffix}`;
+// `base` with a suffix (`-2`, `-k3x9q`); the base is cut so the result stays within 63 characters.
+function withSuffix(base: string, suffix: string): string {
+  return `${base.slice(0, MAX_HANDLE_LENGTH - suffix.length - 1).replace(/-+$/, '')}-${suffix}`;
+}
+
+function randomSuffix(): string {
+  let suffix = '';
+  for (let i = 0; i < RANDOM_SUFFIX_LENGTH; i++) suffix += SUFFIX_ALPHABET[randomInt(SUFFIX_ALPHABET.length)];
+  return suffix;
+}
+
+async function firstFree(db: Db, candidates: string[], reserved: ReadonlySet<string>): Promise<string | null> {
+  const batch: string[] = [];
+  for (const name of candidates) {
+    const valid = validateHandle(name);
+    if (valid.ok && !reserved.has(valid.handle) && !batch.includes(valid.handle)) batch.push(valid.handle);
+  }
+  if (batch.length === 0) return null;
+  const taken = await takenHandles(db, batch);
+  return batch.find((handle) => !taken.has(handle)) ?? null;
 }
 
 // A handle is free when no store has it and no store keeps it as an old handle. `reserved` holds
-// handles already given out in the same transaction.
+// handles already given out in the same transaction. Tries `base`, `base-2` … `base-20` in one query, then
+// `base` plus a random 5-character suffix, so a popular base (every unnamed store is `my-store`) never
+// scans a long series.
 export async function pickFreeHandle(db: Db, base: string, reserved: ReadonlySet<string> = new Set()): Promise<string> {
-  for (let start = 1; start <= MAX_CANDIDATES; start += CANDIDATES_PER_QUERY) {
-    const batch: string[] = [];
-    for (let n = start; n < start + CANDIDATES_PER_QUERY; n++) {
-      const valid = validateHandle(candidate(base, n));
-      if (valid.ok && !reserved.has(valid.handle)) batch.push(valid.handle);
-    }
-    const taken = await takenHandles(db, batch);
-    const free = batch.find((handle) => !taken.has(handle));
-    if (free) return free;
+  const sequential = Array.from({ length: SEQUENTIAL_CANDIDATES }, (_, i) => (i === 0 ? base : withSuffix(base, String(i + 1))));
+  const free = await firstFree(db, sequential, reserved);
+  if (free) return free;
+  for (let query = 0; query < RANDOM_QUERIES; query++) {
+    const random = Array.from({ length: RANDOM_CANDIDATES_PER_QUERY }, () => withSuffix(base, randomSuffix()));
+    const found = await firstFree(db, random, reserved);
+    if (found) return found;
   }
   throw new Error(`No free handle for ${base}`);
 }
@@ -142,10 +163,22 @@ async function assignMissingHandle(tx: Db, store: { id: string } & NameSource): 
   return toStoreRef(row);
 }
 
-// The owner's first store, created on the owner's first save (layout, product or payment settings).
+// Heals a store read without a handle (R11, as ensureFirstStore does on a save): reads that build a StoreRef
+// (firstStoreOf, storesOf) call it instead of failing while the startup backfill has not run.
+export async function healStoreHandle(userId: string, storeId: string): Promise<StoreRef> {
+  return withHandleRetry(() => prisma.$transaction(async (tx) => {
+    await lockKey(tx, userId);
+    const store = await tx.store.findUnique({ where: { id: storeId }, select: { ...storeRefSelect, ...handleNameSelect } });
+    if (!store) throw new Error(`Store ${storeId} disappeared`);
+    return store.handle ? toStoreRef(store) : assignMissingHandle(tx, store);
+  }));
+}
+
+// The owner's first store, created on the owner's first save (layout, product or payment settings). Its
+// handle comes from `name`, the store name in that save (blank: 'my-store').
 // The owner lock makes two racing first saves end with one store. The cap is never below 1, so the
 // first store always fits; it counts toward the cap for later createStore calls.
-export async function ensureFirstStore(wallet: string): Promise<StoreRef> {
+export async function ensureFirstStore(wallet: string, name = ''): Promise<StoreRef> {
   const userId = await ensureUserId(wallet);
   return withHandleRetry(() => prisma.$transaction(async (tx) => {
     await lockKey(tx, userId);
@@ -154,7 +187,7 @@ export async function ensureFirstStore(wallet: string): Promise<StoreRef> {
     });
     if (first?.handle) return toStoreRef(first);
     if (first) return assignMissingHandle(tx, first);
-    const handle = await pickFreeHandle(tx, slugifyHandle(''));
+    const handle = await pickFreeHandle(tx, slugifyHandle(name));
     const row = await tx.store.create({ data: { userId, handle, layout: [], theme: {} }, select: storeRefSelect });
     return toStoreRef(row);
   }));

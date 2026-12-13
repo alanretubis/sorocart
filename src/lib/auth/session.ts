@@ -88,6 +88,15 @@ export function queryStoreId(request: Request): string | undefined {
   return new URL(request.url).searchParams.get('storeId') ?? undefined;
 }
 
+// The `storeId` of a write (POST/PUT/PATCH/DELETE), which is read from the body only. A storeId sent only in
+// the query would otherwise be ignored and the write would go to the first store, so that is a 400.
+export function bodyStoreId(request: Request, body: Record<string, unknown>): unknown {
+  if (body.storeId === undefined && queryStoreId(request) !== undefined) {
+    throw new ApiError(400, 'Send storeId in the request body.');
+  }
+  return body.storeId;
+}
+
 // A store `wallet` owns. Without a storeId (undefined): the wallet's first store, or 404 if it has none.
 export async function resolveOwnedStore(wallet: string, storeId: unknown): Promise<OwnedStore> {
   if (storeId !== undefined) return { wallet, storeId: await ownedStoreId(wallet, storeId) };
@@ -97,10 +106,12 @@ export async function resolveOwnedStore(wallet: string, storeId: unknown): Promi
 }
 
 // For the first-save routes only (layout save, product create, payment settings): without a storeId the
-// wallet's first store, created if the wallet has none.
-export async function resolveStoreOrFirst(wallet: string, storeId: unknown): Promise<OwnedStore> {
+// wallet's first store, created if the wallet has none. `storeName` (the name in the save, if it has one)
+// suggests a created store's handle.
+export async function resolveStoreOrFirst(wallet: string, storeId: unknown, storeName?: string): Promise<OwnedStore> {
   if (storeId !== undefined) return { wallet, storeId: await ownedStoreId(wallet, storeId) };
-  return { wallet, storeId: (await ensureFirstStore(wallet)).id };
+  const first = storeName === undefined ? await ensureFirstStore(wallet) : await ensureFirstStore(wallet, storeName);
+  return { wallet, storeId: first.id };
 }
 
 // Session plus store, for requests whose storeId is not in a body (GET/HEAD query).

@@ -18,7 +18,8 @@ export type StoreRefRow = {
 };
 
 // Every store has a handle once the startup backfill has run (src/instrumentation.ts), and every new store
-// is created with one, so a missing handle is a broken invariant rather than a state to show.
+// is created with one. Rows read by handle always have one; owner reads use ownedRef, which heals a store
+// the backfill has not reached yet.
 export function toStoreRef(row: StoreRefRow): StoreRef {
   if (!row.handle) throw new Error(`Store ${row.id} has no handle`);
   return { id: row.id, handle: row.handle, name: row.name ?? '', ownerWallet: row.user.publicKey, createdAt: row.createdAt };
@@ -49,14 +50,27 @@ export async function storeByHandle(handle: string): Promise<{ store: StoreRef }
   return 'redirectTo' in found ? { redirectTo: found.redirectTo } : { store: found.store };
 }
 
+// Owner reads also select userId, so a store without a handle can be healed under its owner's lock.
+const ownedRefSelect = { ...storeRefSelect, userId: true } as const;
+
+async function ownedRef(row: StoreRefRow & { userId: string }): Promise<StoreRef> {
+  if (row.handle) return toStoreRef(row);
+  // Imported when needed: create.ts imports this module, and a load-time cycle breaks partial module mocks.
+  const { healStoreHandle } = await import('@/lib/stores/create');
+  return healStoreHandle(row.userId, row.id);
+}
+
 export async function firstStoreOf(wallet: string): Promise<StoreRef | null> {
-  const row = await prisma.store.findFirst({ where: { user: { publicKey: wallet } }, orderBy: firstStoreOrder, select: storeRefSelect });
-  return row ? toStoreRef(row) : null;
+  const row = await prisma.store.findFirst({ where: { user: { publicKey: wallet } }, orderBy: firstStoreOrder, select: ownedRefSelect });
+  return row ? ownedRef(row) : null;
 }
 
 export async function storesOf(wallet: string): Promise<StoreRef[]> {
-  const rows = await prisma.store.findMany({ where: { user: { publicKey: wallet } }, orderBy: firstStoreOrder, select: storeRefSelect });
-  return rows.map(toStoreRef);
+  const rows = await prisma.store.findMany({ where: { user: { publicKey: wallet } }, orderBy: firstStoreOrder, select: ownedRefSelect });
+  const refs: StoreRef[] = [];
+  // One at a time: each heal takes the same owner lock.
+  for (const row of rows) refs.push(await ownedRef(row));
+  return refs;
 }
 
 // A public store value: a wallet (Stellar account format) is that owner's first store; any other string is a

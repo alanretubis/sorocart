@@ -1,13 +1,14 @@
+import { HANDLE_PATTERN } from '../lib/stores/handle';
+
 export const PUBLISHED_STOREFRONT_HEADER = 'X-SoroCart-Published-Storefront';
 export const OFFLINE_STOREFRONT_HEADER = 'X-SoroCart-Offline-Storefront';
 
 const shopperPages = new Set(['preview', 'cart', 'checkout', 'order', 'orders']);
-const handlePattern = /^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$/;
 
 // `/s/{handle}` and its public sub-pages (a page slug); shopper and owner pages are never saved.
 export function publicStorefrontKey(url: URL): string | null {
   const match = /^\/s\/([a-z0-9-]+)(?:\/([a-z0-9]+(?:-[a-z0-9]+)*))?$/.exec(url.pathname);
-  if (!match || !handlePattern.test(match[1]) || shopperPages.has(match[2]) || url.search !== '') return null;
+  if (!match || !HANDLE_PATTERN.test(match[1]) || shopperPages.has(match[2]) || url.search !== '') return null;
   return match[1];
 }
 
@@ -18,7 +19,7 @@ export function storefrontDataPath(resource: 'published' | 'products', key: stri
 export function isStorefrontData(url: URL): boolean {
   if (url.pathname !== '/api/store/published' && url.pathname !== '/api/store/products') return false;
   const key = url.searchParams.get('store');
-  return key !== null && handlePattern.test(key) && url.search === `?store=${key}&offline=1`;
+  return key !== null && HANDLE_PATTERN.test(key) && url.search === `?store=${key}&offline=1`;
 }
 
 // Entries saved when storefronts were keyed by wallet (`/store/{wallet}`, `?publicKey=`): dropped on activate.

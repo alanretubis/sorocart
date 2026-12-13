@@ -2,7 +2,8 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import { ApiError } from '@/lib/auth/http';
-import { createStore, ensureFirstStore, handleNameOf, renameHandle } from '@/lib/stores/create';
+import { createStore, ensureFirstStore, handleNameOf, healStoreHandle, pickFreeHandle, renameHandle } from '@/lib/stores/create';
+import { validateHandle } from '@/lib/stores/handle';
 
 jest.mock('@/lib/db/prisma', () => ({
   prisma: {
@@ -160,6 +161,17 @@ describe('ensureFirstStore', () => {
     }));
   });
 
+  test('derives the first-save handle from the store name passed by the save', async () => {
+    await expect(ensureFirstStore('OWNER', 'Cedar Goods')).resolves.toMatchObject({ handle: 'cedar-goods' });
+    expect(db.store.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: { userId: 'u1', handle: 'cedar-goods', layout: [], theme: {} },
+    }));
+  });
+
+  test('a blank store name falls back to my-store', async () => {
+    await expect(ensureFirstStore('OWNER', '   ')).resolves.toMatchObject({ handle: 'my-store' });
+  });
+
   test('retries the handle choice when another owner inserts it first', async () => {
     db.store.create.mockRejectedValueOnce(duplicate());
     db.store.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([{ handle: 'my-store' }] as never);
@@ -171,6 +183,60 @@ describe('ensureFirstStore', () => {
     db.store.findFirst.mockResolvedValue(row() as never);
     await ensureFirstStore('OWNER');
     expect(db.store.count).not.toHaveBeenCalled();
+  });
+});
+
+describe('pickFreeHandle', () => {
+  // Every handle of the sequential series (base, base-2, base-3…) is taken.
+  const takeSeries = (base: string) => db.store.findMany.mockImplementation(((args: { where: { handle: { in: string[] } } }) =>
+    Promise.resolve(args.where.handle.in.filter((h) => h === base || /-\d{1,3}$/.test(h))
+      .map((handle) => ({ handle })))) as never);
+
+  test('tries the sequential series in one query', async () => {
+    db.store.findMany.mockResolvedValue([{ handle: 'cedar' }] as never);
+    await expect(pickFreeHandle(prisma, 'cedar')).resolves.toBe('cedar-2');
+    expect(db.store.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  test('an exhausted sequential series yields a random-suffix handle that passes validateHandle', async () => {
+    takeSeries('my-store');
+    const handle = await pickFreeHandle(prisma, 'my-store');
+    expect(handle).toMatch(/^my-store-[a-z0-9]{5}$/);
+    expect(validateHandle(handle)).toEqual({ ok: true, handle });
+    expect(db.store.findMany.mock.calls.length).toBeLessThanOrEqual(2);
+  });
+
+  test('a random suffix on a 63-character base stays within 63 characters', async () => {
+    const long = `${'a'.repeat(61)}-b`;
+    takeSeries(long);
+    const handle = await pickFreeHandle(prisma, long);
+    expect(handle).toMatch(/^a{57}-[a-z0-9]{5}$/);
+    expect(validateHandle(handle).ok).toBe(true);
+  });
+
+  test('retries random suffixes a few times, then gives up instead of scanning on', async () => {
+    db.store.findMany.mockImplementation(((args: { where: { handle: { in: string[] } } }) =>
+      Promise.resolve(args.where.handle.in.map((handle) => ({ handle })))) as never);
+    await expect(pickFreeHandle(prisma, 'cedar')).rejects.toThrow('No free handle');
+    expect(db.store.findMany.mock.calls.length).toBeLessThanOrEqual(5);
+  });
+});
+
+describe('healStoreHandle', () => {
+  test('gives a store without a handle one from its name under the owner lock and saves it', async () => {
+    db.store.findUnique
+      .mockResolvedValueOnce(row({ handle: null, theme: { brandName: 'Cedar Goods' } }) as never)
+      .mockResolvedValueOnce(row({ handle: 'cedar-goods' }) as never);
+    db.store.updateMany.mockResolvedValue({ count: 1 });
+    await expect(healStoreHandle('u1', 's1')).resolves.toMatchObject({ id: 's1', handle: 'cedar-goods' });
+    expect(lockCall()[1]).toBe('u1');
+    expect(db.store.updateMany).toHaveBeenCalledWith({ where: { id: 's1', handle: null }, data: { handle: 'cedar-goods' } });
+  });
+
+  test('returns the handle another request gave the store meanwhile', async () => {
+    db.store.findUnique.mockResolvedValueOnce(row({ handle: 'cedar' }) as never);
+    await expect(healStoreHandle('u1', 's1')).resolves.toMatchObject({ handle: 'cedar' });
+    expect(db.store.updateMany).not.toHaveBeenCalled();
   });
 });
 
