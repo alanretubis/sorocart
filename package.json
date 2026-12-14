@@ -15,7 +15,11 @@
     "test:e2e:ui": "playwright test --ui",
     "test:ui": "npx tsc --noEmit && npm run test:ci && bash scripts/test-db.sh && npm run test:e2e",
     "test:hooks": "bash tests/hooks/ui-check.test.sh && bash tests/hooks/test-db.test.sh",
+    "test:admin-cli": "node --test tests/scripts/platform-admin.test.mjs",
     "media:generate": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/generate-starter-media.mjs",
+    "admin:add": "node scripts/platform-admin.mjs add",
+    "admin:remove": "node scripts/platform-admin.mjs remove",
+    "admin:list": "node scripts/platform-admin.mjs list",
     "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true"
   },
   "dependencies": {

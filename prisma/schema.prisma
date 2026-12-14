@@ -597,6 +597,12 @@ model MerchantInvoicePayment {
   @@index([invoiceId, recordedAt])
 }
 
+model PlatformAdmin {
+  wallet    String   @id
+  createdAt DateTime @default(now())
+  note      String?
+}
+
 model PlatformAdminAudit {
   id         String   @id @default(cuid())
   actor      String

@@ -1,6 +1,12 @@
 # Platform admin and merchant billing
 
-The platform dashboard is at `/admin`. Open it with a wallet whose public Stellar address is in `PLATFORM_ADMIN_WALLETS`, a comma-separated list configured on the application server. Use a dedicated admin wallet. Wallet verification and the server allowlist protect each admin API request. An unlisted wallet has the same merchant capabilities it had before. Add or remove platform access through the deployment configuration.
+The platform dashboard is at `/admin`. Open it with a wallet whose public Stellar address is in the `PlatformAdmin` table. Use a dedicated admin wallet. Wallet verification and the table protect each admin API request. A wallet that is not listed has the same merchant capabilities it had before.
+
+## Managing admins
+
+Grant access with `npm run admin:add -- G… [--note "…"]`, remove it with `npm run admin:remove -- G…` (the last admin cannot be removed) and list admins with `npm run admin:list`. Run them where `DATABASE_URL` points at the target database: in the app container, or for Vercel from an operator shell holding the target database URL. Adding is safe to repeat, and each change is written to the audit log with the actor `cli`. The command takes a public address only, never a secret key.
+
+`PLATFORM_ADMIN_WALLETS` is deprecated. For one release a wallet listed there is still admitted and the server logs a warning; the next release removes the setting.
 
 ## Billing controls
 

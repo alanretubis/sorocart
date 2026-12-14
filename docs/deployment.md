@@ -146,6 +146,14 @@ The current storefront accepts image addresses. Complete and approve the Media u
 
 For either provider, verify that an authorized owner can upload an allowed image and publish it, a second owner cannot access a private object, and an expired upload URL fails. Confirm that published assets still load after the original signed URL expires. Keep staging bucket credentials and object keys out of public client configuration.
 
+## Platform admin table
+
+Platform admins are rows in the new `PlatformAdmin` table; see [platform admin](platform-admin.md#managing-admins).
+
+1. **Schema.** Back up the target database, review the diff (`prisma migrate diff ... --script`, expecting only the new table) and get owner approval before applying it.
+2. **After deploy,** run `npm run admin:add -- G…` once for each admin, with `DATABASE_URL` pointing at the target database (the app container, or an operator shell for Vercel). Check `npm run admin:list`.
+3. **Then delete `PLATFORM_ADMIN_WALLETS`** from the environment. It is still honoured, with a warning, for one release.
+
 ## Multi-store rollout (store handles)
 
 One wallet can own several stores and storefronts are served at `/s/{handle}`. The change ships in two releases so no running app version meets a schema it cannot write to. Design: [multi-store handles](superpowers/specs/2026-12-13-multi-store-handles-design.md#rollout).
