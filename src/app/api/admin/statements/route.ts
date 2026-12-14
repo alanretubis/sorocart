@@ -11,7 +11,7 @@ export const GET = apiRoute(async (request: Request) => {
 });
 
 export const POST = apiRoute(async (request: Request) => {
-  const actor = await requirePlatformAdmin(request);
+  const { email: actor } = await requirePlatformAdmin(request);
   const input = await readJson(request, 4096);
   return NextResponse.json(input.action === 'preview' ? await previewStatement(input) : await changeStatement(actor, input));
 });

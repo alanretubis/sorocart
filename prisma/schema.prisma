@@ -18,6 +18,7 @@ model User {
   updatedAt DateTime @updatedAt
   stores    Store[]
   sessions  OwnerSession[]
+  platformAdmin PlatformAdmin?
 }
 
 model Store {
@@ -637,8 +638,11 @@ model MerchantInvoicePayment {
   @@index([invoiceId, recordedAt])
 }
 
+// Platform admins are accounts, granted by email with `npm run admin:add -- <email>`. Admin routes accept
+// only a session started by an emailed code on one of these accounts.
 model PlatformAdmin {
-  wallet    String   @id
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
   note      String?
 }

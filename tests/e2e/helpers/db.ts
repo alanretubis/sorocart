@@ -241,3 +241,23 @@ export async function seedStatementCredit(commissionId: string, postedAt: Date) 
     prisma.merchantCommission.update({ where: { id: entry.id }, data: { balance: { decrement: '0.125' } } }),
   ]);
 }
+
+/** Makes the account with this email (created when missing, with `publicKey` if given) a platform admin. */
+export async function seedPlatformAdmin(email: string, publicKey?: string): Promise<void> {
+  const prisma = db();
+  const user = await prisma.user.upsert({ where: { email }, update: publicKey ? { publicKey } : {}, create: { email, publicKey } });
+  await prisma.platformAdmin.upsert({ where: { userId: user.id }, update: {}, create: { userId: user.id, note: 'e2e' } });
+}
+
+/** Removes a test admin account made by seedPlatformAdmin, with its sessions and codes. Tolerates a missing one. */
+export async function deletePlatformAdminAccount(email: string): Promise<void> {
+  const prisma = db();
+  const wallets = (await prisma.user.findMany({ where: { email }, select: { publicKey: true } }))
+    .flatMap((user) => (user.publicKey ? [user.publicKey] : []));
+  // Sessions and the PlatformAdmin row go with the account (onDelete: Cascade).
+  await prisma.$transaction([
+    prisma.ownerEmailCode.deleteMany({ where: { email } }),
+    prisma.walletChallenge.deleteMany({ where: { publicKey: { in: wallets } } }),
+    prisma.user.deleteMany({ where: { email, stores: { none: {} } } }),
+  ]);
+}

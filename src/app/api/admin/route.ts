@@ -12,6 +12,6 @@ export const GET = apiRoute(async (request: Request) => {
 });
 
 export const POST = apiRoute(async (request: Request) => {
-  const actor = await requirePlatformAdmin(request);
+  const { email: actor } = await requirePlatformAdmin(request);
   return NextResponse.json(await changeBilling(actor, await readJson(request, 4096)));
 });
