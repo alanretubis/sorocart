@@ -17,6 +17,8 @@ export function usePublishedStore(storeKey: string | null, offlineEnabled = fals
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [offlineKey, setOfflineKey] = useState<string | null>(null);
   const [failedKey, setFailedKey] = useState<string | null>(null);
+  // The storeKey the server marked unavailable (`available: false`); a copy without the field is available.
+  const [unavailableKey, setUnavailableKey] = useState<string | null>(null);
   const isLoading = storeKey !== null && loadedKey !== storeKey && failedKey !== storeKey;
   const error = storeKey !== null && failedKey === storeKey;
 
@@ -30,6 +32,7 @@ export function usePublishedStore(storeKey: string | null, offlineEnabled = fals
     setLoadedKey(null);
     setFailedKey(null);
     setOfflineKey(null);
+    setUnavailableKey(null);
     if (!storeKey) return;
     let cancelled = false;
     async function loadPublished(key: string) {
@@ -46,6 +49,7 @@ export function usePublishedStore(storeKey: string | null, offlineEnabled = fals
         setPages(normalizePages(data.pages));
         setNavigation(normalizeNavigation(data.navigation));
         setOfflineKey(res.headers?.get(OFFLINE_STOREFRONT_HEADER) === '1' ? key : null);
+        setUnavailableKey(data.available === false ? key : null);
         setLoadedKey(key);
       } catch (e) {
         if (cancelled) return;
@@ -59,5 +63,9 @@ export function usePublishedStore(storeKey: string | null, offlineEnabled = fals
     };
   }, [storeKey, offlineEnabled]);
 
-  return { components, theme, pages, navigation, isLoading, error, isOffline: storeKey !== null && storeKey === offlineKey };
+  return {
+    components, theme, pages, navigation, isLoading, error,
+    isOffline: storeKey !== null && storeKey === offlineKey,
+    available: storeKey === null || storeKey !== unavailableKey,
+  };
 }

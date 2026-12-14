@@ -5,7 +5,9 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { toProductDTO } from '@/lib/productDto';
 import { resolvePublicStore } from '@/lib/stores/queries';
-import { PUBLISHED_STOREFRONT_HEADER } from '@/pwa/storefront';
+import { PUBLISHED_STOREFRONT_HEADER, STORE_UNAVAILABLE_HEADER } from '@/pwa/storefront';
+import { storeAvailable } from '@/lib/billing/availability';
+import { nowForRequest } from '@/lib/billing/status';
 
 // The owner's read of one of their stores (`?storeId=`): signed in, that store only, never cached.
 async function ownerGet(request: Request, rawStoreId: string) {
@@ -32,6 +34,13 @@ async function get(request: Request) {
 
     if (!store) {
       return NextResponse.json({ products: [] }, { status: 200 });
+    }
+
+    // One check for the store, not one per product. An unavailable store lists nothing and is never saved.
+    if (!(await storeAvailable(store.id, nowForRequest(request)))) {
+      return NextResponse.json({ products: [], available: false }, {
+        headers: { 'Cache-Control': 'private, no-store', [STORE_UNAVAILABLE_HEADER]: '1' },
+      });
     }
 
     const products = await prisma.product.findMany({

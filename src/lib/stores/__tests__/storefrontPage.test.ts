@@ -1,12 +1,16 @@
 /** @jest-environment node */
 import { permanentRedirect } from 'next/navigation';
 import { firstStoreOf, storeByHandle } from '@/lib/stores/queries';
-import { storefrontStore } from '@/lib/stores/storefrontPage';
+import { publicStorefront, publicStorefrontMetadata, storefrontStore } from '@/lib/stores/storefrontPage';
+import { storeAvailable } from '@/lib/billing/availability';
 
 jest.mock('next/navigation', () => ({
   notFound: jest.fn(() => { throw new Error('NOT_FOUND'); }),
   permanentRedirect: jest.fn((url: string) => { throw new Error(`REDIRECT ${url}`); }),
 }));
+jest.mock('next/headers', () => ({ headers: jest.fn(async () => mockHeaders) }));
+jest.mock('@/lib/billing/availability', () => ({ storeAvailable: jest.fn() }));
+let mockHeaders = new Headers();
 jest.mock('@/lib/stores/queries', () => ({ ...jest.requireActual('@/lib/stores/queries'), storeByHandle: jest.fn(), firstStoreOf: jest.fn() }));
 
 const cedar = { id: 's1', handle: 'cedar-goods', name: 'Cedar', ownerWallet: 'GOWNER', createdAt: new Date() };
@@ -61,3 +65,42 @@ test('the preview layout gets no store for a wallet in the handle place (its pag
   expect(storeByHandle).not.toHaveBeenCalled();
 });
 
+
+describe('public storefront pages and store availability', () => {
+  beforeEach(() => {
+    mockHeaders = new Headers();
+    delete process.env.E2E_CLOCK;
+    jest.mocked(storeByHandle).mockResolvedValue({ store: cedar });
+  });
+
+  test('the store and whether shoppers can use it, from one availability read', async () => {
+    jest.mocked(storeAvailable).mockResolvedValue(true);
+    await expect(publicStorefront('cedar-goods', '')).resolves.toEqual({ id: 's1', store: { handle: 'cedar-goods', ownerWallet: 'GOWNER' }, available: true });
+    expect(storeAvailable).toHaveBeenCalledWith('s1', expect.any(Date));
+  });
+
+  test('an unavailable store is marked so, and its metadata is noindex', async () => {
+    jest.mocked(storeAvailable).mockResolvedValue(false);
+    await expect(publicStorefront('cedar-goods', 'cart')).resolves.toMatchObject({ available: false });
+    await expect(publicStorefrontMetadata('cedar-goods', 'cart')).resolves.toEqual({ robots: { index: false } });
+  });
+
+  test('an available store adds no metadata', async () => {
+    jest.mocked(storeAvailable).mockResolvedValue(true);
+    await expect(publicStorefrontMetadata('cedar-goods', '')).resolves.toEqual({});
+  });
+
+  test('an old handle still redirects before any availability read', async () => {
+    jest.mocked(storeByHandle).mockResolvedValue({ redirectTo: 'cedar-goods' });
+    await expect(publicStorefront('old-cedar', '')).rejects.toThrow('REDIRECT /s/cedar-goods');
+    expect(storeAvailable).not.toHaveBeenCalled();
+  });
+
+  test('the E2E test clock header is honoured', async () => {
+    process.env.E2E_CLOCK = '1';
+    mockHeaders = new Headers({ 'x-sorocart-test-now': '2031-05-01T00:00:00.000Z' });
+    jest.mocked(storeAvailable).mockResolvedValue(true);
+    await publicStorefront('cedar-goods', '');
+    expect(storeAvailable).toHaveBeenCalledWith('s1', new Date('2031-05-01T00:00:00.000Z'));
+  });
+});

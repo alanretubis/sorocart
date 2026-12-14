@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { apiRoute, readJson } from '@/lib/auth/http';
 import { requireOrigin } from '@/lib/auth/session';
 import { addToCart, CART_COOKIE_SECONDS, loadCartOwner, setQuantity, storeCartCookie, writeCartCookies } from '@/lib/shopper/cart';
-import { publishedStoreId } from '@/lib/shopper/store';
+import { orderableStoreId, publishedStoreId } from '@/lib/shopper/store';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,7 +10,8 @@ export const dynamic = 'force-dynamic';
 export const POST = apiRoute(async (request: Request) => {
   requireOrigin(request);
   const body = await readJson(request, 4096);
-  const storeId = await publishedStoreId(body.store);
+  // Adding is refused while the store is unavailable; reading and changing the cart still work.
+  const storeId = await orderableStoreId(body.store, request);
   const { owner, cookies } = await loadCartOwner(request, storeId);
   const { cartView, newGuestToken } = await addToCart(owner, storeId, body.productId as string, body.quantity as number);
   const response = NextResponse.json({ cart: cartView });

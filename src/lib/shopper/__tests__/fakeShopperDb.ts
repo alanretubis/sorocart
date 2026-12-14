@@ -41,6 +41,8 @@ export function createFakeShopperDb() {
   } : null);
 
   const transactionOptions: (Row | undefined)[] = [];
+  // The billing mode in effect (no policy row by default); tests that need REQUIRED set it and mock loadStoreBilling.
+  const billing: { mode: string | null; policyReads: number } = { mode: null, policyReads: 0 };
   const prisma = {
     // Rolls the data back if the callback throws, like a real transaction.
     $transaction: async (fn: (tx: unknown) => unknown, options?: Row) => {
@@ -68,6 +70,9 @@ export function createFakeShopperDb() {
       if (!row) return [];
       row.usedCount += 1;
       return [{ ...row }];
+    },
+    platformBillingPolicy: {
+      findFirst: async () => { billing.policyReads += 1; return billing.mode ? { mode: billing.mode } : null; },
     },
     discountCode: {
       findUnique: async ({ where }: Row) => discountCodes.find((d) => d.storeId === where.storeId_code.storeId && d.code === where.storeId_code.code) ?? null,
@@ -180,7 +185,7 @@ export function createFakeShopperDb() {
       deleteMany: async ({ where }: Row) => ({ count: sessions.delete(where.tokenHash) ? 1 : 0 }),
     },
   };
-  return { prisma, stores, states, accounts, sessions, products, carts, cartItems, orders, orderItems, discountCodes, calls, transactionOptions };
+  return { prisma, billing, stores, states, accounts, sessions, products, carts, cartItems, orders, orderItems, discountCodes, calls, transactionOptions };
 }
 
 export type FakeShopperDb = ReturnType<typeof createFakeShopperDb>;

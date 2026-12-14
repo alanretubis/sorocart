@@ -94,3 +94,10 @@ describe('product results page', () => {
     expect(screen.queryByText('All products')).not.toBeInTheDocument();
   });
 });
+
+test('a store marked unavailable shows only the neutral unavailable copy', () => {
+  state([text('h1', 'Home body')], [about], { available: false });
+  render(<PublishedStorefront store={{ handle: 'GABC', ownerWallet: 'GABC' }} />);
+  expect(screen.getByRole('heading', { name: 'This store is temporarily unavailable.' })).toBeInTheDocument();
+  expect(screen.queryByText('Home body')).not.toBeInTheDocument();
+});

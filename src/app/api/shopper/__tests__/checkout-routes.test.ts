@@ -5,8 +5,10 @@ import { POST as checkout } from '@/app/api/shopper/checkout/route';
 import { GET as getOrder } from '@/app/api/shopper/orders/[number]/route';
 import { addToCart } from '@/lib/shopper/cart';
 import { createFakeShopperDb, FakeShopperDb, WALLET_A } from '@/lib/shopper/__tests__/fakeShopperDb';
+import { loadStoreBilling } from '@/lib/billing/status';
 
 let db: FakeShopperDb;
+jest.mock('@/lib/billing/status', () => ({ ...jest.requireActual('@/lib/billing/status'), loadStoreBilling: jest.fn() }));
 jest.mock('@/lib/db/prisma', () => ({ get prisma() { return (globalThis as any).__fakeShopperDb.prisma; } })); // eslint-disable-line @typescript-eslint/no-explicit-any
 
 const ORIGIN = 'http://localhost:3000';
@@ -189,4 +191,31 @@ test('the old store=<wallet> still means the wallet\'s first store', async () =>
   expect((await checkout(post({ store: WALLET_A, ...contact }, cookie))).status).toBe(201);
   expect((await read('1', WALLET_A, cookie)).status).toBe(200);
   expect(db.orders[0].storeId).toBe('st-a');
+});
+
+describe('an unavailable store (REQUIRED, after grace)', () => {
+  beforeEach(() => {
+    db.billing.mode = 'REQUIRED';
+    (loadStoreBilling as jest.Mock).mockResolvedValue({ status: 'UNAVAILABLE', until: null, facts: {} });
+  });
+
+  test('checkout is 403 This store is temporarily unavailable. and no order is placed', async () => {
+    const cookie = signIn('acc-1', 'st-a', 'a'.repeat(64));
+    await addToCart({ kind: 'account', accountId: 'acc-1' }, 'st-a', 'p1', 1);
+    const res = await checkout(post({ store: 'store-a', ...contact }, cookie));
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: 'This store is temporarily unavailable.' });
+    expect(db.orders).toHaveLength(0);
+  });
+
+  test('an order placed before still reads back', async () => {
+    const cookie = signIn('acc-1', 'st-a', 'a'.repeat(64));
+    await addToCart({ kind: 'account', accountId: 'acc-1' }, 'st-a', 'p1', 1);
+    db.billing.mode = null;
+    expect((await checkout(post({ store: 'store-a', ...contact }, cookie))).status).toBe(201);
+    db.billing.mode = 'REQUIRED';
+    const view = await read('1', 'store-a', cookie);
+    expect(view.status).toBe(200);
+    expect((await view.json()).order).toMatchObject({ number: 1 });
+  });
 });

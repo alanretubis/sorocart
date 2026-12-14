@@ -6,7 +6,7 @@ import { DiscountConflict, INVALID_CODE } from '@/lib/discounts/redeem';
 import { normalizeCode } from '@/lib/discounts/rules';
 import { parseLocation } from '@/lib/shopper/location';
 import { getShopperSession } from '@/lib/shopper/shopperSession';
-import { publishedStoreId } from '@/lib/shopper/store';
+import { orderableStoreId } from '@/lib/shopper/store';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,7 +23,8 @@ function readDiscountCode(value: unknown): string | null {
 export const POST = apiRoute(async (request: Request) => {
   requireOrigin(request);
   const body = await readJson(request, 4096);
-  const storeId = await publishedStoreId(body.store);
+  // No new order while the store is unavailable (403).
+  const storeId = await orderableStoreId(body.store, request);
   const session = await getShopperSession(request);
   if (!session || session.account.storeId !== storeId) throw new ApiError(401, 'Sign in to check out.');
   const contact = parseContact(body);

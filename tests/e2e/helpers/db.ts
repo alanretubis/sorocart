@@ -240,3 +240,50 @@ export async function seedStatementCredit(commissionId: string, postedAt: Date) 
     prisma.merchantCommission.update({ where: { id: entry.id }, data: { balance: { decrement: '0.125' } } }),
   ]);
 }
+
+/** Adds billing policies (test database only) and returns their ids, for removeBillingPolicies. */
+export async function addBillingPolicies(policies: Array<{ mode: 'OFF' | 'REQUIRED'; effectiveAt: Date }>): Promise<string[]> {
+  const rows = await db().$transaction(policies.map((data) => db().platformBillingPolicy.create({ data, select: { id: true } })));
+  return rows.map((row) => row.id);
+}
+
+export async function removeBillingPolicies(ids: string[]): Promise<void> {
+  await db().platformBillingPolicy.deleteMany({ where: { id: { in: ids } } });
+}
+
+/** Moves a store's first publish (test database only), e.g. to before REQUIRED took effect. */
+export async function setFirstPublishedAt(storeId: string, firstPublishedAt: Date): Promise<void> {
+  await db().store.update({ where: { id: storeId }, data: { firstPublishedAt } });
+}
+
+export async function storeBillingDates(storeId: string) {
+  return db().store.findUniqueOrThrow({ where: { id: storeId }, select: { firstPublishedAt: true, trialEndsAt: true } });
+}
+
+/**
+ * Runs `fn` with the platform's first-store setting at TRIAL, then restores the previous setting. The setting is
+ * one shared row, so runs are serialized across Playwright workers by a session advisory lock held on a
+ * single-connection client (lock and unlock must share a connection). Returns fn's result. Test database only.
+ */
+export async function withFirstStoreTrial<T>(fn: (trialDays: number) => Promise<T>): Promise<T> {
+  const url = resolveTestDatabaseUrl();
+  const lockClient = new PrismaClient({ datasources: { db: { url: `${url}${url.includes('?') ? '&' : '?'}connection_limit=1` } } });
+  try {
+    await lockClient.$executeRaw`SELECT pg_advisory_lock(hashtext('e2e-first-store-setting'))`;
+    try {
+      const before = await lockClient.platformBillingSettings.findUnique({ where: { id: 'default' } });
+      const row = before
+        ? await lockClient.platformBillingSettings.update({ where: { id: 'default' }, data: { firstStore: 'TRIAL' } })
+        : await lockClient.platformBillingSettings.create({ data: { id: 'default', storeLimit: 2, firstStore: 'TRIAL' } });
+      try {
+        return await fn(row.trialDays);
+      } finally {
+        await lockClient.platformBillingSettings.update({ where: { id: 'default' }, data: { firstStore: before?.firstStore ?? 'FREE' } });
+      }
+    } finally {
+      await lockClient.$executeRaw`SELECT pg_advisory_unlock(hashtext('e2e-first-store-setting'))`;
+    }
+  } finally {
+    await lockClient.$disconnect();
+  }
+}
