@@ -2,12 +2,20 @@
 // Test-only: it lives in __tests__ and is never imported by app code.
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
+// Owner wallets in Stellar account format: a wallet value resolves to that owner's first store.
+export const WALLET_A = `G${'A'.repeat(55)}`;
+export const WALLET_B = `G${'B'.repeat(55)}`;
+export const WALLET_D = `G${'D'.repeat(55)}`;
+
 export function createFakeShopperDb() {
+  // Stores in creation order. WALLET_A owns two (store-a first, store-a-two second); store-a was once old-store-a.
   const stores: Row[] = [
-    { id: 'st-a', publicKey: 'GA', publishedAt: new Date(), orderCounter: 0 },
-    { id: 'st-b', publicKey: 'GB', publishedAt: new Date(), orderCounter: 0 },
-    { id: 'st-draft', publicKey: 'GD', publishedAt: null, orderCounter: 0 },
+    { id: 'st-a', handle: 'store-a', publicKey: WALLET_A, publishedAt: new Date(), orderCounter: 0 },
+    { id: 'st-b', handle: 'store-b', publicKey: WALLET_B, publishedAt: new Date(), orderCounter: 0 },
+    { id: 'st-draft', handle: 'store-draft', publicKey: WALLET_D, publishedAt: null, orderCounter: 0 },
+    { id: 'st-a2', handle: 'store-a-two', publicKey: WALLET_A, publishedAt: new Date(), orderCounter: 0 },
   ];
+  const handleRedirects: Row[] = [{ handle: 'old-store-a', storeId: 'st-a' }];
   const states = new Map<string, Row>();
   const accounts: Row[] = [];
   const sessions = new Map<string, Row>();
@@ -25,6 +33,12 @@ export function createFakeShopperDb() {
   const withItems = (cart: Row | undefined, include?: Row) => (cart && include?.items ? { ...cart, items: cartItems.filter((i) => i.cartId === cart.id) } : cart ?? null);
   const matches = (c: Row, where: Row) =>
     (where.accountId === undefined || c.accountId === where.accountId) && (where.guestHash === undefined || c.guestHash === where.guestHash);
+
+  // Every field the store lookups read, whatever they select.
+  const storeRow = (s: Row | undefined) => (s ? {
+    id: s.id, handle: s.handle, name: null, createdAt: new Date(0), user: { publicKey: s.publicKey },
+    publishedAt: s.publishedAt, googleSignIn: s.googleSignIn,
+  } : null);
 
   const transactionOptions: (Row | undefined)[] = [];
   const prisma = {
@@ -112,17 +126,22 @@ export function createFakeShopperDb() {
     },
     store: {
       findFirst: async ({ where }: Row) => {
-        const hit = stores.find((s) => s.publicKey === where.user.publicKey && (!where.publishedAt || s.publishedAt !== null));
-        return hit ? { id: hit.id, googleSignIn: hit.googleSignIn } : null;
+        const hit = stores.find((s) => (where.id === undefined || s.id === where.id)
+          && (where.user?.publicKey === undefined || s.publicKey === where.user.publicKey)
+          && (!where.publishedAt || s.publishedAt !== null));
+        return storeRow(hit);
       },
-      findUnique: async ({ where }: Row) => {
-        const hit = stores.find((s) => s.id === where.id);
-        return hit ? { publishedAt: hit.publishedAt, googleSignIn: hit.googleSignIn, user: { publicKey: hit.publicKey } } : null;
-      },
+      findUnique: async ({ where }: Row) => storeRow(stores.find((s) => (where.id !== undefined ? s.id === where.id : s.handle === where.handle))),
       update: async ({ where, data }: Row) => {
         const hit = stores.find((s) => s.id === where.id)!;
         hit.orderCounter += data.orderCounter.increment;
         return { orderCounter: hit.orderCounter };
+      },
+    },
+    storeHandleRedirect: {
+      findUnique: async ({ where }: Row) => {
+        const hit = handleRedirects.find((r) => r.handle === where.handle);
+        return hit ? { handle: hit.handle, store: storeRow(stores.find((s) => s.id === hit.storeId)) } : null;
       },
     },
     oAuthState: {

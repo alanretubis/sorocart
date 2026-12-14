@@ -20,20 +20,22 @@ function isCount(data: unknown): data is IssueCount {
 
 // The signed-in owner's issue counts for the builder toolbar: loaded on sign-in, then every 30 s while the page is
 // visible (and on focus). Zeros without a wallet, after a 401, or until a check succeeds. Call this ONCE per page.
-export function useIssueCount(publicKey: string | null): IssueCount {
+export function useIssueCount(publicKey: string | null, storeId: string | null = null): IssueCount {
   const [count, setCount] = useState<IssueCount>(ZERO);
-  const activeKey = useRef(publicKey);
-  activeKey.current = publicKey;
+  // Wallet and store together: a count is for one store of one wallet (storeId null: the first store).
+  const scope = publicKey === null ? null : `${publicKey}|${storeId ?? ''}`;
+  const activeKey = useRef(scope);
+  activeKey.current = scope;
   // Responses are applied in request order, so a slow older poll never overwrites a newer one.
   const seq = useRef(0);
   const applied = useRef(0);
 
   const load = useCallback(async () => {
-    if (!publicKey) return;
+    if (!scope) return;
     const n = ++seq.current;
     try {
-      const res = await fetch('/api/store/issues');
-      if (activeKey.current !== publicKey || n <= applied.current) return;
+      const res = await fetch(storeId ? `/api/store/issues?storeId=${encodeURIComponent(storeId)}` : '/api/store/issues');
+      if (activeKey.current !== scope || n <= applied.current) return;
       applied.current = n;
       if (res.status === 401) {
         setCount(ZERO);
@@ -41,15 +43,17 @@ export function useIssueCount(publicKey: string | null): IssueCount {
         return;
       }
       const data: unknown = await res.json().catch(() => null);
-      if (activeKey.current !== publicKey) return;
+      if (activeKey.current !== scope) return;
       if (res.ok && isCount(data)) setCount({ unread: data.unread, open: data.open });
     } catch {
       // A failed check keeps the last count (zero until one succeeds), so the link does not flicker on a blip.
     }
-  }, [publicKey]);
+    // scope is publicKey and storeId.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scope]);
 
   useEffect(() => {
-    // This hook outlives wallet switches, so the previous wallet's count goes at once.
+    // This hook outlives wallet and store switches, so the previous store's count goes at once.
     setCount(ZERO);
     void load();
   }, [load]);

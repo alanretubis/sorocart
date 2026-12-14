@@ -26,9 +26,9 @@ The app stores only a hash of the browser token and a keyed hash of the code. Th
 2. The server (published stores only) stores an `OAuthState` row holding hashes of a random `state` and a browser-binding token, a nonce, a PKCE verifier and the validated return path, valid for 10 minutes. It sets an HttpOnly `oauth` cookie holding the browser token and returns Google's authorize URL (authorization code flow with PKCE, scope `openid email profile`).
 3. Google returns the shopper to the one fixed callback, `/api/shopper/auth/google/callback`. It must be a single address because Google only redirects to pre-registered URLs, so store handles and subdomains (Phase 15) cannot be callbacks. The store and return path travel in `OAuthState`.
 4. The callback consumes the `OAuthState` row before any network call (a replay finds nothing) and only for the browser that started the sign-in. It exchanges the code at Google's token endpoint over TLS and checks the ID token claims: issuer, audience, expiry, nonce and a verified email. The signature is not checked, because the token arrives directly from the token endpoint over TLS (OpenID Connect Core 3.1.3.7). No JWT library is used.
-5. The account is found or created, a session is created, and the shopper is redirected to the return path. Any failure, including a denied consent, redirects to `/store/{publicKey}?signin=failed`; the page shows a message and removes the parameter. No failure detail reaches the address bar.
+5. The account is found or created, a session is created, and the shopper is redirected to the return path. Any failure, including a denied consent, redirects to `/s/{handle}?signin=failed`; the page shows a message and removes the parameter. No failure detail reaches the address bar.
 
-The return path is kept only if it is the store's own home or a path inside it (`/store/{publicKey}/...` with plain segments); anything else, such as another host, `//`, a backslash, `..`, a query or another store, falls back to the store home.
+The return path is kept only if it is the store's own home or a path inside it (`/s/{handle}/...` with plain segments); anything else, such as another host, `//`, a backslash, `..`, a query or another store, falls back to the store home.
 
 ## Cookies and data
 

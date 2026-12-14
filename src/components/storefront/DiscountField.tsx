@@ -7,7 +7,7 @@ import { Label } from '@/components/ui/label';
 
 export type Applied = { code: string; subtotal: string; discount: string; total: string; assetCode: string };
 
-type Props = { publicKey: string; applied: Applied | null; onChange: (applied: Applied | null) => void };
+type Props = { handle: string; applied: Applied | null; onChange: (applied: Applied | null) => void };
 
 const FALLBACK = "We couldn't check that code. Please try again.";
 
@@ -18,7 +18,7 @@ function isApplied(data: unknown): data is Applied {
 }
 
 // A form-like group (not a <form>, so it can sit inside the checkout form): Enter applies the code.
-export function DiscountField({ publicKey, applied, onChange }: Props) {
+export function DiscountField({ handle, applied, onChange }: Props) {
   const id = useId();
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +44,7 @@ export function DiscountField({ publicKey, applied, onChange }: Props) {
       const res = await fetch('/api/shopper/discount', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ store: publicKey, code }),
+        body: JSON.stringify({ store: handle, code }),
       });
       const data: unknown = await res.json().catch(() => ({}));
       if (res.ok && isApplied(data)) {

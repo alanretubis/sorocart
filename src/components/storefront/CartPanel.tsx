@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useCart } from '@/hooks/useCart';
+import { storefrontPath } from '@/lib/stores/paths';
 
 // A white card, so its text and fields read the same whatever the store's colour theme is.
 export const shopperCard = 'rounded-lg border border-slate-200 bg-white p-4 text-slate-900 shadow-sm md:p-6';
@@ -29,9 +30,9 @@ export function CartLoadError({ onRetry, title = 'Your cart' }: { onRetry: () =>
   );
 }
 
-export function CartPanel({ publicKey }: { publicKey: string }) {
+export function CartPanel({ handle }: { handle: string }) {
   const cartApi = useCart();
-  const base = `/store/${publicKey}`;
+  const base = storefrontPath(handle);
   if (!cartApi) return null;
   const { cart, setQuantity, busyId, error, errorProductId } = cartApi;
 

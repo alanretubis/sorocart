@@ -1,6 +1,6 @@
 /** @jest-environment node */
 import { cookieName, tokenHash } from '@/lib/auth/session';
-import { addToCart, getCartView, loadCartOwner, mergeGuestCart, setQuantity, type CartOwner } from '@/lib/shopper/cart';
+import { addToCart, CART_COOKIE_SECONDS, getCartView, loadCartOwner, mergeGuestCart, setQuantity, storeCartCookie, type CartOwner } from '@/lib/shopper/cart';
 import { createFakeShopperDb, FakeShopperDb } from './fakeShopperDb';
 
 let db: FakeShopperDb;
@@ -47,6 +47,21 @@ describe('guest cart', () => {
     db.products.push(product('none', { inventory: 0 }));
     await expect(addToCart(guest(), 'st-a', 'none', 1)).rejects.toMatchObject({ status: 409 });
     expect(db.carts).toHaveLength(0);
+  });
+  test('a guest cart from one store is not used in another store, and stays intact there', async () => {
+    db.products.push(product('b1', { storeId: 'st-b' }));
+    const a = await addToCart(guest(), 'st-a', 'p1', 2);
+    expect((await getCartView(guest(a.newGuestToken), 'st-b')).itemCount).toBe(0);
+    const b = await addToCart(guest(a.newGuestToken), 'st-b', 'b1', 1);
+    expect(b.newGuestToken).toBeDefined();
+    expect(b.newGuestToken).not.toBe(a.newGuestToken);
+    expect(b.cartView.lines.map((l) => [l.productId, l.quantity])).toEqual([['b1', 1]]);
+    const storeA = db.carts.find((c) => c.guestHash === tokenHash(a.newGuestToken!));
+    expect(storeA).toMatchObject({ storeId: 'st-a' });
+    expect(db.cartItems.filter((i) => i.cartId === storeA!.id).map((i) => [i.productId, i.quantity])).toEqual([['p1', 2]]);
+    expect((await getCartView(guest(a.newGuestToken), 'st-a')).itemCount).toBe(2);
+    await expect(setQuantity(guest(a.newGuestToken), 'st-b', 'p1', 0)).rejects.toMatchObject({ status: 404 });
+    expect(db.cartItems.filter((i) => i.cartId === storeA!.id)).toHaveLength(1);
   });
   test('a product from another store is a 404 and creates no cart', async () => {
     await expect(addToCart(guest(), 'st-a', 'other', 1)).rejects.toMatchObject({ status: 404 });
@@ -139,14 +154,14 @@ describe('account cart and merge', () => {
     await mergeGuestCart(mine.newGuestToken!, 'acc-1', 'st-a');
     expect((await getCartView(guest(theirs.newGuestToken), 'st-a')).lines[0].productId).toBe('p2');
   });
-  test('loadCartOwner uses the account for a session on this store and merges and clears the guest cookie', async () => {
+  test('loadCartOwner uses the account for a session on this store and merges and clears this store\'s guest cookie', async () => {
     const g = await addToCart(guest(), 'st-a', 'p2', 2);
     db.accounts.push({ id: 'acc-1', storeId: 'st-a', email: 'a@b.co', name: 'A' });
     db.sessions.set(tokenHash('a'.repeat(64)), { tokenHash: tokenHash('a'.repeat(64)), accountId: 'acc-1', expiresAt: new Date(Date.now() + 1e6) });
-    const request = new Request('http://localhost:3000/x', { headers: { Cookie: `${cookieName('shopper')}=${'a'.repeat(64)}; ${cookieName('cart')}=${g.newGuestToken}` } });
-    const { owner, clearGuestCookie } = await loadCartOwner(request, 'st-a');
+    const request = new Request('http://localhost:3000/x', { headers: { Cookie: `${cookieName('shopper')}=${'a'.repeat(64)}; ${cookieName(storeCartCookie('st-a'))}=${g.newGuestToken}` } });
+    const { owner, cookies } = await loadCartOwner(request, 'st-a');
     expect(owner).toEqual({ kind: 'account', accountId: 'acc-1' });
-    expect(clearGuestCookie).toBe(true);
+    expect(cookies).toEqual([{ kind: storeCartCookie('st-a'), value: '', maxAge: 0 }]);
     expect((await getCartView(owner, 'st-a')).lines[0]).toMatchObject({ productId: 'p2', quantity: 2 });
   });
   test('a session for another store is treated as a guest', async () => {
@@ -163,4 +178,78 @@ test('stale carts (older than 30 days) are removed on write', async () => {
   await addToCart(guest(), 'st-a', 'p2', 1);
   expect(db.carts).toHaveLength(1);
   expect(await getCartView(guest(old.newGuestToken), 'st-a')).toMatchObject({ lines: [] });
+});
+
+describe('one guest cart per store (R26)', () => {
+  const requestWith = (cookies: Record<string, string>) => new Request('http://localhost:3000/x', {
+    headers: { Cookie: Object.entries(cookies).map(([name, value]) => `${name}=${value}`).join('; ') },
+  });
+
+  test('each store has its own cart cookie name', () => {
+    expect(cookieName(storeCartCookie('st-a'))).toBe('sorocart-cart-st-a');
+    expect(storeCartCookie('st-a')).not.toBe(storeCartCookie('st-b'));
+    expect(() => storeCartCookie('bad id;')).toThrow();
+  });
+
+  test('a guest shopping in A, then B, then A again finds each store\'s own cart', async () => {
+    db.products.push(product('b1', { storeId: 'st-b' }));
+    const a = await addToCart(guest(), 'st-a', 'p1', 2);
+    const b = await addToCart(guest(), 'st-b', 'b1', 1);
+    const jar = { [cookieName(storeCartCookie('st-a'))]: a.newGuestToken!, [cookieName(storeCartCookie('st-b'))]: b.newGuestToken! };
+    const inA = await loadCartOwner(requestWith(jar), 'st-a');
+    expect(inA.cookies).toEqual([]);
+    expect((await getCartView(inA.owner, 'st-a')).lines.map((l) => [l.productId, l.quantity])).toEqual([['p1', 2]]);
+    const inB = await loadCartOwner(requestWith(jar), 'st-b');
+    expect((await getCartView(inB.owner, 'st-b')).lines.map((l) => [l.productId, l.quantity])).toEqual([['b1', 1]]);
+  });
+
+  test('an existing single cart cookie is adopted by the store its cart belongs to, then cleared', async () => {
+    const legacy = await addToCart(guest(), 'st-a', 'p1', 3);
+    const jar = { [cookieName('cart')]: legacy.newGuestToken! };
+    const inA = await loadCartOwner(requestWith(jar), 'st-a');
+    expect(inA.owner).toEqual({ kind: 'guest', token: legacy.newGuestToken });
+    expect(inA.cookies).toEqual([
+      { kind: storeCartCookie('st-a'), value: legacy.newGuestToken, maxAge: CART_COOKIE_SECONDS },
+      { kind: 'cart', value: '', maxAge: 0 },
+    ]);
+    expect((await getCartView(inA.owner, 'st-a')).itemCount).toBe(3);
+  });
+
+  test('another store leaves the single cart cookie alone for the store it belongs to', async () => {
+    const legacy = await addToCart(guest(), 'st-a', 'p1', 3);
+    const inB = await loadCartOwner(requestWith({ [cookieName('cart')]: legacy.newGuestToken! }), 'st-b');
+    expect(inB.owner).toEqual({ kind: 'guest', token: null });
+    expect(inB.cookies).toEqual([]);
+  });
+
+  test('a single cart cookie that names no cart is cleared', async () => {
+    const inA = await loadCartOwner(requestWith({ [cookieName('cart')]: 'e'.repeat(64) }), 'st-a');
+    expect(inA.owner).toEqual({ kind: 'guest', token: null });
+    expect(inA.cookies).toEqual([{ kind: 'cart', value: '', maxAge: 0 }]);
+  });
+
+  test('signing in to A merges A\'s guest cart only; B\'s guest cart and cookie are untouched', async () => {
+    db.products.push(product('b1', { storeId: 'st-b' }));
+    const a = await addToCart(guest(), 'st-a', 'p1', 1);
+    const b = await addToCart(guest(), 'st-b', 'b1', 1);
+    db.accounts.push({ id: 'acc-1', storeId: 'st-a', email: 'a@b.co', name: 'A' });
+    db.sessions.set(tokenHash('a'.repeat(64)), { tokenHash: tokenHash('a'.repeat(64)), accountId: 'acc-1', expiresAt: new Date(Date.now() + 1e6) });
+    const jar = { [cookieName('shopper')]: 'a'.repeat(64), [cookieName(storeCartCookie('st-a'))]: a.newGuestToken!, [cookieName(storeCartCookie('st-b'))]: b.newGuestToken! };
+    const inA = await loadCartOwner(requestWith(jar), 'st-a');
+    expect(inA.cookies).toEqual([{ kind: storeCartCookie('st-a'), value: '', maxAge: 0 }]);
+    expect((await getCartView(inA.owner, 'st-a')).itemCount).toBe(1);
+    const inB = await loadCartOwner(requestWith(jar), 'st-b');
+    expect(inB.owner).toEqual({ kind: 'guest', token: b.newGuestToken });
+    expect((await getCartView(inB.owner, 'st-b')).itemCount).toBe(1);
+  });
+
+  test('a signed-in shopper with an existing single cart cookie for this store gets it merged and the cookie cleared', async () => {
+    const legacy = await addToCart(guest(), 'st-a', 'p2', 2);
+    db.accounts.push({ id: 'acc-1', storeId: 'st-a', email: 'a@b.co', name: 'A' });
+    db.sessions.set(tokenHash('a'.repeat(64)), { tokenHash: tokenHash('a'.repeat(64)), accountId: 'acc-1', expiresAt: new Date(Date.now() + 1e6) });
+    const inA = await loadCartOwner(requestWith({ [cookieName('shopper')]: 'a'.repeat(64), [cookieName('cart')]: legacy.newGuestToken! }), 'st-a');
+    expect(inA.owner).toEqual({ kind: 'account', accountId: 'acc-1' });
+    expect(inA.cookies).toEqual([{ kind: 'cart', value: '', maxAge: 0 }]);
+    expect((await getCartView(inA.owner, 'st-a')).lines[0]).toMatchObject({ productId: 'p2', quantity: 2 });
+  });
 });

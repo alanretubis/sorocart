@@ -1,13 +1,25 @@
 import { expect, test } from './fixtures';
 import { hero } from './helpers/blocks';
 import { expectWorkerControl } from './helpers/pwa';
+import { storefrontUrl } from './helpers/store';
 
 test('the manifest exposes install icons and the offline app shell', async ({ browser, baseURL }) => {
   const context = await browser.newContext({ baseURL, serviceWorkers: 'allow' });
   try {
     const page = await context.newPage();
     await page.goto('/manifest.json');
-    await page.evaluate(async () => { await caches.open('sorocart-public-pages-retired'); });
+    await page.evaluate(async () => {
+      await caches.open('sorocart-public-pages-retired');
+      // Saved before storefronts were keyed by handle: a wallet page and wallet-keyed data, beside current entries.
+      const data = await caches.open('sorocart-public-data-v1');
+      const wallet = `G${'A'.repeat(55)}`;
+      await Promise.all([
+        data.put(`/store/${wallet}`, new Response('old page')),
+        data.put(`/api/store/published?publicKey=${wallet}&offline=1`, new Response('{}')),
+        data.put('/api/store/published?store=kept-store&offline=1', new Response('{}')),
+      ]);
+      await (await caches.open('unrelated-cache')).put(`/store/${wallet}`, new Response('not ours'));
+    });
     await page.goto('/');
     await expectWorkerControl(page);
 
@@ -22,6 +34,11 @@ test('the manifest exposes install icons and the offline app shell', async ({ br
     });
     expect(manifest).toEqual({ start_url: '/', display: 'standalone', sizes: [[192, 192], [512, 512]] });
     await expect.poll(() => page.evaluate(() => caches.has('sorocart-public-pages-retired'))).toBe(false);
+    await expect.poll(() => page.evaluate(async () => {
+      const keys = (await (await caches.open('sorocart-public-data-v1')).keys()).map((request) => new URL(request.url).pathname + new URL(request.url).search);
+      const other = (await (await caches.open('unrelated-cache')).keys()).length;
+      return { keys, other };
+    })).toEqual({ keys: ['/api/store/published?store=kept-store&offline=1'], other: 1 });
 
     await context.setOffline(true);
     await page.goto('/');
@@ -40,11 +57,12 @@ test('the manifest exposes install icons and the offline app shell', async ({ br
 
 test('a first visit saves published content for read-only offline browsing', async ({ browser, baseURL, owner }) => {
   test.setTimeout(45_000);
-  const path = `/store/${owner.publicKey}`;
-  const data = `/api/store/published?publicKey=${owner.publicKey}&offline=1`;
-  const products = `/api/store/products?publicKey=${owner.publicKey}&offline=1`;
   await owner.api.saveDraft({ components: [hero('saved', 'Published offline storefront')] });
   await owner.api.publish();
+  const path = await storefrontUrl(owner.api);
+  const handle = await owner.api.handle();
+  const data = `/api/store/published?store=${handle}&offline=1`;
+  const products = `/api/store/products?store=${handle}&offline=1`;
   await owner.api.saveDraft({ components: [hero('private', 'Unpublished draft content')] });
 
   const context = await browser.newContext({ baseURL, serviceWorkers: 'allow' });
@@ -64,7 +82,8 @@ test('a first visit saves published content for read-only offline browsing', asy
     await expect(page.getByRole('link', { name: /^cart/i })).toBeVisible();
     await context.setOffline(true);
     await page.goto('/');
-    await page.getByRole('link', { name: /^Store …/ }).click();
+    await expect(page.getByRole('link', { name: new RegExp(`\\b${handle}\\b`) })).toHaveAttribute('href', `/s/${handle}`);
+    await page.getByRole('link', { name: new RegExp(`\\b${handle}\\b`) }).click();
     await expect(page.getByRole('heading', { name: 'Published offline storefront' })).toBeVisible();
     await expect(page.getByRole('status')).toContainText('Showing the saved storefront.');
     await expect(page.getByText('Unpublished draft content')).toHaveCount(0);
@@ -73,13 +92,15 @@ test('a first visit saves published content for read-only offline browsing', asy
 
     const blocked = await page.evaluate(async (key) => {
       const urls = [
-        `/api/store/layout?publicKey=${key}`,
-        `/api/store/products?publicKey=${key}`,
+        `/api/store/layout?store=${key}`,
+        `/api/store/products?store=${key}`,
         `/api/shopper/cart?store=${key}`,
+        `/s/${key}/cart`,
+        `/s/${key}/preview`,
       ];
       return Promise.all(urls.map((url) => fetch(url).then((response) => response.ok, () => false)));
-    }, owner.publicKey);
-    expect(blocked).toEqual([false, false, false]);
+    }, handle);
+    expect(blocked).toEqual([false, false, false, false, false]);
 
     await context.setOffline(false);
     await owner.api.saveDraft({ components: [hero('fresh', 'Updated online storefront')] });

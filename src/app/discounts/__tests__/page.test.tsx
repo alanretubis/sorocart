@@ -1,6 +1,13 @@
 import { render, screen } from '@testing-library/react';
 import DiscountsPage from '@/app/discounts/page';
 
+// The selected store: none chosen in the URL, the first store (null here: the hooks are mocked).
+jest.mock('@/hooks/useSelectedStore', () => ({
+  ...jest.requireActual('@/hooks/useSelectedStore'),
+  useSelectedStore: () => ({ storeId: null, requestedId: null, stores: [], limit: 1, ready: true, notFound: false, select: jest.fn(), refresh: jest.fn() }),
+}));
+jest.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), usePathname: () => '/', useRouter: () => ({ replace: jest.fn(), push: jest.fn() }) }));
+
 let mockPublicKey: string | null = 'GDISCOUNTSPAGE' + 'A'.repeat(42);
 jest.mock('@/store/authStore', () => {
   const state = () => ({ publicKey: mockPublicKey, isConnected: mockPublicKey !== null });

@@ -2,6 +2,7 @@ import { expect, test } from './fixtures';
 import { hero, ordered } from './helpers/blocks';
 import { shopperAccountCount } from './helpers/db';
 import { addToCartButton, cartLink, productGrid } from './helpers/shopper';
+import { storefrontUrl } from './helpers/store';
 
 test('a first-time shopper verifies an email at checkout and keeps the guest cart', async ({ owner, request, isMobile }) => {
   const { page, api, publicKey } = owner;
@@ -9,10 +10,10 @@ test('a first-time shopper verifies an email at checkout and keeps the guest car
   await api.addProduct({ name: 'Ceramic cup', priceAmount: 5, inventory: 3 });
   await api.saveDraft({ components: ordered([hero('welcome', 'Welcome to the store'), productGrid()]) });
   await api.publish();
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await addToCartButton(page, 'Ceramic cup').click();
   await expect(cartLink(page, 1)).toBeVisible();
-  await page.goto(`/store/${publicKey}/checkout`);
+  await page.goto(`${await storefrontUrl(api)}/checkout`);
   await page.getByRole('main').getByRole('button', { name: 'Continue with email' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Email address').fill(address);

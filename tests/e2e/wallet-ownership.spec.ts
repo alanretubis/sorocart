@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Keypair } from '@stellar/stellar-sdk';
+import type { APIResponse } from '@playwright/test';
 import { test, expect, requireBaseUrl, seedWallet, withOwner } from './fixtures';
 import { deleteOwner, expireOwnerSessions } from './helpers/db';
 import { installHana, installWallet, installXBull } from './helpers/wallet';
@@ -11,6 +12,7 @@ import { shortAddress } from '../../src/lib/shortAddress';
 import { DEFAULT_THEME } from '../../src/lib/themePresets';
 import { formatViolations, unexpectedViolations } from './helpers/axe';
 import { KNOWN_EXCEPTIONS } from './helpers/a11yExceptions';
+import { storefrontUrl } from './helpers/store';
 
 test('forged localStorage does not unlock private requests or the builder', async ({ context, owner, baseURL }) => {
   // Use a fresh context: the owner fixture's page has real authenticated cookies.
@@ -47,14 +49,25 @@ for (const name of ['Hana', 'xBull'] as const) {
 }
 
 test('another owner cannot read drafts/counts, edit products or publish a store', async ({ owner, playwright, baseURL }) => {
-  await owner.api.saveDraft({ components: [hero('private', 'Unpublished private title')] });
+  const storeId = await owner.api.saveDraft({ components: [hero('private', 'Unpublished private title')] });
   const product = await owner.api.addProduct({ name: 'Original product' });
+  const notFound = async (response: APIResponse) => {
+    expect(response.status()).toBe(404);
+    expect((await response.json()).error).toBe('Store not found.');
+  };
   await withOwner({ playwright, baseURL: requireBaseUrl(baseURL) }, async (other) => {
+    // The owner's real storeId, from another wallet: the same 404 as an unknown store.
     for (const route of ['layout', 'contact', 'newsletter']) {
-      expect((await other.api.request.get(`/api/store/${route}?publicKey=${owner.publicKey}`)).status()).toBe(403);
+      await notFound(await other.api.request.get(`/api/store/${route}?storeId=${storeId}`));
     }
-    expect((await other.api.request.post('/api/store/layout', { data: { publicKey: owner.publicKey, layout: [], theme: {} } })).status()).toBe(403);
-    expect((await other.api.request.post('/api/store/published', { data: { publicKey: owner.publicKey } })).status()).toBe(403);
+    await notFound(await other.api.request.post('/api/store/layout', { data: { storeId, layout: [], theme: {} } }));
+    await notFound(await other.api.request.post('/api/store/published', { data: { storeId } }));
+    // A legacy publicKey naming the owner is ignored: the request is about the caller's own (empty) store.
+    const legacyRead = await other.api.request.get(`/api/store/layout?publicKey=${owner.publicKey}`);
+    expect(legacyRead.status()).toBe(200);
+    expect(await legacyRead.text()).not.toContain('Unpublished private title');
+    expect((await other.api.request.post('/api/store/layout', { data: { publicKey: owner.publicKey, layout: [], theme: {} } })).ok()).toBe(true);
+    expect((await other.api.request.post('/api/store/published', { data: { publicKey: owner.publicKey } })).ok()).toBe(false);
     expect((await other.api.request.patch(`/api/store/products/${product.id}`, { data: { name: 'Stolen' } })).status()).toBe(404);
     expect((await other.api.request.delete(`/api/store/products/${product.id}`)).status()).toBe(404);
   });
@@ -70,9 +83,9 @@ test('anonymous shoppers browse published stores and use public forms, but previ
   const fresh = await browser.newContext({ baseURL });
   try {
     const shopper = await fresh.newPage();
-    await shopper.goto(`/store/${owner.publicKey}`);
+    await shopper.goto(await storefrontUrl(owner.api));
     await expect(shopper.getByRole('heading', { name: 'Public store title' })).toBeVisible();
-    await shopper.goto(`/store/${owner.publicKey}/preview`);
+    await shopper.goto(`${await storefrontUrl(owner.api)}/preview`);
     await expect(shopper.getByRole('heading', { name: 'Verify your wallet to preview this store' })).toBeVisible();
     await expect(shopper.getByText('Public store title')).toHaveCount(0);
     expect((await request.post('/api/store/contact', { data: { publicKey: owner.publicKey, name: 'Shopper', email: 'shopper@example.com', message: 'Hello' } })).status()).toBe(201);
@@ -163,7 +176,8 @@ test('switching wallets revokes prior authority and clears the prior private dra
     await page.goto('/');
     await page.getByRole('banner').getByRole('button', { name: 'Connect wallet' }).click();
     await expect(page.getByRole('heading', { name: 'Editing: Home' })).toBeVisible();
-    await page.request.post('/api/store/layout', { headers, data: { publicKey: first.publicKey(), layout: [hero('first', 'First wallet private title')], theme: DEFAULT_THEME } });
+    const saved = await page.request.post('/api/store/layout', { headers, data: { layout: [hero('first', 'First wallet private title')], theme: DEFAULT_THEME } });
+    const firstStoreId = (await saved.json() as { storeId: string }).storeId;
     await page.reload();
     await expect(page.getByText('First wallet private title', { exact: true })).toBeVisible();
     const oldCookies = await page.context().cookies();
@@ -172,7 +186,11 @@ test('switching wallets revokes prior authority and clears the prior private dra
     await page.getByRole('menuitem', { name: 'Switch wallet' }).click();
     await expect(page.getByRole('button', { name: shortAddress(second.publicKey()) })).toBeVisible();
     await expect(page.getByText('First wallet private title', { exact: true })).toHaveCount(0);
-    expect((await page.request.get(`/api/store/layout?publicKey=${first.publicKey()}`)).status()).toBe(403);
+    const byId = await page.request.get(`/api/store/layout?storeId=${firstStoreId}`);
+    expect(byId.status()).toBe(404);
+    expect((await byId.json()).error).toBe('Store not found.');
+    const legacy = await page.request.get(`/api/store/layout?publicKey=${first.publicKey()}`);
+    expect(await legacy.text()).not.toContain('First wallet private title');
     const prior = oldCookies.find((cookie) => cookie.name === 'sorocart-session')!;
     const old = await page.request.get('/api/auth/session', { headers: { Cookie: `${prior.name}=${prior.value}` } });
     expect((await old.json()).publicKey).toBeNull();
@@ -185,7 +203,7 @@ test('private drafts are not served offline from service-worker caches after log
   try {
     await context.addCookies((await owner.api.request.storageState()).cookies);
     const page = await context.newPage();
-    await page.goto(`/store/${owner.publicKey}/preview`);
+    await page.goto(`${await storefrontUrl(owner.api)}/preview`);
     await expect(page.getByRole('heading', { name: 'Private cached title' })).toBeVisible();
     // Wait for the production worker before fetching and checking the private page again.
     await page.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; });
@@ -237,13 +255,13 @@ test('the service worker precaches the app shell without bulk store media', asyn
 });
 
 // Alias spellings of private GET endpoints. The service worker matcher must treat each like its canonical path.
-function privateAliases(key: string): string[] {
+function privateAliases(key: string, storefront: string): string[] {
   const query = `?publicKey=${key}`;
   const paths = ['/api/store/layout', '/api/store/contact', '/api/store/newsletter'];
   return [
     ...paths.flatMap((p) => [`${p}${query}`, `${p}/${query}`, `${p}//${query}`]),
     '/api/auth/session', '/api/auth/session/',
-    `/store/${key}/preview`, `/store/${key}/preview/`,
+    `${storefront}/preview`, `${storefront}/preview/`,
   ];
 }
 
@@ -253,12 +271,12 @@ test('private API aliases (trailing slash, repeated slash) are never cached by t
   try {
     await context.addCookies((await owner.api.request.storageState()).cookies);
     const page = await context.newPage();
-    await page.goto(`/store/${owner.publicKey}/preview`);
+    await page.goto(`${await storefrontUrl(owner.api)}/preview`);
     await expect(page.getByRole('heading', { name: 'Alias private title' })).toBeVisible();
     await page.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; });
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Alias private title' })).toBeVisible();
-    const aliases = privateAliases(owner.publicKey);
+    const aliases = privateAliases(owner.publicKey, await storefrontUrl(owner.api));
     const fetchAll = (urls: string[]) => page.evaluate(async (list) => Promise.all(list.map(async (url) => {
       try { const r = await fetch(url, { redirect: 'follow' }); return { url, status: r.status, body: (await r.text()).includes('Alias private title') }; }
       catch { return { url, status: 0, body: false }; }

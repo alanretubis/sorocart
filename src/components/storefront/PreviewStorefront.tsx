@@ -7,10 +7,12 @@ import { useStorePublish } from '@/hooks/useStorePublish';
 import { StorefrontView } from '@/components/storefront/StorefrontView';
 import { LISTING_SLUG, selectPage } from '@/lib/storeContent';
 import { parseListingParams, type ListingSearch, listingHref } from '@/lib/productListing';
+import { storefrontPath, type StorefrontStore } from '@/lib/stores/paths';
 
 type PublishFeedback = 'published' | 'draft-changed' | 'check-failed' | null;
 
-export function PreviewStorefront({ publicKey, slug, search }: { publicKey: string; slug?: string; search?: ListingSearch }) {
+// The owner's draft of one store. `storeId` names it in the owner APIs, which check the session owns it.
+export function PreviewStorefront({ store, storeId, slug, search }: { store: StorefrontStore; storeId: string; slug?: string; search?: ListingSearch }) {
   const {
     components,
     theme,
@@ -21,9 +23,9 @@ export function PreviewStorefront({ publicKey, slug, search }: { publicKey: stri
     authError,
     retryLoad,
     refreshDraft,
-  } = useStoreLayout(publicKey);
-  const { products, isLoading: productsLoading } = useProducts(publicKey);
-  const { error, publish } = useStorePublish(publicKey);
+  } = useStoreLayout(store.ownerWallet, { storeId });
+  const { products, isLoading: productsLoading } = useProducts(store.ownerWallet, false, storeId);
+  const { error, publish } = useStorePublish(store.ownerWallet, undefined, storeId);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<PublishFeedback>(null);
 
@@ -80,8 +82,9 @@ export function PreviewStorefront({ publicKey, slug, search }: { publicKey: stri
   const showListing = slug === LISTING_SLUG && !pages.some((p) => p.slug === LISTING_SLUG);
   // Publishing copies the draft, so the live page exists exactly when this
   // draft still has it; otherwise send shoppers Home.
-  let liveHref = slug && !shown.pageNotFound ? `/store/${publicKey}/${slug}` : `/store/${publicKey}`;
-  if (showListing) liveHref = listingHref(`/store/${publicKey}`, params);
+  const live = storefrontPath(store.handle);
+  let liveHref = slug && !shown.pageNotFound ? storefrontPath(store.handle, slug) : live;
+  if (showListing) liveHref = listingHref(live, params);
 
   return (
     <div>
@@ -122,12 +125,12 @@ export function PreviewStorefront({ publicKey, slug, search }: { publicKey: stri
       <StorefrontView
         components={shown.components}
         theme={theme}
-        publicKey={publicKey}
+        store={store}
         products={products}
         productsLoading={productsLoading}
         pages={pages}
         navigation={navigation}
-        basePath={`/store/${publicKey}/preview`}
+        basePath={storefrontPath(store.handle, 'preview')}
         pageNotFound={shown.pageNotFound}
         activeSlug={slug ?? null}
         listing={showListing ? { query: params.q, sort: params.sort, filters: params } : undefined}

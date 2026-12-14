@@ -39,12 +39,12 @@ SoroCart follows a **Feature-Branch Workflow** based on GitFlow principles but o
 | 12 Browser UI Testing | Done | — |
 | 13 Marketplace Components | Mostly merged | `product-merchandising` merged, QA pending; `products-page` status not recorded; `promo-cards`, `footer` proposals |
 | 14 Richer UI, Templates, Store Identity | Partly built | Image/Hero picker merged, QA pending; `rich-ui-polish`, `store-identity`, other media pickers are proposals |
-| 15 Store Handles, Short Links, Subdomains | Proposed | Handle → redirects → `/s/{handle}` → subdomains → custom domains |
+| 15 Store Handles, Short Links, Subdomains | `feature/multi-store-handles` (Release A): handles, redirects, `/s/{handle}`, several stores per owner; not yet merged | Release B (handle required) after deploy; then subdomains → custom domains; store limits and subscriptions are project 2 |
 | 16 Order Issues and Appeals | `order-issues`, `issue-refund-record` merged (PR #65; Testnet acceptance passed 2026-12-03) | `issue-notifications` later |
 | 17 Platform Admin and Merchant Billing | Priority proposal | Platform admin dashboard, optional merchant subscriptions, commission billing mode |
 | 18 Stellar Checkout Release Readiness | High-priority proposal | Public source release, reproducible setup, end-to-end Testnet checkout demo, payment provider evaluation, KYC via Gaian |
 
-**Deployment blocker (Phase 6):** do not publicly deploy or encourage sharing `/store/{publicKey}` links until every `/api/store/*` write requires proof of wallet ownership. `feature/wallet-ownership` implements this (see below), but the blocker stays until its verification and review are complete. Testnet/internal use is unaffected. Full text: [roadmap.md](roadmap.md#phase-6-public-storefront--shopping-mvp).
+**Deployment blocker (Phase 6):** do not publicly deploy or encourage sharing `/store/{publicKey}` links (they now redirect to `/s/{handle}`) until every `/api/store/*` write requires proof of wallet ownership. `feature/wallet-ownership` implements this (see below), but the blocker stays until its verification and review are complete. Testnet/internal use is unaffected. Full text: [roadmap.md](roadmap.md#phase-6-public-storefront--shopping-mvp).
 
 ## Merge Criteria
 Every feature branch must meet the following before merging into `develop`:

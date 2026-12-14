@@ -67,7 +67,8 @@ export default defineConfig({
       stdout: 'ignore',
     },
     {
-      command: `npm run build && node_modules/.bin/next start -p ${PORT}`,
+      // Keep idle keep-alive sockets open longer than the Playwright client reuses them, to avoid ECONNRESET.
+      command: `npm run build && node_modules/.bin/next start -p ${PORT} --keepAliveTimeout 75000`,
       env: {
         NEXT_DIST_DIR: '.next-e2e', DATABASE_URL: TEST_DATABASE_URL, NEXTAUTH_URL: `http://localhost:${PORT}`,
         GAIAN_QR_PREVIEW: process.env.E2E_GAIAN_QR_PREVIEW === '1' ? '1' : '0',
@@ -78,6 +79,8 @@ export default defineConfig({
         SHOPPER_EMAIL_FROM: 'SoroCart Test <test@example.com>', RESEND_API_KEY: 'test-email-key', SHOPPER_EMAIL_TEST_URL: 'http://localhost:3101/email',
         STELLAR_HORIZON_URL: 'http://localhost:3102', STELLAR_USDC_ISSUER: TEST_USDC_ISSUER,
         NEXT_PUBLIC_MAP_TILE_URL: 'http://localhost:3103/{z}/{x}/{y}.png',
+        // Two stores per owner, so the browser tests can switch between stores and reach the limit.
+        MAX_STORES_PER_OWNER: '2',
       },
       url: `http://localhost:${PORT}`,
       // Opt-in: a server already on this port may have been built against another database.

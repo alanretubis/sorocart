@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
 
-const UNKNOWN_STORE_KEY = `GTESTNOSUCHSTORE${'A'.repeat(40)}`;
 
 test('home page loads with the landing heading and no console errors', async ({ page }) => {
   const problems: string[] = [];
@@ -18,7 +17,8 @@ test('home page loads with the landing heading and no console errors', async ({ 
   expect(problems).toEqual([]);
 });
 
-test('an unknown public store shows the not-set-up message', async ({ page }) => {
-  await page.goto(`/store/${UNKNOWN_STORE_KEY}`);
-  await expect(page.getByText("This store hasn't been set up yet.")).toBeVisible();
+test('an unknown store handle is the 404 page', async ({ page }) => {
+  const res = await page.goto('/s/no-such-store-handle');
+  expect(res?.status()).toBe(404);
+  await expect(page.getByRole('heading', { name: '404' })).toBeVisible();
 });

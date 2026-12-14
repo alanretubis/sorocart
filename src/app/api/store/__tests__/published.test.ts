@@ -3,24 +3,27 @@ import { ownerRequest } from '@/lib/auth/__tests__/testRequest';
 import { GET, POST } from '@/app/api/store/published/route';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
+import { mockStoreTable } from '@/lib/auth/__tests__/testStores';
 
 jest.mock('@/lib/db/prisma', () => ({
   prisma: {
     walletSession: { findFirst: jest.fn() },
-    store: { findFirst: jest.fn(), update: jest.fn() },
+    store: { findFirst: jest.fn(), findUnique: jest.fn(), update: jest.fn() },
   },
 }));
 
 const findFirst = prisma.store.findFirst as jest.Mock;
 const update = prisma.store.update as jest.Mock;
+const findUnique = prisma.store.findUnique as jest.Mock;
 
 const hero = { id: 'h1', type: 'HERO', position: 0, props: { title: 'Hi' } };
 const page = { id: 'p1', title: 'About', slug: 'about', components: [] };
 const nav = { style: 'navbar', brand: 'B', links: [] };
 
-const get = () => GET(ownerRequest('http://localhost/api/store/published?publicKey=GABC'));
-const publish = () =>
-  POST(ownerRequest('http://localhost/api/store/published', { method: 'POST', body: JSON.stringify({ publicKey: 'GABC' }) }));
+const WALLET = `G${'A'.repeat(55)}`;
+const get = () => GET(ownerRequest(`http://localhost/api/store/published?publicKey=${WALLET}`));
+const publish = (storeId: unknown = 's1') =>
+  POST(ownerRequest('http://localhost/api/store/published', { method: 'POST', body: JSON.stringify({ storeId, publicKey: 'FOREIGN' }) }));
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -29,11 +32,18 @@ beforeEach(() => {
 });
 
 describe('POST /api/store/published', () => {
+  beforeEach(() => {
+    (prisma.walletSession.findFirst as jest.Mock).mockResolvedValue({ publicKey: 'OWNER', expiresAt: new Date(Date.now() + 60000) });
+    mockStoreTable(findFirst);
+  });
+
   test('copies layout, theme, pages and navigation in one update', async () => {
-    findFirst.mockResolvedValue({ id: 's1', layout: [hero], theme: { t: 1 }, pages: [page], navigation: nav });
-    const res = await publish();
+    findUnique.mockResolvedValue({ id: 's2', layout: [hero], theme: { t: 1 }, pages: [page], navigation: nav });
+    const res = await publish('s2');
     expect(res.status).toBe(200);
+    expect(findUnique).toHaveBeenCalledWith({ where: { id: 's2' } });
     expect(update).toHaveBeenCalledTimes(1);
+    expect(update.mock.calls[0][0].where).toEqual({ id: 's2' });
     const { data } = update.mock.calls[0][0];
     expect(data.publishedLayout).toEqual([hero]);
     expect(data.publishedTheme).toEqual({ t: 1 });
@@ -43,24 +53,37 @@ describe('POST /api/store/published', () => {
   });
 
   test('a malformed stored navigation publishes as DbNull instead of failing', async () => {
-    findFirst.mockResolvedValue({ id: 's1', layout: [hero], theme: {}, pages: [page], navigation: 'garbage' });
+    findUnique.mockResolvedValue({ id: 's1', layout: [hero], theme: {}, pages: [page], navigation: 'garbage' });
     const res = await publish();
     expect(res.status).toBe(200);
     expect(update.mock.calls[0][0].data.publishedNavigation).toBe(Prisma.DbNull);
   });
 
   test('with an empty home layout still returns 400', async () => {
-    findFirst.mockResolvedValue({ id: 's1', layout: [], theme: {}, pages: [page], navigation: nav });
+    findUnique.mockResolvedValue({ id: 's1', layout: [], theme: {}, pages: [page], navigation: nav });
     const res = await publish();
     expect(res.status).toBe(400);
     expect((await res.json()).error).toBe('Add at least one block before publishing.');
     expect(update).not.toHaveBeenCalled();
   });
+
+  test("another wallet's storeId is 404 Store not found. and publishes nothing", async () => {
+    const res = await publish('s-foreign');
+    expect(res.status).toBe(404);
+    expect((await res.json()).error).toBe('Store not found.');
+    expect(findUnique).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+  });
 });
 
 describe('GET /api/store/published', () => {
+  // The legacy publicKey= names the wallet's first store; the snapshot is then read by id.
+  beforeEach(() => {
+    findFirst.mockResolvedValue({ id: 's1', handle: 'shop', name: null, createdAt: new Date(0), user: { publicKey: WALLET } });
+  });
+
   test('returns pages [] and navigation null for a store published before this phase', async () => {
-    findFirst.mockResolvedValue({
+    findUnique.mockResolvedValue({
       publishedLayout: [hero],
       publishedTheme: {},
       publishedPages: null,
@@ -74,7 +97,7 @@ describe('GET /api/store/published', () => {
   });
 
   test('returns the snapshot, not newer draft pages', async () => {
-    findFirst.mockResolvedValue({
+    findUnique.mockResolvedValue({
       pages: [{ id: 'draft', title: 'Draft', slug: 'draft', components: [] }],
       navigation: { style: 'sidebar', brand: 'draft', links: [] },
       publishedLayout: [hero],
@@ -89,7 +112,7 @@ describe('GET /api/store/published', () => {
   });
 
   test('never published returns empty values', async () => {
-    findFirst.mockResolvedValue({ publishedLayout: null });
+    findUnique.mockResolvedValue({ publishedLayout: null });
     expect(await (await get()).json()).toEqual({ layout: [], theme: {}, pages: [], navigation: null, publishedAt: null });
   });
 });

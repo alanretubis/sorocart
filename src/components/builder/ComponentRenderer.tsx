@@ -17,11 +17,12 @@ import { GalleryBlock } from '@/components/builder/GalleryBlock';
 import { FooterBlock } from '@/components/builder/FooterBlock';
 import { ContactFormBlock } from '@/components/builder/ContactFormBlock';
 import { NewsletterBlock } from '@/components/builder/NewsletterBlock';
+import type { StorefrontStore } from '@/lib/stores/paths';
 
 interface Props {
   component: StoreComponent;
   theme: StoreTheme;
-  publicKey: string;
+  store: StorefrontStore;
   products: ProductDTO[];
   productsLoading: boolean;
   pages: StorePage[];
@@ -41,7 +42,7 @@ export const ComponentRenderer = ({ wrap = true, ...props }: Props) => {
   return wrap ? <div className={`${blockClasses(layoutOf(props.component))} empty:hidden`}>{block}</div> : block;
 };
 
-const Block = ({ component, theme, publicKey, products, productsLoading, pages, basePath, interactive = true, preview = false }: Props) => {
+const Block = ({ component, theme, store, products, productsLoading, pages, basePath, interactive = true, preview = false }: Props) => {
   const layout: BlockLayout = layoutOf(component);
   const background = backgroundOf(layout);
   switch (component.type) {
@@ -89,7 +90,7 @@ const Block = ({ component, theme, publicKey, products, productsLoading, pages, 
     case 'BUTTON':
       return <ButtonBlock {...component.props} layout={layout} theme={theme} pages={pages} basePath={basePath} interactive={interactive} />;
     case 'NOTICE_BANNER':
-      return <NoticeBannerBlock {...component.props} storeKey={publicKey} blockId={component.id} layout={layout} pages={pages} basePath={basePath} interactive={interactive} />;
+      return <NoticeBannerBlock {...component.props} storeKey={store.ownerWallet} blockId={component.id} layout={layout} pages={pages} basePath={basePath} interactive={interactive} />;
     case 'DIVIDER':
       return <DividerBlock {...component.props} layout={layout} theme={theme} />;
     case 'FEATURE_STRIP':
@@ -103,9 +104,9 @@ const Block = ({ component, theme, publicKey, products, productsLoading, pages, 
     case 'FOOTER':
       return <FooterBlock {...component.props} layout={layout} theme={theme} pages={pages} basePath={basePath} interactive={interactive} />;
     case 'CONTACT_FORM':
-      return <ContactFormBlock publicKey={publicKey} heading={component.props.heading} intro={component.props.intro} layout={layout} />;
+      return <ContactFormBlock handle={store.handle} heading={component.props.heading} intro={component.props.intro} layout={layout} />;
     case 'NEWSLETTER':
-      return <NewsletterBlock {...component.props} layout={layout} theme={theme} publicKey={publicKey} interactive={interactive} preview={preview} />;
+      return <NewsletterBlock {...component.props} layout={layout} theme={theme} handle={store.handle} interactive={interactive} preview={preview} />;
     default:
       return <div className="p-4 bg-red-100 text-red-500 rounded-lg my-4">Unknown Component</div>;
   }

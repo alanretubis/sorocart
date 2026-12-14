@@ -8,6 +8,7 @@ import { formatViolations, WCAG_TAGS } from './helpers/axe';
 import { noHorizontalOverflow } from './helpers/layout';
 import type { StoreApi } from './helpers/store';
 import type { Page } from '@playwright/test';
+import { storefrontUrl } from './helpers/store';
 
 const identity = (name = 'Sam Shopper') => ({ sub: `sub-${randomUUID()}`, email: `${randomUUID()}@example.com`, name });
 const signInButton = (page: Page) => page.getByRole('button', { name: 'Sign in with Google' });
@@ -24,10 +25,10 @@ test('a shopper signs in with Google, stays signed in after a reload, and signs 
   const who = identity('Sam Shopper');
   await fakeGoogle.setIdentity(page.request, who);
 
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await signInButton(page).click();
   await expect(page.getByText('Signed in as Sam Shopper')).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(`/store/${publicKey}$`));
+  await expect(page).toHaveURL(new RegExp(`${await storefrontUrl(api)}$`));
   expect(await shopperAccountCount(publicKey)).toBe(1);
 
   await page.reload();
@@ -44,9 +45,9 @@ test('sign-in returns the shopper to the page they were on', async ({ owner }) =
   await api.saveDraft({ components: ordered([hero('h', 'Home')]), pages: [{ id: 'p1', title: 'About us', slug: 'about-us', components: ordered([hero('a', 'About page')]) }] });
   await api.publish();
   await fakeGoogle.setIdentity(page.request, identity());
-  await page.goto(`/store/${publicKey}/about-us`);
+  await page.goto(`${await storefrontUrl(api)}/about-us`);
   await signInButton(page).click();
-  await expect(page).toHaveURL(new RegExp(`/store/${publicKey}/about-us$`));
+  await expect(page).toHaveURL(new RegExp(`${await storefrontUrl(api)}/about-us$`));
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
 });
 
@@ -57,11 +58,11 @@ test('the same Google user on another store is a separate account and shows sign
   await fakeGoogle.setIdentity(page.request, who);
   await withOwner({ playwright, baseURL: requireBaseUrl(baseURL) }, async (second) => {
     await publishStore(second.api);
-    await page.goto(`/store/${publicKey}`);
+    await page.goto(await storefrontUrl(api));
     await signInButton(page).click();
     await expect(page.getByText('Signed in as Pat Both')).toBeVisible();
 
-    await page.goto(`/store/${second.publicKey}`);
+    await page.goto(await storefrontUrl(second.api));
     await expect(signInButton(page)).toBeVisible();
     await expect(page.getByText('Signed in as Pat Both')).toHaveCount(0);
     await signInButton(page).click();
@@ -75,10 +76,10 @@ test('denying consent returns to the store with a clear message and creates no a
   const { page, api, publicKey } = owner;
   await publishStore(api);
   await fakeGoogle.setMode(page.request, 'deny');
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await signInButton(page).click();
   await expect(group(page).getByRole('alert')).toContainText("Google sign-in didn't work. Please try again.");
-  await expect(page).toHaveURL(new RegExp(`/store/${publicKey}$`));
+  await expect(page).toHaveURL(new RegExp(`${await storefrontUrl(api)}$`));
   await expect(signInButton(page)).toBeVisible();
   expect(await shopperAccountCount(publicKey)).toBe(0);
 });
@@ -88,7 +89,7 @@ test('a slow Google leaves the shopper signed out with a message', async ({ owne
   const { page, api, publicKey } = owner;
   await publishStore(api);
   await fakeGoogle.setMode(page.request, 'slow-token');
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await signInButton(page).click();
   await expect(group(page).getByRole('alert')).toContainText("Google sign-in didn't work. Please try again.", { timeout: 30_000 });
   expect(await shopperAccountCount(publicKey)).toBe(0);
@@ -105,7 +106,7 @@ test('a display name with markup shows as text', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   await publishStore(api);
   await fakeGoogle.setIdentity(page.request, identity('<img src=x onerror=alert(1)>'));
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await signInButton(page).click();
   await expect(group(page)).toContainText('Signed in as <img src=x onerror=alert(1)>');
   await expect(group(page).locator('img')).toHaveCount(0);
@@ -115,7 +116,7 @@ test('the sign-in control is accessible and fits the screen, signed out and sign
   const { page, api, publicKey } = owner;
   await publishStore(api);
   await fakeGoogle.setIdentity(page.request, identity());
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await expect(signInButton(page)).toBeVisible();
   const scan = async (label: string) => {
     const results = await new AxeBuilder({ page }).include('[aria-label="Shopper account"]').withTags(WCAG_TAGS).analyze();
@@ -131,7 +132,7 @@ test('the sign-in control is accessible and fits the screen, signed out and sign
 test('the owner preview does not show shopper sign-in', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   await publishStore(api);
-  await page.goto(`/store/${publicKey}/preview`);
+  await page.goto(`${await storefrontUrl(api)}/preview`);
   await expect(page.getByText('Welcome to the shop').first()).toBeVisible();
   await expect(signInButton(page)).toHaveCount(0);
 });
@@ -140,7 +141,7 @@ test('signed out the control says why to sign in, and signed in it shows an init
   const { page, api, publicKey } = owner;
   await publishStore(api);
   await fakeGoogle.setIdentity(page.request, identity('Sam Shopper'));
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await expect(group(page).getByText('Sign in to check out and track your order.')).toBeVisible();
   await expect(signInButton(page)).toBeVisible();
   await signInButton(page).click();
@@ -155,7 +156,7 @@ test('the button shows it is redirecting and cannot be pressed twice while Googl
   await fakeGoogle.setIdentity(page.request, identity());
   let starts = 0;
   await page.route('**/api/shopper/auth/google/start', async (route) => { starts++; await new Promise((r) => setTimeout(r, 1500)); await route.continue(); });
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await signInButton(page).click();
   const busy = group(page).getByRole('button', { name: 'Redirecting to Google…' });
   await expect(busy).toBeVisible();
@@ -170,7 +171,7 @@ test('after a failed sign-in, Try again starts it again and signs the shopper in
   await publishStore(api);
   await fakeGoogle.setIdentity(page.request, identity('Retry Shopper'));
   await fakeGoogle.setMode(page.request, 'deny');
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await signInButton(page).click();
   const alert = group(page).getByRole('alert');
   await expect(alert).toContainText("Google sign-in didn't work. Please try again.");
@@ -183,7 +184,7 @@ test('after a failed sign-in, Try again starts it again and signs the shopper in
 test('the checkout page explains why to sign in and offers the same button', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   await publishStore(api);
-  await page.goto(`/store/${publicKey}/checkout`);
+  await page.goto(`${await storefrontUrl(api)}/checkout`);
   await expect(page.getByText('Sign in to keep your cart across devices.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Sign in with Google' })).toHaveCount(2); // the page's header control and the checkout prompt
 });
@@ -192,7 +193,7 @@ test('every state of the control (signed out, busy, error, signed in) has no axe
   const { page, api, publicKey } = owner;
   await publishStore(api);
   await fakeGoogle.setIdentity(page.request, identity('A Rather Long Shopper Name That Should Be Cut Off Before It Breaks The Layout'));
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   const scan = async (label: string) => {
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme });
@@ -217,7 +218,7 @@ test('Sign out shows it is signing out, and a failed sign-out says so and can be
   const { page, api, publicKey } = owner;
   await publishStore(api);
   await fakeGoogle.setIdentity(page.request, identity('Leaving Shopper'));
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await signInButton(page).click();
   await expect(group(page).getByRole('button', { name: 'Sign out' })).toBeVisible();
 

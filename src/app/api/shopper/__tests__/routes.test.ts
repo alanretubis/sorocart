@@ -4,7 +4,7 @@ import { POST as start } from '@/app/api/shopper/auth/google/start/route';
 import { GET as callback } from '@/app/api/shopper/auth/google/callback/route';
 import { GET as status } from '@/app/api/shopper/session/route';
 import { POST as logout } from '@/app/api/shopper/logout/route';
-import { createFakeShopperDb, FakeShopperDb } from '@/lib/shopper/__tests__/fakeShopperDb';
+import { createFakeShopperDb, FakeShopperDb, WALLET_A } from '@/lib/shopper/__tests__/fakeShopperDb';
 
 let db: FakeShopperDb;
 let lastNonce = '';
@@ -31,8 +31,8 @@ beforeEach(() => {
   }) as typeof fetch;
 });
 
-async function signIn(key = 'GA') {
-  const res = await start(post('/api/shopper/auth/google/start', { store: key, returnPath: `/store/${key}/about` }));
+async function signIn(key = 'store-a') {
+  const res = await start(post('/api/shopper/auth/google/start', { store: key, returnPath: `/s/${key}/about` }));
   const { authorizeUrl } = await res.json();
   const state = new URL(authorizeUrl).searchParams.get('state')!;
   lastNonce = new URL(authorizeUrl).searchParams.get('nonce')!;
@@ -51,13 +51,13 @@ test('start returns the Google URL and sets a Lax HttpOnly oauth cookie, private
 });
 
 test('start refuses an unpublished store and a foreign Origin', async () => {
-  expect((await start(post('/api/shopper/auth/google/start', { store: 'GD' }))).status).toBe(404);
-  expect((await start(post('/api/shopper/auth/google/start', { store: 'GA' }, { Origin: 'https://evil.example' }))).status).toBe(403);
+  expect((await start(post('/api/shopper/auth/google/start', { store: 'store-draft' }))).status).toBe(404);
+  expect((await start(post('/api/shopper/auth/google/start', { store: 'store-a' }, { Origin: 'https://evil.example' }))).status).toBe(403);
 });
 
 test('start reports a clear 503 when Google is not configured', async () => {
   delete process.env.GOOGLE_CLIENT_ID;
-  const res = await start(post('/api/shopper/auth/google/start', { store: 'GA' }));
+  const res = await start(post('/api/shopper/auth/google/start', { store: 'store-a' }));
   expect(res.status).toBe(503);
   expect((await res.json()).error).toBe("Shopper sign-in isn't set up for this site.");
 });
@@ -65,7 +65,7 @@ test('start reports a clear 503 when Google is not configured', async () => {
 test('a successful callback redirects to the return path, sets the shopper cookie and clears the oauth cookie', async () => {
   const { cb } = await signIn();
   expect(cb.status).toBe(307);
-  expect(new URL(cb.headers.get('location')!).pathname).toBe('/store/GA/about');
+  expect(new URL(cb.headers.get('location')!).pathname).toBe('/s/store-a/about');
   expect(cb.headers.get('Cache-Control')).toBe('private, no-store');
   expect(cookieFrom(cb, 'shopper').line).toMatch(/HttpOnly.*SameSite=lax|SameSite=lax.*HttpOnly/i);
   expect(cookieFrom(cb, 'oauth').line).toMatch(/Max-Age=0/i);
@@ -74,21 +74,21 @@ test('a successful callback redirects to the return path, sets the shopper cooki
 test('session reports the signed-in account for its own store only', async () => {
   const { cb } = await signIn();
   const c = `${cookieName('shopper')}=${cookieFrom(cb, 'shopper').value}`;
-  const own = await status(new Request(`${ORIGIN}/api/shopper/session?store=GA`, { headers: { Cookie: c } }));
+  const own = await status(new Request(`${ORIGIN}/api/shopper/session?store=store-a`, { headers: { Cookie: c } }));
   expect(await own.json()).toEqual({ account: { name: 'Ann', email: 'ann@example.com' }, googleSignInEnabled: true });
-  const other = await status(new Request(`${ORIGIN}/api/shopper/session?store=GB`, { headers: { Cookie: c } }));
+  const other = await status(new Request(`${ORIGIN}/api/shopper/session?store=store-b`, { headers: { Cookie: c } }));
   expect(await other.json()).toEqual({ account: null, googleSignInEnabled: true });
-  const anon = await status(new Request(`${ORIGIN}/api/shopper/session?store=GA`));
+  const anon = await status(new Request(`${ORIGIN}/api/shopper/session?store=store-a`));
   expect(await anon.json()).toEqual({ account: null, googleSignInEnabled: true });
   expect(own.headers.get('Cache-Control')).toBe('private, no-store');
 });
 
 test('callback failures redirect to the store with signin=failed and create nothing', async () => {
-  const res = await start(post('/api/shopper/auth/google/start', { store: 'GA' }));
+  const res = await start(post('/api/shopper/auth/google/start', { store: 'store-a' }));
   const state = new URL((await res.json()).authorizeUrl).searchParams.get('state')!;
   const denied = await callback(new Request(`${ORIGIN}/api/shopper/auth/google/callback?error=access_denied&state=${state}`, { headers: { Cookie: `${cookieName('oauth')}=${cookieFrom(res, 'oauth').value}` } }));
   expect(denied.status).toBe(307);
-  expect(new URL(denied.headers.get('location')!).pathname + new URL(denied.headers.get('location')!).search).toBe('/store/GA?signin=failed');
+  expect(new URL(denied.headers.get('location')!).pathname + new URL(denied.headers.get('location')!).search).toBe('/s/store-a?signin=failed');
   expect(db.accounts).toHaveLength(0);
   const unknown = await callback(new Request(`${ORIGIN}/api/shopper/auth/google/callback?code=c&state=nope`));
   expect(new URL(unknown.headers.get('location')!).pathname).toBe('/');
@@ -104,4 +104,24 @@ test('logout deletes the session, clears the cookie and rejects a foreign Origin
   expect(res.status).toBe(200);
   expect(db.sessions.size).toBe(0);
   expect(cookieFrom(res, 'shopper').line).toMatch(/Max-Age=0/i);
+});
+
+test('a sign-in on the wallet\'s first store is signed out on its second store, which signs in on its own', async () => {
+  const { cb } = await signIn('store-a');
+  const first = `${cookieName('shopper')}=${cookieFrom(cb, 'shopper').value}`;
+  const second = await status(new Request(`${ORIGIN}/api/shopper/session?store=store-a-two`, { headers: { Cookie: first } }));
+  expect((await second.json()).account).toBeNull();
+  // The old store=<wallet> is the first store.
+  const legacy = await status(new Request(`${ORIGIN}/api/shopper/session?store=${WALLET_A}`, { headers: { Cookie: first } }));
+  expect((await legacy.json()).account).toEqual({ name: 'Ann', email: 'ann@example.com' });
+
+  const other = await signIn('store-a-two');
+  expect(new URL(other.cb.headers.get('location')!).pathname).toBe('/s/store-a-two/about');
+  expect(db.accounts.map((a) => a.storeId).sort()).toEqual(['st-a', 'st-a2']);
+});
+
+test('a return path in another store falls back to the signing-in store\'s home', async () => {
+  const res = await start(post('/api/shopper/auth/google/start', { store: 'store-a-two', returnPath: '/s/store-a/cart' }));
+  expect(res.status).toBe(200);
+  expect(Array.from(db.states.values())[0].returnPath).toBe('/s/store-a-two');
 });

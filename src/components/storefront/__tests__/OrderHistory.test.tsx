@@ -26,7 +26,7 @@ const rows = () => within(screen.getByRole('list', { name: 'Your orders' })).get
 
 test('lists each order, newest first, with its date, items, total, label and action', async () => {
   fetchMock.mockImplementationOnce(() => json(200, { orders: four, truncated: false }));
-  render(<OrderHistory publicKey="GABC" />);
+  render(<OrderHistory handle="GABC" />);
   expect(screen.getByRole('heading', { name: 'My orders' })).toBeInTheDocument();
   await screen.findByRole('list', { name: 'Your orders' });
   expect(fetchMock).toHaveBeenCalledWith('/api/shopper/orders?store=GABC');
@@ -38,9 +38,9 @@ test('lists each order, newest first, with its date, items, total, label and act
   expect(first).toHaveTextContent('2 × Mango jam, 1 × Bread');
   expect(first).toHaveTextContent('36.50 XLM');
   expect(first).toHaveTextContent('To pay');
-  expect(within(first).getByRole('link', { name: 'Pay now for order #12' })).toHaveAttribute('href', '/store/GABC/order/12');
+  expect(within(first).getByRole('link', { name: 'Pay now for order #12' })).toHaveAttribute('href', '/s/GABC/order/12');
   expect(items[1]).toHaveTextContent('Paid, being prepared');
-  expect(within(items[1]).getByRole('link', { name: 'View order #9' })).toHaveAttribute('href', '/store/GABC/order/9');
+  expect(within(items[1]).getByRole('link', { name: 'View order #9' })).toHaveAttribute('href', '/s/GABC/order/9');
   expect(within(items[1]).queryByRole('link', { name: /Pay now/ })).not.toBeInTheDocument();
   expect(items[2]).toHaveTextContent('Fulfilled');
   expect(items[3]).toHaveTextContent('Cancelled — refund due');
@@ -48,7 +48,7 @@ test('lists each order, newest first, with its date, items, total, label and act
 
 test('filters by where the order stands, with counts, and says when a filter is empty', async () => {
   fetchMock.mockImplementationOnce(() => json(200, { orders: four.slice(0, 3), truncated: false }));
-  render(<OrderHistory publicKey="GABC" />);
+  render(<OrderHistory handle="GABC" />);
   const group = await screen.findByRole('group', { name: 'Filter orders' });
   expect(within(group).getAllByRole('button').map((b) => b.textContent)).toEqual(['All (3)', 'To pay (1)', 'In progress (1)', 'Completed (1)', 'Cancelled (0)']);
   expect(within(group).getByRole('button', { name: 'All (3)' })).toHaveAttribute('aria-pressed', 'true');
@@ -63,7 +63,7 @@ test('filters by where the order stands, with counts, and says when a filter is 
 
 test('an order that is not payable online says the store arranges payment and offers View order', async () => {
   fetchMock.mockImplementationOnce(() => json(200, { orders: [order({ payable: false })], truncated: false }));
-  render(<OrderHistory publicKey="GABC" />);
+  render(<OrderHistory handle="GABC" />);
   await screen.findByRole('list', { name: 'Your orders' });
   expect(rows()[0]).toHaveTextContent('Payment arranged by store');
   expect(screen.getByRole('link', { name: 'View order #12' })).toBeInTheDocument();
@@ -71,28 +71,28 @@ test('an order that is not payable online says the store arranges payment and of
 
 test('a second payment is called out', async () => {
   fetchMock.mockImplementationOnce(() => json(200, { orders: [order({ paymentStatus: 'PAID', paidTwice: true })], truncated: false }));
-  render(<OrderHistory publicKey="GABC" />);
+  render(<OrderHistory handle="GABC" />);
   expect(await screen.findByText('Paid twice — contact the store')).toBeInTheDocument();
 });
 
 test('more than 100 orders says only the newest are shown', async () => {
   fetchMock.mockImplementationOnce(() => json(200, { orders: [order()], truncated: true }));
-  render(<OrderHistory publicKey="GABC" />);
+  render(<OrderHistory handle="GABC" />);
   expect(await screen.findByText('Showing your newest 100 orders.')).toBeInTheDocument();
 });
 
 test('no orders yet links back to the store', async () => {
   fetchMock.mockImplementationOnce(() => json(200, { orders: [], truncated: false }));
-  render(<OrderHistory publicKey="GABC" />);
+  render(<OrderHistory handle="GABC" />);
   expect(await screen.findByText("You haven't placed any orders here yet.")).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'Back to the store' })).toHaveAttribute('href', '/store/GABC');
+  expect(screen.getByRole('link', { name: 'Back to the store' })).toHaveAttribute('href', '/s/GABC');
   expect(screen.queryByRole('group', { name: 'Filter orders' })).not.toBeInTheDocument();
 });
 
 test('signed out asks to sign in and makes no request', async () => {
   const signIn = jest.fn();
   shopper({ status: 'signedOut', account: null, signIn });
-  render(<OrderHistory publicKey="GABC" />);
+  render(<OrderHistory handle="GABC" />);
   expect(screen.getByText('Sign in to see your orders.')).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Sign in with Google' }));
   expect(signIn).toHaveBeenCalled();
@@ -101,7 +101,7 @@ test('signed out asks to sign in and makes no request', async () => {
 
 test('a failed load shows an alert with Try again, which loads again', async () => {
   fetchMock.mockImplementationOnce(() => json(500, { error: 'boom' })).mockImplementationOnce(() => json(200, { orders: [order()], truncated: false }));
-  render(<OrderHistory publicKey="GABC" />);
+  render(<OrderHistory handle="GABC" />);
   const alert = await screen.findByRole('alert');
   expect(alert).toHaveTextContent("Couldn't load your orders.");
   await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }));
@@ -111,13 +111,13 @@ test('a failed load shows an alert with Try again, which loads again', async () 
 
 test('a network failure is also an alert', async () => {
   fetchMock.mockImplementationOnce(() => Promise.reject(new Error('offline')));
-  render(<OrderHistory publicKey="GABC" />);
+  render(<OrderHistory handle="GABC" />);
   expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load your orders.");
 });
 
 test('product names with markup render as text', async () => {
   fetchMock.mockImplementationOnce(() => json(200, { orders: [order({ items: [{ name: '<b>x</b>', quantity: 1 }] })], truncated: false }));
-  const { container } = render(<OrderHistory publicKey="GABC" />);
+  const { container } = render(<OrderHistory handle="GABC" />);
   expect(await screen.findByText('1 × <b>x</b>')).toBeInTheDocument();
   expect(container.querySelector('b')).toBeNull();
 });
@@ -139,7 +139,7 @@ test('an issue badge shows on its own row, and rows without one show none', asyn
     order({ number: 7, issueBadge: 'Issue · awaiting your answer' }),
     order({ number: 5 }),
   ], truncated: false }));
-  render(<OrderHistory publicKey="GABC" />);
+  render(<OrderHistory handle="GABC" />);
   await screen.findByRole('list', { name: 'Your orders' });
   const items = rows();
   expect(within(items[0]).getByText('Issue open')).toBeInTheDocument();
@@ -151,9 +151,9 @@ test('an issue badge shows on its own row, and rows without one show none', asyn
 test('a 401 re-checks the session, and an ended session is explained', async () => {
   shopper();
   fetchMock.mockImplementationOnce(() => json(401, { error: 'Sign in to see your orders.' }));
-  const { rerender } = render(<OrderHistory publicKey="GABC" />);
+  const { rerender } = render(<OrderHistory handle="GABC" />);
   await waitFor(() => expect(recheck).toHaveBeenCalled());
   shopper({ status: 'signedOut', account: null, expired: true });
-  rerender(<OrderHistory publicKey="GABC" />);
+  rerender(<OrderHistory handle="GABC" />);
   expect(screen.getByRole('alert')).toHaveTextContent('Your session ended. Sign in again to see your orders.');
 });

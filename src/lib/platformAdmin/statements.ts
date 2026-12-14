@@ -1,18 +1,19 @@
 import { createHash } from 'node:crypto';
 import { Prisma } from '@prisma/client';
-import { StrKey } from '@stellar/stellar-sdk';
 import { ApiError } from '@/lib/auth/http';
 import { prisma } from '@/lib/db/prisma';
-import { date, retrySerializable, text } from './billing';
+import { adminStore, date, retrySerializable, text } from './billing';
 import { assetAmount, atoms, statementBalance } from './statementAmounts';
 
 const ZERO = BigInt(0);
 const PAGE_SIZE = 10;
 const paymentOrder = [{ recordedAt: 'asc' }, { id: 'asc' }] satisfies Prisma.CommissionStatementPaymentOrderByWithRelationInput[];
 
+const idOnly = { id: true } as const;
+const statementStore = { id: true, name: true, handle: true, user: { select: { publicKey: true } } } as const;
+
+// The statement is for the store named by `input.storeId`; a wallet in the input is ignored.
 async function preview(tx: Prisma.TransactionClient, input: Record<string, unknown>, now: Date) {
-  const wallet = text(input.wallet, 56, 'A merchant wallet');
-  if (!StrKey.isValidEd25519PublicKey(wallet)) throw new ApiError(400, 'Enter a valid public Stellar wallet address.');
   const { asset, month } = input;
   if (asset !== 'XLM' && asset !== 'USDC') throw new ApiError(400, 'Choose XLM or USDC.');
   if (typeof month !== 'string' || !/^\d{4}-\d{2}$/.test(month)) throw new ApiError(400, 'Choose a UTC billing month.');
@@ -21,8 +22,7 @@ async function preview(tx: Prisma.TransactionClient, input: Record<string, unkno
   periodEnd.setUTCMonth(periodEnd.getUTCMonth() + 1);
   if (periodEnd > now) throw new ApiError(400, 'Choose a closed UTC billing month.');
 
-  const store = await tx.store.findFirst({ where: { user: { publicKey: wallet } }, select: { id: true, name: true } });
-  if (!store) throw new ApiError(404, 'No store was found for this wallet.');
+  const store = await adminStore(tx, input, statementStore);
   const previous = await tx.commissionStatement.findFirst({
     where: { storeId: store.id, assetCode: asset }, orderBy: { periodStart: 'desc' },
     select: { id: true, periodStart: true, netAmount: true },
@@ -68,15 +68,15 @@ async function preview(tx: Prisma.TransactionClient, input: Record<string, unkno
     ...totals,
   };
   const token = createHash('sha256').update(JSON.stringify({ snapshot, lines })).digest('hex');
-  return { snapshot, lines, token, wallet, month, storeName: store.name };
+  return { snapshot, lines, token, month, storeName: store.name, handle: store.handle, wallet: store.user.publicKey };
 }
 
 export async function previewStatement(input: Record<string, unknown>) {
-  const { snapshot, lines, token, wallet, month, storeName } = await prisma.$transaction(
+  const { snapshot, lines, token, wallet, month, storeName, handle } = await prisma.$transaction(
     (tx) => preview(tx, input, new Date()), { isolationLevel: 'RepeatableRead' },
   );
   return {
-    ...snapshot, token, wallet, month, storeName, lineCount: lines.length,
+    ...snapshot, token, wallet, month, storeName, handle, lineCount: lines.length,
     lines: lines.map((line) => ({
       id: 'commissionId' in line ? line.commissionId : line.refundCreditId,
       amount: line.amount, postedAt: line.postedAt, transactionHash: line.transactionHash, orderNumber: line.orderNumber,
@@ -110,14 +110,15 @@ export async function changeStatement(actor: string, input: Record<string, unkno
           return { id: statement.id };
         }
         case 'recordPayment': {
+          const store = await adminStore(tx, input, idOnly);
           const id = text(input.id, 100, 'A statement');
           const amount = amountInput(input.amount);
           const providedReference = text(input.reference, 120, 'A payment reference');
           const reference = /^[a-f0-9]{64}$/i.test(providedReference) ? providedReference.toLowerCase() : providedReference;
           const receivedOn = date(input.receivedOn, 'payment received date');
           if (receivedOn > now) throw new ApiError(400, 'Choose a payment date on or before today.');
-          const statement = await tx.commissionStatement.findUnique({
-            where: { id }, include: { payments: { where: { reversedAt: null } } },
+          const statement = await tx.commissionStatement.findFirst({
+            where: { id, storeId: store.id }, include: { payments: { where: { reversedAt: null } } },
           });
           if (!statement) throw new ApiError(404, 'Statement not found.');
           const remaining = atoms(statement.netAmount.toFixed()) - statement.payments.reduce((sum, row) => sum + atoms(row.amount.toFixed()), ZERO);
@@ -127,15 +128,18 @@ export async function changeStatement(actor: string, input: Record<string, unkno
           });
           if (used) throw new ApiError(409, 'This payment reference is already recorded for this asset.');
           const payment = await tx.commissionStatementPayment.create({ data: { statementId: id, amount: assetAmount(amount), reference, receivedOn } });
-          await audit('Commission payment recorded', payment.id, { statementId: id, amount: assetAmount(amount), reference });
+          await audit('Commission payment recorded', payment.id, { storeId: store.id, statementId: id, amount: assetAmount(amount), reference });
           return { id: payment.id };
         }
         case 'reversePayment': {
+          const store = await adminStore(tx, input, idOnly);
           const id = text(input.id, 100, 'A payment');
-          const changed = await tx.commissionStatementPayment.updateMany({ where: { id, reversedAt: null }, data: { reversedAt: now } });
+          const changed = await tx.commissionStatementPayment.updateMany({
+            where: { id, reversedAt: null, statement: { storeId: store.id } }, data: { reversedAt: now },
+          });
           if (changed.count !== 1) throw new ApiError(409, 'This payment was already reversed or could not be found.');
           const payment = await tx.commissionStatementPayment.findUniqueOrThrow({ where: { id } });
-          await audit('Commission payment reversed', id, { statementId: payment.statementId, amount: payment.amount.toFixed() });
+          await audit('Commission payment reversed', id, { storeId: store.id, statementId: payment.statementId, amount: payment.amount.toFixed() });
           return { id };
         }
         default:
@@ -150,13 +154,24 @@ export async function changeStatement(actor: string, input: Record<string, unkno
   }
 }
 
-export async function readStatements(query: URLSearchParams, ownerWallet?: string) {
-  const wallet = ownerWallet ?? query.get('wallet')?.trim().slice(0, 56);
-  const where = wallet ? { store: { user: { publicKey: wallet } } } : {};
+// With `ownerStoreId` (a store the caller has verified the session wallet owns) only that store's statements are
+// read and the query's `wallet` is ignored; null (an owner with no store yet) has no statements and reads nothing.
+// Without it (platform admin) the query's `wallet` filters to every store that wallet owns.
+export async function readStatements(query: URLSearchParams, ownerStoreId?: string | null) {
   const id = query.get('id');
+  const rawPage = Number(query.get('page'));
+  const page = Number.isSafeInteger(rawPage) && rawPage > 0 ? Math.min(rawPage, 100_000) : 1;
+  if (ownerStoreId === null) {
+    if (id) throw new ApiError(404, 'Statement not found.');
+    return { statements: [], page, hasNext: false };
+  }
+  const wallet = ownerStoreId === undefined ? query.get('wallet')?.trim().slice(0, 56) : undefined;
+  const where: Prisma.CommissionStatementWhereInput = ownerStoreId !== undefined ? { storeId: ownerStoreId }
+    : wallet ? { store: { user: { publicKey: wallet } } } : {};
   if (id) {
+    // AND keeps the scope and the id as separate conditions, so neither can overwrite the other.
     const detail = await prisma.commissionStatement.findFirst({
-      where: { ...where, id }, select: {
+      where: { AND: [where, { id }] }, select: {
         lines: { orderBy: [{ postedAt: 'asc' }, { id: 'asc' }], select: { id: true, amount: true, orderNumber: true, transactionHash: true, postedAt: true } },
       },
     });
@@ -164,14 +179,12 @@ export async function readStatements(query: URLSearchParams, ownerWallet?: strin
     return { lines: detail.lines.map((row) => ({ ...row, amount: row.amount.toFixed() })) };
   }
 
-  const rawPage = Number(query.get('page'));
-  const page = Number.isSafeInteger(rawPage) && rawPage > 0 ? Math.min(rawPage, 100_000) : 1;
   const rows = await prisma.commissionStatement.findMany({
     where, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE + 1,
     orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }],
     include: {
       payments: { orderBy: paymentOrder },
-      store: { select: { name: true, user: { select: { publicKey: true } } } },
+      store: { select: statementStore },
     },
   });
   const statements = rows.slice(0, PAGE_SIZE).map((row) => {
@@ -181,7 +194,7 @@ export async function readStatements(query: URLSearchParams, ownerWallet?: strin
     return {
       id: row.id, assetCode: row.assetCode, periodStart: row.periodStart, issuedAt: row.issuedAt,
       fees: row.fees.toFixed(), credits: row.credits.toFixed(), carried: row.carried.toFixed(), netAmount,
-      storeName: row.store.name, wallet: row.store.user.publicKey, payments,
+      storeId: row.store.id, storeName: row.store.name, handle: row.store.handle, wallet: row.store.user.publicKey, payments,
       ...statementBalance(netAmount, payments),
     };
   });

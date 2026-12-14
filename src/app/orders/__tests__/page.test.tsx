@@ -3,6 +3,12 @@ import userEvent from '@testing-library/user-event';
 import OrdersPage from '@/app/orders/page';
 import type { UseOrdersResult } from '@/hooks/useOrders';
 
+// The selected store: none chosen in the URL, the first store (null here: the hooks are mocked).
+jest.mock('@/hooks/useSelectedStore', () => ({
+  ...jest.requireActual('@/hooks/useSelectedStore'),
+  useSelectedStore: () => ({ storeId: null, requestedId: null, stores: [], limit: 1, ready: true, notFound: false, select: jest.fn(), refresh: jest.fn() }),
+}));
+
 let mockPublicKey: string | null = 'GORDERSPAGE' + 'A'.repeat(45);
 jest.mock('@/store/authStore', () => {
   const state = () => ({ publicKey: mockPublicKey, isConnected: mockPublicKey !== null });
@@ -18,7 +24,7 @@ const mockUsePaymentSettings = jest.fn();
 jest.mock('@/hooks/usePaymentSettings', () => ({ usePaymentSettings: (key: string | null) => mockUsePaymentSettings(key) }));
 jest.mock('@/hooks/useOrders', () => ({ useOrders: (key: string | null) => mockUseOrders(key) }));
 let mockSearch = '';
-jest.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(mockSearch) }));
+jest.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(mockSearch), usePathname: () => '/orders', useRouter: () => ({ replace: jest.fn(), push: jest.fn() }) }));
 
 const hook = (over: Partial<UseOrdersResult> = {}): UseOrdersResult => ({
   orders: [{ number: 4, status: 'PENDING', createdAt: '2026-11-17T01:00:00.000Z', assetCode: 'XLM', total: '5.00', subtotal: '5.00', discount: null, name: 'Ann', email: 'a@b.co', phone: '+63 917 123 4567', address: '1 St', location: null, extraTxHashes: [], payable: false, paymentStatus: 'UNPAID', paidAt: null, paidTxHash: null, issue: null, items: [{ name: 'Mug', quantity: 2, unitPrice: '2.50', lineTotal: '5.00' }] }],

@@ -33,6 +33,7 @@ import { ReorderActions } from './ReorderActions';
 import { Button } from '@/components/ui/button';
 import { Trash2 } from 'lucide-react';
 import { HandleProps, KEYBOARD_REORDER_INSTRUCTIONS, useKeyboardReorder } from '@/hooks/useKeyboardReorder';
+import { storefrontPath, type StorefrontStore } from '@/lib/stores/paths';
 
 const BLOCK_NAMES: Record<ComponentType, string> = {
   HERO: 'hero',
@@ -118,7 +119,7 @@ const CanvasDropArea = ({
 interface PreviewProps {
   component: StoreComponent;
   theme: StoreTheme;
-  publicKey: string;
+  store: StorefrontStore;
   products: ProductDTO[];
   productsLoading: boolean;
   pages: StorePage[];
@@ -126,7 +127,7 @@ interface PreviewProps {
 }
 
 // The block as it appears on the canvas, shared by the grid cell and the drag overlay.
-const BlockPreview = ({ component, theme, publicKey, products, productsLoading, pages, basePath }: PreviewProps) => (
+const BlockPreview = ({ component, theme, store, products, productsLoading, pages, basePath }: PreviewProps) => (
   <div
     className="flex-1 min-w-0 self-stretch flex flex-col [&>*]:flex-1 [&>*]:w-full"
     style={{ fontFamily: fontStack(theme) }}
@@ -134,7 +135,7 @@ const BlockPreview = ({ component, theme, publicKey, products, productsLoading, 
     <ComponentRenderer
       component={component}
       theme={theme}
-      publicKey={publicKey}
+      store={store}
       products={products}
       productsLoading={productsLoading}
       pages={pages}
@@ -243,6 +244,8 @@ interface CanvasProps {
   heading?: string;
   headingRef?: React.RefObject<HTMLHeadingElement | null>;
   publicKey: string;
+  // The edited store's handle, for the storefront links the blocks show (null before the first save).
+  handle?: string | null;
   components: StoreComponent[];
   onChange: (components: StoreComponent[]) => void;
   theme: StoreTheme;
@@ -267,6 +270,7 @@ interface CanvasProps {
 
 export const Canvas = ({
   publicKey,
+  handle = null,
   components,
   onChange,
   theme,
@@ -290,7 +294,10 @@ export const Canvas = ({
     if (selectedId === undefined) setOwnOpenId(id);
     onSelect?.(id, reason);
   };
-  const basePath = `/store/${publicKey}`;
+  const store: StorefrontStore = { handle: handle ?? '', ownerWallet: publicKey };
+  // Before the first save there is no handle: page links stay on this page ('#/slug') rather than
+  // becoming '//slug', which a browser reads as another host.
+  const basePath = handle ? storefrontPath(handle) : '#';
 
   // `distance` constraint: a drag only activates once the pointer has moved
   // more than 5px from pointerdown, so a plain click never starts a drag.
@@ -543,7 +550,7 @@ export const Canvas = ({
                   id={comp.id}
                   component={comp}
                   theme={theme}
-                  publicKey={publicKey}
+                  store={store}
                   products={products}
                   productsLoading={productsLoading}
                   pages={pages}
@@ -587,7 +594,7 @@ export const Canvas = ({
               <BlockPreview
                 component={active}
                 theme={theme}
-                publicKey={publicKey}
+                store={store}
                 products={products}
                 productsLoading={productsLoading}
                 pages={pages}

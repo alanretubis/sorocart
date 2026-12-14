@@ -16,11 +16,12 @@ import { ShopperSignIn } from '@/components/storefront/ShopperSignIn';
 import { ShopperHeaderControls } from '@/components/storefront/ShopperHeaderControls';
 import { CartProvider } from '@/hooks/useCart';
 import { SkipLink } from '@/components/ui/skip-link';
+import type { StorefrontStore } from '@/lib/stores/paths';
 
 interface Props {
   components: StoreComponent[];
   theme: StoreTheme;
-  publicKey: string;
+  store: StorefrontStore;
   products: ProductDTO[];
   productsLoading: boolean;
   pages: StorePage[];
@@ -40,11 +41,11 @@ interface Props {
   custom?: React.ReactNode;
 }
 
-function StorefrontFrame({ components, theme, publicKey, products, productsLoading, pages, basePath, pageNotFound, activeSlug, navigation, listing, preview = false, offline = false, custom }: Props) {
+function StorefrontFrame({ components, theme, store, products, productsLoading, pages, basePath, pageNotFound, activeSlug, navigation, listing, preview = false, offline = false, custom }: Props) {
   // The shopper's controls go in the navigation's top bar when it has one (header or navbar), as in most shops;
   // with a sidebar or no navigation they stay at the top of the page. The owner's preview has none.
   const inTopBar = !!navigation && navigation.style !== 'sidebar';
-  const shopper = preview || offline ? null : inTopBar ? <ShopperHeaderControls publicKey={publicKey} /> : <ShopperSignIn publicKey={publicKey} />;
+  const shopper = preview || offline ? null : inTopBar ? <ShopperHeaderControls handle={store.handle} /> : <ShopperSignIn handle={store.handle} />;
   const Content = preview ? 'div' : 'main';
   const stateTextColor = readableTextOn(theme.backgroundColor);
   const sharedFooter = normalizeSharedFooter(theme.sharedFooter);
@@ -89,7 +90,7 @@ function StorefrontFrame({ components, theme, publicKey, products, productsLoadi
                     key={component.id}
                     component={component}
                     theme={theme}
-                    publicKey={publicKey}
+                    store={store}
                     products={products}
                     productsLoading={productsLoading}
                     pages={pages}
@@ -119,5 +120,5 @@ function StorefrontFrame({ components, theme, publicKey, products, productsLoadi
 // The cart belongs to the live store only: the owner's preview has no cart and makes no cart request.
 export function StorefrontView(props: Props) {
   const frame = <StorefrontFrame {...props} />;
-  return props.preview || props.offline ? frame : <CartProvider publicKey={props.publicKey}>{frame}</CartProvider>;
+  return props.preview || props.offline ? frame : <CartProvider handle={props.store.handle}>{frame}</CartProvider>;
 }

@@ -4,6 +4,7 @@ import { openBuilder } from './helpers/blocks';
 import { formatViolations, unexpectedViolations } from './helpers/axe';
 import { noHorizontalOverflow } from './helpers/layout';
 import type { StoreApi } from './helpers/store';
+import { storefrontUrl } from './helpers/store';
 
 /**
  * Every store-type template, by what a shopper sees first. The hero titles are stated here rather than
@@ -83,7 +84,7 @@ async function expectTemplateApplies(page: Page, api: StoreApi, templateId: stri
 
   for (const width of [375, 1280]) {
     await page.setViewportSize({ width, height: 800 });
-    await page.goto(`/store/${publicKey}`);
+    await page.goto(await storefrontUrl(api));
     await expect(page.getByRole('heading', { name: row.heroTitle, level: 1 })).toBeVisible();
     await expect(page.getByText(/^Loading (store|products)\.\.\.$/)).toHaveCount(0);
 
@@ -129,7 +130,7 @@ test('Retail: ticking Add sample products adds 8 products named "Sample: …" an
   const { page, api, publicKey } = owner;
   await applyAndPublish(page, api, 'Retail');
   await expect.poll(() => productNames(page, publicKey)).toEqual([...RETAIL_SAMPLES].sort());
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   const row = page.getByRole('region', { name: 'Our picks' });
   for (const name of RETAIL_SAMPLES) await expect(row.getByText(name, { exact: true })).toBeVisible();
 });

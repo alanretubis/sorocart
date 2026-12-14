@@ -10,6 +10,7 @@ import { hero, isDesktop, openBuilder, ordered } from './helpers/blocks';
 import { noHorizontalOverflow, setColorScheme } from './helpers/layout';
 import { addToCartButton, cartLink, expectCartHolds, newIdentity, newShopperContext, placeShopperOrderKeepingSession, publishShop, signInShopper } from './helpers/shopper';
 import type { StoreApi } from './helpers/store';
+import { storefrontUrl, storeHandle } from './helpers/store';
 
 const PHONE = '+63 917 123 4567';
 const ADDRESS = '12 Mango St, Cebu City';
@@ -26,7 +27,7 @@ test('two shoppers race for the last use of a code: one order gets it, the other
   try {
     const pages = await Promise.all(contexts.map((c) => c.newPage()));
     for (const [page, product] of [[pages[0], 'Mug'], [pages[1], 'Cup']] as const) {
-      await page.goto(`/store/${publicKey}`);
+      await page.goto(await storefrontUrl(api));
       await addToCartButton(page, product).click();
       await expect(cartLink(page, 1)).toBeVisible();
       await signInShopper(page, newIdentity());
@@ -51,20 +52,20 @@ const paymentCard = (page: Page) => page.getByRole('region', { name: 'Pay with S
 type Project = Parameters<typeof newShopperContext>[2];
 
 /** A signed-in shopper whose cart holds `quantity` of the product, on the checkout page. */
-async function shopperAtCheckout(browser: Parameters<typeof newShopperContext>[0], baseURL: string, use: Project, publicKey: string, productId: string, quantity = 1) {
+async function shopperAtCheckout(browser: Parameters<typeof newShopperContext>[0], baseURL: string, use: Project, handle: string, productId: string, quantity = 1) {
   const context = await newShopperContext(browser, baseURL, use);
   const page = await context.newPage();
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(`/s/${handle}`);
   await signInShopper(page, newIdentity());
-  await addToCart(page, publicKey, productId, quantity);
-  await page.goto(`/store/${publicKey}/checkout`);
+  await addToCart(page, handle, productId, quantity);
+  await page.goto(`/s/${handle}/checkout`);
   await expect(page.getByLabel('Delivery address')).toBeVisible();
   return { context, page };
 }
 
-async function addToCart(page: Page, publicKey: string, productId: string, quantity: number): Promise<void> {
+async function addToCart(page: Page, store: string, productId: string, quantity: number): Promise<void> {
   const origin = new URL(page.url()).origin;
-  const add = await page.request.post('/api/shopper/cart/items', { headers: { Origin: origin }, data: { store: publicKey, productId, quantity } });
+  const add = await page.request.post('/api/shopper/cart/items', { headers: { Origin: origin }, data: { store: store, productId, quantity } });
   expect(add.status()).toBe(200);
 }
 
@@ -95,7 +96,7 @@ test('the owner creates SUMMER10, a shopper uses it at checkout, and the order, 
   await expect(row).toContainText('Active');
   await expect(row).toContainText('Used 0');
 
-  const { context, page: shopper } = await shopperAtCheckout(browser, baseURL!, testInfo.project.use, publicKey, mug.id);
+  const { context, page: shopper } = await shopperAtCheckout(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id);
   try {
     await expect(shopper.getByText('Total: 36.50 XLM', { exact: true })).toBeVisible();
     await apply(shopper, 'summer10');
@@ -108,7 +109,7 @@ test('the owner creates SUMMER10, a shopper uses it at checkout, and the order, 
     await shopper.getByLabel('Delivery address').fill('12 Mango St, Cebu City');
     await shopper.getByLabel('Phone').fill('+63 917 123 4567');
     await shopper.getByRole('button', { name: 'Place order' }).click();
-    await expect(shopper).toHaveURL(new RegExp(`/store/${publicKey}/order/1$`));
+    await expect(shopper).toHaveURL(new RegExp(`${await storefrontUrl(api)}/order/1$`));
     await expect(shopper.getByText('Subtotal 36.50 XLM')).toBeVisible();
     await expect(shopper.getByText('Discount (SUMMER10)', { exact: true })).toBeVisible();
     await expect(shopper.getByText(`${MINUS}3.65 XLM`)).toBeVisible();
@@ -141,11 +142,11 @@ test('a once-per-shopper code is refused for the same shopper again, and works a
   const { api, publicKey } = owner;
   const [mug] = await publishShop(api, [MUG]);
   await createCode(api, { code: 'ONCE', kind: 'PERCENT', percent: 10, oncePerShopper: true });
-  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1, { discountCode: 'once' });
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 1, { discountCode: 'once' });
   try {
     expect(await discountUsedCount(publicKey, 'ONCE')).toBe(1);
     await addToCart(placed.page, publicKey, mug.id, 1);
-    await placed.page.goto(`/store/${publicKey}/checkout`);
+    await placed.page.goto(`${await storefrontUrl(api)}/checkout`);
     await apply(placed.page, 'ONCE');
     await expect(placed.page.getByText("You've already used that code.")).toBeVisible();
     await expect(placed.page.getByText('Total: 36.50 XLM', { exact: true })).toBeVisible();
@@ -171,7 +172,7 @@ test('expired, deactivated, unknown, other-asset and below-minimum codes show th
   await createCode(api, { code: 'BIGORDER', kind: 'PERCENT', percent: 10, assetCode: 'XLM', minTotal: '100' });
   await createCode(api, { code: 'GOOD10', kind: 'PERCENT', percent: 10 });
 
-  const { context, page } = await shopperAtCheckout(browser, baseURL!, testInfo.project.use, publicKey, mug.id);
+  const { context, page } = await shopperAtCheckout(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id);
   try {
     const refused: Array<[string, string]> = [
       ['expired1', 'That code has expired.'],
@@ -205,7 +206,7 @@ test("another wallet cannot list or change this store's codes, and a shopper or 
     expect(await list.json()).toEqual({ discounts: [] });
     expect((await other.api.request.patch(`/api/store/discounts/${id}`, { data: { active: false } })).status()).toBe(404);
   });
-  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1);
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 1);
   try {
     const headers = { Origin: new URL(requireBaseUrl(baseURL)).origin };
     expect((await placed.page.request.get('/api/store/discounts')).status()).toBe(401);
@@ -241,7 +242,7 @@ test('checkout with a code applied has no axe violations in light and dark and n
   const [mug] = await publishShop(api, [MUG]);
   const long = `LONGCODE${'X'.repeat(24)}`;
   await createCode(api, { code: long, kind: 'PERCENT', percent: 10 });
-  const { context, page } = await shopperAtCheckout(browser, baseURL!, testInfo.project.use, publicKey, mug.id);
+  const { context, page } = await shopperAtCheckout(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id);
   try {
     const checkState = async (state: string) => {
       for (const scheme of ['light', 'dark'] as const) {

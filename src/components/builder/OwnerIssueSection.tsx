@@ -49,8 +49,10 @@ const checkBody = (text: string): string | null => {
 
 // The owner's side of an order's issue, on the order's card: the reason and status, and on request the conversation,
 // a reply box and Mark resolved. Opening it marks it read; while open it checks for new messages every 30 s.
-export function OwnerIssueSection({ publicKey, number, summary, onRead, hasVerifiedRefunds = false }: {
+export function OwnerIssueSection({ publicKey, storeId = null, number, summary, onRead, hasVerifiedRefunds = false }: {
   publicKey: string | null;
+  // The order's store (null: the owner's first store); reads name it in the query, writes in the body.
+  storeId?: string | null;
   number: number;
   summary: Summary;
   onRead?: (number: number) => void;
@@ -98,7 +100,11 @@ export function OwnerIssueSection({ publicKey, number, summary, onRead, hasVerif
     const key = publicKey;
     const n = ++seq.current;
     try {
-      const res = await fetch(poll ? `${base}?poll=1` : base);
+      const query = new URLSearchParams();
+      if (storeId) query.set('storeId', storeId);
+      if (poll) query.set('poll', '1');
+      const search = query.toString();
+      const res = await fetch(search ? `${base}?${search}` : base);
       // A response for a wallet that has since signed out is dropped.
       if (activeKey.current !== key) return;
       if (res.status === 401) window.dispatchEvent(new Event(SESSION_EXPIRED));
@@ -123,7 +129,7 @@ export function OwnerIssueSection({ publicKey, number, summary, onRead, hasVerif
       // Falls through: a failed poll keeps what is shown; a failed load says so.
     }
     if (!poll) setLoad((l) => (l === 'ready' ? l : 'error'));
-  }, [base, publicKey, number, onRead]);
+  }, [base, publicKey, storeId, number, onRead]);
 
   // No poll while a write is under way; its response is the fresher thread.
   useVisiblePoll(() => { if (!busyRef.current) void read(true); }, POLL_MS, open && load === 'ready');
@@ -146,7 +152,7 @@ export function OwnerIssueSection({ publicKey, number, summary, onRead, hasVerif
       const res = await fetch(`${base}${path}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(storeId ? { ...payload, storeId } : payload),
       });
       if (activeKey.current !== key) return;
       if (res.status === 401) window.dispatchEvent(new Event(SESSION_EXPIRED));

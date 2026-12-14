@@ -14,12 +14,15 @@ export interface UseStorePublishResult {
 
 // Call this ONCE per page and pass the result down as props, the same way
 // useProducts is used; separate calls hold separate state.
+// With a storeId (the builder) the owner's read and publish of that store; without one the wallet's first store.
 export function useStorePublish(
   publicKey: string | null,
   flushDraft?: () => Promise<boolean>,
+  storeId: string | null = null,
 ): UseStorePublishResult {
-  const currentKey = useRef(publicKey);
-  currentKey.current = publicKey;
+  const scope = publicKey === null ? null : `${publicKey}|${storeId ?? ''}`;
+  const currentKey = useRef(scope);
+  currentKey.current = scope;
   const [publishedAt, setPublishedAt] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [statusError, setStatusError] = useState(false);
@@ -41,7 +44,9 @@ export function useStorePublish(
     const key = publicKey;
     async function loadPublished() {
       try {
-        const res = await fetch(`/api/store/published?publicKey=${encodeURIComponent(key)}`);
+        const res = await fetch(storeId
+          ? `/api/store/published?storeId=${encodeURIComponent(storeId)}`
+          : `/api/store/published?publicKey=${encodeURIComponent(key)}`);
         if (!res.ok) throw new Error(`Publish status request failed with status ${res.status}`);
         const data = await res.json();
         if (!cancelled) setPublishedAt(data.publishedAt ?? null);
@@ -58,11 +63,13 @@ export function useStorePublish(
     return () => {
       cancelled = true;
     };
-  }, [publicKey]);
+    // scope is publicKey and storeId.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scope]);
 
   const publish = async (): Promise<boolean> => {
-    if (!publicKey || currentKey.current !== publicKey) return false;
-    const owner = publicKey;
+    if (!scope || currentKey.current !== scope) return false;
+    const owner = scope;
     setIsPublishing(true);
     setError(null);
     try {
@@ -75,7 +82,7 @@ export function useStorePublish(
       const res = await fetch('/api/store/published', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ publicKey }),
+        body: JSON.stringify(storeId ? { publicKey, storeId } : { publicKey }),
       });
       const data = await res.json().catch(() => ({}));
       if (currentKey.current !== owner) return false;

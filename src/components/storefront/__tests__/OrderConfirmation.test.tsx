@@ -16,7 +16,7 @@ jest.mock('@/components/storefront/PaymentPanel', () => ({
     </div>
   ),
 }));
-jest.mock('@/components/storefront/OrderIssuePanel', () => ({ OrderIssuePanel: ({ publicKey, number }: { publicKey: string; number: string }) => <section aria-label="Issue panel">{`Issues for ${publicKey} #${number}`}</section> }));
+jest.mock('@/components/storefront/OrderIssuePanel', () => ({ OrderIssuePanel: ({ handle, number }: { handle: string; number: string }) => <section aria-label="Issue panel">{`Issues for ${handle} #${number}`}</section> }));
 jest.mock('@/components/map/LocationMap', () => ({ LocationMap: ({ point, label }: { point: { lat: number; lng: number }; label: string }) => <div>{`${label}: ${point.lat},${point.lng}`}</div> }));
 const recheck = jest.fn();
 const shopper = (over: Record<string, unknown> = {}) => (useShopper as jest.Mock).mockReturnValue({ status: 'signedIn', account: { name: 'Ann', email: 'a@b.co' }, error: null, signIn: jest.fn(), signOut: jest.fn(), recheck, expired: false, ...over });
@@ -30,7 +30,7 @@ beforeEach(() => { fetchMock = jest.fn(); global.fetch = fetchMock; recheck.mock
 
 test('shows the order number, Pending status, lines, total, details and the payment panel', async () => {
   fetchMock.mockImplementationOnce(() => json(200, { order: order() }));
-  render(<OrderConfirmation publicKey="GABC" number="3" />);
+  render(<OrderConfirmation handle="GABC" number="3" />);
   expect(await screen.findByRole('heading', { name: 'Order #3 placed' })).toBeInTheDocument();
   expect(fetchMock).toHaveBeenCalledWith('/api/shopper/orders/3?store=GABC');
   const steps = screen.getByRole('list', { name: 'Order progress' });
@@ -47,21 +47,21 @@ test('shows the order number, Pending status, lines, total, details and the paym
 
 test('contact details with markup render as text', async () => {
   fetchMock.mockImplementationOnce(() => json(200, { order: order({ name: '<img src=x onerror=alert(1)>', address: '<b>1 St</b>' }) }));
-  const { container } = render(<OrderConfirmation publicKey="GABC" number="3" />);
+  const { container } = render(<OrderConfirmation handle="GABC" number="3" />);
   expect(await screen.findByText('<img src=x onerror=alert(1)>')).toBeInTheDocument();
   expect(container.querySelector('img, b')).toBeNull();
 });
 
 test('a 404 shows a not-found message with a link back', async () => {
   fetchMock.mockImplementationOnce(() => json(404, { error: 'Order not found' }));
-  render(<OrderConfirmation publicKey="GABC" number="9" />);
+  render(<OrderConfirmation handle="GABC" number="9" />);
   expect(await screen.findByText("We couldn't find that order.")).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'Back to the store' })).toHaveAttribute('href', '/store/GABC');
+  expect(screen.getByRole('link', { name: 'Back to the store' })).toHaveAttribute('href', '/s/GABC');
 });
 
 test('a signed-out shopper is asked to sign in and no order request is made', async () => {
   shopper({ status: 'signedOut', account: null });
-  render(<OrderConfirmation publicKey="GABC" number="3" />);
+  render(<OrderConfirmation handle="GABC" number="3" />);
   expect(screen.getByText('Sign in to see your order.')).toBeInTheDocument();
   await waitFor(() => expect(fetchMock).not.toHaveBeenCalled());
 });
@@ -69,20 +69,20 @@ test('a signed-out shopper is asked to sign in and no order request is made', as
 test('a signed-out shopper gets the Google button, which signs in when pressed', async () => {
   const signIn = jest.fn();
   shopper({ status: 'signedOut', account: null, signIn });
-  render(<OrderConfirmation publicKey="GABC" number="3" />);
+  render(<OrderConfirmation handle="GABC" number="3" />);
   await userEvent.click(screen.getByRole('button', { name: 'Sign in with Google' }));
   expect(signIn).toHaveBeenCalled();
 });
 
 test('a pinned order shows the pin on a map in the Delivery card', async () => {
   fetchMock.mockImplementationOnce(() => json(200, { order: order({ location: { lat: 10.3, lng: 123.9 } }) }));
-  render(<OrderConfirmation publicKey="GABC" number="3" />);
+  render(<OrderConfirmation handle="GABC" number="3" />);
   expect(await screen.findByText('Delivery location: 10.3,123.9')).toBeInTheDocument();
 });
 
 test('the progress bar follows the payment the panel reports', async () => {
   fetchMock.mockImplementationOnce(() => json(200, { order: order() }));
-  render(<OrderConfirmation publicKey="GABC" number="3" />);
+  render(<OrderConfirmation handle="GABC" number="3" />);
   await screen.findByRole('heading', { name: 'Order #3 placed' });
   await userEvent.click(screen.getByRole('button', { name: 'report paid' }));
   expect(screen.getByText('Fulfilled').closest('li')).toHaveAttribute('aria-current', 'step');
@@ -92,7 +92,7 @@ test('the progress bar follows the payment the panel reports', async () => {
 
 test('a cancelled order shows Cancelled instead of the bar', async () => {
   fetchMock.mockImplementationOnce(() => json(200, { order: order({ status: 'CANCELLED' }) }));
-  render(<OrderConfirmation publicKey="GABC" number="3" />);
+  render(<OrderConfirmation handle="GABC" number="3" />);
   expect(await screen.findByText('Cancelled')).toBeInTheDocument();
   expect(screen.getByRole('heading', { level: 1, name: 'Order #3' })).toBeInTheDocument();
   expect(screen.queryByRole('list', { name: 'Order progress' })).not.toBeInTheDocument();
@@ -101,7 +101,7 @@ test('a cancelled order shows Cancelled instead of the bar', async () => {
 test("done steps use the store's colour with readable text", async () => {
   fetchMock.mockImplementationOnce(() => json(200, { order: order() }));
   const theme = { primaryColor: '#facc15', backgroundColor: '#ffffff', textColor: '#111827', fontFamily: 'Inter' as const };
-  render(<StoreThemeContext.Provider value={theme}><OrderConfirmation publicKey="GABC" number="3" /></StoreThemeContext.Provider>);
+  render(<StoreThemeContext.Provider value={theme}><OrderConfirmation handle="GABC" number="3" /></StoreThemeContext.Provider>);
   const placed = (await screen.findByText('Placed')).closest('li')!;
   expect(placed).toHaveStyle({ backgroundColor: '#facc15' });
   expect(placed.style.color).not.toBe('rgb(255, 255, 255)');
@@ -110,7 +110,7 @@ test("done steps use the store's colour with readable text", async () => {
 
 test('a discounted order shows the subtotal, the discount and the total', async () => {
   fetchMock.mockImplementationOnce(() => json(200, { order: order({ total: '32.85', subtotal: '36.50', discount: { code: 'SUMMER10', amount: '3.65' } }) }));
-  render(<OrderConfirmation publicKey="GABC" number="3" />);
+  render(<OrderConfirmation handle="GABC" number="3" />);
   const items = await screen.findByRole('region', { name: 'Items' });
   expect(items).toHaveTextContent('Subtotal 36.50 XLM');
   expect(items).toHaveTextContent('Discount (SUMMER10)−3.65 XLM');
@@ -119,7 +119,7 @@ test('a discounted order shows the subtotal, the discount and the total', async 
 
 test('an order without a discount shows only the total', async () => {
   fetchMock.mockImplementationOnce(() => json(200, { order: order({ subtotal: '5.00', discount: null }) }));
-  render(<OrderConfirmation publicKey="GABC" number="3" />);
+  render(<OrderConfirmation handle="GABC" number="3" />);
   const items = await screen.findByRole('region', { name: 'Items' });
   expect(items).toHaveTextContent('Total: 5.00 XLM');
   expect(items).not.toHaveTextContent('Subtotal');
@@ -128,7 +128,7 @@ test('an order without a discount shows only the total', async () => {
 
 test('the issue panel sits after the Items and Delivery cards, before Back to the store', async () => {
   fetchMock.mockImplementationOnce(() => json(200, { order: order() }));
-  render(<OrderConfirmation publicKey="GABC" number="3" />);
+  render(<OrderConfirmation handle="GABC" number="3" />);
   const panel = await screen.findByRole('region', { name: 'Issue panel' });
   expect(panel).toHaveTextContent('Issues for GABC #3');
   const delivery = screen.getByRole('region', { name: 'Delivery' });
@@ -142,7 +142,7 @@ test.each([
   ['a network failure', () => Promise.reject(new Error('offline'))],
 ])('%s is not called a missing order, and Try again loads it', async (_name, answer) => {
   fetchMock.mockImplementationOnce(answer).mockImplementationOnce(() => json(200, { order: order() }));
-  render(<OrderConfirmation publicKey="GABC" number="3" />);
+  render(<OrderConfirmation handle="GABC" number="3" />);
   expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load your order.");
   expect(screen.queryByText("We couldn't find that order.")).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -152,19 +152,19 @@ test.each([
 test('a 404 is only called missing once the session is known to hold', async () => {
   recheck.mockResolvedValue('unknown');
   fetchMock.mockImplementationOnce(() => json(404, { error: 'Order not found' }));
-  render(<OrderConfirmation publicKey="GABC" number="3" />);
+  render(<OrderConfirmation handle="GABC" number="3" />);
   expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load your order.");
 });
 
 test('a denied payment read re-checks the session', async () => {
   fetchMock.mockImplementationOnce(() => json(200, { order: order() }));
-  render(<OrderConfirmation publicKey="GABC" number="3" />);
+  render(<OrderConfirmation handle="GABC" number="3" />);
   await userEvent.click(await screen.findByRole('button', { name: 'report denied' }));
   expect(recheck).toHaveBeenCalledTimes(1);
 });
 
 test('an ended session says not to send a payment twice', () => {
   shopper({ status: 'signedOut', account: null, expired: true });
-  render(<OrderConfirmation publicKey="GABC" number="3" />);
+  render(<OrderConfirmation handle="GABC" number="3" />);
   expect(screen.getByRole('alert')).toHaveTextContent("Your session ended. Sign in again to see your order. If you already sent a payment, don't send it again.");
 });

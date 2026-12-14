@@ -3,6 +3,7 @@ import { apiRoute } from '@/lib/auth/http';
 import { appOrigin, readCookie, setAuthCookie } from '@/lib/auth/session';
 import { completeGoogleSignIn, SignInFailure } from '@/lib/shopper/googleSignIn';
 import { SHOPPER_SESSION_SECONDS } from '@/lib/shopper/shopperSession';
+import { storefrontPath } from '@/lib/stores/queries';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,8 +22,8 @@ export const GET = apiRoute(async (request: Request) => {
     response = NextResponse.redirect(new URL(result.returnPath, origin));
     setAuthCookie(response, 'shopper', result.sessionToken, SHOPPER_SESSION_SECONDS, 'lax');
   } catch (error) {
-    const key = error instanceof SignInFailure ? error.publicKey : undefined;
-    response = NextResponse.redirect(new URL(key ? `/store/${encodeURIComponent(key)}?signin=failed` : '/', origin));
+    const handle = error instanceof SignInFailure ? error.handle : undefined;
+    response = NextResponse.redirect(new URL(handle ? `${storefrontPath(handle)}?signin=failed` : '/', origin));
   }
   setAuthCookie(response, 'oauth', '', 0, 'lax');
   return response;

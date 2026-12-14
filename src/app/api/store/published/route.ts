@@ -1,25 +1,44 @@
 import { apiRoute, readJson } from '@/lib/auth/http';
-import { requireStoreOwner } from '@/lib/auth/session';
+import { bodyStoreId, ownedStoreIfAny, queryStoreId, requireOwnerSession, resolveStoreIfAny } from '@/lib/auth/session';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { Prisma } from '@prisma/client';
 import { normalizeNavigation, normalizePages } from '@/lib/storeContent';
+import { resolvePublicStore } from '@/lib/stores/queries';
 import { PUBLISHED_STOREFRONT_HEADER } from '@/pwa/storefront';
 
 const EMPTY_DRAFT_MESSAGE = 'Add at least one block before publishing.';
 
-async function get(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const publicKey = searchParams.get('publicKey');
+// The owner's read of one of their stores' published snapshot (`?storeId=`): the builder's publish status.
+// Signed in, that store only, never cached.
+async function ownerGet(request: Request, rawStoreId: string) {
+  const { storeId } = await ownedStoreIfAny(request, rawStoreId);
+  const store = storeId === null ? null : await prisma.store.findUnique({ where: { id: storeId } });
+  const headers = { 'Cache-Control': 'private, no-store' };
+  if (!store || store.publishedLayout === null) {
+    return NextResponse.json({ layout: [], theme: {}, pages: [], navigation: null, publishedAt: null }, { headers });
+  }
+  return NextResponse.json({
+    layout: store.publishedLayout,
+    theme: store.publishedTheme,
+    pages: normalizePages(store.publishedPages),
+    navigation: normalizeNavigation(store.publishedNavigation),
+    publishedAt: store.publishedAt?.toISOString() ?? null,
+  }, { headers });
+}
 
-  if (!publicKey) {
-    return NextResponse.json({ error: 'Public key required' }, { status: 400 });
+async function get(request: Request) {
+  const ownerStoreId = queryStoreId(request);
+  if (ownerStoreId !== undefined) return ownerGet(request, ownerStoreId);
+  const { searchParams } = new URL(request.url);
+  // The storefront reads `store={handle}`; the old `publicKey={wallet}` still reads the first store.
+  if (!searchParams.get('store') && !searchParams.get('publicKey')) {
+    return NextResponse.json({ error: 'Store required' }, { status: 400 });
   }
 
   try {
-    const store = await prisma.store.findFirst({
-      where: { user: { publicKey } },
-    });
+    const ref = await resolvePublicStore(searchParams);
+    const store = ref ? await prisma.store.findUnique({ where: { id: ref.id } }) : null;
 
     if (!store || store.publishedLayout === null) {
       return NextResponse.json({ layout: [], theme: {}, pages: [], navigation: null, publishedAt: null }, { status: 200 });
@@ -38,19 +57,14 @@ async function get(request: Request) {
 }
 
 async function post(request: Request) {
+  const wallet = await requireOwnerSession(request);
   const body = await readJson(request, 8192);
-  const { publicKey } = body;
-
-  if (!publicKey) {
-    return NextResponse.json({ error: 'Public key required' }, { status: 400 });
-  }
-
-  const owner = await requireStoreOwner(request, publicKey);
+  const storeId = await resolveStoreIfAny(wallet, bodyStoreId(request, body));
+  // A wallet with no store yet gets the same answer as before stores were explicit.
+  if (storeId === null) return NextResponse.json({ error: EMPTY_DRAFT_MESSAGE }, { status: 404 });
 
   try {
-    const store = await prisma.store.findFirst({
-      where: { user: { publicKey: owner } },
-    });
+    const store = await prisma.store.findUnique({ where: { id: storeId } });
 
     if (!store) {
       return NextResponse.json({ error: EMPTY_DRAFT_MESSAGE }, { status: 404 });

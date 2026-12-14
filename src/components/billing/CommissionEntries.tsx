@@ -1,3 +1,4 @@
+import { StoreIdentity } from '@/components/admin/StoreIdentity';
 import { formatDate, type CommissionEntryView, type CommissionTotalView } from '@/lib/platformAdmin/view';
 
 export function CommissionEntries({ entries, totals, showStores = false }: {
@@ -21,12 +22,7 @@ export function CommissionEntries({ entries, totals, showStores = false }: {
         <ul className="divide-y">
           {entries.map((entry) => (
             <li key={entry.id} className="space-y-1 py-3 text-sm">
-              {showStores && (
-                <div>
-                  <p className="font-medium">{entry.order.store.name || 'Unnamed store'}</p>
-                  <p className="break-all font-mono text-xs text-muted-foreground">{entry.order.store.user.publicKey}</p>
-                </div>
-              )}
+              {showStores && <StoreIdentity store={entry.order.store} />}
               <p className="font-medium">Order #{entry.order.number} · {entry.balance} {entry.assetCode} net commission</p>
               <p>Paid {formatDate(entry.paidAt)} UTC · {entry.rateBps / 100}%</p>
               <details className="py-1">

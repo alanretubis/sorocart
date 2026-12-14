@@ -5,6 +5,7 @@ import { expect, test } from './fixtures';
 import type { StoreComponent } from '../../src/types/store';
 import { canvasCell, canvasGrid, canvasTitles, clickEdit, hero, isDesktop, openBuilder, ordered, textBlock, titlesOf } from './helpers/blocks';
 import { dragWithMouse, noHorizontalOverflow, rectOf } from './helpers/layout';
+import { storefrontUrl } from './helpers/store';
 
 const WIDE_ONLY = 'The three-pane layout starts at the xl breakpoint (1280 px); the mobile project is a phone.';
 
@@ -113,13 +114,14 @@ test('the compact toolbar keeps publishing visible and groups secondary actions 
     await expect(design.getByRole('button', { name, exact: true })).toBeVisible();
   }
   const publishing = row.getByRole('group', { name: 'Publish' });
-  await expect(publishing.getByRole('link', { name: 'Preview' })).toHaveAttribute('href', `/store/${publicKey}/preview`);
+  await expect(publishing.getByRole('link', { name: 'Preview' })).toHaveAttribute('href', `${await storefrontUrl(api)}/preview`);
   await expect(publishing.getByRole('button', { name: 'Publish' })).toBeVisible();
   await expect(row.getByRole('navigation', { name: 'Store operations' }).getByRole('link', { name: 'Products (0)' })).toHaveAttribute('href', '/products');
   await expect(row.getByText(/Not published yet/)).toBeVisible();
-  // Nothing in the row is clipped by the screen edge.
+  // Nothing in the row is clipped by the screen edge. Only shown controls count: the store switcher keeps
+  // its phone Select (or, on phones, its desktop list) in the DOM, hidden.
   const viewport = page.viewportSize()!;
-  for (const control of await row.locator('a, button').all()) {
+  for (const control of await row.locator('a:visible, button:visible').all()) {
     const r = await rectOf(control);
     expect(r.x).toBeGreaterThanOrEqual(0);
     expect(r.x + r.width).toBeLessThanOrEqual(viewport.width);

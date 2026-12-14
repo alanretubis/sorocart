@@ -11,6 +11,7 @@ import { formatViolations, WCAG_TAGS } from './helpers/axe';
 import { reviewShot } from './helpers/review-shots';
 import { installWallet } from './helpers/wallet';
 import type { Locator, Page } from '@playwright/test';
+import { storefrontUrl, storeHandle } from './helpers/store';
 
 async function verifyRefundRecord(card: Locator, count: number) {
   const records = card.getByRole('list', { name: 'Verified refund transactions' }).getByRole('listitem');
@@ -43,7 +44,7 @@ test('an owner records partial then full refunds; shopper history and cancellati
   const originalHash = Buffer.from(Keypair.random().rawPublicKey()).toString('hex');
   const product = await api.addProduct({ name: 'Refund test item', priceAmount: 20, inventory: 10 });
   await api.saveDraft({ components: ordered([productGrid()]) }); await api.publish();
-  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, product.id, 1);
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), product.id, 1);
   try {
     const endpoint = `/api/shopper/orders/${placed.number}/payment?store=${publicKey}`;
     const before = await placed.page.request.get(endpoint); const { payment } = await before.json();
@@ -83,7 +84,7 @@ test('an owner records partial then full refunds; shopper history and cancellati
       await fakeHorizon.addPayment(api.request, { from: publicKey, to: buyer, hash, memo: payment.memo, amount });
       await card.getByLabel('Refund transaction hash (after sending)').fill(hash);
       await verifyRefundRecord(card, index + 1);
-      await placed.page.goto(`/store/${publicKey}/order/${placed.number}`);
+      await placed.page.goto(`${await storefrontUrl(api)}/order/${placed.number}`);
       await expect(placed.page.getByRole('list', { name: 'Verified refund transactions' }).getByRole('listitem')).toHaveCount(index + 1);
       await expect(card.getByRole('heading', { name: 'Refund records' })).toBeFocused();
       if (index === 0) await expect(card.getByText('Cancelled but paid. Refund remaining: 15.00 XLM.')).toBeVisible();
@@ -97,7 +98,7 @@ test('an owner records partial then full refunds; shopper history and cancellati
     await expect(card.getByRole('button', { name: 'Prepare refund details' })).toHaveCount(0);
     await expect(placed.page.getByRole('heading', { level: 1, name: `Order #${placed.number}`, exact: true })).toBeVisible();
     await expect(placed.page.getByRole('region', { name: 'Payment and refunds' })).toBeVisible();
-    await placed.page.goto(`/store/${publicKey}/orders`);
+    await placed.page.goto(`${await storefrontUrl(api)}/orders`);
     await expect(placed.page.getByText('Purchase payment refunded', { exact: true })).toBeVisible();
     await expect(placed.page.getByText('Cancelled — refund due', { exact: true })).toHaveCount(0);
     await reviewShot(placed.page, 'refund shopper my orders');
@@ -115,7 +116,7 @@ test('USDC duplicate refunds remain separate from the purchase and can be record
   await fakeHorizon.setAccount(api.request, publicKey, { exists: true, usdcIssuer: TEST_USDC_ISSUER });
   const product = await api.addProduct({ name: 'USDC refund item', priceAmount: 20, priceAssetCode: 'USDC', inventory: 10 });
   await api.saveDraft({ components: ordered([productGrid()]) }); await api.publish();
-  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, product.id, 1);
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), product.id, 1);
   try {
     const endpoint = `/api/shopper/orders/${placed.number}/payment?store=${publicKey}`;
     const { payment } = await (await placed.page.request.get(endpoint)).json();
@@ -148,7 +149,7 @@ test('USDC duplicate refunds remain separate from the purchase and can be record
     await card.getByLabel('Refund transaction hash (after sending)').fill(returned);
     await verifyRefundRecord(card, 1);
     await expect(card.getByText('Paid more than once — refund due')).toHaveCount(0);
-    await placed.page.goto(`/store/${publicKey}/orders`);
+    await placed.page.goto(`${await storefrontUrl(api)}/orders`);
     await expect(placed.page.getByText('Duplicate payment refunded', { exact: true })).toBeVisible();
     await expect(placed.page.getByText('Purchase payment refunded', { exact: true })).toHaveCount(0);
     await expect(placed.page.getByText('Paid twice — contact the store', { exact: true })).toHaveCount(0);
@@ -180,7 +181,7 @@ test('partial refunds of one duplicate survive a Horizon outage and an expired s
   const primary = hash(); const extra = hash();
   const product = await api.addProduct({ name: 'Duplicate refund item', priceAmount: 20, inventory: 10 });
   await api.saveDraft({ components: ordered([productGrid()]) }); await api.publish();
-  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, product.id, 1);
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), product.id, 1);
   try {
     const endpoint = `/api/shopper/orders/${placed.number}/payment?store=${publicKey}`;
     const { payment } = await (await placed.page.request.get(endpoint)).json();
@@ -249,7 +250,7 @@ test('partial refunds of one duplicate survive a Horizon outage and an expired s
     await hashField.fill(second);
     await verifyUntilRecorded(2);
     await expect(card.getByText(`Duplicate payment ${extra.slice(0, 8)}: Partially refunded: 12.00 of 20.00 (8.00 remaining)`)).toBeVisible();
-    await placed.page.goto(`/store/${publicKey}/orders`);
+    await placed.page.goto(`${await storefrontUrl(api)}/orders`);
     await expect(placed.page.getByText('Duplicate payment partially refunded', { exact: true })).toBeVisible();
     await expect(placed.page.getByText('Purchase payment refunded', { exact: true })).toHaveCount(0);
     await expect(placed.page.getByText('Partially refunded', { exact: true })).toHaveCount(0);

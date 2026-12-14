@@ -43,19 +43,19 @@ beforeEach(() => {
 });
 
 test('GET reads the thread privately, saving unless poll=1', async () => {
-  const res = await get('7', 'store=GA', cookie);
+  const res = await get('7', 'store=store-a', cookie);
   expect(res.status).toBe(200);
   expect(await res.json()).toEqual(thread);
   expect(res.headers.get('Cache-Control')).toBe('private, no-store');
   expect(readShopperIssues).toHaveBeenLastCalledWith({ accountId: 'acc-1', storeId: 'st-a', number: 7 }, expect.any(Date), { save: true });
-  await get('7', 'store=GA&poll=1', cookie);
+  await get('7', 'store=store-a&poll=1', cookie);
   expect(readShopperIssues).toHaveBeenLastCalledWith(expect.anything(), expect.any(Date), { save: false });
-  await get('7', 'store=GA&poll=true', cookie);
+  await get('7', 'store=store-a&poll=true', cookie);
   expect(readShopperIssues).toHaveBeenLastCalledWith(expect.anything(), expect.any(Date), { save: true });
 });
 
 test.each(writers)('POST %s runs for the session account; open is 201, the others 200', async (name, fn, lib, body) => {
-  const res = await post(fn, '7', { store: 'GA', ...body }, { cookie });
+  const res = await post(fn, '7', { store: 'store-a', ...body }, { cookie });
   expect(res.status).toBe(name === 'open' ? 201 : 200);
   expect(res.headers.get('Cache-Control')).toBe('private, no-store');
   expect(store(lib).mock.calls[0][0]).toEqual({ accountId: 'acc-1', storeId: 'st-a', number: 7 });
@@ -63,63 +63,63 @@ test.each(writers)('POST %s runs for the session account; open is 201, the other
 
 test('only the named fields reach the store functions', async () => {
   const extra = { status: 'CLOSED', accountId: 'other', author: 'STORE' };
-  await post(open, '7', { store: 'GA', reason: 'REFUND', body: 'x', ...extra }, { cookie });
+  await post(open, '7', { store: 'store-a', reason: 'REFUND', body: 'x', ...extra }, { cookie });
   expect(store(openIssue).mock.calls[0][1]).toEqual({ reason: 'REFUND', body: 'x' });
-  await post(message, '7', { store: 'GA', body: 'y', ...extra }, { cookie });
+  await post(message, '7', { store: 'store-a', body: 'y', ...extra }, { cookie });
   expect(store(shopperMessage).mock.calls[0][1]).toBe('y');
-  await post(answer, '7', { store: 'GA', answer: 'reopen', ...extra }, { cookie });
+  await post(answer, '7', { store: 'store-a', answer: 'reopen', ...extra }, { cookie });
   expect(store(shopperAnswer).mock.calls[0][1]).toBe('reopen');
 });
 
 test.each([[{}], [{ answer: 'close' }], [{ answer: 5 }], [{ answer: 'toString' }]])('answer %j is a 400 "Choose an answer." and the store is not called', async (body) => {
-  const res = await post(answer, '7', { store: 'GA', ...body }, { cookie });
+  const res = await post(answer, '7', { store: 'store-a', ...body }, { cookie });
   expect(res.status).toBe(400);
   expect((await res.json()).error).toBe('Choose an answer.');
   expect(shopperAnswer).not.toHaveBeenCalled();
 });
 
 test.each(writers)('POST %s without a same-origin request is 403 and writes nothing', async (_n, fn, lib, body) => {
-  expect((await post(fn, '7', { store: 'GA', ...body }, { cookie, origin: 'https://evil.example' })).status).toBe(403);
+  expect((await post(fn, '7', { store: 'store-a', ...body }, { cookie, origin: 'https://evil.example' })).status).toBe(403);
   expect(lib).not.toHaveBeenCalled();
 });
 
 test.each(writers)('POST %s: no session, another store, bad number or unpublished store is 404', async (_n, fn, lib, body) => {
   const other = signIn('acc-b', 'st-b', 'b'.repeat(64));
-  const bodyA = { store: 'GA', ...body };
+  const bodyA = { store: 'store-a', ...body };
   expect((await post(fn, '7', bodyA)).status).toBe(404);
   expect((await post(fn, '7', bodyA, { cookie: other })).status).toBe(404);
   for (const n of ['abc', '1.5', '-1', '1234567890']) expect((await post(fn, n, bodyA, { cookie })).status).toBe(404);
-  expect((await post(fn, '7', { ...body, store: 'GD' }, { cookie })).status).toBe(404);
+  expect((await post(fn, '7', { ...body, store: 'store-draft' }, { cookie })).status).toBe(404);
   expect((await post(fn, '7', { ...body, store: 'GNOPE' }, { cookie })).status).toBe(404);
   expect(lib).not.toHaveBeenCalled();
 });
 
 test('GET: no session, another store, bad number or unpublished store is 404 and reads nothing', async () => {
   const other = signIn('acc-b', 'st-b', 'b'.repeat(64));
-  expect((await get('7', 'store=GA')).status).toBe(404);
-  expect((await get('7', 'store=GA', other)).status).toBe(404);
-  expect((await get('abc', 'store=GA', cookie)).status).toBe(404);
-  expect((await get('7', 'store=GD', cookie)).status).toBe(404);
+  expect((await get('7', 'store=store-a')).status).toBe(404);
+  expect((await get('7', 'store=store-a', other)).status).toBe(404);
+  expect((await get('abc', 'store=store-a', cookie)).status).toBe(404);
+  expect((await get('7', 'store=store-draft', cookie)).status).toBe(404);
   expect(readShopperIssues).not.toHaveBeenCalled();
 });
 
 test('store errors are returned with their status', async () => {
   const { ApiError } = jest.requireActual('@/lib/auth/http');
   store(shopperMessage).mockRejectedValueOnce(new ApiError(409, 'This issue has changed. Reload to see the latest.'));
-  const res = await post(message, '7', { store: 'GA', body: 'x' }, { cookie });
+  const res = await post(message, '7', { store: 'store-a', body: 'x' }, { cookie });
   expect(res.status).toBe(409);
   expect(res.headers.get('Cache-Control')).toBe('private, no-store');
 });
 
 test('GET /api/shopper/issues returns the alert privately; signed out or another store is 401', async () => {
   const read = (store: string, c = '') => alert(new Request(`${ORIGIN}/api/shopper/issues?store=${store}`, { headers: { Cookie: c } }));
-  const res = await read('GA', cookie);
+  const res = await read('store-a', cookie);
   expect(await res.json()).toEqual({ alert: true });
   expect(res.headers.get('Cache-Control')).toBe('private, no-store');
   expect(shopperIssueAlert).toHaveBeenCalledWith('acc-1', 'st-a', expect.any(Date));
-  const signedOut = await read('GA');
+  const signedOut = await read('store-a');
   expect(signedOut.status).toBe(401);
   expect((await signedOut.json()).error).toBe('Sign in to see your orders.');
-  expect((await read('GA', signIn('acc-b', 'st-b', 'b'.repeat(64)))).status).toBe(401);
-  expect((await read('GD', cookie)).status).toBe(404);
+  expect((await read('store-a', signIn('acc-b', 'st-b', 'b'.repeat(64)))).status).toBe(401);
+  expect((await read('store-draft', cookie)).status).toBe(404);
 });

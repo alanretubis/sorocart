@@ -16,6 +16,7 @@ import {
 } from './helpers/blocks';
 import type { StoreApi } from './helpers/store';
 import type { BlockSpan, StoreComponent } from '../../src/types/store';
+import { storefrontUrl } from './helpers/store';
 
 // The builder canvas and the public storefront share the same 12-column grid, so every
 // case runs on both surfaces. `open` loads the surface and returns its grid and a cell finder.
@@ -30,7 +31,7 @@ const SURFACES: Surface[] = [
     open: async (page, api, blocks) => {
       await api.saveDraft({ components: blocks });
       await api.publish();
-      await page.goto(`/store/${api.publicKey}`);
+      await page.goto(await storefrontUrl(api));
       const cell = (title: string) => publicCell(page, title);
       await expect(cell(firstTitle(blocks))).toBeVisible();
       return { grid: publicGrid(page), cell };

@@ -1,9 +1,10 @@
 /// <reference lib="webworker" />
 import { CacheFirst, ExpirationPlugin, NetworkFirst, NetworkOnly, Serwist, type PrecacheEntry, type SerwistGlobalConfig, type SerwistPlugin } from 'serwist';
 import { tileUrlPattern } from '../lib/map/tileCacheRule.js';
+import { storefrontPath } from '../lib/stores/paths';
 import { storeBrand } from '../lib/themePresets';
 import {
-  isStorefrontData, OFFLINE_STOREFRONT_HEADER, publicStorefrontKey,
+  isLegacyStorefrontEntry, isPrivatePath, isStorefrontData, OFFLINE_STOREFRONT_HEADER, publicStorefrontKey,
   PUBLISHED_STOREFRONT_HEADER, storefrontDataPath,
 } from './storefront';
 
@@ -14,22 +15,6 @@ declare global {
 }
 
 declare const self: ServiceWorkerGlobalScope;
-
-function isPrivatePath(pathname: string): boolean {
-  let path = pathname;
-  try { path = decodeURIComponent(path); } catch { /* use the URL as sent */ }
-  path = path.replace(/\/{2,}/g, '/').replace(/\/+$/, '') || '/';
-  return path === '/' || path === '/api/auth' || path.startsWith('/api/auth/') ||
-    path === '/api/shopper' || path.startsWith('/api/shopper/') ||
-    ['/api/store/layout', '/api/store/contact', '/api/store/newsletter'].includes(path) ||
-    path === '/api/store/orders' || path.startsWith('/api/store/orders/') ||
-    path === '/api/store/issues' ||
-    ['/api/store/payment-settings', '/api/store/google-sign-in', '/api/store/billing'].includes(path) ||
-    path.startsWith('/api/store/billing/') ||
-    path === '/admin' || path.startsWith('/admin/') || path === '/api/admin' || path.startsWith('/api/admin/') ||
-    path === '/discounts' || path === '/api/store/discounts' || path.startsWith('/api/store/discounts/') ||
-    /^\/store\/[^/]+\/(?:preview|cart|checkout|orders|order)(?:\/|$)/.test(path);
-}
 
 const mapTiles = tileUrlPattern(process.env.NEXT_PUBLIC_MAP_TILE_URL);
 const networkOnly = new NetworkOnly();
@@ -81,9 +66,11 @@ async function offlineHome(): Promise<Response> {
     const savedAt = Date.parse(saved?.headers.get('date') ?? '');
     if (!saved || !Number.isFinite(savedAt) || Date.now() - savedAt >= day * 1000) return '';
     const snapshot = await saved.json().catch(() => null);
-    const name = storeBrand(snapshot?.theme, snapshot?.navigation).slice(0, 100) || `Store …${key.slice(-8)}`;
+    const name = storeBrand(snapshot?.theme, snapshot?.navigation).slice(0, 100);
     const slug = url.pathname.split('/')[3];
-    return `<li><a href="${url.pathname}">${escapeHtml(name)}${slug ? ` · ${slug}` : ''}</a></li>`;
+    // Each saved page of a store is listed: its name (when it has one) and handle, then the page.
+    const label = `${name ? `${name} · ` : ''}${key}${slug ? ` · ${slug}` : ''}`;
+    return `<li><a href="${storefrontPath(key, slug)}">${escapeHtml(label)}</a></li>`;
   }));
   const available = links.filter(Boolean).join('');
   const content = available
@@ -130,6 +117,12 @@ self.addEventListener('activate', (event) => {
     await Promise.all(existing
       .filter((name) => name.startsWith(pageCachePrefix) && name !== pageCache)
       .map((name) => caches.delete(name)));
+    // Storefronts saved under a wallet address can never be read again: drop them from the page and data caches.
+    await Promise.all([pageCache, dataCache].filter((name) => existing.includes(name)).map(async (name) => {
+        const cache = await caches.open(name);
+        await Promise.all((await cache.keys()).filter((request) => isLegacyStorefrontEntry(new URL(request.url)))
+          .map((request) => cache.delete(request)));
+      }));
     await Promise.all(legacyRequestCaches.filter((name) => existing.includes(name)).map(async (name) => {
       const cache = await caches.open(name);
       const requests = await cache.keys();

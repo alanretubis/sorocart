@@ -23,7 +23,7 @@ function Probe() {
     </div>
   );
 }
-const renderProbe = () => render(<CartProvider publicKey="GABC"><Probe /></CartProvider>);
+const renderProbe = () => render(<CartProvider handle="GABC"><Probe /></CartProvider>);
 
 test('useCart is null outside a provider', () => {
   render(<Probe />);
@@ -134,7 +134,7 @@ describe('quick changes to different products', () => {
     fetchMock.mockImplementationOnce(() => json(200, { cart: view(0) }))
       .mockImplementationOnce(() => first.promise)
       .mockImplementationOnce(() => second.promise);
-    render(<CartProvider publicKey="GABC"><TwoProducts /></CartProvider>);
+    render(<CartProvider handle="GABC"><TwoProducts /></CartProvider>);
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     await userEvent.click(screen.getByRole('button', { name: 'add mug' }));
     await userEvent.click(screen.getByRole('button', { name: 'add pen' }));
@@ -151,7 +151,7 @@ describe('quick changes to different products', () => {
     fetchMock.mockImplementationOnce(() => json(200, { cart: view(0) }))
       .mockImplementationOnce(() => Promise.reject(new Error('offline')))
       .mockImplementationOnce(() => Promise.resolve(respond(1)));
-    render(<CartProvider publicKey="GABC"><TwoProducts /></CartProvider>);
+    render(<CartProvider handle="GABC"><TwoProducts /></CartProvider>);
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     await userEvent.click(screen.getByRole('button', { name: 'add mug' }));
     await userEvent.click(screen.getByRole('button', { name: 'add pen' }));

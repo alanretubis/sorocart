@@ -49,7 +49,10 @@ function currencyOptions(products: Pick<ProductDTO, 'priceAssetCode'>[]): string
   return [...BASE_ASSETS, ...Array.from(extra).sort()];
 }
 
-export function DiscountsPanel({ products = [] }: { products?: Pick<ProductDTO, 'priceAssetCode'>[] }) {
+// storeId: the store whose codes these are (null: the owner's first store). The page remounts the panel
+// (key) when it changes, so nothing from one store's form or list shows in another's.
+export function DiscountsPanel({ products = [], storeId = null }: { products?: Pick<ProductDTO, 'priceAssetCode'>[]; storeId?: string | null }) {
+  const store = storeId ? { storeId } : {};
   const assets = currencyOptions(products);
   const [codes, setCodes] = useState<DiscountView[]>([]);
   const [loading, setLoading] = useState(true);
@@ -72,7 +75,7 @@ export function DiscountsPanel({ products = [] }: { products?: Pick<ProductDTO, 
     let cancelled = false;
     (async () => {
       try {
-        const { ok, data } = await send('/api/store/discounts', 'GET');
+        const { ok, data } = await send(storeId ? `/api/store/discounts?storeId=${encodeURIComponent(storeId)}` : '/api/store/discounts', 'GET');
         if (cancelled) return;
         if (!ok || !Array.isArray(data.discounts)) { setListError(LOAD_ERROR); return; }
         setCodes(data.discounts as DiscountView[]);
@@ -83,7 +86,7 @@ export function DiscountsPanel({ products = [] }: { products?: Pick<ProductDTO, 
       }
     })();
     return () => { cancelled = true; };
-  }, []);
+  }, [storeId]);
 
   const changeKind = (next: 'PERCENT' | 'FIXED') => {
     setKind(next);
@@ -103,7 +106,7 @@ export function DiscountsPanel({ products = [] }: { products?: Pick<ProductDTO, 
     if (maxUses.trim()) body.maxUses = Number(maxUses);
     setSaving(true);
     try {
-      const { ok, data } = await send('/api/store/discounts', 'POST', body);
+      const { ok, data } = await send('/api/store/discounts', 'POST', { ...body, ...store });
       const created = data.discount as DiscountView | undefined;
       if (!ok || !created) { setFormError(messageOf(data, "Couldn't create the code.")); return; }
       setCodes((list) => [created, ...list]);
@@ -120,7 +123,7 @@ export function DiscountsPanel({ products = [] }: { products?: Pick<ProductDTO, 
     setListError(null);
     setBusyId(item.id);
     try {
-      const { ok, data } = await send(`/api/store/discounts/${encodeURIComponent(item.id)}`, 'PATCH', { active: !item.active });
+      const { ok, data } = await send(`/api/store/discounts/${encodeURIComponent(item.id)}`, 'PATCH', { active: !item.active, ...store });
       const updated = data.discount as DiscountView | undefined;
       if (!ok || !updated) { setListError(messageOf(data, "Couldn't change the code.")); return; }
       setCodes((list) => list.map((c) => (c.id === updated.id ? updated : c)));

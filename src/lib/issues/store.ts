@@ -46,7 +46,8 @@ export interface IssueThread {
 }
 
 export interface ShopperIssueKey { accountId: string; storeId: string; number: number }
-export interface OwnerIssueKey { publicKey: string; number: number }
+// `storeId` is a store the caller has verified the session wallet owns.
+export interface OwnerIssueKey { storeId: string; number: number }
 export type ShopperAnswer = 'confirm' | 'reopen' | 'withdraw';
 
 export const ISSUE_CHANGED = MESSAGES.issueChanged;
@@ -79,7 +80,7 @@ function checkNumber(number: number): void {
 async function findOrder(tx: Tx, order: OrderKey): Promise<OrderRow> {
   const where: Prisma.OrderWhereInput = order.kind === 'SHOPPER'
     ? { storeId: order.key.storeId, accountId: order.key.accountId, number: order.key.number }
-    : { number: order.key.number, store: { user: { publicKey: order.key.publicKey } } };
+    : { number: order.key.number, storeId: order.key.storeId };
   const row = await tx.order.findFirst({ where, select: ORDER_SELECT });
   if (!row) throw new ApiError(404, 'Order not found');
   return row;
@@ -131,9 +132,10 @@ export async function shopperIssueAlert(accountId: string, storeId: string, now:
   return n > 0;
 }
 
-// The owner's issue numbers: `open` are non-closed issues, `unread` those with a shopper message the owner has not read.
-export async function ownerIssueCounts(publicKey: string, now: Date): Promise<{ unread: number; open: number }> {
-  const where: Prisma.OrderIssueWhereInput = { store: { user: { publicKey } }, status: { in: [...NON_CLOSED] }, ...notLapsed(now) };
+// The store's issue numbers: `open` are non-closed issues, `unread` those with a shopper message the owner has not read.
+// `storeId` is a store the caller has verified the session wallet owns.
+export async function ownerIssueCounts(storeId: string, now: Date): Promise<{ unread: number; open: number }> {
+  const where: Prisma.OrderIssueWhereInput = { storeId, status: { in: [...NON_CLOSED] }, ...notLapsed(now) };
   const [open, unread] = await Promise.all([
     prisma.orderIssue.count({ where }),
     prisma.orderIssue.count({ where: { ...where, ownerUnread: true } }),

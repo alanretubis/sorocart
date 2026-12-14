@@ -6,9 +6,12 @@ import { useStorePublish } from '@/hooks/useStorePublish';
 import { Alert } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { storefrontPath } from '@/lib/stores/paths';
 
 interface Props {
   publicKey: string;
+  // The store's handle, for the Preview and Open store links (null until the owner's first store exists).
+  handle: string | null;
   flushDraft: () => Promise<boolean>;
   // False until the draft has loaded successfully. What's on screen before then
   // isn't known to match the saved draft, so publishing must wait.
@@ -16,12 +19,14 @@ interface Props {
   // Slug of the page being edited; omitted for Home.
   previewSlug?: string;
   hasUnsavedChanges?: boolean;
+  // The store to publish (null: the owner's first store).
+  storeId?: string | null;
 }
 
 // Compact Preview and Publish buttons with the publish status beside them, for the
 // builder toolbar. The status is a live region so a publish result is announced.
-export const PublishPanel = ({ publicKey, flushDraft, canPublish, previewSlug, hasUnsavedChanges = false }: Props) => {
-  const { publishedAt, isLoading, statusError, isPublishing, publish, error } = useStorePublish(publicKey, flushDraft);
+export const PublishPanel = ({ publicKey, handle, flushDraft, canPublish, previewSlug, hasUnsavedChanges = false, storeId = null }: Props) => {
+  const { publishedAt, isLoading, statusError, isPublishing, publish, error } = useStorePublish(publicKey, flushDraft, storeId);
   const previewHint = useId();
   const publishHint = useId();
 
@@ -36,20 +41,20 @@ export const PublishPanel = ({ publicKey, flushDraft, canPublish, previewSlug, h
               ? "Couldn't check publish status."
               : 'Not published yet'}
       </div>
-      <a
-        href={`/store/${publicKey}/preview${previewSlug ? `/${previewSlug}` : ''}`}
+      {handle && <a
+        href={storefrontPath(handle, previewSlug ? `preview/${previewSlug}` : 'preview')}
         target="_blank"
         rel="noopener noreferrer"
         aria-describedby={previewHint}
         className={cn(buttonVariants({ variant: 'outline', size: 'sm' }))}
       >
         {hasUnsavedChanges ? 'Preview saved draft' : 'Preview'}
-      </a>
+      </a>}
       <span id={previewHint} className="sr-only">Opens the saved draft in a new tab.</span>
       {hasUnsavedChanges && <p className="text-xs text-slate-600 dark:text-slate-400">Save changes to include them in the preview.</p>}
-      {publishedAt && !isLoading && !statusError && (
+      {handle && publishedAt && !isLoading && !statusError && (
         <a
-          href={`/store/${publicKey}`}
+          href={storefrontPath(handle)}
           target="_blank"
           rel="noopener noreferrer"
           className={cn(buttonVariants({ variant: 'outline', size: 'sm' }))}

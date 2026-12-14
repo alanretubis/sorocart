@@ -54,7 +54,7 @@ suite('refund concurrency on real PostgreSQL (guarded opt-in)', () => {
     }
     await prisma.$disconnect();
   });
-  const request = (number: number, hash: string, amount = '12') => recordOwnerRefund({ publicKey, number }, { originalPaymentTxHash: incoming[number - 1], txHash: hash, amount });
+  const request = (number: number, hash: string, amount = '12') => recordOwnerRefund({ storeId, wallet: publicKey, number }, { originalPaymentTxHash: incoming[number - 1], txHash: hash, amount });
   test('two different refunds cannot exceed a remaining balance', async () => {
     const results = await Promise.allSettled([request(1, randomBytes(32).toString('hex')), request(1, randomBytes(32).toString('hex'))]);
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);

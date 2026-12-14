@@ -4,20 +4,21 @@ import { normalizeComponents, normalizeNavigation, normalizePages } from '@/lib/
 import { DEFAULT_THEME } from '@/lib/themePresets';
 import { OFFLINE_STOREFRONT_HEADER, storefrontDataPath } from '@/pwa/storefront';
 
-export function usePublishedStore(publicKey: string | null, offlineEnabled = false) {
+// `storeKey` is the store's handle (a public store value; a wallet would mean its first store).
+export function usePublishedStore(storeKey: string | null, offlineEnabled = false) {
   const [components, setComponents] = useState<StoreComponent[]>([]);
   const [theme, setTheme] = useState<StoreTheme>(DEFAULT_THEME);
   const [pages, setPages] = useState<StorePage[]>([]);
   const [navigation, setNavigation] = useState<StoreNavigation | null>(null);
-  // The publicKey whose published snapshot loaded successfully, and the one
+  // The storeKey whose published snapshot loaded successfully, and the one
   // whose load failed. isLoading and error are derived from them rather than
   // stored separately so both are right on the very first render for a new
-  // publicKey.
+  // storeKey.
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [offlineKey, setOfflineKey] = useState<string | null>(null);
   const [failedKey, setFailedKey] = useState<string | null>(null);
-  const isLoading = publicKey !== null && loadedKey !== publicKey && failedKey !== publicKey;
-  const error = publicKey !== null && failedKey === publicKey;
+  const isLoading = storeKey !== null && loadedKey !== storeKey && failedKey !== storeKey;
+  const error = storeKey !== null && failedKey === storeKey;
 
   useEffect(() => {
     // Forget the previous load so reconnecting (even with the same key) goes
@@ -29,7 +30,7 @@ export function usePublishedStore(publicKey: string | null, offlineEnabled = fal
     setLoadedKey(null);
     setFailedKey(null);
     setOfflineKey(null);
-    if (!publicKey) return;
+    if (!storeKey) return;
     let cancelled = false;
     async function loadPublished(key: string) {
       try {
@@ -52,11 +53,11 @@ export function usePublishedStore(publicKey: string | null, offlineEnabled = fal
         setFailedKey(key);
       }
     }
-    loadPublished(publicKey);
+    loadPublished(storeKey);
     return () => {
       cancelled = true;
     };
-  }, [publicKey, offlineEnabled]);
+  }, [storeKey, offlineEnabled]);
 
-  return { components, theme, pages, navigation, isLoading, error, isOffline: publicKey !== null && publicKey === offlineKey };
+  return { components, theme, pages, navigation, isLoading, error, isOffline: storeKey !== null && storeKey === offlineKey };
 }

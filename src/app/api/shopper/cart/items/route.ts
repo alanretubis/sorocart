@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { apiRoute, readJson } from '@/lib/auth/http';
-import { requireOrigin, setAuthCookie } from '@/lib/auth/session';
-import { addToCart, CART_COOKIE_SECONDS, loadCartOwner, setQuantity } from '@/lib/shopper/cart';
+import { requireOrigin } from '@/lib/auth/session';
+import { addToCart, CART_COOKIE_SECONDS, loadCartOwner, setQuantity, storeCartCookie, writeCartCookies } from '@/lib/shopper/cart';
 import { publishedStoreId } from '@/lib/shopper/store';
 
 export const dynamic = 'force-dynamic';
@@ -11,11 +11,14 @@ export const POST = apiRoute(async (request: Request) => {
   requireOrigin(request);
   const body = await readJson(request, 4096);
   const storeId = await publishedStoreId(body.store);
-  const { owner, clearGuestCookie } = await loadCartOwner(request, storeId);
+  const { owner, cookies } = await loadCartOwner(request, storeId);
   const { cartView, newGuestToken } = await addToCart(owner, storeId, body.productId as string, body.quantity as number);
   const response = NextResponse.json({ cart: cartView });
-  if (newGuestToken) setAuthCookie(response, 'cart', newGuestToken, CART_COOKIE_SECONDS, 'lax');
-  else if (clearGuestCookie) setAuthCookie(response, 'cart', '', 0, 'lax');
+  // A new guest cart replaces whatever this store's cookie held; the other changes (an old cookie cleared) still apply.
+  const kind = storeCartCookie(storeId);
+  writeCartCookies(response, newGuestToken
+    ? [...cookies.filter((c) => c.kind !== kind), { kind, value: newGuestToken, maxAge: CART_COOKIE_SECONDS }]
+    : cookies);
   return response;
 });
 
@@ -23,8 +26,8 @@ export const PATCH = apiRoute(async (request: Request) => {
   requireOrigin(request);
   const body = await readJson(request, 4096);
   const storeId = await publishedStoreId(body.store);
-  const { owner, clearGuestCookie } = await loadCartOwner(request, storeId);
+  const { owner, cookies } = await loadCartOwner(request, storeId);
   const response = NextResponse.json({ cart: await setQuantity(owner, storeId, body.productId as string, body.quantity as number) });
-  if (clearGuestCookie) setAuthCookie(response, 'cart', '', 0, 'lax');
+  writeCartCookies(response, cookies);
   return response;
 });

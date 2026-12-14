@@ -32,8 +32,9 @@ function CopyDetail({ label, value }: { label: string; value: string }) {
 
 // Records a refund the owner sends themselves, in this order: choose the payment, enter and check the amount,
 // follow the wallet checklist, then paste the transaction hash. The amount is checked before money can move.
-export function RefundRecordForm({ publicKey, number, initial, onRecorded, drafts, onVerifyWallet }: {
-  publicKey: string | null; number: number; initial?: RefundSummary; onRecorded: (summary: RefundSummary) => void;
+export function RefundRecordForm({ publicKey, storeId = null, number, initial, onRecorded, drafts, onVerifyWallet }: {
+  // storeId: the order's store (null: the owner's first store). Order numbers repeat across stores.
+  publicKey: string | null; storeId?: string | null; number: number; initial?: RefundSummary; onRecorded: (summary: RefundSummary) => void;
   /** Held by the page, so a draft survives this card being filtered out. Keys include the wallet. */
   drafts?: Map<string, RefundDraft>;
   /** Signs the owner in again after their session expired. Resolves to the verified wallet, or null. */
@@ -42,7 +43,7 @@ export function RefundRecordForm({ publicKey, number, initial, onRecorded, draft
   const id = useId();
   const own = useRef(new Map<string, RefundDraft>());
   const store = drafts ?? own.current;
-  const draftKey = (payment: string) => `${publicKey}:${number}:${payment}`;
+  const draftKey = (payment: string) => `${publicKey}:${storeId ? `${storeId}:` : ''}${number}:${payment}`;
   const [open, setOpen] = useState(false);
   const [hash, setHash] = useState(due(initial)[0]?.hash ?? '');
   const [details, setDetails] = useState<RefundDetails | null>(null);
@@ -101,7 +102,10 @@ export function RefundRecordForm({ publicKey, number, initial, onRecorded, draft
     try {
       const response = await fetch(`/api/store/orders/${number}/refunds${kind === 'prepare' ? '/prepare' : ''}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(kind === 'prepare' ? { originalPaymentTxHash: hash } : { originalPaymentTxHash: hash, amount: draft.amount.trim(), txHash: draft.txHash.trim() }),
+        body: JSON.stringify({
+          ...(kind === 'prepare' ? { originalPaymentTxHash: hash } : { originalPaymentTxHash: hash, amount: draft.amount.trim(), txHash: draft.txHash.trim() }),
+          ...(storeId ? { storeId } : {}),
+        }),
       });
       if (!current()) return;
       if (response.status === 401) window.dispatchEvent(new Event('sorocart-session-expired'));

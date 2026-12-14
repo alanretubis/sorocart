@@ -12,7 +12,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const now = new Date('2026-11-19T12:00:00Z');
 const at = (ms: number) => new Date(now.getTime() + ms);
 const shopper = { accountId: 'acc-1', storeId: 'st-a', number: 1 };
-const owner = { publicKey: 'GA', number: 1 };
+const owner = { storeId: 'st-a', number: 1 };
 type Order = ReturnType<FakeIssueDb['addOrder']>;
 let order: Order;
 
@@ -195,7 +195,7 @@ describe('ownerMessage', () => {
 
   test("another store's owner gets 404", async () => {
     db.addIssue(order);
-    await rejects(ownerMessage({ publicKey: 'GB', number: 1 }, 'x', now), 404, 'Order not found');
+    await rejects(ownerMessage({ storeId: 'st-b', number: 1 }, 'x', now), 404, 'Order not found');
     expect(db.messages).toHaveLength(0);
   });
 });
@@ -410,7 +410,7 @@ describe('reads', () => {
   test("another account's order and another store's owner are 404", async () => {
     db.addIssue(order, { shopperUnread: true, ownerUnread: true });
     await rejects(readShopperIssues({ ...shopper, accountId: 'acc-2' }, now, { save: true }), 404, 'Order not found');
-    await rejects(readOwnerIssues({ publicKey: 'GB', number: 1 }, now, { save: true }), 404, 'Order not found');
+    await rejects(readOwnerIssues({ storeId: 'st-b', number: 1 }, now, { save: true }), 404, 'Order not found');
     expect(db.issues[0]).toMatchObject({ shopperUnread: true, ownerUnread: true });
   });
 });
@@ -422,32 +422,32 @@ describe('issue counts and the shopper alert', () => {
   test('an unread OPEN issue counts as unread and open; an unread CLOSED one counts as neither', async () => {
     db.addIssue(order, { ownerUnread: true });
     db.addIssue(other(), { status: 'CLOSED', closeReason: 'CONFIRMED', ownerUnread: true });
-    expect(await ownerIssueCounts('GA', now)).toEqual({ unread: 1, open: 1 });
+    expect(await ownerIssueCounts('st-a', now)).toEqual({ unread: 1, open: 1 });
   });
 
   test('open counts non-closed issues, read or not; unread only the unread ones', async () => {
     db.addIssue(order);
     db.addIssue(other(), { ownerUnread: true });
-    expect(await ownerIssueCounts('GA', now)).toEqual({ unread: 1, open: 2 });
+    expect(await ownerIssueCounts('st-a', now)).toEqual({ unread: 1, open: 2 });
   });
 
   test("another store's issues and a shopper-unread flag do not count for the owner", async () => {
     db.addIssue(db.addOrder({ number: 3, storeId: 'st-b' }), { ownerUnread: true });
     db.addIssue(order, { shopperUnread: true });
-    expect(await ownerIssueCounts('GA', now)).toEqual({ unread: 0, open: 1 });
-    expect(await ownerIssueCounts('GB', now)).toEqual({ unread: 1, open: 1 });
+    expect(await ownerIssueCounts('st-a', now)).toEqual({ unread: 0, open: 1 });
+    expect(await ownerIssueCounts('st-b', now)).toEqual({ unread: 1, open: 1 });
   });
 
   test('a lapsed PROPOSED issue is not counted in open or unread, and is not saved', async () => {
     const iss = proposed({ autoCloseAt: at(-1000), ownerUnread: true });
-    expect(await ownerIssueCounts('GA', now)).toEqual({ unread: 0, open: 0 });
+    expect(await ownerIssueCounts('st-a', now)).toEqual({ unread: 0, open: 0 });
     expect(iss).toMatchObject({ status: 'PROPOSED', closeReason: null, closedAt: null });
     expect(db.messages).toHaveLength(0);
   });
 
   test('a PROPOSED issue that has not lapsed yet counts', async () => {
     proposed({ ownerUnread: true });
-    expect(await ownerIssueCounts('GA', now)).toEqual({ unread: 1, open: 1 });
+    expect(await ownerIssueCounts('st-a', now)).toEqual({ unread: 1, open: 1 });
   });
 
   test('the alert is true for an unread OPEN issue (shopper flag) and for a live PROPOSED one', async () => {

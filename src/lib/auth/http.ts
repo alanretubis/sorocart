@@ -23,8 +23,20 @@ export function apiRoute<Args extends unknown[]>(handler: (...args: Args) => Pro
 
 // Bound the stream, not just Content-Length or a fully buffered body.
 export async function readJson(request: Request, maxBytes = 1024 * 1024): Promise<Record<string, unknown>> {
+  return readJsonBody(request, maxBytes, false);
+}
+
+// For methods whose body is optional (DELETE): no body, or an empty one, reads as {}.
+export async function readOptionalJson(request: Request, maxBytes = 1024): Promise<Record<string, unknown>> {
+  return readJsonBody(request, maxBytes, true);
+}
+
+async function readJsonBody(request: Request, maxBytes: number, optional: boolean): Promise<Record<string, unknown>> {
   const reader = request.body?.getReader();
-  if (!reader) throw new ApiError(400, 'Invalid request');
+  if (!reader) {
+    if (optional) return {};
+    throw new ApiError(400, 'Invalid request');
+  }
   const chunks: Uint8Array[] = [];
   let size = 0;
   try {
@@ -39,6 +51,7 @@ export async function readJson(request: Request, maxBytes = 1024 * 1024): Promis
     if (error instanceof ApiError) throw error;
     throw new ApiError(400, 'Invalid request');
   } finally { reader.releaseLock(); }
+  if (optional && size === 0) return {};
   let body: unknown;
   try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
   catch { throw new ApiError(400, 'Invalid request'); }

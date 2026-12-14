@@ -25,7 +25,7 @@ export const useCart = (): CartApi | null => useContext(CartContext);
 
 const FAILED = "Couldn't update your cart. Please try again.";
 
-export function CartProvider({ publicKey, children }: { publicKey: string; children: React.ReactNode }) {
+export function CartProvider({ handle, children }: { handle: string; children: React.ReactNode }) {
   const [cart, setCart] = useState<CartView | null>(null);
   const [error, setError] = useState<{ message: string; productId: string | null } | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -36,7 +36,7 @@ export function CartProvider({ publicKey, children }: { publicKey: string; child
   const refresh = useCallback(async () => {
     const version = ++readVersion.current;
     try {
-      const res = await fetch(`/api/shopper/cart?store=${encodeURIComponent(publicKey)}`);
+      const res = await fetch(`/api/shopper/cart?store=${encodeURIComponent(handle)}`);
       const data = await res.json();
       if (!res.ok || !data?.cart) throw new Error('Cart load failed');
       if (version !== readVersion.current) return;
@@ -45,7 +45,7 @@ export function CartProvider({ publicKey, children }: { publicKey: string; child
     } catch {
       if (version === readVersion.current) setLoadFailed(true);
     }
-  }, [publicKey]);
+  }, [handle]);
 
   useEffect(() => { void refresh(); }, [refresh]);
 
@@ -56,7 +56,7 @@ export function CartProvider({ publicKey, children }: { publicKey: string; child
       const res = await fetch('/api/shopper/cart/items', {
         method,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ store: publicKey, productId, quantity }),
+        body: JSON.stringify({ store: handle, productId, quantity }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.cart) setError({ message: typeof data.error === 'string' ? data.error : FAILED, productId });
@@ -70,7 +70,7 @@ export function CartProvider({ publicKey, children }: { publicKey: string; child
     } finally {
       setBusyId(null);
     }
-  }, [publicKey]);
+  }, [handle]);
 
   // Changes are sent one at a time. A first-time visitor has no cart cookie until the first answer sets it,
   // so two changes sent together would each create a separate guest cart (and a signed-in shopper without a
