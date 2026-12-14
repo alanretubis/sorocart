@@ -4,9 +4,13 @@ The platform dashboard is at `/admin`. Open it with a wallet whose public Stella
 
 ## Managing admins
 
-Grant access with `npm run admin:add -- G… [--note "…"]`, remove it with `npm run admin:remove -- G…` (the last admin cannot be removed) and list admins with `npm run admin:list`. Run them where `DATABASE_URL` points at the target database: in the app container, or for Vercel from an operator shell holding the target database URL. Adding is safe to repeat, and each change is written to the audit log with the actor `cli`. The command takes a public address only, never a secret key.
+Grant access with `npm run --silent admin:add -- G… [--note "…"]`, remove it with `npm run --silent admin:remove -- G…` (the last admin cannot be removed) and list admins with `npm run --silent admin:list`. Use `--silent`: otherwise npm echoes the arguments. Run them where `DATABASE_URL` points at the target database: in the app container, or for Vercel from an operator shell holding the target database URL. Adding is safe to repeat, and each change is written to the audit log with the actor `cli`. The command takes a public address only, never a secret key. If a secret key (starting with `S`) is pasted by mistake, treat it as exposed (it is in shell history) and rotate that wallet.
 
-`PLATFORM_ADMIN_WALLETS` is deprecated. For one release a wallet listed there is still admitted and the server logs a warning; the next release removes the setting.
+**Operator shell (Vercel).** Use a checkout of the deployed revision, run `npm ci --ignore-scripts` and `node_modules/.bin/prisma generate`, and export `DATABASE_URL` in the shell, preferably the direct (non-pooled) URL. The script does not read `.env` files.
+
+**Local Docker.** The compose file no longer passes `PLATFORM_ADMIN_WALLETS`. After pulling this change, run `npm run --silent admin:add -- G…` once in the app container.
+
+`PLATFORM_ADMIN_WALLETS` is deprecated. For one release a wallet listed there is still admitted and the server logs a warning; the next release removes the setting. During the transition `admin:remove` does not revoke a wallet still listed there; remove it from the setting too.
 
 ## Billing controls
 

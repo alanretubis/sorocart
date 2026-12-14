@@ -150,8 +150,8 @@ For either provider, verify that an authorized owner can upload an allowed image
 
 Platform admins are rows in the new `PlatformAdmin` table; see [platform admin](platform-admin.md#managing-admins).
 
-1. **Schema.** Back up the target database, review the diff (`prisma migrate diff ... --script`, expecting only the new table) and get owner approval before applying it.
-2. **After deploy,** run `npm run admin:add -- G…` once for each admin, with `DATABASE_URL` pointing at the target database (the app container, or an operator shell for Vercel). Check `npm run admin:list`.
+1. **Schema first.** Apply the new `PlatformAdmin` table BEFORE the new code serves traffic. The access check fails closed, so without the table every admin request gets a 500. Back up the target database, review the diff (`node_modules/.bin/prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --script`, expecting only the new table) and get owner approval before applying it.
+2. **After deploy,** run `npm run --silent admin:add -- G…` once for each admin, with `DATABASE_URL` pointing at the target database (the app container, or an operator shell for Vercel; see [running the command](platform-admin.md#managing-admins)). Check `npm run --silent admin:list`.
 3. **Then delete `PLATFORM_ADMIN_WALLETS`** from the environment. It is still honoured, with a warning, for one release.
 
 ## Multi-store rollout (store handles)

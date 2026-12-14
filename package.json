@@ -10,7 +10,7 @@
     "start": "next start",
     "lint": "eslint src --max-warnings 3",
     "test": "jest",
-    "test:ci": "jest --runInBand",
+    "test:ci": "jest --runInBand && npm run test:admin-cli",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "test:ui": "npx tsc --noEmit && npm run test:ci && bash scripts/test-db.sh && npm run test:e2e",

@@ -89,9 +89,10 @@ git config sorocart.uiCheckDockerContext desktop-linux
 ## How to Run the Full Test Suite
 ```bash
 npm test                # runs Jest (watch mode when attached to a terminal)
-npm run test:ci         # runs once, in band (used in CI)
+npm run test:ci         # runs once, in band, then the admin CLI tests (used in CI)
+npm run test:admin-cli  # only the `node:test` suite for `scripts/platform-admin.mjs`
 ```
-Both scripts are defined in `package.json`.
+All scripts are defined in `package.json`. `test:ci` includes `test:admin-cli`, so `test:ui` and the pre-commit hook run it too.
 
 ---
 
