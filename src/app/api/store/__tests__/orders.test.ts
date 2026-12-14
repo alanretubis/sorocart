@@ -1,4 +1,5 @@
 /** @jest-environment node */
+import { mockOwner } from '@/lib/auth/__tests__/testRequest';
 import { prisma } from '@/lib/db/prisma';
 import { ApiError } from '@/lib/auth/http';
 import { changeOrderStatus, listOwnerOrders } from '@/lib/ownerOrders';
@@ -6,7 +7,7 @@ import { GET } from '@/app/api/store/orders/route';
 import { PATCH } from '@/app/api/store/orders/[number]/route';
 import { mockStoreTable } from '@/lib/auth/__tests__/testStores';
 
-jest.mock('@/lib/db/prisma', () => ({ prisma: { walletSession: { findFirst: jest.fn() }, store: { findFirst: jest.fn() } } }));
+jest.mock('@/lib/db/prisma', () => ({ prisma: { ownerSession: { findFirst: jest.fn() }, store: { findFirst: jest.fn() } } }));
 jest.mock('@/lib/ownerOrders', () => ({ listOwnerOrders: jest.fn(), changeOrderStatus: jest.fn() }));
 
 const ORIGIN = 'http://localhost';
@@ -21,7 +22,7 @@ const patch = (n: string, body: unknown, over: { origin?: string; cookie?: strin
 beforeEach(() => {
   jest.resetAllMocks();
   process.env.NEXTAUTH_URL = ORIGIN;
-  (prisma.walletSession.findFirst as jest.Mock).mockImplementation(async () => ({ publicKey: 'OWNER' }));
+  mockOwner(prisma, () => ({ userId: 'OWNER' }));
   (listOwnerOrders as jest.Mock).mockResolvedValue({ orders: [view], pendingCount: 0, truncated: false });
   (changeOrderStatus as jest.Mock).mockResolvedValue(view);
   mockStoreTable(prisma.store.findFirst as jest.Mock);
@@ -38,13 +39,13 @@ test("GET returns the owner's list privately, for the session's wallet only", as
 });
 
 test('GET without a wallet session is 401 and reads nothing', async () => {
-  (prisma.walletSession.findFirst as jest.Mock).mockResolvedValue(null);
+  mockOwner(prisma, null);
   expect((await get('')).status).toBe(401);
   expect(listOwnerOrders).not.toHaveBeenCalled();
 });
 
 test('a shopper-only cookie is not a wallet session (401)', async () => {
-  (prisma.walletSession.findFirst as jest.Mock).mockResolvedValue(null);
+  mockOwner(prisma, null);
   expect((await get(`sorocart-shopper=${token}`)).status).toBe(401);
   expect(listOwnerOrders).not.toHaveBeenCalled();
 });
@@ -73,7 +74,7 @@ test('PATCH with a foreign Origin is 403 and changes nothing', async () => {
 });
 
 test('PATCH without a wallet session is 401', async () => {
-  (prisma.walletSession.findFirst as jest.Mock).mockResolvedValue(null);
+  mockOwner(prisma, null);
   expect((await patch('1', { action: 'cancel' }, { cookie: '' })).status).toBe(401);
   expect(changeOrderStatus).not.toHaveBeenCalled();
 });

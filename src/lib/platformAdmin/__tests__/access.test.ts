@@ -1,6 +1,6 @@
 /** @jest-environment node */
 jest.mock('@/lib/db/prisma', () => ({ prisma: { platformAdmin: { findUnique: jest.fn() } } }));
-jest.mock('@/lib/auth/session', () => ({ getSession: jest.fn(), requireOrigin: jest.fn() }));
+jest.mock('@/lib/auth/session', () => ({ getOwner: jest.fn(), requireOrigin: jest.fn() }));
 
 const TABLE_WALLET = 'GTABLEADMIN';
 const LEGACY_WALLET = 'GLEGACYADMIN';
@@ -19,12 +19,12 @@ async function loadAccess() {
   await jest.isolateModulesAsync(async () => {
     const access = await import('../access');
     const { ApiError } = await import('@/lib/auth/http');
-    const { getSession } = await import('@/lib/auth/session');
+    const { getOwner } = await import('@/lib/auth/session');
     const { prisma } = await import('@/lib/db/prisma');
     const findAdmin = prisma.platformAdmin.findUnique as unknown as jest.Mock;
     findAdmin.mockImplementation(({ where }: { where: { wallet: string } }) =>
       Promise.resolve(where.wallet === TABLE_WALLET ? { wallet: TABLE_WALLET } : null));
-    loaded = { access, ApiError, session: getSession as jest.Mock, findAdmin };
+    loaded = { access, ApiError, session: getOwner as jest.Mock, findAdmin };
   });
   return loaded;
 }
@@ -49,7 +49,7 @@ afterEach(() => {
 
 test('admits a wallet in the PlatformAdmin table', async () => {
   const { access: { requirePlatformAdmin }, session, findAdmin } = await loadAccess();
-  session.mockResolvedValue({ publicKey: TABLE_WALLET });
+  session.mockResolvedValue({ userId: 'acct', wallet: TABLE_WALLET, email: null, method: 'WALLET' });
   await expect(requirePlatformAdmin(get())).resolves.toBe(TABLE_WALLET);
   expect(findAdmin).toHaveBeenCalledWith(expect.objectContaining({ where: { wallet: TABLE_WALLET } }));
   expect(warn).not.toHaveBeenCalled();
@@ -58,7 +58,7 @@ test('admits a wallet in the PlatformAdmin table', async () => {
 test('admits a legacy PLATFORM_ADMIN_WALLETS wallet and warns once', async () => {
   const { access: { requirePlatformAdmin }, session, findAdmin } = await loadAccess();
   process.env.PLATFORM_ADMIN_WALLETS = ` ${LEGACY_WALLET} , GANOTHER`;
-  session.mockResolvedValue({ publicKey: LEGACY_WALLET });
+  session.mockResolvedValue({ userId: 'acct', wallet: LEGACY_WALLET, email: null, method: 'WALLET' });
   await expect(requirePlatformAdmin(get())).resolves.toBe(LEGACY_WALLET);
   await expect(requirePlatformAdmin(get())).resolves.toBe(LEGACY_WALLET);
   expect(findAdmin).toHaveBeenCalledTimes(2);
@@ -70,7 +70,7 @@ test('admits a legacy PLATFORM_ADMIN_WALLETS wallet and warns once', async () =>
 test('refuses a wallet in neither', async () => {
   const { access: { requirePlatformAdmin }, ApiError, session } = await loadAccess();
   process.env.PLATFORM_ADMIN_WALLETS = LEGACY_WALLET;
-  session.mockResolvedValue({ publicKey: OTHER_WALLET });
+  session.mockResolvedValue({ userId: 'acct', wallet: OTHER_WALLET, email: null, method: 'WALLET' });
   const error = await refusal(ApiError, requirePlatformAdmin(get()));
   expect(error.status).toBe(403);
   expect(error.message).toBe('This wallet does not have platform admin access.');
@@ -89,7 +89,7 @@ test('refuses without a session', async () => {
 test('ignores blank entries in the legacy setting', async () => {
   const { access: { requirePlatformAdmin, isPlatformAdmin }, ApiError, session } = await loadAccess();
   process.env.PLATFORM_ADMIN_WALLETS = ' , ';
-  session.mockResolvedValue({ publicKey: OTHER_WALLET });
+  session.mockResolvedValue({ userId: 'acct', wallet: OTHER_WALLET, email: null, method: 'WALLET' });
   const error = await refusal(ApiError, requirePlatformAdmin(get()));
   expect(error.status).toBe(403);
   await expect(isPlatformAdmin('')).resolves.toBe(false);
@@ -99,7 +99,7 @@ test('ignores blank entries in the legacy setting', async () => {
 test('fails closed when the table lookup fails, even for a legacy wallet', async () => {
   const { access: { requirePlatformAdmin }, session, findAdmin } = await loadAccess();
   process.env.PLATFORM_ADMIN_WALLETS = LEGACY_WALLET;
-  session.mockResolvedValue({ publicKey: LEGACY_WALLET });
+  session.mockResolvedValue({ userId: 'acct', wallet: LEGACY_WALLET, email: null, method: 'WALLET' });
   const failure = new Error('db down');
   findAdmin.mockRejectedValue(failure);
   await expect(requirePlatformAdmin(get())).rejects.toBe(failure);
@@ -109,7 +109,30 @@ test('fails closed when the table lookup fails, even for a legacy wallet', async
 test('admits a wallet in both the table and the legacy setting without warning', async () => {
   const { access: { requirePlatformAdmin }, session } = await loadAccess();
   process.env.PLATFORM_ADMIN_WALLETS = TABLE_WALLET;
-  session.mockResolvedValue({ publicKey: TABLE_WALLET });
+  session.mockResolvedValue({ userId: 'acct', wallet: TABLE_WALLET, email: null, method: 'WALLET' });
   await expect(requirePlatformAdmin(get())).resolves.toBe(TABLE_WALLET);
   expect(warn).not.toHaveBeenCalled();
+});
+
+test('refuses an account without a wallet with 403, without asking the table', async () => {
+  const { access: { requirePlatformAdmin }, ApiError, session, findAdmin } = await loadAccess();
+  session.mockResolvedValue({ userId: 'acct', wallet: null, email: 'admin@example.com', method: 'EMAIL' });
+  const error = await refusal(ApiError, requirePlatformAdmin(get()));
+  expect(error.status).toBe(403);
+  expect(findAdmin).not.toHaveBeenCalled();
+});
+
+test.each(['EMAIL', 'GOOGLE'])('refuses a %s session on an account linked to an admin wallet with 403', async (method) => {
+  const { access: { requirePlatformAdmin }, ApiError, session, findAdmin } = await loadAccess();
+  session.mockResolvedValue({ userId: 'acct', wallet: TABLE_WALLET, email: 'admin@example.com', method });
+  const error = await refusal(ApiError, requirePlatformAdmin(get()));
+  expect(error.status).toBe(403);
+  expect(error.message).toBe('This wallet does not have platform admin access.');
+  expect(findAdmin).not.toHaveBeenCalled();
+});
+
+test('admits a WALLET session on the same admin-wallet account', async () => {
+  const { access: { requirePlatformAdmin }, session } = await loadAccess();
+  session.mockResolvedValue({ userId: 'acct', wallet: TABLE_WALLET, email: 'admin@example.com', method: 'WALLET' });
+  await expect(requirePlatformAdmin(get())).resolves.toBe(TABLE_WALLET);
 });

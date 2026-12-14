@@ -1,15 +1,15 @@
 /** @jest-environment node */
 import { permanentRedirect } from 'next/navigation';
-import { firstStoreOf, storeByHandle } from '@/lib/stores/queries';
+import { firstStoreOfWallet, storeByHandle } from '@/lib/stores/queries';
 import { storefrontStore } from '@/lib/stores/storefrontPage';
 
 jest.mock('next/navigation', () => ({
   notFound: jest.fn(() => { throw new Error('NOT_FOUND'); }),
   permanentRedirect: jest.fn((url: string) => { throw new Error(`REDIRECT ${url}`); }),
 }));
-jest.mock('@/lib/stores/queries', () => ({ ...jest.requireActual('@/lib/stores/queries'), storeByHandle: jest.fn(), firstStoreOf: jest.fn() }));
+jest.mock('@/lib/stores/queries', () => ({ ...jest.requireActual('@/lib/stores/queries'), storeByHandle: jest.fn(), firstStoreOfWallet: jest.fn() }));
 
-const cedar = { id: 's1', handle: 'cedar-goods', name: 'Cedar', ownerWallet: 'GOWNER', createdAt: new Date() };
+const cedar = { id: 's1', handle: 'cedar-goods', name: 'Cedar', ownerId: 'acct-1', ownerWallet: 'GOWNER', createdAt: new Date() };
 
 beforeEach(() => jest.clearAllMocks());
 
@@ -37,20 +37,20 @@ test('a handle in another case is redirected to its canonical spelling', async (
 const WALLET = `G${'B'.repeat(55)}`;
 
 test('a wallet in the handle place is a 308 to that wallet\'s first store, keeping the sub-path and query (R3)', async () => {
-  jest.mocked(firstStoreOf).mockResolvedValue(cedar);
+  jest.mocked(firstStoreOfWallet).mockResolvedValue(cedar);
   await expect(storefrontStore(WALLET, 'cart', { x: '1' })).rejects.toThrow('REDIRECT /s/cedar-goods/cart?x=1');
-  expect(firstStoreOf).toHaveBeenCalledWith(WALLET);
+  expect(firstStoreOfWallet).toHaveBeenCalledWith(WALLET);
   expect(storeByHandle).not.toHaveBeenCalled();
 });
 
 test('a wallet typed in lower case is the same wallet', async () => {
-  jest.mocked(firstStoreOf).mockResolvedValue(cedar);
+  jest.mocked(firstStoreOfWallet).mockResolvedValue(cedar);
   await expect(storefrontStore(WALLET.toLowerCase(), '')).rejects.toThrow('REDIRECT /s/cedar-goods');
-  expect(firstStoreOf).toHaveBeenCalledWith(WALLET);
+  expect(firstStoreOfWallet).toHaveBeenCalledWith(WALLET);
 });
 
 test('a wallet with no store is the 404 page', async () => {
-  jest.mocked(firstStoreOf).mockResolvedValue(null);
+  jest.mocked(firstStoreOfWallet).mockResolvedValue(null);
   await expect(storefrontStore(WALLET, '')).rejects.toThrow('NOT_FOUND');
   expect(storeByHandle).not.toHaveBeenCalled();
 });
@@ -61,3 +61,8 @@ test('the preview layout gets no store for a wallet in the handle place (its pag
   expect(storeByHandle).not.toHaveBeenCalled();
 });
 
+test('the preview layout gets the store with its owning account for a current handle', async () => {
+  const { currentStore } = await import('@/lib/stores/storefrontPage');
+  jest.mocked(storeByHandle).mockResolvedValue({ store: { ...cedar, ownerWallet: null } });
+  await expect(currentStore('cedar-goods')).resolves.toEqual({ handle: 'cedar-goods', ownerWallet: '', ownerId: 'acct-1' });
+});

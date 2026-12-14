@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { ownerRequest } from '@/lib/auth/__tests__/testRequest';
+import { mockOwner, ownerRequest } from '@/lib/auth/__tests__/testRequest';
 import { Prisma } from '@prisma/client';
 import { GET, POST } from '@/app/api/store/layout/route';
 import { prisma } from '@/lib/db/prisma';
@@ -8,7 +8,7 @@ import { mockStoreTable } from '@/lib/auth/__tests__/testStores';
 
 jest.mock('@/lib/db/prisma', () => ({
   prisma: {
-    walletSession: { findFirst: jest.fn() },
+    ownerSession: { findFirst: jest.fn() },
     store: { update: jest.fn(), findFirst: jest.fn(), findUnique: jest.fn() },
   },
 }));
@@ -26,7 +26,7 @@ const hero = { id: 'h1', type: 'HERO', position: 0, props: { title: 'Hi' } };
 beforeEach(() => {
   jest.clearAllMocks();
   process.env.NEXTAUTH_URL = 'http://localhost';
-  (prisma.walletSession.findFirst as jest.Mock).mockResolvedValue({ publicKey: 'OWNER', expiresAt: new Date(Date.now() + 60000) });
+  mockOwner(prisma, { userId: 'OWNER' });
   mockStoreTable(prisma.store.findFirst as jest.Mock);
   firstStore.mockResolvedValue({ id: 's1' });
   updateStore.mockResolvedValue({ id: 's1' });

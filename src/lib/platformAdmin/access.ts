@@ -1,5 +1,5 @@
 import { ApiError } from '@/lib/auth/http';
-import { getSession, requireOrigin } from '@/lib/auth/session';
+import { getOwner, requireOrigin } from '@/lib/auth/session';
 import { prisma } from '@/lib/db/prisma';
 
 let legacyWarned = false;
@@ -27,8 +27,10 @@ export async function isPlatformAdmin(wallet: string): Promise<boolean> {
 
 export async function requirePlatformAdmin(request: Request): Promise<string> {
   if (request.method !== 'GET') requireOrigin(request);
-  const session = await getSession(request);
-  if (!session) throw new ApiError(401, 'Verify your wallet to continue.');
-  if (!(await isPlatformAdmin(session.publicKey))) throw new ApiError(403, 'This wallet does not have platform admin access.');
-  return session.publicKey;
+  // Admins are still listed by wallet until they move to email (Task 6). Only a session signed with that
+  // wallet counts: an email or Google sign-in on an account linked to an admin wallet is never admin.
+  const owner = await getOwner(request);
+  if (!owner) throw new ApiError(401, 'Verify your wallet to continue.');
+  if (owner.method !== 'WALLET' || !owner.wallet || !(await isPlatformAdmin(owner.wallet))) throw new ApiError(403, 'This wallet does not have platform admin access.');
+  return owner.wallet;
 }

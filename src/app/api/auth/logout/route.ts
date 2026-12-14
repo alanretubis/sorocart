@@ -6,7 +6,7 @@ import { readCookie, requireOrigin, setAuthCookie, tokenHash } from '@/lib/auth/
 export const POST = apiRoute(async (request: Request) => {
   requireOrigin(request);
   const token = readCookie(request, 'session');
-  if (token) await prisma.walletSession.deleteMany({ where: { tokenHash: tokenHash(token) } });
+  if (token) await prisma.ownerSession.deleteMany({ where: { tokenHash: tokenHash(token) } });
   const response = NextResponse.json({ success: true });
   setAuthCookie(response, 'session', '', 0);
   setAuthCookie(response, 'challenge', '', 0);

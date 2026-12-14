@@ -1,6 +1,6 @@
 import { cache } from 'react';
 import { notFound, permanentRedirect } from 'next/navigation';
-import { firstStoreOf, storeByHandle, storefrontPath, type StorefrontStore } from '@/lib/stores/queries';
+import { firstStoreOfWallet, storeByHandle, storefrontPath, type StoreRef, type StorefrontStore } from '@/lib/stores/queries';
 
 export type PageSearch = Record<string, string | string[] | undefined>;
 
@@ -24,7 +24,7 @@ function queryOf(search: PageSearch | undefined): string {
 // A wallet is a 308 to its first store's address (404 when it has none). `rest` is already URL-encoded.
 export async function storefrontStore(handle: string, rest: string, search?: PageSearch): Promise<{ id: string; store: StorefrontStore }> {
   if (WALLET_PATTERN.test(handle)) {
-    const first = await firstStoreOf(handle.toUpperCase());
+    const first = await firstStoreOfWallet(handle.toUpperCase());
     if (!first) notFound();
     permanentRedirect(`${storefrontPath(first.handle, rest)}${queryOf(search)}`);
   }
@@ -32,14 +32,20 @@ export async function storefrontStore(handle: string, rest: string, search?: Pag
   if (!found) notFound();
   const current = 'redirectTo' in found ? found.redirectTo : found.store.handle;
   if (current !== handle || !('store' in found)) permanentRedirect(`${storefrontPath(current, rest)}${queryOf(search)}`);
-  return { id: found.store.id, store: { handle: found.store.handle, ownerWallet: found.store.ownerWallet } };
+  return { id: found.store.id, store: storefrontOf(found.store) };
 }
 
-// The preview layout's read: the store when the handle is current, null for an old or unknown one
-// (its page redirects or shows the 404 page).
-export async function currentStore(handle: string): Promise<StorefrontStore | null> {
+// Publishing needs a wallet, so a published storefront always has one. Only a draft preview of a store
+// whose account has no wallet yet gets '' (its notice dismissals are then kept under '').
+function storefrontOf(store: StoreRef): StorefrontStore {
+  return { handle: store.handle, ownerWallet: store.ownerWallet ?? '' };
+}
+
+// The preview layout's read: the store and its owning account when the handle is current, null for an old or
+// unknown one (its page redirects or shows the 404 page).
+export async function currentStore(handle: string): Promise<(StorefrontStore & { ownerId: string }) | null> {
   if (WALLET_PATTERN.test(handle)) return null;
   const found = await lookup(handle);
   if (!found || !('store' in found) || found.store.handle !== handle) return null;
-  return { handle: found.store.handle, ownerWallet: found.store.ownerWallet };
+  return { ...storefrontOf(found.store), ownerId: found.store.ownerId };
 }

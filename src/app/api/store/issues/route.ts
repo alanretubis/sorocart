@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 
 export const GET = apiRoute(async (request: Request) => {
   const { storeId } = await ownedStoreIfAny(request, queryStoreId(request));
-  // A wallet with no store yet has no issues.
+  // An account with no store yet has no issues.
   if (storeId === null) return NextResponse.json({ unread: 0, open: 0 });
   return NextResponse.json(await ownerIssueCounts(storeId, new Date()));
 });

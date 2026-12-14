@@ -34,7 +34,8 @@ export interface BillingStore {
   name: string | null;
   handle: string | null;
   publishedAt: string | null;
-  user: { publicKey: string };
+  // The owning account: its wallet, or its email while it has no wallet.
+  user: { publicKey: string | null; email: string | null };
 }
 
 export interface SubscriptionRecord {

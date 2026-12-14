@@ -40,7 +40,7 @@ export async function startGoogleSignIn(storeKey: unknown, returnPath: unknown):
   const browserToken = randomToken();
   await prisma.oAuthState.create({
     data: {
-      storeId: store.id, stateHash: tokenHash(state), nonce, codeVerifier, googleClientBinding: clientBinding(config, browserToken),
+      kind: 'SHOPPER', storeId: store.id, stateHash: tokenHash(state), nonce, codeVerifier, googleClientBinding: clientBinding(config, browserToken),
       returnPath: safeReturnPath(returnPath, ref.handle), browserHash: tokenHash(browserToken),
       expiresAt: new Date(now.getTime() + OAUTH_STATE_SECONDS * 1000),
     },
@@ -58,8 +58,10 @@ interface CallbackParams { code: string | null; state: string | null; error: str
 export async function completeGoogleSignIn(params: CallbackParams, browserToken: string | null) {
   if (!params.state || params.state.length > 128) throw new SignInFailure();
   const row = await prisma.oAuthState.findUnique({ where: { stateHash: tokenHash(params.state) } });
-  if (!row) throw new SignInFailure();
-  const store = await prisma.store.findUnique({ where: { id: row.storeId }, select: { publishedAt: true, handle: true, googleSignIn: { select: storeGoogleSelect } } });
+  // Only a shopper sign-in started for a store completes here; an owner sign-in or link state never does.
+  if (!row || row.kind !== 'SHOPPER' || !row.storeId) throw new SignInFailure();
+  const storeId = row.storeId;
+  const store = await prisma.store.findUnique({ where: { id: storeId }, select: { publishedAt: true, handle: true, googleSignIn: { select: storeGoogleSelect } } });
   const handle = store?.handle ?? undefined;
 
   if (!browserToken || row.expiresAt <= new Date()) throw new SignInFailure(handle);
@@ -73,7 +75,7 @@ export async function completeGoogleSignIn(params: CallbackParams, browserToken:
 
   try {
     if (!store?.publishedAt) throw new SignInFailure(handle);
-    const config = googleConfig(storeGoogleCredentials(row.storeId, store.googleSignIn) ?? null);
+    const config = googleConfig(storeGoogleCredentials(storeId, store.googleSignIn) ?? null);
     if ((row.googleClientBinding && row.googleClientBinding !== clientBinding(config, browserToken)) ||
         (!row.googleClientBinding && store.googleSignIn)) throw new SignInFailure(handle);
     const response = await fetch(config.tokenUrl, {
@@ -95,18 +97,18 @@ export async function completeGoogleSignIn(params: CallbackParams, browserToken:
       audience: config.clientId, issuers: config.issuers, nonce: row.nonce,
     });
 
-    let account = await prisma.shopperAccount.findUnique({ where: { storeId_googleSub: { storeId: row.storeId, googleSub: identity.sub } } });
+    let account = await prisma.shopperAccount.findUnique({ where: { storeId_googleSub: { storeId, googleSub: identity.sub } } });
     if (!account) {
       const email = identity.email.toLowerCase();
       const hostedDomain = (claims as { hd?: unknown }).hd;
       const googleOwnsAddress = email.endsWith('@gmail.com') || (typeof hostedDomain === 'string' && hostedDomain.length > 0);
-      const byEmail = await prisma.shopperAccount.findUnique({ where: { storeId_email: { storeId: row.storeId, email } } });
+      const byEmail = await prisma.shopperAccount.findUnique({ where: { storeId_email: { storeId, email } } });
       // Google can vouch for current mailbox ownership for Gmail and Workspace addresses.
       // An account linked to another Google subject cannot be reassigned by email.
       if (byEmail && (byEmail.googleSub || !googleOwnsAddress)) throw new SignInFailure(handle);
       account = byEmail
         ? await prisma.shopperAccount.update({ where: { id: byEmail.id, googleSub: null }, data: { googleSub: identity.sub, name: byEmail.name ?? identity.name } })
-        : await prisma.shopperAccount.create({ data: { storeId: row.storeId, googleSub: identity.sub, email, name: identity.name } });
+        : await prisma.shopperAccount.create({ data: { storeId, googleSub: identity.sub, email, name: identity.name } });
     }
     const session = await createShopperSession(account.id);
     return { sessionToken: session.token, expiresAt: session.expiresAt, returnPath: row.returnPath, handle: handle ?? '' };

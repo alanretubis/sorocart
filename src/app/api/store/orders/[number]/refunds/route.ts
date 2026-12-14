@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { ApiError, apiRoute, readJson } from '@/lib/auth/http';
-import { bodyStoreId, ownedStoreIfAny, queryStoreId, requireOwnerSession, resolveOwnedStore } from '@/lib/auth/session';
+import { requireWallet } from '@/lib/auth/requireWallet';
+import { bodyStoreId, ownedStoreIfAny, queryStoreId, requireOwner, resolveOwnedStore } from '@/lib/auth/session';
 import { ownerOrderNumber } from '@/lib/issues/routeHelpers';
 import { readOwnerRefunds, recordOwnerRefund } from '@/lib/refunds/store';
 
@@ -8,17 +9,19 @@ export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{ number: string }> };
 export const GET = apiRoute(async (request: Request, { params }: Context) => {
   const { number: orderNumberParam } = await params;
-  const { storeId, wallet } = await ownedStoreIfAny(request, queryStoreId(request));
+  const { storeId } = await ownedStoreIfAny(request, queryStoreId(request));
   const number = ownerOrderNumber(orderNumberParam);
-  // A wallet with no store yet has no orders.
+  // An account with no store yet has no orders.
   if (storeId === null) throw new ApiError(404, 'Order not found');
-  return NextResponse.json({ refunds: await readOwnerRefunds({ storeId, wallet, number }) });
+  return NextResponse.json({ refunds: await readOwnerRefunds({ storeId, number }) });
 });
 const record = apiRoute(async (request: Request, { params }: Context) => {
   const { number: orderNumberParam } = await params;
-  const owner = await requireOwnerSession(request);
+  const owner = await requireOwner(request);
   const input = await readJson(request, 4096);
-  const { storeId, wallet } = await resolveOwnedStore(owner, bodyStoreId(request, input));
+  const { storeId } = await resolveOwnedStore(owner, bodyStoreId(request, input));
+  // The refund is recorded as made by the account's wallet, which sent it on Stellar.
+  const wallet = requireWallet(owner);
   const result = await recordOwnerRefund({ storeId, wallet, number: ownerOrderNumber(orderNumberParam) }, {
     originalPaymentTxHash: input.originalPaymentTxHash, amount: input.amount, txHash: input.txHash,
   });

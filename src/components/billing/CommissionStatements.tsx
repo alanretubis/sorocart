@@ -79,7 +79,7 @@ function StatementDisclosure({ label, children, onOpen }: { label: string; child
   );
 }
 
-const identity = ({ storeName, handle, wallet }: StoreFields) => ({ name: storeName, handle, user: { publicKey: wallet } });
+const identity = ({ storeName, handle, wallet }: StoreFields) => ({ name: storeName, handle, user: { publicKey: wallet, email: null } });
 
 // `store` is the store the admin chose under Stores → Prepare statement; a statement is always for one store.
 function StatementPreview({ store, post, refresh }: {

@@ -242,3 +242,10 @@ test('losing the race to this same transaction (another check settled it with it
   expect(await settleOrderWithTransaction('o1', 'st', HASH)).toBe(false);
   expect(prisma.order.updateMany).not.toHaveBeenCalled();
 });
+
+test('a store with no saved address whose account has no wallet settles nothing and asks Horizon nothing', async () => {
+  (prisma.store.findUnique as jest.Mock).mockResolvedValue({ paymentAddress: null, user: { publicKey: null } });
+  expect(await settleOrderWithTransaction('o1', 'st', HASH)).toBe(false);
+  expect(fetchTransactionPayments).not.toHaveBeenCalled();
+  expect(prisma.order.updateMany).not.toHaveBeenCalled();
+});

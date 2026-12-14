@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { isUniqueViolation } from './uniqueViolation';
 
 // Prisma's upsert can read "missing" and then insert, so when two requests create the same row at once
 // (an owner's first draft save and first product), one fails with a duplicate key. By then the other
@@ -7,7 +7,7 @@ export async function retryUpsert<T>(upsert: () => Promise<T>): Promise<T> {
   try {
     return await upsert();
   } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') return upsert();
+    if (isUniqueViolation(error)) return upsert();
     throw error;
   }
 }

@@ -5,10 +5,10 @@ import { listOwnerOrders } from '@/lib/ownerOrders';
 
 export const dynamic = 'force-dynamic';
 
-// The orders of one store owned by the wallet signed in on this request, and no other.
+// The orders of one store owned by the account signed in on this request, and no other.
 export const GET = apiRoute(async (request: Request) => {
   const { storeId } = await ownedStoreIfAny(request, queryStoreId(request));
-  // A wallet with no store yet has no orders.
+  // An account with no store yet has no orders.
   if (storeId === null) return NextResponse.json({ orders: [], pendingCount: 0, truncated: false, issueCount: 0, unreadIssueCount: 0 });
   return NextResponse.json(await listOwnerOrders(storeId));
 });

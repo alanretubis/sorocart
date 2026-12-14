@@ -1,4 +1,5 @@
 /** @jest-environment node */
+import { mockOwner } from '@/lib/auth/__tests__/testRequest';
 import { prisma } from '@/lib/db/prisma';
 import { ensureFirstStore } from '@/lib/stores/create';
 import { GET as draft, POST as save } from '@/app/api/store/layout/route';
@@ -27,7 +28,7 @@ import { readStatements } from '@/lib/platformAdmin/statements';
 import { readStoreGoogleSettings } from '@/lib/shopper/storeGoogleSettings';
 
 jest.mock('@/lib/db/prisma', () => ({ prisma: {
-  walletSession: { findFirst: jest.fn() }, user: { upsert: jest.fn() },
+  ownerSession: { findFirst: jest.fn() }, user: { upsert: jest.fn() },
   store: { findFirst: jest.fn(), findUnique: jest.fn(), upsert: jest.fn(), update: jest.fn(), create: jest.fn() },
   storeHandleRedirect: { findUnique: jest.fn() },
   product: { create: jest.fn(), updateMany: jest.fn(), deleteMany: jest.fn(), findFirst: jest.fn(), findMany: jest.fn() },
@@ -40,19 +41,20 @@ jest.mock('@/lib/platformAdmin/merchant', () => ({ ...jest.requireActual('@/lib/
 jest.mock('@/lib/platformAdmin/statements', () => ({ ...jest.requireActual('@/lib/platformAdmin/statements'), readStatements: jest.fn() }));
 jest.mock('@/lib/shopper/storeGoogleSettings', () => ({ ...jest.requireActual('@/lib/shopper/storeGoogleSettings'), readStoreGoogleSettings: jest.fn() }));
 
-// Two stores of OWNER (s-own first, s-own-2 second) and one of FOREIGN; WALLETLESS has none.
+// Two stores of account OWNER (s-own first, s-own-2 second) and one of FOREIGN; WALLETLESS has none. Each
+// account's wallet has the account's id.
 const STORES = [
-  { id: 's-own', handle: 'own', wallet: 'OWNER', createdAt: new Date('2026-01-01T00:00:00Z') },
-  { id: 's-own-2', handle: 'own-2', wallet: 'OWNER', createdAt: new Date('2026-02-01T00:00:00Z') },
-  { id: 's-foreign', handle: 'foreign', wallet: 'FOREIGN', createdAt: new Date('2026-01-01T00:00:00Z') },
+  { id: 's-own', handle: 'own', userId: 'OWNER', createdAt: new Date('2026-01-01T00:00:00Z') },
+  { id: 's-own-2', handle: 'own-2', userId: 'OWNER', createdAt: new Date('2026-02-01T00:00:00Z') },
+  { id: 's-foreign', handle: 'foreign', userId: 'FOREIGN', createdAt: new Date('2026-01-01T00:00:00Z') },
 ];
 const row = (s: (typeof STORES)[number]) => ({
-  id: s.id, handle: s.handle, name: s.handle, createdAt: s.createdAt, user: { publicKey: s.wallet },
+  id: s.id, handle: s.handle, name: s.handle, createdAt: s.createdAt, userId: s.userId, user: { publicKey: s.userId },
   layout: [{ id: 'h1', type: 'HERO', position: 0, props: {} }], theme: {}, pages: null, navigation: null, publishedLayout: null,
 });
-type StoreWhere = { id?: unknown; user?: { publicKey?: string } };
+type StoreWhere = { id?: unknown; userId?: string };
 const findStore = async ({ where }: { where: StoreWhere }) => {
-  const match = STORES.find((s) => (where.id === undefined || s.id === where.id) && (where.user?.publicKey === undefined || s.wallet === where.user.publicKey));
+  const match = STORES.find((s) => (where.id === undefined || s.id === where.id) && (where.userId === undefined || s.userId === where.userId));
   return match ? row(match) : null;
 };
 
@@ -71,7 +73,7 @@ const noWrites = () => {
 let wallet = 'OWNER';
 beforeEach(() => {
   jest.resetAllMocks(); process.env.NEXTAUTH_URL = 'http://localhost'; wallet = 'OWNER'; extraQuery = '';
-  (prisma.walletSession.findFirst as jest.Mock).mockImplementation(async () => ({ publicKey: wallet }));
+  mockOwner(prisma, () => ({ userId: wallet }));
   (prisma.$transaction as jest.Mock).mockImplementation((fn) => fn(prisma));
   (prisma.store.findFirst as jest.Mock).mockImplementation(findStore);
   (prisma.store.findUnique as jest.Mock).mockImplementation(findStore);
@@ -149,9 +151,9 @@ test('a write with storeId in both the query and the body uses the body', async 
   expect(prisma.store.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 's-own-2' } }));
 });
 
-test('the ownership check looks the store up by id and session wallet together', async () => {
+test('the ownership check looks the store up by id and session account together', async () => {
   await draft(request('layout?storeId=s-foreign'));
-  expect(prisma.store.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 's-foreign', user: { publicKey: 'OWNER' } } }));
+  expect(prisma.store.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 's-foreign', userId: 'OWNER' } }));
 });
 
 test('a legacy publicKey naming another wallet is ignored; the session wallet and storeId decide', async () => {
@@ -267,9 +269,9 @@ test('a write with no session, or from a foreign origin, is 401/403 before its b
     (c: boolean, o?: string) => saveGoogle(raw('google-sign-in', 'PUT', c, o)),
     (c: boolean, o?: string) => clearGoogle(raw('google-sign-in', 'DELETE', c, o)),
   ];
-  (prisma.walletSession.findFirst as jest.Mock).mockResolvedValue(null);
+  mockOwner(prisma, null);
   for (const [i, call] of writes.entries()) expect([i, (await call(false)).status]).toEqual([i, 401]);
-  (prisma.walletSession.findFirst as jest.Mock).mockResolvedValue({ publicKey: 'OWNER' });
+  mockOwner(prisma, { userId: 'OWNER' });
   for (const [i, call] of writes.entries()) expect([i, (await call(true, 'https://evil.example')).status]).toEqual([i, 403]);
   noWrites();
 });
@@ -314,7 +316,7 @@ test('public catalog and published snapshot remain readable without a session', 
   expect((await products(request('products?store=own', 'GET', undefined, false))).status).toBe(200);
   expect((await published(request('published?publicKey=OWNER', 'GET', undefined, false))).status).toBe(200);
   expect((await products(request('products?publicKey=OWNER', 'GET', undefined, false))).status).toBe(200);
-  expect(prisma.walletSession.findFirst).not.toHaveBeenCalled();
+  expect(prisma.ownerSession.findFirst).not.toHaveBeenCalled();
 });
 
 test('anonymous contact submissions require a published store, never create stores and retain neutral failure', async () => {

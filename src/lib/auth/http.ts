@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
 
+// `code` is a stable, machine-readable reason (for example 'wallet_required') that clients branch on
+// instead of the message; apiRoute writes it next to `error` in the JSON body.
 export class ApiError extends Error {
-  constructor(public readonly status: number, message: string) { super(message); }
+  constructor(public readonly status: number, message: string, public readonly code?: string) { super(message); }
 }
 
 // Apply no-store to failures too; private responses must never be cached.
@@ -10,10 +12,9 @@ export function apiRoute<Args extends unknown[]>(handler: (...args: Args) => Pro
     let response: Response;
     try { response = await handler(...args); }
     catch (error) {
-      response = NextResponse.json(
-        { error: error instanceof ApiError ? error.message : 'Internal Server Error' },
-        { status: error instanceof ApiError ? error.status : 500 },
-      );
+      response = error instanceof ApiError
+        ? NextResponse.json({ error: error.message, ...(error.code ? { code: error.code } : {}) }, { status: error.status })
+        : NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
     }
     response.headers.set('Cache-Control', 'private, no-store');
     response.headers.set('Vary', 'Cookie');

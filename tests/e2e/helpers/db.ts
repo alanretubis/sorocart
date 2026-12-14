@@ -43,7 +43,8 @@ export async function deleteOwner(publicKey: string): Promise<void> {
     prisma.shopperSession.deleteMany({ where: { account: { store: { user: { publicKey } } } } }),
     prisma.shopperAccount.deleteMany({ where: { store: { user: { publicKey } } } }),
     prisma.walletChallenge.deleteMany({ where: { publicKey } }),
-    prisma.walletSession.deleteMany({ where: { publicKey } }),
+    // The owner's sessions also go with the account (cascade); deleted here so none outlives the user row.
+    prisma.ownerSession.deleteMany({ where: { user: { publicKey } } }),
     prisma.contactSubmission.deleteMany({ where: { store: { user: { publicKey } } } }),
     // The subscription's store relation restricts deletes, so these go before the store.
     prisma.newsletterSubscription.deleteMany({ where: { store: { user: { publicKey } } } }),
@@ -129,9 +130,9 @@ export async function clearPaymentMemos(publicKey: string): Promise<void> {
   await db().order.updateMany({ where: { store: { user: { publicKey } } }, data: { paymentMemo: null } });
 }
 
-/** Simulate expiry only in the guarded browser-test database. */
+/** Simulate expiry of the sessions of the account with this wallet, only in the guarded browser-test database. */
 export async function expireOwnerSessions(publicKey: string): Promise<void> {
-  await db().walletSession.updateMany({ where: { publicKey }, data: { expiresAt: new Date(0) } });
+  await db().ownerSession.updateMany({ where: { user: { publicKey } }, data: { expiresAt: new Date(0) } });
 }
 
 /** Simulate a code that has run out of time (the API refuses to create one that is already expired). Test database only. */
@@ -234,7 +235,7 @@ export async function seedStatementCredit(commissionId: string, postedAt: Date) 
         orderId: entry.orderId, originalPaymentTxHash: entry.paidTxHash, originalPaymentOperationId: entry.paidTxHash,
         originalAmount: '10', refundTxHash: hash, refundOperationId: hash, amount: '5',
         assetCode: 'XLM', fromAddress: 'merchant-fixture', toAddress: 'shopper-fixture', memo: 'SC-STATEMENT',
-        refundedAt: entry.paidAt, verifiedAt: postedAt, recordedByPublicKey: entry.order.store.user.publicKey,
+        refundedAt: entry.paidAt, verifiedAt: postedAt, recordedByPublicKey: entry.order.store.user.publicKey ?? 'merchant-fixture',
       } },
     } }),
     prisma.merchantCommission.update({ where: { id: entry.id }, data: { balance: { decrement: '0.125' } } }),

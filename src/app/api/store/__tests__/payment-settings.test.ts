@@ -1,4 +1,6 @@
 /** @jest-environment node */
+import { mockOwner } from '@/lib/auth/__tests__/testRequest';
+import { mockStoreTable } from '@/lib/auth/__tests__/testStores';
 import { Keypair } from '@stellar/stellar-sdk';
 import { prisma } from '@/lib/db/prisma';
 import { ApiError } from '@/lib/auth/http';
@@ -6,7 +8,7 @@ import { getPaymentSettings, setPaymentAddress } from '@/lib/paymentSettings';
 import { ensureFirstStore } from '@/lib/stores/create';
 import { GET, PATCH } from '@/app/api/store/payment-settings/route';
 
-jest.mock('@/lib/db/prisma', () => ({ prisma: { walletSession: { findFirst: jest.fn() }, store: { findFirst: jest.fn() } } }));
+jest.mock('@/lib/db/prisma', () => ({ prisma: { ownerSession: { findFirst: jest.fn() }, store: { findFirst: jest.fn() } } }));
 jest.mock('@/lib/stores/create', () => ({ ensureFirstStore: jest.fn() }));
 jest.mock('@/lib/paymentSettings', () => ({ ...jest.requireActual('@/lib/paymentSettings'), getPaymentSettings: jest.fn(), setPaymentAddress: jest.fn() }));
 
@@ -21,15 +23,11 @@ const patch = (body: unknown, over: { origin?: string; cookie?: string; raw?: st
 beforeEach(() => {
   jest.resetAllMocks();
   process.env.NEXTAUTH_URL = ORIGIN;
-  (prisma.walletSession.findFirst as jest.Mock).mockImplementation(async () => ({ publicKey: 'OWNER' }));
+  mockOwner(prisma, () => ({ userId: 'OWNER' }));
   (getPaymentSettings as jest.Mock).mockResolvedValue({ address: ADDR, isDefault: false, warnings: [] });
   (setPaymentAddress as jest.Mock).mockResolvedValue({ address: ADDR, isDefault: false });
-  // OWNER owns s1 (first) and s2; FOREIGN owns s-foreign.
-  (prisma.store.findFirst as jest.Mock).mockImplementation(async ({ where }: { where: { id?: string; user: { publicKey: string } } }) => {
-    const stores = [{ id: 's1', wallet: 'OWNER' }, { id: 's2', wallet: 'OWNER' }, { id: 's-foreign', wallet: 'FOREIGN' }];
-    const found = stores.find((s) => (where.id === undefined || s.id === where.id) && s.wallet === where.user.publicKey);
-    return found ? { id: found.id, handle: found.id, name: '', createdAt: new Date(), user: { publicKey: found.wallet } } : null;
-  });
+  // Account OWNER owns s1 (first) and s2; FOREIGN owns s-foreign.
+  mockStoreTable(prisma.store.findFirst as jest.Mock);
   (ensureFirstStore as jest.Mock).mockResolvedValue({ id: 's1' });
 });
 
@@ -41,8 +39,17 @@ test("GET returns the signed-in wallet's settings privately", async () => {
   expect(getPaymentSettings).toHaveBeenCalledWith('s1', 'OWNER');
 });
 
-test('both routes need a wallet session', async () => {
-  (prisma.walletSession.findFirst as jest.Mock).mockResolvedValue(null);
+test('an account without a wallet reads and saves with no default wallet', async () => {
+  mockOwner(prisma, { userId: 'OWNER', wallet: null, email: 'owner@example.com', method: 'EMAIL' });
+  await get();
+  expect(getPaymentSettings).toHaveBeenCalledWith('s1', null);
+  await patch({ address: ADDR });
+  expect(ensureFirstStore).toHaveBeenCalledWith('OWNER');
+  expect(setPaymentAddress).toHaveBeenCalledWith('s1', null, ADDR);
+});
+
+test('both routes need an owner session', async () => {
+  mockOwner(prisma, null);
   expect((await get('')).status).toBe(401);
   expect((await patch({ address: ADDR }, { cookie: '' })).status).toBe(401);
   expect(getPaymentSettings).not.toHaveBeenCalled();

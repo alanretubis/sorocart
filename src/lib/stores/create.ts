@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
-import { retryUpsert } from '@/lib/db/upsertRetry';
+import { isUniqueViolation } from '@/lib/db/uniqueViolation';
 import { ApiError } from '@/lib/auth/http';
 import { slugifyHandle, validateHandle } from '@/lib/stores/handle';
 import { firstStoreOrder, maxStoresPerOwner, storeRefSelect, toStoreRef, type StoreRef } from '@/lib/stores/queries';
@@ -25,12 +25,8 @@ const LIMIT_REACHED = 'You have reached the store limit for your account.';
 const HANDLE_TAKEN = 'That handle is taken.';
 const RENAME_LIMIT = 'You can change the handle 3 times in 30 days.';
 
-export function isUniqueViolation(error: unknown): boolean {
-  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
-}
-
-// Serializes work on one key until the transaction ends. Store.userId is not unique, so this lock is
-// what keeps one first store per owner and the store cap when two requests race.
+// Serializes work on one key until the transaction ends. Store.userId is not unique, so this lock (on the
+// account id) is what keeps one first store per account and the store cap when two requests race.
 export async function lockKey(tx: Db, key: string): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
 }
@@ -94,13 +90,9 @@ async function withHandleRetry<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-async function ensureUserId(wallet: string): Promise<string> {
-  const user = await retryUpsert(() => prisma.user.upsert({ where: { publicKey: wallet }, update: {}, create: { publicKey: wallet } }));
-  return user.id;
-}
-
-// Name and handle are the caller's; an omitted handle is suggested from the name. Counts toward the cap.
-export async function createStore(wallet: string, input: { name: string; handle?: string }): Promise<StoreRef> {
+// Name and handle are the caller's; an omitted handle is suggested from the name. `userId` is the signed-in
+// account, which already exists; its stores count toward the cap.
+export async function createStore(userId: string, input: { name: string; handle?: string }): Promise<StoreRef> {
   const name = input.name.trim();
   let explicit: string | null = null;
   if (input.handle !== undefined) {
@@ -108,7 +100,6 @@ export async function createStore(wallet: string, input: { name: string; handle?
     if (!valid.ok) throw new ApiError(400, valid.error);
     explicit = valid.handle;
   }
-  const userId = await ensureUserId(wallet);
   const create = () => prisma.$transaction(async (tx) => {
     await lockKey(tx, userId);
     if (await tx.store.count({ where: { userId } }) >= maxStoresPerOwner()) throw new ApiError(409, LIMIT_REACHED);
@@ -174,12 +165,11 @@ export async function healStoreHandle(userId: string, storeId: string): Promise<
   }));
 }
 
-// The owner's first store, created on the owner's first save (layout, product or payment settings). Its
+// The account's first store, created on its first save (layout, product or payment settings). Its
 // handle comes from `name`, the store name in that save (blank: 'my-store').
-// The owner lock makes two racing first saves end with one store. The cap is never below 1, so the
+// The account lock makes two racing first saves end with one store. The cap is never below 1, so the
 // first store always fits; it counts toward the cap for later createStore calls.
-export async function ensureFirstStore(wallet: string, name = ''): Promise<StoreRef> {
-  const userId = await ensureUserId(wallet);
+export async function ensureFirstStore(userId: string, name = ''): Promise<StoreRef> {
   return withHandleRetry(() => prisma.$transaction(async (tx) => {
     await lockKey(tx, userId);
     const first = await tx.store.findFirst({

@@ -7,12 +7,17 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// The owner account. It always has at least one identity: a Stellar wallet, an email (stored lowercase)
+// or a Google subject.
 model User {
   id        String   @id @default(cuid())
-  publicKey String   @unique
+  publicKey String?  @unique
+  email     String?  @unique
+  googleSub String?  @unique
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   stores    Store[]
+  sessions  OwnerSession[]
 }
 
 model Store {
@@ -121,13 +126,38 @@ model WalletChallenge {
   @@index([expiresAt])
 }
 
-model WalletSession {
-  tokenHash String   @id
-  publicKey String
+enum OwnerSignInMethod {
+  GOOGLE
+  EMAIL
+  WALLET
+}
+
+// An owner's signed-in browser, keyed by account. `method` records how the session started.
+model OwnerSession {
+  tokenHash String            @id
+  userId    String
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  method    OwnerSignInMethod
   expiresAt DateTime
-  createdAt DateTime @default(now())
+  createdAt DateTime          @default(now())
 
   @@index([expiresAt])
+}
+
+// An emailed owner sign-in code, bound to the browser that asked for it. `userId` is set when the code
+// links the email to that signed-in account instead of signing in.
+model OwnerEmailCode {
+  browserHash String    @id
+  email       String
+  userId      String?
+  codeHash    String
+  sentAt      DateTime
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  attempts    Int       @default(0)
+
+  @@index([email, sentAt])
+  @@index([sentAt])
 }
 
 // A shopper's sign-in identity on one store. The same Google user on two stores has two accounts.
@@ -183,10 +213,20 @@ model StoreGoogleSignIn {
   secretCiphertext String?
 }
 
-// One in-flight Google sign-in; consumed (deleted) when the callback arrives.
+// Who a Google sign-in is for: a store's shopper, an owner signing in, or a signed-in owner linking Google.
+enum OAuthKind {
+  SHOPPER
+  OWNER_SIGN_IN
+  OWNER_LINK
+}
+
+// One in-flight Google sign-in; consumed (deleted) when the callback arrives. SHOPPER rows carry the
+// store; OWNER_LINK rows carry the account to link.
 model OAuthState {
-  id           String   @id @default(cuid())
-  storeId      String
+  id           String    @id @default(cuid())
+  kind         OAuthKind @default(SHOPPER)
+  storeId      String?
+  userId       String?
   stateHash    String   @unique
   nonce        String
   codeVerifier String

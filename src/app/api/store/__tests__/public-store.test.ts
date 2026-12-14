@@ -20,7 +20,7 @@ const full = (s: (typeof STORES)[number]) => ({
 });
 
 jest.mock('@/lib/db/prisma', () => ({ prisma: {
-  walletSession: { findFirst: jest.fn() },
+  ownerSession: { findFirst: jest.fn() },
   store: { findFirst: jest.fn(), findUnique: jest.fn() },
   storeHandleRedirect: { findUnique: jest.fn() },
   product: { findMany: jest.fn() },

@@ -1,4 +1,5 @@
 /** @jest-environment node */
+import { mockOwner } from '@/lib/auth/__tests__/testRequest';
 import { prisma } from '@/lib/db/prisma';
 import { POST as add } from '@/app/api/store/products/route';
 import { PATCH } from '@/app/api/store/products/[id]/route';
@@ -6,7 +7,7 @@ import { ensureFirstStore } from '@/lib/stores/create';
 import { mockStoreTable } from '@/lib/auth/__tests__/testStores';
 
 jest.mock('@/lib/db/prisma', () => ({ prisma: {
-  walletSession: { findFirst: jest.fn() }, store: { findFirst: jest.fn() },
+  ownerSession: { findFirst: jest.fn() }, store: { findFirst: jest.fn() },
   product: { create: jest.fn(), updateMany: jest.fn(), findFirst: jest.fn() }, $transaction: jest.fn(), $queryRaw: jest.fn(),
 } }));
 jest.mock('@/lib/stores/create', () => ({ ensureFirstStore: jest.fn() }));
@@ -18,7 +19,7 @@ const stored = { id: 'p1', priceAmount: 10, compareAtPrice: 15, createdAt: new D
 const patch = (body: Record<string, unknown>) => PATCH(call('PATCH', { storeId: 's2', ...body }, 'products/p1'), { params: Promise.resolve({ id: 'p1' }) });
 beforeEach(() => {
   jest.resetAllMocks(); process.env.NEXTAUTH_URL = 'http://localhost';
-  (prisma.walletSession.findFirst as jest.Mock).mockResolvedValue({ publicKey: 'OWNER' });
+  mockOwner(prisma, { userId: 'OWNER' });
   (prisma.$transaction as jest.Mock).mockImplementation((fn) => fn(prisma));
   (ensureFirstStore as jest.Mock).mockResolvedValue({ id: 's' });
   (prisma.product.findFirst as jest.Mock).mockResolvedValue(stored);

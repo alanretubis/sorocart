@@ -10,7 +10,9 @@ const PAGE_SIZE = 10;
 const paymentOrder = [{ recordedAt: 'asc' }, { id: 'asc' }] satisfies Prisma.CommissionStatementPaymentOrderByWithRelationInput[];
 
 const idOnly = { id: true } as const;
-const statementStore = { id: true, name: true, handle: true, user: { select: { publicKey: true } } } as const;
+const statementStore = { id: true, name: true, handle: true, user: { select: { publicKey: true, email: true } } } as const;
+// How a statement names the store's owner: the account's wallet, or its email while it has no wallet.
+const ownerLabel = (user: { publicKey: string | null; email: string | null }) => user.publicKey ?? user.email;
 
 // The statement is for the store named by `input.storeId`; a wallet in the input is ignored.
 async function preview(tx: Prisma.TransactionClient, input: Record<string, unknown>, now: Date) {
@@ -68,7 +70,7 @@ async function preview(tx: Prisma.TransactionClient, input: Record<string, unkno
     ...totals,
   };
   const token = createHash('sha256').update(JSON.stringify({ snapshot, lines })).digest('hex');
-  return { snapshot, lines, token, month, storeName: store.name, handle: store.handle, wallet: store.user.publicKey };
+  return { snapshot, lines, token, month, storeName: store.name, handle: store.handle, wallet: ownerLabel(store.user) };
 }
 
 export async function previewStatement(input: Record<string, unknown>) {
@@ -194,7 +196,7 @@ export async function readStatements(query: URLSearchParams, ownerStoreId?: stri
     return {
       id: row.id, assetCode: row.assetCode, periodStart: row.periodStart, issuedAt: row.issuedAt,
       fees: row.fees.toFixed(), credits: row.credits.toFixed(), carried: row.carried.toFixed(), netAmount,
-      storeId: row.store.id, storeName: row.store.name, handle: row.store.handle, wallet: row.store.user.publicKey, payments,
+      storeId: row.store.id, storeName: row.store.name, handle: row.store.handle, wallet: ownerLabel(row.store.user), payments,
       ...statementBalance(netAmount, payments),
     };
   });

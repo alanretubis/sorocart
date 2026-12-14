@@ -10,7 +10,7 @@ export const GET = apiRoute(async (request: Request, { params }: { params: Promi
   const { number: orderNumberParam } = await params;
   const { storeId } = await ownedStoreIfAny(request, queryStoreId(request));
   const number = ownerOrderNumber(orderNumberParam);
-  // A wallet with no store yet has no orders.
+  // An account with no store yet has no orders.
   if (storeId === null) throw new ApiError(404, 'Order not found');
   return NextResponse.json(await readOwnerIssues({ storeId, number }, new Date(), pollOptions(request)));
 });

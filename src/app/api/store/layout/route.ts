@@ -1,5 +1,5 @@
 import { apiRoute, readJson } from '@/lib/auth/http';
-import { bodyStoreId, ownedStoreIfAny, queryStoreId, requireOwnerSession, resolveStoreOrFirst } from '@/lib/auth/session';
+import { bodyStoreId, ownedStoreIfAny, queryStoreId, requireOwner, resolveStoreOrFirst } from '@/lib/auth/session';
 import { NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
@@ -13,7 +13,7 @@ async function get(request: Request) {
   const { storeId } = await ownedStoreIfAny(request, queryStoreId(request));
 
   try {
-    // A wallet with no store yet reads an empty draft.
+    // An account with no store yet reads an empty draft.
     const store = storeId === null ? null : await prisma.store.findUnique({ where: { id: storeId } });
 
     if (!store) {
@@ -32,7 +32,7 @@ async function get(request: Request) {
 }
 
 async function post(request: Request) {
-  const wallet = await requireOwnerSession(request);
+  const owner = await requireOwner(request);
   const body = await readJson(request);
   const { theme } = body;
 
@@ -54,7 +54,7 @@ async function post(request: Request) {
   // Checked after the content so an invalid save never creates the owner's first store. A created first
   // store's handle comes from the store name in this save.
   const storeName = storeBrand(record(theme), record(body.navigation));
-  const { storeId } = await resolveStoreOrFirst(wallet, bodyStoreId(request, body), storeName);
+  const { storeId } = await resolveStoreOrFirst(owner, bodyStoreId(request, body), storeName);
 
   try {
     const store = await prisma.store.update({

@@ -1,4 +1,5 @@
 /** @jest-environment node */
+import { mockOwner } from '@/lib/auth/__tests__/testRequest';
 import { prisma } from '@/lib/db/prisma';
 import { ApiError } from '@/lib/auth/http';
 import { createDiscount, listDiscounts, setDiscountActive } from '@/lib/discounts/store';
@@ -6,7 +7,7 @@ import { GET, POST } from '@/app/api/store/discounts/route';
 import { PATCH } from '@/app/api/store/discounts/[id]/route';
 import { mockStoreTable } from '@/lib/auth/__tests__/testStores';
 
-jest.mock('@/lib/db/prisma', () => ({ prisma: { walletSession: { findFirst: jest.fn() }, store: { findFirst: jest.fn() } } }));
+jest.mock('@/lib/db/prisma', () => ({ prisma: { ownerSession: { findFirst: jest.fn() }, store: { findFirst: jest.fn() } } }));
 jest.mock('@/lib/discounts/store', () => ({ listDiscounts: jest.fn(), createDiscount: jest.fn(), setDiscountActive: jest.fn() }));
 
 const ORIGIN = 'http://localhost';
@@ -20,7 +21,7 @@ const patch = (body: unknown, over: { origin?: string; cookie?: string; query?: 
 beforeEach(() => {
   jest.resetAllMocks();
   process.env.NEXTAUTH_URL = ORIGIN;
-  (prisma.walletSession.findFirst as jest.Mock).mockImplementation(async () => ({ publicKey: 'OWNER' }));
+  mockOwner(prisma, () => ({ userId: 'OWNER' }));
   (listDiscounts as jest.Mock).mockResolvedValue([view]);
   (createDiscount as jest.Mock).mockResolvedValue(view);
   (setDiscountActive as jest.Mock).mockResolvedValue({ ...view, active: false });
@@ -36,7 +37,7 @@ test('GET lists the session wallet codes privately', async () => {
 });
 
 test('every route needs a wallet session', async () => {
-  (prisma.walletSession.findFirst as jest.Mock).mockResolvedValue(null);
+  mockOwner(prisma, null);
   expect((await GET(req('GET', undefined, { cookie: '' }))).status).toBe(401);
   expect((await POST(req('POST', { code: 'SUMMER10' }, { cookie: '' }))).status).toBe(401);
   expect((await patch({ active: false }, { cookie: '' })).status).toBe(401);

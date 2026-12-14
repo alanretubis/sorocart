@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { apiRoute } from '@/lib/auth/http';
-import { queryStoreId, requireOwnerSession, resolveOwnedStore } from '@/lib/auth/session';
+import { queryStoreId, requireOwner, resolveOwnedStore } from '@/lib/auth/session';
 import { prisma } from '@/lib/db/prisma';
 import { validateHandle } from '@/lib/stores/handle';
 
@@ -9,9 +9,9 @@ export const dynamic = 'force-dynamic';
 // Whether the signed-in owner can use a handle. With `storeId` (a store the owner has), that store's own
 // current handle and old handles are available to it; otherwise they are taken like any other.
 export const GET = apiRoute(async (request: Request) => {
-  const wallet = await requireOwnerSession(request);
+  const owner = await requireOwner(request);
   const own = queryStoreId(request);
-  const ownId = own === undefined ? null : (await resolveOwnedStore(wallet, own)).storeId;
+  const ownId = own === undefined ? null : (await resolveOwnedStore(owner, own)).storeId;
   const valid = validateHandle(new URL(request.url).searchParams.get('handle'));
   if (!valid.ok) return NextResponse.json({ available: false, error: valid.error });
   const { handle } = valid;

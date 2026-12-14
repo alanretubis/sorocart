@@ -1,4 +1,4 @@
-import { firstStoreOf, storefrontPath } from '@/lib/stores/queries';
+import { firstStoreOfWallet, storefrontPath } from '@/lib/stores/queries';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,7 +15,7 @@ const notFound = () => new Response(
 // wallet's first store, keeping the sub-path and query; a wallet with no store, or anything else, is 404.
 export async function GET(request: Request, { params }: { params: Promise<{ publicKey: string; rest?: string[] }> }) {
   const { publicKey, rest } = await params;
-  const store = WALLET_PATTERN.test(publicKey) ? await firstStoreOf(publicKey.toUpperCase()) : null;
+  const store = WALLET_PATTERN.test(publicKey) ? await firstStoreOfWallet(publicKey.toUpperCase()) : null;
   if (!store) return notFound();
   const path = storefrontPath(store.handle, (rest ?? []).map(encodeURIComponent).join('/'));
   // A relative Location: the request's Host header is not trusted to name this site.

@@ -43,8 +43,9 @@ export async function readMerchantBilling(storeId: string | null) {
   return { mode, commissionBps: policy?.commissionBps ?? null, hasStore: Boolean(store), enrollmentOpen, subscription, plans, invoices, commissions, commissionTotals };
 }
 
-// `owner.storeId` is a store the caller has verified `owner.wallet` owns; the wallet is the audit actor.
-export async function enrollMerchant(owner: { storeId: string; wallet: string }, input: Record<string, unknown>) {
+// `owner.storeId` is a store the caller has verified the signed-in account owns; `owner.actor` names that
+// account in the audit log.
+export async function enrollMerchant(owner: { storeId: string; actor: string }, input: Record<string, unknown>) {
   const { id, name, priceCents, cadence } = input;
   if ('storeId' in input || typeof id !== 'string' || !id || id.length > 100) {
     throw new ApiError(400, 'Choose a billing plan for your store.');
@@ -62,6 +63,6 @@ export async function enrollMerchant(owner: { storeId: string; wallet: string },
     if (!plan || plan.name !== name || plan.priceCents !== priceCents || plan.cadence !== cadence) {
       throw new ApiError(409, 'This plan has changed or is unavailable. Refresh the plans before continuing.');
     }
-    return createSubscription(tx, owner.wallet, 'Store owner opted in', store.id, plan, now, nextRenewal(now, plan.cadence));
+    return createSubscription(tx, owner.actor, 'Store owner opted in', store.id, plan, now, nextRenewal(now, plan.cadence));
   });
 }

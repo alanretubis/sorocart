@@ -4,7 +4,7 @@ import { ADMIN_PAGE_SIZE } from './view';
 import { commissionFilter, readCommissionRows, readCommissionTotals } from './commissionLedger';
 
 const storeSelect = {
-  id: true, name: true, handle: true, publishedAt: true, user: { select: { publicKey: true } },
+  id: true, name: true, handle: true, publishedAt: true, user: { select: { publicKey: true, email: true } },
 } as const;
 
 export const invoicePayments = {

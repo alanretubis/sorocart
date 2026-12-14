@@ -1,5 +1,6 @@
-import { apiRoute, readJson } from '@/lib/auth/http';
-import { bodyStoreId, ownedStoreIfAny, queryStoreId, requireOwnerSession, resolveStoreIfAny } from '@/lib/auth/session';
+import { ApiError, apiRoute, readJson } from '@/lib/auth/http';
+import { requireWallet } from '@/lib/auth/requireWallet';
+import { bodyStoreId, ownedStoreIfAny, queryStoreId, requireOwner, resolveStoreIfAny } from '@/lib/auth/session';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { Prisma } from '@prisma/client';
@@ -57,10 +58,10 @@ async function get(request: Request) {
 }
 
 async function post(request: Request) {
-  const wallet = await requireOwnerSession(request);
+  const owner = await requireOwner(request);
   const body = await readJson(request, 8192);
-  const storeId = await resolveStoreIfAny(wallet, bodyStoreId(request, body));
-  // A wallet with no store yet gets the same answer as before stores were explicit.
+  const storeId = await resolveStoreIfAny(owner, bodyStoreId(request, body));
+  // An account with no store yet gets the same answer as before stores were explicit.
   if (storeId === null) return NextResponse.json({ error: EMPTY_DRAFT_MESSAGE }, { status: 404 });
 
   try {
@@ -75,6 +76,10 @@ async function post(request: Request) {
     if (!Array.isArray(store.layout) || store.layout.length === 0) {
       return NextResponse.json({ error: EMPTY_DRAFT_MESSAGE }, { status: 400 });
     }
+
+    // Payments to the store go to the account's wallet unless it has its own address, so a published
+    // store always has a wallet behind it (409 wallet_required otherwise).
+    requireWallet(owner, 'Connect a wallet to publish.');
 
     const navigation = normalizeNavigation(store.navigation);
     const publishedAt = new Date();
@@ -91,6 +96,7 @@ async function post(request: Request) {
 
     return NextResponse.json({ success: true, publishedAt: publishedAt.toISOString() });
   } catch (error) {
+    if (error instanceof ApiError) throw error;
     console.error('Persistence error:', error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }

@@ -7,14 +7,16 @@ export { storefrontPath, type StorefrontStore } from '@/lib/stores/paths';
 const WALLET_PATTERN = /^G[A-Z2-7]{55}$/;
 const MAX_STORE_KEY_LENGTH = 128;
 
-export type StoreRef = { id: string; handle: string; name: string; ownerWallet: string; createdAt: Date };
+// `ownerId` is the owning account. `ownerWallet` is that account's wallet, null until one is linked; a
+// published store always has one, since publishing needs it.
+export type StoreRef = { id: string; handle: string; name: string; ownerId: string; ownerWallet: string | null; createdAt: Date };
 
 export const storeRefSelect = {
-  id: true, handle: true, name: true, createdAt: true, user: { select: { publicKey: true } },
+  id: true, handle: true, name: true, createdAt: true, userId: true, user: { select: { publicKey: true } },
 } as const;
 
 export type StoreRefRow = {
-  id: string; handle: string | null; name: string | null; createdAt: Date; user: { publicKey: string };
+  id: string; handle: string | null; name: string | null; createdAt: Date; userId: string; user: { publicKey: string | null };
 };
 
 // Every store has a handle once the startup backfill has run (src/instrumentation.ts), and every new store
@@ -22,7 +24,9 @@ export type StoreRefRow = {
 // the backfill has not reached yet.
 export function toStoreRef(row: StoreRefRow): StoreRef {
   if (!row.handle) throw new Error(`Store ${row.id} has no handle`);
-  return { id: row.id, handle: row.handle, name: row.name ?? '', ownerWallet: row.user.publicKey, createdAt: row.createdAt };
+  return {
+    id: row.id, handle: row.handle, name: row.name ?? '', ownerId: row.userId, ownerWallet: row.user.publicKey, createdAt: row.createdAt,
+  };
 }
 
 // The order that defines an owner's "first store": earliest createdAt, ties by id.
@@ -50,23 +54,28 @@ export async function storeByHandle(handle: string): Promise<{ store: StoreRef }
   return 'redirectTo' in found ? { redirectTo: found.redirectTo } : { store: found.store };
 }
 
-// Owner reads also select userId, so a store without a handle can be healed under its owner's lock.
-const ownedRefSelect = { ...storeRefSelect, userId: true } as const;
-
-async function ownedRef(row: StoreRefRow & { userId: string }): Promise<StoreRef> {
+// Owner reads heal a store without a handle under its owner's lock (keyed by userId).
+async function ownedRef(row: StoreRefRow): Promise<StoreRef> {
   if (row.handle) return toStoreRef(row);
   // Imported when needed: create.ts imports this module, and a load-time cycle breaks partial module mocks.
   const { healStoreHandle } = await import('@/lib/stores/create');
   return healStoreHandle(row.userId, row.id);
 }
 
-export async function firstStoreOf(wallet: string): Promise<StoreRef | null> {
-  const row = await prisma.store.findFirst({ where: { user: { publicKey: wallet } }, orderBy: firstStoreOrder, select: ownedRefSelect });
+// The account's first store, or null when it has none.
+export async function firstStoreOf(userId: string): Promise<StoreRef | null> {
+  const row = await prisma.store.findFirst({ where: { userId }, orderBy: firstStoreOrder, select: storeRefSelect });
   return row ? ownedRef(row) : null;
 }
 
-export async function storesOf(wallet: string): Promise<StoreRef[]> {
-  const rows = await prisma.store.findMany({ where: { user: { publicKey: wallet } }, orderBy: firstStoreOrder, select: ownedRefSelect });
+// The first store of the account that has this wallet: the public meaning of a wallet in a store address.
+export async function firstStoreOfWallet(wallet: string): Promise<StoreRef | null> {
+  const row = await prisma.store.findFirst({ where: { user: { publicKey: wallet } }, orderBy: firstStoreOrder, select: storeRefSelect });
+  return row ? ownedRef(row) : null;
+}
+
+export async function storesOf(userId: string): Promise<StoreRef[]> {
+  const rows = await prisma.store.findMany({ where: { userId }, orderBy: firstStoreOrder, select: storeRefSelect });
   const refs: StoreRef[] = [];
   // One at a time: each heal takes the same owner lock.
   for (const row of rows) refs.push(await ownedRef(row));
@@ -77,7 +86,7 @@ export async function storesOf(wallet: string): Promise<StoreRef[]> {
 // handle, and an old handle follows its redirect. Anything else, or nothing found, is null.
 export async function resolveStoreKey(value: unknown): Promise<StoreRef | null> {
   if (typeof value !== 'string' || value === '' || value.length > MAX_STORE_KEY_LENGTH) return null;
-  if (WALLET_PATTERN.test(value)) return firstStoreOf(value);
+  if (WALLET_PATTERN.test(value)) return firstStoreOfWallet(value);
   return (await lookupHandle(value))?.store ?? null;
 }
 
