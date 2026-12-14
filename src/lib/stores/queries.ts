@@ -1,4 +1,6 @@
+import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
+import { readBillingSettings } from '@/lib/billing/settings';
 import { validateHandle } from '@/lib/stores/handle';
 
 export { storefrontPath, type StorefrontStore } from '@/lib/stores/paths';
@@ -89,10 +91,7 @@ export async function resolvePublicStore(params: URLSearchParams): Promise<Store
   return resolveStoreKey(store !== null ? store : params.get('publicKey'));
 }
 
-// Server setting until the admin setting replaces it. Unset, malformed or below 1 means 1.
-export function maxStoresPerOwner(): number {
-  const raw = process.env.MAX_STORES_PER_OWNER?.trim() ?? '';
-  if (!/^\d+$/.test(raw)) return 1;
-  const value = Number(raw);
-  return Number.isSafeInteger(value) && value >= 1 ? value : 1;
+// The admin's store limit from the billing settings (seeded from MAX_STORES_PER_OWNER on first read).
+export async function maxStoresPerOwner(tx?: Prisma.TransactionClient): Promise<number> {
+  return (await readBillingSettings(tx)).storeLimit;
 }

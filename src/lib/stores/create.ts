@@ -111,7 +111,7 @@ export async function createStore(wallet: string, input: { name: string; handle?
   const userId = await ensureUserId(wallet);
   const create = () => prisma.$transaction(async (tx) => {
     await lockKey(tx, userId);
-    if (await tx.store.count({ where: { userId } }) >= maxStoresPerOwner()) throw new ApiError(409, LIMIT_REACHED);
+    if (await tx.store.count({ where: { userId } }) >= await maxStoresPerOwner(tx)) throw new ApiError(409, LIMIT_REACHED);
     let handle: string;
     if (explicit) {
       if ((await takenHandles(tx, [explicit])).size > 0) throw new ApiError(409, HANDLE_TAKEN);

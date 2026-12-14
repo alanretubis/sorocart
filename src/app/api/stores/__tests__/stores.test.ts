@@ -33,7 +33,7 @@ beforeEach(() => {
   process.env.NEXTAUTH_URL = ORIGIN;
   (prisma.walletSession.findFirst as jest.Mock).mockImplementation(async () => ({ publicKey: 'OWNER' }));
   mockStoreTable(prisma.store.findFirst as jest.Mock);
-  (maxStoresPerOwner as jest.Mock).mockReturnValue(3);
+  (maxStoresPerOwner as jest.Mock).mockResolvedValue(3);
   (storesOf as jest.Mock).mockResolvedValue([ref('s1', 'first', 'First'), ref('s2', 'second')]);
   (createStore as jest.Mock).mockResolvedValue(ref('s3', 'cedar-goods', 'Cedar Goods'));
   (renameHandle as jest.Mock).mockResolvedValue(ref('s1', 'new-handle'));

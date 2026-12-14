@@ -54,6 +54,15 @@ model Store {
   // Throttles payment checks against Horizon to one per few seconds per store.
   lastPaymentCheckAt DateTime?
   handleRedirects    StoreHandleRedirect[]
+  // Required subscriptions. firstPublishedAt is the first publish ever (backfilled from publishedAt).
+  firstPublishedAt    DateTime?
+  // Set on a first store that was FREE when the admin switched first stores to a trial; it stays FREE.
+  freeFirstStoreSince DateTime?
+  // Set when the trial starts; never recomputed if the trial length changes later.
+  trialEndsAt         DateTime?
+  // The status the daily job saw last, to record changes.
+  lastBillingStatus   String?
+  billingEvents       StoreBillingEvent[]
 
   // An owner's first store is the earliest createdAt, ties by id.
   @@index([userId, createdAt])
@@ -514,6 +523,36 @@ enum PlatformBillingMode {
   OFF
   SUBSCRIPTIONS
   COMMISSION
+  REQUIRED
+}
+
+enum FirstStoreMode {
+  FREE
+  TRIAL
+}
+
+// One row, id 'default', created on first read (src/lib/billing/settings.ts); the admin owns it afterwards.
+model PlatformBillingSettings {
+  id             String         @id @default("default")
+  storeLimit     Int
+  firstStore     FirstStoreMode @default(FREE)
+  trialDays      Int            @default(14)
+  graceDays      Int            @default(7)
+  // Stellar public key that receives subscription payments.
+  billingAddress String?
+  updatedAt      DateTime       @updatedAt
+}
+
+// A store's billing status change, from the daily job or an action.
+model StoreBillingEvent {
+  id      String   @id @default(cuid())
+  storeId String
+  store   Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  from    String?
+  to      String
+  at      DateTime @default(now())
+
+  @@index([storeId, at])
 }
 
 enum PlatformBillingCadence {
@@ -578,6 +617,8 @@ model MerchantInvoice {
   periodEnd      DateTime
   issuedAt       DateTime               @default(now())
   voidedAt       DateTime?
+  // Payment memo for wallet payments.
+  memo           String?                @unique
   payments       MerchantInvoicePayment[]
 
   @@index([subscriptionId, periodStart])
@@ -593,6 +634,8 @@ model MerchantInvoicePayment {
   receivedOn  DateTime
   recordedAt  DateTime        @default(now())
   reversedAt  DateTime?
+  // A wallet payment's transaction hash; one hash pays at most one invoice.
+  txHash      String?         @unique
 
   @@index([invoiceId, recordedAt])
 }

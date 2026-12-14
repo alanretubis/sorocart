@@ -1,6 +1,6 @@
 /** @jest-environment node */
 import { prisma } from '@/lib/db/prisma';
-import { firstStoreOf, maxStoresPerOwner, resolvePublicStore, resolveStoreKey, storeByHandle, storefrontPath, storesOf } from '@/lib/stores/queries';
+import { firstStoreOf, resolvePublicStore, resolveStoreKey, storeByHandle, storefrontPath, storesOf } from '@/lib/stores/queries';
 
 const WALLET = `G${'A'.repeat(55)}`;
 
@@ -22,7 +22,6 @@ const ref = { id: 's1', handle: 'new-name', name: 'New Name', ownerWallet: 'OWNE
 
 beforeEach(() => {
   jest.resetAllMocks();
-  delete process.env.MAX_STORES_PER_OWNER;
   db.store.findUnique.mockResolvedValue(null);
   db.storeHandleRedirect.findUnique.mockResolvedValue(null);
   (db.$transaction as jest.Mock).mockImplementation((fn: (tx: typeof prisma) => unknown) => fn(prisma));
@@ -175,13 +174,5 @@ describe('storefrontPath', () => {
     ['cedar', 'products?q=a', '/s/cedar/products?q=a'],
   ])('(%p, %p) is %p', (handle, rest, expected) => {
     expect(storefrontPath(handle, rest)).toBe(expected);
-  });
-});
-
-describe('maxStoresPerOwner', () => {
-  test.each([[undefined, 1], ['2', 2], ['5', 5], ['0', 1], ['-1', 1], ['abc', 1], ['', 1], ['2.5', 1]])('%p gives %p', (value, expected) => {
-    if (value === undefined) delete process.env.MAX_STORES_PER_OWNER;
-    else process.env.MAX_STORES_PER_OWNER = value;
-    expect(maxStoresPerOwner()).toBe(expected);
   });
 });

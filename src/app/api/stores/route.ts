@@ -12,7 +12,7 @@ const MAX_NAME_LENGTH = 40;
 export const GET = apiRoute(async (request: Request) => {
   const wallet = await requireOwnerSession(request);
   const stores = (await storesOf(wallet)).map(({ id, handle, name }) => ({ id, handle, name }));
-  return NextResponse.json({ stores, limit: maxStoresPerOwner() });
+  return NextResponse.json({ stores, limit: await maxStoresPerOwner() });
 });
 
 export const POST = apiRoute(async (request: Request) => {

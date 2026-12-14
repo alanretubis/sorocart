@@ -12,6 +12,7 @@ jest.mock('@/lib/db/prisma', () => ({
     user: { upsert: jest.fn() },
     store: { findFirst: jest.fn(), findMany: jest.fn(), findUnique: jest.fn(), count: jest.fn(), create: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
     storeHandleRedirect: { findMany: jest.fn(), findUnique: jest.fn(), create: jest.fn(), delete: jest.fn() },
+    platformBillingSettings: { findUnique: jest.fn(), findUniqueOrThrow: jest.fn(), createMany: jest.fn() },
   },
 }));
 
@@ -27,6 +28,7 @@ const duplicate = () => new Prisma.PrismaClientKnownRequestError('Unique constra
 beforeEach(() => {
   jest.resetAllMocks();
   delete process.env.MAX_STORES_PER_OWNER;
+  setStoreLimit(1);
   (db.$transaction as jest.Mock).mockImplementation((fn: (tx: typeof prisma) => unknown) => fn(prisma));
   db.user.upsert.mockResolvedValue({ id: 'u1' } as never);
   db.store.findMany.mockResolvedValue([]);
@@ -36,6 +38,13 @@ beforeEach(() => {
   db.store.create.mockImplementation(((args: { data: { handle: string; name?: string } }) =>
     Promise.resolve(row({ id: 'new', handle: args.data.handle, name: args.data.name ?? null }))) as never);
 });
+
+// The billing settings row holds the store limit.
+function setStoreLimit(storeLimit: number) {
+  db.platformBillingSettings.findUnique.mockResolvedValue({
+    storeLimit, firstStore: 'FREE', trialDays: 14, graceDays: 7, billingAddress: null,
+  } as never);
+}
 
 const lockCall = () => (db.$executeRaw as jest.Mock).mock.calls[0];
 
@@ -51,15 +60,15 @@ describe('createStore', () => {
     expect(lockOrder).toBeLessThan(db.store.create.mock.invocationCallOrder[0]);
   });
 
-  test('rejects with the limit message when MAX_STORES_PER_OWNER is unset and one store exists', async () => {
+  test('rejects with the limit message when the store limit is 1 and one store exists', async () => {
     db.store.count.mockResolvedValue(1);
     await expect(createStore('OWNER', { name: 'Second' })).rejects.toEqual(
       new ApiError(409, 'You have reached the store limit for your account.'));
     expect(db.store.create).not.toHaveBeenCalled();
   });
 
-  test('creates a second store when MAX_STORES_PER_OWNER is 2', async () => {
-    process.env.MAX_STORES_PER_OWNER = '2';
+  test('creates a second store when the store limit is 2', async () => {
+    setStoreLimit(2);
     db.store.count.mockResolvedValue(1);
     const store = await createStore('OWNER', { name: 'Second Shop' });
     expect(store).toEqual({ id: 'new', handle: 'second-shop', name: 'Second Shop', ownerWallet: 'OWNER', createdAt: created });
@@ -68,12 +77,21 @@ describe('createStore', () => {
     }));
   });
 
-  test.each(['0', '-1', 'abc'])('MAX_STORES_PER_OWNER=%p behaves as 1', async (value) => {
-    process.env.MAX_STORES_PER_OWNER = value;
+  test('the stored limit wins over MAX_STORES_PER_OWNER', async () => {
+    process.env.MAX_STORES_PER_OWNER = '5';
     db.store.count.mockResolvedValue(1);
     await expect(createStore('OWNER', { name: 'Second' })).rejects.toMatchObject({ status: 409 });
-    db.store.count.mockResolvedValue(0);
-    await expect(createStore('OWNER', { name: 'First' })).resolves.toMatchObject({ handle: 'first' });
+  });
+
+  test('reads the store limit inside the transaction, after the owner lock', async () => {
+    const txFind = jest.fn().mockResolvedValue({ storeLimit: 1, firstStore: 'FREE', trialDays: 14, graceDays: 7, billingAddress: null });
+    (db.$transaction as jest.Mock).mockImplementation((fn: (tx: typeof prisma) => unknown) =>
+      fn({ ...prisma, platformBillingSettings: { ...prisma.platformBillingSettings, findUnique: txFind } } as unknown as typeof prisma));
+    db.store.count.mockResolvedValue(1);
+    await expect(createStore('OWNER', { name: 'Second' })).rejects.toMatchObject({ status: 409 });
+    expect(txFind).toHaveBeenCalledTimes(1);
+    expect(db.platformBillingSettings.findUnique).not.toHaveBeenCalled();
+    expect((db.$executeRaw as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan(txFind.mock.invocationCallOrder[0]);
   });
 
   test('an explicit handle that is taken by a store returns 409 instead of a suffix', async () => {

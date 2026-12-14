@@ -36,3 +36,12 @@ export async function backfillStoreHandles(): Promise<{ assigned: number }> {
     }
   }
 }
+
+// Stores published before firstPublishedAt existed take their publish time as their first. Idempotent: a
+// store that already has firstPublishedAt keeps it.
+export async function backfillFirstPublishedAt(): Promise<{ updated: number }> {
+  const updated = await prisma.$executeRaw`
+    UPDATE "Store" SET "firstPublishedAt" = "publishedAt"
+    WHERE "firstPublishedAt" IS NULL AND "publishedAt" IS NOT NULL`;
+  return { updated };
+}

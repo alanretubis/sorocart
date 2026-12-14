@@ -1,7 +1,7 @@
 /** @jest-environment node */
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
-import { backfillStoreHandles } from '@/lib/stores/backfill';
+import { backfillFirstPublishedAt, backfillStoreHandles } from '@/lib/stores/backfill';
 
 jest.mock('@/lib/db/prisma', () => ({
   prisma: {
@@ -86,4 +86,21 @@ test('retries when a new store takes a chosen handle at the same time', async ()
   db.store.updateMany.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError('dup', { code: 'P2002', clientVersion: 'test' }));
   await expect(backfillStoreHandles()).resolves.toEqual({ assigned: 1 });
   expect(db.$transaction).toHaveBeenCalledTimes(2);
+});
+
+describe('backfillFirstPublishedAt', () => {
+  test('copies publishedAt into firstPublishedAt only where it is missing', async () => {
+    (db.$executeRaw as jest.Mock).mockResolvedValue(4);
+    await expect(backfillFirstPublishedAt()).resolves.toEqual({ updated: 4 });
+    expect(db.$executeRaw).toHaveBeenCalledTimes(1);
+    const [strings, ...values] = (db.$executeRaw as jest.Mock).mock.calls[0];
+    expect((strings as string[]).join('?').replace(/\s+/g, ' ').trim()).toBe(
+      'UPDATE "Store" SET "firstPublishedAt" = "publishedAt" WHERE "firstPublishedAt" IS NULL AND "publishedAt" IS NOT NULL');
+    expect(values).toEqual([]);
+  });
+
+  test('is a no-op on a second run', async () => {
+    (db.$executeRaw as jest.Mock).mockResolvedValue(0);
+    await expect(backfillFirstPublishedAt()).resolves.toEqual({ updated: 0 });
+  });
 });
