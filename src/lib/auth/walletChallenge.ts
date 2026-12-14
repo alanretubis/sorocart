@@ -12,8 +12,16 @@ function validKey(value: unknown): value is string {
   return typeof value === 'string' && StrKey.isValidEd25519PublicKey(value);
 }
 
+// What a signed challenge allows. The action line is part of the signed message, so a signature for one
+// purpose is never accepted for the other.
+export type ChallengePurpose = 'sign-in' | 'link';
+const PURPOSE: Record<ChallengePurpose, { title: string; action: string }> = {
+  'sign-in': { title: 'Sign in to SoroCart', action: 'Action: authenticate store owner' },
+  link: { title: 'Link a wallet to your SoroCart account', action: 'Action: link wallet to signed-in account' },
+};
+
 // Never use an arbitrary client-supplied message for verification.
-export async function issueChallenge(publicKey: unknown, browserToken: string) {
+export async function issueChallenge(publicKey: unknown, browserToken: string, purpose: ChallengePurpose = 'sign-in') {
   if (!validKey(publicKey)) throw new ApiError(400, 'A classic Stellar public key is required');
   const origin = appOrigin();
   const network = process.env.NEXT_PUBLIC_STELLAR_NETWORK || 'testnet';
@@ -21,8 +29,8 @@ export async function issueChallenge(publicKey: unknown, browserToken: string) {
   const now = new Date();
   const expiresAt = new Date(now.getTime() + CHALLENGE_SECONDS * 1000);
   const message = [
-    'Sign in to SoroCart', `Origin: ${origin}`, `Account: ${publicKey}`, 'Network: testnet',
-    'Action: authenticate store owner', `Nonce: ${randomToken()}`, `Issued at: ${now.toISOString()}`,
+    PURPOSE[purpose].title, `Origin: ${origin}`, `Account: ${publicKey}`, 'Network: testnet',
+    PURPOSE[purpose].action, `Nonce: ${randomToken()}`, `Issued at: ${now.toISOString()}`,
     `Expires at: ${expiresAt.toISOString()}`, 'This message does not authorize a payment or transaction.',
   ].join('\n');
   // Bound cleanup work per request. Expiry checks remain authoritative.
@@ -33,7 +41,9 @@ export async function issueChallenge(publicKey: unknown, browserToken: string) {
   return prisma.walletChallenge.create({ data: { publicKey, message, origin, network, browserHash: tokenHash(browserToken), expiresAt } });
 }
 
-export async function verifyChallenge(id: unknown, signature: unknown, browserToken: string | null, priorToken: string | null) {
+// The challenge, if `signature` is its wallet's signature for `purpose`, bound to this browser and unexpired.
+// It is not consumed here.
+async function checkedChallenge(id: unknown, signature: unknown, browserToken: string | null, purpose: ChallengePurpose) {
   if (typeof id !== 'string' || id.length > 128 || typeof signature !== 'string' || !browserToken) throw new ApiError(400, 'Invalid wallet proof');
   // Freighter returns the 64-byte SEP-53 signature as base64.
   if (!/^[A-Za-z0-9+/]{86}==$/.test(signature)) throw new ApiError(400, 'Invalid wallet proof');
@@ -41,15 +51,29 @@ export async function verifyChallenge(id: unknown, signature: unknown, browserTo
   const now = new Date();
   if (!challenge || challenge.expiresAt <= now || challenge.browserHash !== tokenHash(browserToken)
       || challenge.origin !== appOrigin() || challenge.network !== 'testnet'
-      || (process.env.NEXT_PUBLIC_STELLAR_NETWORK || 'testnet') !== 'testnet') throw new ApiError(400, 'Invalid or expired wallet proof');
+      || (process.env.NEXT_PUBLIC_STELLAR_NETWORK || 'testnet') !== 'testnet'
+      || !challenge.message.split('\n').includes(PURPOSE[purpose].action)) throw new ApiError(400, 'Invalid or expired wallet proof');
   if (!Keypair.fromPublicKey(challenge.publicKey).verify(signedMessageHash(challenge.message), Buffer.from(signature, 'base64'))) {
     throw new ApiError(400, 'Invalid wallet proof');
   }
+  return challenge;
+}
+
+// Proof for linking: the wallet the browser proved it holds. The challenge is consumed, so a proof links once.
+export async function verifyLinkChallenge(id: unknown, signature: unknown, browserToken: string | null): Promise<string> {
+  const challenge = await checkedChallenge(id, signature, browserToken, 'link');
+  const consumed = await prisma.walletChallenge.deleteMany({ where: { id: challenge.id, browserHash: challenge.browserHash, expiresAt: { gt: new Date() } } });
+  if (consumed.count !== 1) throw new ApiError(400, 'Invalid or expired wallet proof');
+  return challenge.publicKey;
+}
+
+export async function verifyChallenge(id: unknown, signature: unknown, browserToken: string | null, priorToken: string | null) {
+  const challenge = await checkedChallenge(id, signature, browserToken, 'sign-in');
   // The wallet's account, or a new wallet-only one. Found before the transaction: a lost insert race would
   // abort it. Only a valid signature gets here, so only the key holder can create the account.
   const account = await accountForWallet(challenge.publicKey);
   const session = await prisma.$transaction(async (tx) => {
-    const consumed = await tx.walletChallenge.deleteMany({ where: { id, browserHash: challenge.browserHash, expiresAt: { gt: new Date() } } });
+    const consumed = await tx.walletChallenge.deleteMany({ where: { id: challenge.id, browserHash: challenge.browserHash, expiresAt: { gt: new Date() } } });
     if (consumed.count !== 1) throw new ApiError(400, 'Invalid or expired wallet proof');
     if (priorToken) await tx.ownerSession.deleteMany({ where: { tokenHash: tokenHash(priorToken) } });
     return createOwnerSession(account.id, 'WALLET', tx);

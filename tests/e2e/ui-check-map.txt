@@ -34,6 +34,7 @@ tests/e2e/ui-check-map.txt	smoke.spec.ts
 src/app/api/admin/*	platform-admin.spec.ts commission-statements.spec.ts
 src/app/api/store/billing/*	platform-admin.spec.ts commission-statements.spec.ts
 src/app/api/auth/*	wallet-ownership.spec.ts landing.spec.ts
+src/app/api/account/wallet/*	wallet-ownership.spec.ts
 
 # --- API routes: shopper -----------------------------------------------------------------
 src/app/api/shopper/auth/google/*	shopper-sign-in.spec.ts store-google-sign-in.spec.ts shopper-fake-google.spec.ts shopper-cart.spec.ts

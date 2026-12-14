@@ -50,7 +50,7 @@ export async function readStoreGoogleSettings(storeId: string | null) {
     enabled: Boolean(store && storeGoogleCredentials(store.id, store.googleSignIn)),
     canConfigure: Boolean(encryptionKey()),
     clientId: store?.googleSignIn?.clientId ?? null,
-    redirectUri: googleRedirectUri(),
+    redirectUri: googleRedirectUri('shopper'),
   };
 }
 

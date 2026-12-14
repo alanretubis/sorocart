@@ -33,7 +33,7 @@ export function requireOrigin(request: Request): void {
 }
 
 // `cart-<storeId>` is a guest's cart in one store; plain `cart` is the single guest cart cookie used before stores had their own.
-export type CookieKind = 'session' | 'challenge' | 'shopper' | 'oauth' | 'email-code' | 'cart' | `cart-${string}`;
+export type CookieKind = 'session' | 'challenge' | 'shopper' | 'oauth' | 'email-code' | 'owner-email-code' | 'cart' | `cart-${string}`;
 
 export function cookieName(kind: CookieKind): string {
   return `${appOrigin().startsWith('https:') ? '__Host-' : ''}sorocart-${kind}`;
