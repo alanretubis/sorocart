@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { OwnerOrderView } from '@/lib/ownerOrders';
+import { ACCOUNT_CHANGED_MESSAGE, isAccountChanged, ownerFetch } from '@/lib/ownerFetch';
 
 export interface UseOrdersResult {
   orders: OwnerOrderView[];
@@ -35,16 +36,16 @@ export function useOrders(publicKey: string | null, storeId: string | null = nul
   useEffect(() => {
     // This hook outlives wallet and store switches, so the previous store's orders go at once.
     setOrders([]); setPendingCount(0); setTruncated(false); setIssueCount(0); setUnreadIssueCount(0); setError(null);
-    if (!scope) { setIsLoading(false); return; }
+    if (!scope || publicKey === null) { setIsLoading(false); return; }
     let cancelled = false;
     setIsLoading(true);
     (async () => {
       try {
-        const res = await fetch(storeId ? `/api/store/orders?storeId=${encodeURIComponent(storeId)}` : '/api/store/orders');
+        const res = await ownerFetch(publicKey, storeId ? `/api/store/orders?storeId=${encodeURIComponent(storeId)}` : '/api/store/orders');
         if (res.status === 401) window.dispatchEvent(new Event('sorocart-session-expired'));
         const data = await res.json().catch(() => ({}));
         if (cancelled) return;
-        if (!res.ok || !Array.isArray(data.orders)) { setError("Couldn't load your orders."); return; }
+        if (!res.ok || !Array.isArray(data.orders)) { setError(isAccountChanged(data) ? ACCOUNT_CHANGED_MESSAGE : "Couldn't load your orders."); return; }
         setOrders(data.orders);
         setPendingCount(typeof data.pendingCount === 'number' ? data.pendingCount : 0);
         setTruncated(data.truncated === true);
@@ -63,9 +64,9 @@ export function useOrders(publicKey: string | null, storeId: string | null = nul
 
   // The list changes only on confirmed success, and only if the wallet is still the same one.
   const change = async (number: number, action: 'fulfill' | 'cancel') => {
-    if (!scope || activeKey.current !== scope) return;
+    if (!scope || publicKey === null || activeKey.current !== scope) return;
     const owner = scope;
-    const res = await fetch(`/api/store/orders/${number}`, {
+    const res = await ownerFetch(publicKey, `/api/store/orders/${number}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(storeId ? { action, storeId } : { action }),

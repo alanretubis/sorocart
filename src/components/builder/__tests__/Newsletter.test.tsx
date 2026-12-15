@@ -234,7 +234,7 @@ describe('the preview flag', () => {
     mockLayout.mockReturnValue({
       components: [newsletter()], theme: DEFAULT_THEME, pages: [], navigation: null, isLoading: false, loadError: false, retryLoad: jest.fn(), refreshDraft: jest.fn(),
     });
-    render(<PreviewStorefront store={{ handle: 'gabc', ownerWallet: 'GABC' }} storeId="s1" />);
+    render(<PreviewStorefront accountId="acct-1" store={{ handle: 'gabc', ownerWallet: 'GABC' }} storeId="s1" />);
     expect(screen.getByText(PREVIEW_NOTE)).toBeInTheDocument();
     expect(emailField()).toBeDisabled();
     expect(fetchMock).not.toHaveBeenCalled();

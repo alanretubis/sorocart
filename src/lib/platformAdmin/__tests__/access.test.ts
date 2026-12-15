@@ -1,115 +1,101 @@
 /** @jest-environment node */
+import { ApiError } from '@/lib/auth/http';
+import { getOwner, requireOrigin } from '@/lib/auth/session';
+import { prisma } from '@/lib/db/prisma';
+import { isPlatformAdmin, requirePlatformAdmin } from '../access';
+
 jest.mock('@/lib/db/prisma', () => ({ prisma: { platformAdmin: { findUnique: jest.fn() } } }));
-jest.mock('@/lib/auth/session', () => ({ getSession: jest.fn(), requireOrigin: jest.fn() }));
+jest.mock('@/lib/auth/session', () => ({ getOwner: jest.fn(), requireOrigin: jest.fn() }));
 
-const TABLE_WALLET = 'GTABLEADMIN';
-const LEGACY_WALLET = 'GLEGACYADMIN';
-const OTHER_WALLET = 'GSOMEONEELSE';
+const ADMIN_ID = 'admin-account';
+const OTHER_ID = 'other-account';
+const ADMIN_EMAIL = 'admin@example.com';
+const session = getOwner as jest.Mock;
+const findAdmin = prisma.platformAdmin.findUnique as unknown as jest.Mock;
 const get = () => new Request('http://localhost/api/admin');
+const post = () => new Request('http://localhost/api/admin', { method: 'POST' });
+const owner = (userId: string, method: string, extra: Record<string, unknown> = {}) => ({
+  userId, wallet: 'GADMINWALLET', email: ADMIN_EMAIL, method, expiresAt: new Date(Date.now() + 60_000), ...extra,
+});
 
-// The deprecation warning is once per process, so each test loads a fresh module registry.
-// ApiError and the mocks are taken from that same registry so instanceof and mock wiring match.
-async function loadAccess() {
-  let loaded!: {
-    access: typeof import('../access');
-    ApiError: typeof import('@/lib/auth/http').ApiError;
-    session: jest.Mock;
-    findAdmin: jest.Mock;
-  };
-  await jest.isolateModulesAsync(async () => {
-    const access = await import('../access');
-    const { ApiError } = await import('@/lib/auth/http');
-    const { getSession } = await import('@/lib/auth/session');
-    const { prisma } = await import('@/lib/db/prisma');
-    const findAdmin = prisma.platformAdmin.findUnique as unknown as jest.Mock;
-    findAdmin.mockImplementation(({ where }: { where: { wallet: string } }) =>
-      Promise.resolve(where.wallet === TABLE_WALLET ? { wallet: TABLE_WALLET } : null));
-    loaded = { access, ApiError, session: getSession as jest.Mock, findAdmin };
-  });
-  return loaded;
-}
-
-async function refusal(ApiError: typeof import('@/lib/auth/http').ApiError, call: Promise<unknown>) {
+async function refusal(call: Promise<unknown>) {
   const error = await call.then(() => undefined, (caught: unknown) => caught);
   expect(error).toBeInstanceOf(ApiError);
-  return error as InstanceType<typeof ApiError>;
+  return error as ApiError;
 }
 
-let warn: jest.SpyInstance;
-
 beforeEach(() => {
+  jest.resetAllMocks();
   delete process.env.PLATFORM_ADMIN_WALLETS;
-  warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  findAdmin.mockImplementation(({ where }: { where: { userId: string } }) =>
+    Promise.resolve(where.userId === ADMIN_ID ? { userId: ADMIN_ID } : null));
 });
 
 afterEach(() => {
-  warn.mockRestore();
   delete process.env.PLATFORM_ADMIN_WALLETS;
 });
 
-test('admits a wallet in the PlatformAdmin table', async () => {
-  const { access: { requirePlatformAdmin }, session, findAdmin } = await loadAccess();
-  session.mockResolvedValue({ publicKey: TABLE_WALLET });
-  await expect(requirePlatformAdmin(get())).resolves.toBe(TABLE_WALLET);
-  expect(findAdmin).toHaveBeenCalledWith(expect.objectContaining({ where: { wallet: TABLE_WALLET } }));
-  expect(warn).not.toHaveBeenCalled();
+test('admits an EMAIL session on an account in PlatformAdmin and returns the owner', async () => {
+  session.mockResolvedValue(owner(ADMIN_ID, 'EMAIL'));
+  await expect(requirePlatformAdmin(get())).resolves.toEqual({ userId: ADMIN_ID, wallet: 'GADMINWALLET', email: ADMIN_EMAIL, method: 'EMAIL' });
+  expect(findAdmin).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: ADMIN_ID } }));
 });
 
-test('admits a legacy PLATFORM_ADMIN_WALLETS wallet and warns once', async () => {
-  const { access: { requirePlatformAdmin }, session, findAdmin } = await loadAccess();
-  process.env.PLATFORM_ADMIN_WALLETS = ` ${LEGACY_WALLET} , GANOTHER`;
-  session.mockResolvedValue({ publicKey: LEGACY_WALLET });
-  await expect(requirePlatformAdmin(get())).resolves.toBe(LEGACY_WALLET);
-  await expect(requirePlatformAdmin(get())).resolves.toBe(LEGACY_WALLET);
-  expect(findAdmin).toHaveBeenCalledTimes(2);
-  expect(warn).toHaveBeenCalledTimes(1);
-  expect(warn.mock.calls[0][0]).toEqual(expect.stringContaining('PLATFORM_ADMIN_WALLETS is deprecated'));
-  expect(warn.mock.calls[0][0]).toEqual(expect.stringContaining('npm run admin:add'));
-});
-
-test('refuses a wallet in neither', async () => {
-  const { access: { requirePlatformAdmin }, ApiError, session } = await loadAccess();
-  process.env.PLATFORM_ADMIN_WALLETS = LEGACY_WALLET;
-  session.mockResolvedValue({ publicKey: OTHER_WALLET });
-  const error = await refusal(ApiError, requirePlatformAdmin(get()));
+test.each(['GOOGLE', 'WALLET'])('refuses a %s session on an admin account with 403, without asking the table', async (method) => {
+  session.mockResolvedValue(owner(ADMIN_ID, method));
+  const error = await refusal(requirePlatformAdmin(get()));
   expect(error.status).toBe(403);
-  expect(error.message).toBe('This wallet does not have platform admin access.');
-  expect(warn).not.toHaveBeenCalled();
-});
-
-test('refuses without a session', async () => {
-  const { access: { requirePlatformAdmin }, ApiError, session, findAdmin } = await loadAccess();
-  session.mockResolvedValue(null);
-  const error = await refusal(ApiError, requirePlatformAdmin(get()));
-  expect(error.status).toBe(401);
-  expect(error.message).toBe('Verify your wallet to continue.');
+  expect(error.message).toBe('This account does not have platform admin access.');
   expect(findAdmin).not.toHaveBeenCalled();
 });
 
-test('ignores blank entries in the legacy setting', async () => {
-  const { access: { requirePlatformAdmin, isPlatformAdmin }, ApiError, session } = await loadAccess();
-  process.env.PLATFORM_ADMIN_WALLETS = ' , ';
-  session.mockResolvedValue({ publicKey: OTHER_WALLET });
-  const error = await refusal(ApiError, requirePlatformAdmin(get()));
+test('refuses an EMAIL session on an account not in PlatformAdmin', async () => {
+  session.mockResolvedValue(owner(OTHER_ID, 'EMAIL', { email: 'someone@example.com' }));
+  const error = await refusal(requirePlatformAdmin(get()));
   expect(error.status).toBe(403);
-  await expect(isPlatformAdmin('')).resolves.toBe(false);
-  expect(warn).not.toHaveBeenCalled();
+  expect(error.message).toBe('This account does not have platform admin access.');
 });
 
-test('fails closed when the table lookup fails, even for a legacy wallet', async () => {
-  const { access: { requirePlatformAdmin }, session, findAdmin } = await loadAccess();
-  process.env.PLATFORM_ADMIN_WALLETS = LEGACY_WALLET;
-  session.mockResolvedValue({ publicKey: LEGACY_WALLET });
+test('refuses an EMAIL session on an admin account that somehow has no email', async () => {
+  session.mockResolvedValue(owner(ADMIN_ID, 'EMAIL', { email: null }));
+  const error = await refusal(requirePlatformAdmin(get()));
+  expect(error.status).toBe(403);
+});
+
+test('refuses without a session', async () => {
+  session.mockResolvedValue(null);
+  const error = await refusal(requirePlatformAdmin(get()));
+  expect(error.status).toBe(401);
+  expect(error.message).toBe('Sign in to continue.');
+  expect(findAdmin).not.toHaveBeenCalled();
+});
+
+test('ignores PLATFORM_ADMIN_WALLETS entirely', async () => {
+  process.env.PLATFORM_ADMIN_WALLETS = 'GADMINWALLET';
+  for (const method of ['WALLET', 'EMAIL']) {
+    session.mockResolvedValue(owner(OTHER_ID, method));
+    const error = await refusal(requirePlatformAdmin(get()));
+    expect(error.status).toBe(403);
+  }
+  await expect(isPlatformAdmin(OTHER_ID)).resolves.toBe(false);
+});
+
+test('checks the origin of a write before the session', async () => {
+  (requireOrigin as jest.Mock).mockImplementation(() => { throw new ApiError(403, 'Invalid request origin.'); });
+  const error = await refusal(requirePlatformAdmin(post()));
+  expect(error.message).toBe('Invalid request origin.');
+  expect(session).not.toHaveBeenCalled();
+});
+
+test('fails closed when the table lookup fails', async () => {
+  session.mockResolvedValue(owner(ADMIN_ID, 'EMAIL'));
   const failure = new Error('db down');
   findAdmin.mockRejectedValue(failure);
   await expect(requirePlatformAdmin(get())).rejects.toBe(failure);
-  expect(warn).not.toHaveBeenCalled();
 });
 
-test('admits a wallet in both the table and the legacy setting without warning', async () => {
-  const { access: { requirePlatformAdmin }, session } = await loadAccess();
-  process.env.PLATFORM_ADMIN_WALLETS = TABLE_WALLET;
-  session.mockResolvedValue({ publicKey: TABLE_WALLET });
-  await expect(requirePlatformAdmin(get())).resolves.toBe(TABLE_WALLET);
-  expect(warn).not.toHaveBeenCalled();
+test('isPlatformAdmin is false for an empty id without asking the table', async () => {
+  await expect(isPlatformAdmin('')).resolves.toBe(false);
+  expect(findAdmin).not.toHaveBeenCalled();
+  await expect(isPlatformAdmin(ADMIN_ID)).resolves.toBe(true);
 });

@@ -13,8 +13,10 @@ import type { RefundDetails } from './types';
 
 const include = { refunds: { orderBy: [{ refundedAt: 'asc' }, { id: 'asc' }] } } satisfies Prisma.OrderInclude;
 type Row = Prisma.OrderGetPayload<{ include: typeof include }>;
-// `storeId` is a store the caller has verified `wallet` owns; `wallet` is recorded as who recorded a refund.
-type Key = { storeId: string; wallet: string; number: number };
+// `storeId` is a store the caller has verified the signed-in account owns.
+type Key = { storeId: string; number: number };
+// Recording also names the account's wallet, kept as who recorded the refund.
+type RecordKey = Key & { wallet: string };
 const conflict = () => new ApiError(409, 'The payment or refund record has changed. Reload the order and check the existing transaction.');
 
 async function owned(key: Key, db: Prisma.TransactionClient = prisma): Promise<Row> {
@@ -67,7 +69,7 @@ export async function prepareOwnerRefund(key: Key, input: unknown): Promise<Refu
   return details(fresh, original);
 }
 
-export async function recordOwnerRefund(key: Key, input: { originalPaymentTxHash: unknown; amount: unknown; txHash: unknown }) {
+export async function recordOwnerRefund(key: RecordKey, input: { originalPaymentTxHash: unknown; amount: unknown; txHash: unknown }) {
   const row = await owned(key);
   const originalHash = parseRefundHash(input.originalPaymentTxHash);
   const hash = parseRefundHash(input.txHash);

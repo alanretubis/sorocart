@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { ownerRequest } from '@/lib/auth/__tests__/testRequest';
+import { mockOwner, ownerRequest } from '@/lib/auth/__tests__/testRequest';
 import { GET, POST } from '@/app/api/store/published/route';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
@@ -7,7 +7,7 @@ import { mockStoreTable } from '@/lib/auth/__tests__/testStores';
 
 jest.mock('@/lib/db/prisma', () => ({
   prisma: {
-    walletSession: { findFirst: jest.fn() },
+    ownerSession: { findFirst: jest.fn() },
     store: { findFirst: jest.fn(), findUnique: jest.fn(), update: jest.fn() },
   },
 }));
@@ -28,12 +28,12 @@ const publish = (storeId: unknown = 's1') =>
 beforeEach(() => {
   jest.clearAllMocks();
   process.env.NEXTAUTH_URL = 'http://localhost';
-  (prisma.walletSession.findFirst as jest.Mock).mockResolvedValue({ publicKey: 'GABC', expiresAt: new Date(Date.now() + 60000) });
+  mockOwner(prisma, { userId: 'GABC' });
 });
 
 describe('POST /api/store/published', () => {
   beforeEach(() => {
-    (prisma.walletSession.findFirst as jest.Mock).mockResolvedValue({ publicKey: 'OWNER', expiresAt: new Date(Date.now() + 60000) });
+    mockOwner(prisma, { userId: 'OWNER' });
     mockStoreTable(findFirst);
   });
 
@@ -67,7 +67,23 @@ describe('POST /api/store/published', () => {
     expect(update).not.toHaveBeenCalled();
   });
 
-  test("another wallet's storeId is 404 Store not found. and publishes nothing", async () => {
+  test('an email-only owner gets 409 wallet_required and nothing is published', async () => {
+    mockOwner(prisma, { userId: 'OWNER', wallet: null, email: 'owner@example.com', method: 'EMAIL' });
+    findUnique.mockResolvedValue({ id: 's1', layout: [hero], theme: {}, pages: [page], navigation: nav });
+    const res = await publish('s1');
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'Connect a wallet to publish.', code: 'wallet_required' });
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  test('a Google-signed-in owner whose account has a wallet publishes', async () => {
+    mockOwner(prisma, { userId: 'OWNER', wallet: 'GWALLET', email: 'owner@example.com', method: 'GOOGLE' });
+    findUnique.mockResolvedValue({ id: 's1', layout: [hero], theme: {}, pages: [page], navigation: nav });
+    expect((await publish('s1')).status).toBe(200);
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  test("another account's storeId is 404 Store not found. and publishes nothing", async () => {
     const res = await publish('s-foreign');
     expect(res.status).toBe(404);
     expect((await res.json()).error).toBe('Store not found.');

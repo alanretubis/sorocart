@@ -26,7 +26,7 @@ const body = (call: unknown[]) => JSON.parse((call[1] as RequestInit).body as st
 test('useProducts reads the store\'s own list and sends its storeId with every write', async () => {
   const { result } = renderHook(() => useProducts('GOWNER', false, 's-2'));
   await waitFor(() => expect(result.current.products).toHaveLength(1));
-  expect(fetchMock).toHaveBeenCalledWith('/api/store/products?storeId=s-2');
+  expect(fetchMock).toHaveBeenCalledWith('/api/store/products?storeId=s-2', expect.anything());
   await act(() => result.current.addProduct({ name: 'Cup', priceAmount: 1 } as never));
   expect(body(fetchMock.mock.calls.at(-1)!)).toMatchObject({ storeId: 's-2', name: 'Cup' });
   await act(() => result.current.updateProduct('p1', { name: 'Big mug' }));
@@ -49,7 +49,7 @@ test('useProducts drops one store\'s products at once when the store changes', a
 test('useOrders reads and changes the store\'s orders', async () => {
   const { result } = renderHook(() => useOrders('GOWNER', 's-2'));
   await waitFor(() => expect(result.current.isLoading).toBe(false));
-  expect(fetchMock).toHaveBeenCalledWith('/api/store/orders?storeId=s-2');
+  expect(fetchMock).toHaveBeenCalledWith('/api/store/orders?storeId=s-2', expect.anything());
   await act(() => result.current.fulfill(1));
   expect(body(fetchMock.mock.calls.at(-1)!)).toEqual({ action: 'fulfill', storeId: 's-2' });
 });
@@ -57,13 +57,13 @@ test('useOrders reads and changes the store\'s orders', async () => {
 test('useIssueCount counts the store\'s issues', async () => {
   const { result } = renderHook(() => useIssueCount('GOWNER', 's-2'));
   await waitFor(() => expect(result.current.unread).toBe(1));
-  expect(fetchMock).toHaveBeenCalledWith('/api/store/issues?storeId=s-2');
+  expect(fetchMock).toHaveBeenCalledWith('/api/store/issues?storeId=s-2', expect.anything());
 });
 
 test('usePaymentSettings reads and saves the store\'s address', async () => {
   const { result } = renderHook(() => usePaymentSettings('GOWNER', 's-2'));
   await waitFor(() => expect(result.current.settings).not.toBeNull());
-  expect(fetchMock).toHaveBeenCalledWith('/api/store/payment-settings?storeId=s-2');
+  expect(fetchMock).toHaveBeenCalledWith('/api/store/payment-settings?storeId=s-2', expect.anything());
   await act(() => result.current.save('GNEW'));
   const patch = fetchMock.mock.calls.find((c) => (c[1] as RequestInit | undefined)?.method === 'PATCH')!;
   expect(body(patch)).toEqual({ address: 'GNEW', storeId: 's-2' });
@@ -72,7 +72,7 @@ test('usePaymentSettings reads and saves the store\'s address', async () => {
 test('useStorePublish reads the store\'s status as the owner and publishes that store', async () => {
   const { result } = renderHook(() => useStorePublish('GOWNER', undefined, 's-2'));
   await waitFor(() => expect(result.current.isLoading).toBe(false));
-  expect(fetchMock).toHaveBeenCalledWith('/api/store/published?storeId=s-2');
+  expect(fetchMock).toHaveBeenCalledWith('/api/store/published?storeId=s-2', expect.anything());
   await act(async () => { await result.current.publish(); });
   expect(body(fetchMock.mock.calls.at(-1)!)).toEqual({ publicKey: 'GOWNER', storeId: 's-2' });
 });
@@ -82,6 +82,6 @@ test('the dashboard counts name the store', async () => {
   const newsletter = renderHook(() => useNewsletterSubscriberCount('GOWNER', 's-2'));
   await waitFor(() => expect(contact.result.current.count).toBe(3));
   await waitFor(() => expect(newsletter.result.current.count).toBe(3));
-  expect(fetchMock).toHaveBeenCalledWith('/api/store/contact?publicKey=GOWNER&storeId=s-2');
-  expect(fetchMock).toHaveBeenCalledWith('/api/store/newsletter?publicKey=GOWNER&storeId=s-2');
+  expect(fetchMock).toHaveBeenCalledWith('/api/store/contact?publicKey=GOWNER&storeId=s-2', expect.anything());
+  expect(fetchMock).toHaveBeenCalledWith('/api/store/newsletter?publicKey=GOWNER&storeId=s-2', expect.anything());
 });

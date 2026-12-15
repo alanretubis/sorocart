@@ -1,6 +1,6 @@
 /** @jest-environment node */
 import { tokenHash } from '@/lib/auth/session';
-import { startGoogleSignIn, completeGoogleSignIn } from '@/lib/shopper/googleSignIn';
+import { startGoogleSignIn, completeGoogleSignIn, SignInFailure } from '@/lib/shopper/googleSignIn';
 import { createFakeShopperDb, FakeShopperDb } from './fakeShopperDb';
 
 let db: FakeShopperDb;
@@ -67,6 +67,22 @@ describe('completeGoogleSignIn', () => {
     expect(tokenCalls[0].get('code_verifier')).toBeTruthy();
     expect(tokenCalls[0].get('grant_type')).toBe('authorization_code');
     expect(db.states.size).toBe(0);
+  });
+  test.each(['OWNER_SIGN_IN', 'OWNER_LINK'])('an owner (%s) state, or one without a store, fails without a session or token request', async (kind) => {
+    const s = await begin();
+    respondWith(claimsFor(s.nonce));
+    const [row] = Array.from(db.states.values());
+    row.kind = kind;
+    await expect(completeGoogleSignIn({ code: 'c', state: s.state, error: null }, s.browserToken)).rejects.toBeInstanceOf(SignInFailure);
+    row.kind = 'SHOPPER'; row.storeId = null;
+    await expect(completeGoogleSignIn({ code: 'c', state: s.state, error: null }, s.browserToken)).rejects.toBeInstanceOf(SignInFailure);
+    expect(tokenCalls).toEqual([]);
+    expect(db.sessions.size).toBe(0);
+    expect(db.accounts).toEqual([]);
+  });
+  test('the start stores the state as a shopper sign-in', async () => {
+    await begin();
+    expect(Array.from(db.states.values())[0]).toMatchObject({ kind: 'SHOPPER' });
   });
   test('signs the same Google user in again without a second account', async () => {
     for (let i = 0; i < 2; i++) {

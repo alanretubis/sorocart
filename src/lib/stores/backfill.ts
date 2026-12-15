@@ -1,7 +1,8 @@
 import { prisma } from '@/lib/db/prisma';
 import { slugifyHandle } from '@/lib/stores/handle';
 import { firstStoreOrder } from '@/lib/stores/queries';
-import { handleNameOf, handleNameSelect, isUniqueViolation, lockKey, pickFreeHandle } from '@/lib/stores/create';
+import { isUniqueViolation } from '@/lib/db/uniqueViolation';
+import { handleNameOf, handleNameSelect, lockKey, pickFreeHandle } from '@/lib/stores/create';
 
 const BACKFILL_LOCK = 'store-handle-backfill';
 const ATTEMPTS = 3;

@@ -163,8 +163,8 @@ test('the wallet controls stay clickable above the editor toolbar', async ({ own
   await openBuilderStoreMenu(page);
   await wallet.click();
   await expect(page.locator('[data-builder-store-menu]')).not.toHaveAttribute('open');
-  const options = page.getByRole('menu', { name: 'Wallet' });
-  for (const name of ['Copy address', 'Disconnect', 'Switch wallet']) {
+  const options = page.getByRole('menu', { name: 'Account' });
+  for (const name of ['Copy address', 'Account settings', 'Sign out', 'Switch wallet']) {
     await options.getByRole('menuitem', { name, exact: true }).click({ trial: true });
   }
   await options.getByRole('menuitem', { name: 'Copy address' }).click();

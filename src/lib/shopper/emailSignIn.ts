@@ -1,5 +1,5 @@
-import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
-import { Prisma } from '@prisma/client';
+import { randomInt, timingSafeEqual } from 'node:crypto';
+import { digestCode, serializable } from '@/lib/auth/emailCode';
 import { ApiError } from '@/lib/auth/http';
 import { randomToken, tokenHash } from '@/lib/auth/session';
 import { prisma } from '@/lib/db/prisma';
@@ -18,17 +18,6 @@ const limited = () => new ApiError(429, 'Too many code requests. Please wait bef
 const rethrowAs = (replacement: ApiError) => (error: unknown): never => {
   throw error instanceof ApiError && error.status === 404 ? replacement : error;
 };
-const digestCode = (token: string, code: string) => createHmac('sha256', token).update(code).digest();
-
-async function serializable<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await prisma.$transaction(work, { isolationLevel: 'Serializable' });
-    } catch (error) {
-      if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2034' || attempt >= 2) throw error;
-    }
-  }
-}
 
 // `storeKey` is the store's handle (or, from older clients, the owner's wallet: the first store).
 export async function requestShopperEmailCode(storeKey: unknown, inputEmail: unknown): Promise<string> {

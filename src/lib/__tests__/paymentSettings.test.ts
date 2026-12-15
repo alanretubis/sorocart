@@ -24,6 +24,14 @@ describe('getPaymentSettings', () => {
     expect(await getPaymentSettings(null, OWNER)).toEqual({ address: OWNER, isDefault: true, warnings: [] });
     expect(prisma.store.findUnique).not.toHaveBeenCalled();
   });
+  test('an account without a wallet and no saved address has no address and asks the network nothing', async () => {
+    expect(await getPaymentSettings('s1', null)).toEqual({ address: null, isDefault: true, warnings: [] });
+    expect(fetchAccountStatus).not.toHaveBeenCalled();
+  });
+  test('an account without a wallet still gets its saved address', async () => {
+    (prisma.store.findUnique as jest.Mock).mockResolvedValue({ paymentAddress: CUSTOM });
+    expect(await getPaymentSettings('s1', null)).toMatchObject({ address: CUSTOM, isDefault: false });
+  });
   test('a new owner gets their sign-in wallet as the default address and no warnings', async () => {
     expect(await getPaymentSettings('s1', OWNER)).toEqual({ address: OWNER, isDefault: true, warnings: [] });
     expect(fetchAccountStatus).toHaveBeenCalledWith(OWNER);

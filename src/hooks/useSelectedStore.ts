@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ACCOUNT_CHANGED_MESSAGE, isAccountChanged, ownerFetch } from '@/lib/ownerFetch';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 
 export interface StoreSummary {
@@ -17,10 +18,15 @@ export interface SelectedStore {
   requestedId: string | null;
   stores: StoreSummary[];
   limit: number;
-  // The list has loaded (or failed to; the pages then fall back to the URL or the first store).
+  // The list has loaded, or failed to: the pages then use the URL's store, or report loadFailed without one.
   ready: boolean;
   // The URL asked for a store this wallet does not have.
   notFound: boolean;
+  // The list failed to load and the URL names no store, so whether the owner has a store is unknown. The pages
+  // say so (with refresh as the retry) instead of showing an owner without stores.
+  loadFailed: boolean;
+  // Why the last list request failed, when the owner can act on it (the session is another account's now).
+  loadMessage: string | null;
   select(id: string): void;
   refresh(): Promise<void>;
 }
@@ -37,6 +43,7 @@ export function useSelectedStore(publicKey: string | null): SelectedStore {
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   // The wallet whose list last loaded successfully: only that list can say a store is missing.
   const [listedFor, setListedFor] = useState<string | null>(null);
+  const [loadMessage, setLoadMessage] = useState<string | null>(null);
   // Stores this page itself selected (one it just created, or the one a first save created): they are
   // trusted before the list has caught up, so they never read as "not found".
   const [known, setKnown] = useState<ReadonlySet<string>>(() => new Set());
@@ -47,18 +54,20 @@ export function useSelectedStore(publicKey: string | null): SelectedStore {
   const load = useCallback(async (key: string) => {
     const n = ++seq.current;
     try {
-      const res = await fetch('/api/stores', { cache: 'no-store' });
+      const res = await ownerFetch(key, '/api/stores', { cache: 'no-store' });
       if (activeKey.current !== key || n !== seq.current) return;
       if (res.status === 401) window.dispatchEvent(new Event('sorocart-session-expired'));
       const data: unknown = await res.json().catch(() => null);
       if (activeKey.current !== key || n !== seq.current) return;
+      setLoadMessage(isAccountChanged(data) ? ACCOUNT_CHANGED_MESSAGE : null);
       if (res.ok && isStoreList(data)) {
         setStores(data.stores);
         setLimit(data.limit);
         setListedFor(key);
       }
     } catch {
-      // A failed list keeps the pages usable: they fall back to the URL's store or the first store.
+      if (activeKey.current === key && n === seq.current) setLoadMessage(null);
+      // A failed list keeps the URL's store usable; without one it is reported as loadFailed.
     } finally {
       if (activeKey.current === key && n === seq.current) setLoadedFor(key);
     }
@@ -70,6 +79,7 @@ export function useSelectedStore(publicKey: string | null): SelectedStore {
     setLimit(1);
     setLoadedFor(null);
     setListedFor(null);
+    setLoadMessage(null);
     setKnown(new Set());
     if (publicKey) void load(publicKey);
   }, [publicKey, load]);
@@ -89,12 +99,13 @@ export function useSelectedStore(publicKey: string | null): SelectedStore {
   const listed = requested !== null && (stores.some((s) => s.id === requested) || known.has(requested));
   // Only a list that actually loaded can say a store is missing; after a failed load the server decides.
   const notFound = ready && listedFor === publicKey && requested !== null && !listed;
+  const loadFailed = ready && listedFor !== publicKey && requested === null;
   const storeId = notFound ? null : requested ?? stores[0]?.id ?? null;
 
-  return { storeId, requestedId: requested, stores, limit, ready, notFound, select, refresh };
+  return { storeId, requestedId: requested, stores, limit, ready, notFound, loadFailed, loadMessage, select, refresh };
 }
 
-function isStoreList(data: unknown): data is { stores: StoreSummary[]; limit: number } {
+export function isStoreList(data: unknown): data is { stores: StoreSummary[]; limit: number } {
   if (typeof data !== 'object' || data === null) return false;
   const d = data as Record<string, unknown>;
   return Array.isArray(d.stores) && typeof d.limit === 'number' && d.stores.every((s) =>

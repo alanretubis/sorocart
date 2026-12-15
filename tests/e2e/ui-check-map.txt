@@ -14,6 +14,7 @@
 # --- Wide reach: a change here can affect any spec, so run everything -----------------
 src/lib/auth/*	ALL
 src/lib/db/*	ALL
+src/lib/ownerFetch.ts	ALL
 prisma/*	ALL
 src/app/layout.tsx	ALL
 src/proxy.ts	ALL
@@ -33,7 +34,8 @@ tests/e2e/ui-check-map.txt	smoke.spec.ts
 # --- API routes: owner (platform admin, billing) -----------------------------------------
 src/app/api/admin/*	platform-admin.spec.ts commission-statements.spec.ts
 src/app/api/store/billing/*	platform-admin.spec.ts commission-statements.spec.ts
-src/app/api/auth/*	wallet-ownership.spec.ts landing.spec.ts
+src/app/api/auth/*	wallet-ownership.spec.ts landing.spec.ts owner-accounts.spec.ts
+src/app/api/account/*	owner-accounts.spec.ts wallet-ownership.spec.ts
 
 # --- API routes: shopper -----------------------------------------------------------------
 src/app/api/shopper/auth/google/*	shopper-sign-in.spec.ts store-google-sign-in.spec.ts shopper-fake-google.spec.ts shopper-cart.spec.ts
@@ -67,25 +69,31 @@ src/app/api/store/*	wallet-ownership.spec.ts fixtures.spec.ts
 
 # --- Pages -------------------------------------------------------------------------------
 src/app/admin/*	platform-admin.spec.ts commission-statements.spec.ts
-src/app/discounts/*	discount-codes.spec.ts
-src/app/orders/*	owner-orders.spec.ts multi-store.spec.ts refund-records.spec.ts order-issues.spec.ts
-src/app/products/*	products-page.spec.ts merchandising.spec.ts
+src/app/discounts/*	discount-codes.spec.ts owner-accounts.spec.ts
+src/app/orders/*	owner-orders.spec.ts multi-store.spec.ts refund-records.spec.ts order-issues.spec.ts owner-accounts.spec.ts
+src/app/products/*	products-page.spec.ts merchandising.spec.ts owner-accounts.spec.ts
 src/app/globals.css	a11y.spec.ts landing.spec.ts builder-layout.spec.ts order-page.spec.ts store-header.spec.ts
-src/app/page.tsx	landing.spec.ts wallet-ownership.spec.ts multi-store.spec.ts builder-layout.spec.ts
+src/app/page.tsx	landing.spec.ts wallet-ownership.spec.ts multi-store.spec.ts builder-layout.spec.ts owner-accounts.spec.ts
 src/app/s/*/cart/*	shopper-cart.spec.ts shopper-recovery.spec.ts
 src/app/s/*/checkout/*	shopper-checkout.spec.ts shopper-recovery.spec.ts shopper-email.spec.ts discount-codes.spec.ts
 src/app/s/*/order/*	order-page.spec.ts shopper-recovery.spec.ts stellar-payment.spec.ts stellar-freighter-pay.spec.ts
 src/app/s/*/orders/*	shopper-order-history.spec.ts
-src/app/s/*/preview/*	publish.spec.ts store-header.spec.ts newsletter.spec.ts
+src/app/s/*/preview/*	publish.spec.ts store-header.spec.ts newsletter.spec.ts wallet-ownership.spec.ts storefront-handles.spec.ts
 src/app/s/*	publish.spec.ts pages-and-nav.spec.ts storefront-handles.spec.ts storefront-settings.spec.ts store-header.spec.ts pwa-storefront.spec.ts
 src/app/store/*	storefront-handles.spec.ts
 src/instrumentation.ts	smoke.spec.ts
 
 # --- Components: platform admin, billing, map, site --------------------------------------
-src/components/admin/*	platform-admin.spec.ts commission-statements.spec.ts
+src/components/admin/*	platform-admin.spec.ts commission-statements.spec.ts owner-accounts.spec.ts
 src/components/billing/*	commission-statements.spec.ts platform-admin.spec.ts
 src/components/map/*	map-tiles.spec.ts order-page.spec.ts shopper-checkout.spec.ts
-src/components/site/WalletButton.tsx	landing.spec.ts wallet-ownership.spec.ts
+src/components/site/WalletButton.tsx	landing.spec.ts wallet-ownership.spec.ts owner-accounts.spec.ts builder-layout.spec.ts a11y.spec.ts
+src/components/site/SignInChoices.tsx	owner-accounts.spec.ts landing.spec.ts wallet-ownership.spec.ts
+src/components/site/EmailCodeForm.tsx	owner-accounts.spec.ts platform-admin.spec.ts
+src/components/site/AccountNotice.tsx	owner-accounts.spec.ts
+src/components/site/AccountSettings.tsx	owner-accounts.spec.ts
+src/components/site/WalletLinkButtons.tsx	owner-accounts.spec.ts
+src/components/site/LandingPage.tsx	landing.spec.ts owner-accounts.spec.ts wallet-ownership.spec.ts
 src/components/site/WalletChooser.tsx	landing.spec.ts wallet-ownership.spec.ts stellar-freighter-pay.spec.ts
 src/components/site/*	landing.spec.ts wallet-ownership.spec.ts products-page.spec.ts
 src/components/ui/*	a11y.spec.ts builder-layout.spec.ts landing.spec.ts
@@ -107,7 +115,7 @@ src/components/storefront/OrderProgress.tsx	order-page.spec.ts shopper-recovery.
 src/components/storefront/PaymentPanel.tsx	stellar-payment.spec.ts stellar-freighter-pay.spec.ts order-page.spec.ts
 src/components/storefront/OrderHistory.tsx	shopper-order-history.spec.ts
 src/components/storefront/RefundRecords.tsx	refund-records.spec.ts
-src/components/storefront/PreviewStorefront.tsx	publish.spec.ts store-header.spec.ts newsletter.spec.ts
+src/components/storefront/PreviewStorefront.tsx	publish.spec.ts store-header.spec.ts newsletter.spec.ts owner-accounts.spec.ts
 src/components/storefront/PublishedStorefront.tsx	publish.spec.ts pwa-storefront.spec.ts storefront-handles.spec.ts
 src/components/storefront/ProductListing.tsx	store-header.spec.ts storefront-settings.spec.ts merchandising.spec.ts rows.spec.ts
 src/components/storefront/*	store-header.spec.ts storefront-settings.spec.ts pages-and-nav.spec.ts publish.spec.ts merchandising.spec.ts
@@ -149,7 +157,7 @@ src/components/builder/OrderDetails.tsx	owner-orders.spec.ts refund-records.spec
 src/components/builder/OwnerIssueSection.tsx	order-issues.spec.ts
 src/components/builder/RefundRecordForm.tsx	refund-records.spec.ts
 src/components/builder/MerchantBilling.tsx	platform-admin.spec.ts commission-statements.spec.ts
-src/components/builder/PaymentSettingsCard.tsx	stellar-payment.spec.ts
+src/components/builder/PaymentSettingsCard.tsx	stellar-payment.spec.ts owner-accounts.spec.ts
 src/components/builder/ProductManager.tsx	products-page.spec.ts merchandising.spec.ts
 src/components/builder/PageManager.tsx	pages-and-nav.spec.ts
 src/components/builder/PageSwitcher.tsx	pages-and-nav.spec.ts builder-layout.spec.ts
@@ -161,7 +169,7 @@ src/components/builder/StoreSettingsDialog.tsx	publish.spec.ts multi-store.spec.
 src/components/builder/StorefrontSettings.tsx	storefront-settings.spec.ts publish.spec.ts templates.spec.ts
 src/components/builder/ThemeEditor.tsx	storefront-settings.spec.ts publish.spec.ts a11y.spec.ts
 src/components/builder/StoreGoogleSignIn.tsx	store-google-sign-in.spec.ts
-src/components/builder/PublishPanel.tsx	publish.spec.ts
+src/components/builder/PublishPanel.tsx	publish.spec.ts owner-accounts.spec.ts
 src/components/builder/Save*.tsx	save-controls.spec.ts publish.spec.ts
 src/components/builder/UnsavedChangesDialog.tsx	save-controls.spec.ts publish.spec.ts multi-store.spec.ts
 src/components/builder/SidebarToggle.tsx	sidebar.spec.ts builder-layout.spec.ts
@@ -171,6 +179,7 @@ src/components/builder/ResizeHandle.tsx	dragging.spec.ts layout-grid.spec.ts
 src/components/builder/SortableList.tsx	dragging.spec.ts pages-and-nav.spec.ts display-blocks.spec.ts
 src/components/builder/ReorderActions.tsx	dragging.spec.ts pages-and-nav.spec.ts
 src/components/builder/CreateStoreDialog.tsx	multi-store.spec.ts
+src/components/builder/LoadFailed.tsx	owner-accounts.spec.ts products-page.spec.ts
 src/components/builder/Store*.tsx	multi-store.spec.ts publish.spec.ts storefront-handles.spec.ts
 src/components/builder/DashboardSummary.tsx	builder-layout.spec.ts a11y.spec.ts
 src/components/builder/StartingPoint.tsx	templates.spec.ts template-collection.spec.ts template-samples.spec.ts
@@ -180,7 +189,7 @@ src/components/builder/*	builder-blocks.spec.ts builder-layout.spec.ts dragging.
 # --- Hooks -------------------------------------------------------------------------------
 src/hooks/useAuthHydrated.ts	wallet-ownership.spec.ts landing.spec.ts
 src/hooks/useAvailableWallets.ts	wallet-ownership.spec.ts landing.spec.ts stellar-freighter-pay.spec.ts
-src/hooks/useStellarWallet.ts	wallet-ownership.spec.ts landing.spec.ts stellar-freighter-pay.spec.ts
+src/hooks/useStellarWallet.ts	wallet-ownership.spec.ts landing.spec.ts stellar-freighter-pay.spec.ts owner-accounts.spec.ts
 src/hooks/useAutoSavePreference.ts	save-controls.spec.ts
 src/hooks/useCart.tsx	shopper-cart.spec.ts shopper-recovery.spec.ts shopper-checkout.spec.ts
 src/hooks/use*Collapsed*Preference.ts	sidebar.spec.ts builder-layout.spec.ts
@@ -190,14 +199,14 @@ src/hooks/useIssueCount.ts	order-issues.spec.ts builder-layout.spec.ts
 src/hooks/useHandleAvailability.ts	multi-store.spec.ts
 src/hooks/useKeyboardReorder.ts	dragging.spec.ts pages-and-nav.spec.ts display-blocks.spec.ts
 src/hooks/useOrders.ts	owner-orders.spec.ts multi-store.spec.ts
-src/hooks/usePaymentSettings.ts	stellar-payment.spec.ts
-src/hooks/useProducts.ts	products-page.spec.ts merchandising.spec.ts rows.spec.ts
+src/hooks/usePaymentSettings.ts	stellar-payment.spec.ts owner-accounts.spec.ts
+src/hooks/useProducts.ts	products-page.spec.ts merchandising.spec.ts rows.spec.ts owner-accounts.spec.ts
 src/hooks/usePublishedStore.ts	publish.spec.ts pwa-storefront.spec.ts storefront-handles.spec.ts
-src/hooks/useStorePublish.ts	publish.spec.ts
-src/hooks/useSelectedStore.ts	multi-store.spec.ts
+src/hooks/useStorePublish.ts	publish.spec.ts owner-accounts.spec.ts
+src/hooks/useSelectedStore.ts	multi-store.spec.ts owner-accounts.spec.ts
 src/hooks/useShopper.ts	shopper-sign-in.spec.ts shopper-recovery.spec.ts
 src/hooks/useShopperIssueAlert.ts	order-issues.spec.ts shopper-recovery.spec.ts
-src/hooks/useStoreLayout.ts	builder-blocks.spec.ts fixtures.spec.ts save-controls.spec.ts layout-grid.spec.ts
+src/hooks/useStoreLayout.ts	builder-blocks.spec.ts fixtures.spec.ts save-controls.spec.ts layout-grid.spec.ts owner-accounts.spec.ts
 src/hooks/useVisiblePoll.ts	order-issues.spec.ts owner-orders.spec.ts shopper-recovery.spec.ts
 src/hooks/useWideLayout.ts	builder-layout.spec.ts sidebar.spec.ts
 src/hooks/*	builder-layout.spec.ts shopper-cart.spec.ts wallet-ownership.spec.ts
@@ -238,6 +247,6 @@ src/lib/themePresets.ts	storefront-settings.spec.ts a11y.spec.ts publish.spec.ts
 src/lib/utils.ts	a11y.spec.ts builder-layout.spec.ts landing.spec.ts
 
 # --- State and types ---------------------------------------------------------------------
-src/store/*	wallet-ownership.spec.ts landing.spec.ts multi-store.spec.ts
+src/store/*	wallet-ownership.spec.ts landing.spec.ts multi-store.spec.ts owner-accounts.spec.ts
 src/types/product.ts	products-page.spec.ts merchandising.spec.ts rows.spec.ts
 src/types/store.ts	builder-blocks.spec.ts fixtures.spec.ts publish.spec.ts

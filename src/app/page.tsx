@@ -42,12 +42,14 @@ import { useSidebarCollapsedPreference } from '@/hooks/useSidebarCollapsedPrefer
 import { useWideLayout } from '@/hooks/useWideLayout';
 import { useContactSubmissionCount } from '@/hooks/useContactSubmissionCount';
 import { useNewsletterSubscriberCount } from '@/hooks/useNewsletterSubscriberCount';
-import { ownerHref, useSelectedStore, type StoreSummary } from '@/hooks/useSelectedStore';
-import { storefrontDataPath } from '@/pwa/storefront';
+import { isStoreList, ownerHref, useSelectedStore, type StoreSummary } from '@/hooks/useSelectedStore';
 import { StoreSwitcher } from '@/components/builder/StoreSwitcher';
 import { StoreNotFound } from '@/components/builder/StoreNotFound';
+import { LoadFailed } from '@/components/builder/LoadFailed';
 import { UnsavedChangesDialog } from '@/components/builder/UnsavedChangesDialog';
+import { ACCOUNT_CHANGED_MESSAGE, isAccountChanged, ownerFetch } from '@/lib/ownerFetch';
 import { OwnerPageFallback } from '@/components/site/OwnerPageFallback';
+import { AccountNotice } from '@/components/site/AccountNotice';
 
 // The builder reads the selected store from the URL (?store=), which needs a Suspense boundary.
 export default function Home() {
@@ -59,7 +61,9 @@ export default function Home() {
 }
 
 function Builder() {
-  const { publicKey, isConnected } = useAuthStore();
+  const { account, publicKey, isConnected } = useAuthStore();
+  // The signed-in account: owner data is keyed by it, so linking a wallet keeps everything on screen.
+  const ownerKey = account?.id ?? null;
   const [darkMode, setDarkMode] = useState(false);
 
   useEffect(() => {
@@ -72,13 +76,15 @@ function Builder() {
   // landing page flash.
   const storageReady = useAuthHydrated();
 
-  const { connectFreighter, connectWallet, wallets, verifyWallet, handleDisconnect, isLoading, error, sessionReady, needsVerification } = useStellarWallet(storageReady);
+  const { connectFreighter, connectWallet, wallets, verifyWallet, handleDisconnect, refreshSession, isLoading, error, sessionReady, needsVerification } = useStellarWallet(storageReady);
   const hydrated = storageReady && sessionReady;
   // One wallet state for the header and the landing page's calls to action, so
   // a loading state or an error shows in both.
   const wallet: WalletState = {
     isConnected,
     publicKey,
+    account,
+    onSignedIn: refreshSession,
     isLoading,
     error,
     onConnect: connectFreighter,
@@ -111,10 +117,10 @@ function Builder() {
   const wide = useWideLayout();
   // The store being edited: ?store= in the URL, else the owner's first store. Every owner request below
   // names it, and all state is keyed by it, so nothing from one store shows in or saves to another.
-  const selected = useSelectedStore(hydrated && isConnected ? publicKey : null);
+  const selected = useSelectedStore(hydrated && isConnected ? ownerKey : null);
   const storeId = selected.storeId;
-  // Nothing loads until the store is known, nor for a store this wallet does not have.
-  const owner = hydrated && isConnected && selected.ready && !selected.notFound ? publicKey : null;
+  // Nothing loads until the store is known, nor for a store this account does not have.
+  const owner = hydrated && isConnected && selected.ready && !selected.notFound && !selected.loadFailed ? ownerKey : null;
   const layoutHook = useStoreLayout(owner, {
     autoSave,
     storeId,
@@ -160,7 +166,7 @@ function Builder() {
 
   useEffect(() => {
     setSelectedPageId(HOME_PAGE_ID);
-  }, [publicKey, storeId]);
+  }, [ownerKey, storeId]);
 
   useEffect(() => {
     if (!layoutHook.isLoading && selectedPageId !== activePageId) setSelectedPageId(HOME_PAGE_ID);
@@ -180,15 +186,15 @@ function Builder() {
 
   // Samples are offered only into a loaded store with no products, so they
   // never duplicate or mix with the owner's own.
-  const canAddSamples = draftReady && !productsHook.isLoading && productsHook.products.length === 0;
+  const canAddSamples = draftReady && !productsHook.isLoading && !productsHook.loadFailed && productsHook.products.length === 0;
 
   // True while sample products are being created, so a second Apply (or a
   // double click) cannot create them twice.
   const addingSamples = useRef(false);
-  // The wallet connected now, read by addSamples between awaits: samples for
-  // one wallet must never land in another's store.
-  const currentKey = useRef(publicKey);
-  currentKey.current = publicKey;
+  // The account signed in now, read by addSamples between awaits: samples for
+  // one account must never land in another's store.
+  const currentKey = useRef(ownerKey);
+  currentKey.current = ownerKey;
   // The store on screen and the latest products hook, read between awaits: a new wallet's first save makes
   // its store mid-way (the URL then names it), and samples must follow it but never go to another store.
   const currentStoreId = useRef(storeId);
@@ -213,14 +219,28 @@ function Builder() {
     try {
       let existing: unknown;
       try {
-        // The owner's read of the store when it is known; a new wallet's first store is read publicly, as before.
-        const res = await fetch(target ? `/api/store/products?storeId=${encodeURIComponent(target)}` : storefrontDataPath('products', owner, false));
-        existing = res.ok ? ((await res.json()) as { products?: unknown }).products : undefined;
+        // The owner's own reads. Without a known store, ask for the store list first: none means no products
+        // to mix with, and a failed list is not an empty store.
+        let id = target;
+        if (id === null) {
+          const res = await ownerFetch(owner, '/api/stores', { cache: 'no-store' });
+          const list: unknown = await res.json();
+          if (isAccountChanged(list)) { toast(ACCOUNT_CHANGED_MESSAGE); return; }
+          if (!res.ok || !isStoreList(list)) throw new Error('The store list could not be read.');
+          id = list.stores[0]?.id ?? null;
+        }
+        if (id === null) existing = [];
+        else {
+          const res = await ownerFetch(owner, `/api/store/products?storeId=${encodeURIComponent(id)}`);
+          const data: unknown = await res.json();
+          if (isAccountChanged(data)) { toast(ACCOUNT_CHANGED_MESSAGE); return; }
+          existing = res.ok ? (data as { products?: unknown }).products : undefined;
+        }
       } catch {
         existing = undefined;
       }
       if (currentKey.current !== owner) {
-        toast('Sample products were not added because you switched wallets.');
+        toast('Sample products were not added because you switched accounts.');
         return;
       }
       if (switchedStore()) {
@@ -237,10 +257,10 @@ function Builder() {
       }
       let failed = 0;
       for (let i = 0; i < samples.length; i++) {
-        const wallets = currentKey.current !== owner;
-        if (wallets || switchedStore()) {
+        const account = currentKey.current !== owner;
+        if (account || switchedStore()) {
           const added = i - failed;
-          const what = wallets ? 'wallets' : 'stores';
+          const what = account ? 'accounts' : 'stores';
           toast(
             added === 0
               ? `Sample products were not added because you switched ${what}.`
@@ -250,7 +270,9 @@ function Builder() {
         }
         try {
           await latestProducts.current.addProduct(samples[i]);
-        } catch {
+        } catch (error) {
+          // Another tab signed in to another account: every further sample would be refused too.
+          if (error instanceof Error && error.message === ACCOUNT_CHANGED_MESSAGE) { toast(ACCOUNT_CHANGED_MESSAGE); return; }
           failed += 1;
         }
       }
@@ -265,9 +287,9 @@ function Builder() {
   const applyTemplate = (next: StoreDraft, options: ApplyOptions) => {
     layoutHook.updateDraft({ components: next.components, theme: next.theme, pages: next.pages, navigation: next.navigation });
     setSelectedPageId(HOME_PAGE_ID);
-    if (options.withSamples && canAddSamples && options.samples.length > 0 && publicKey) {
+    if (options.withSamples && canAddSamples && options.samples.length > 0 && ownerKey) {
       if (addingSamples.current) toast('Sample products are still being added. Try again in a moment.');
-      else void addSamples(publicKey, options.samples);
+      else void addSamples(ownerKey, options.samples);
     }
   };
 
@@ -283,13 +305,15 @@ function Builder() {
 
   const publishPanel = (
     <PublishPanel
-      publicKey={publicKey!}
+      ownerKey={ownerKey ?? ''}
       handle={currentStore?.handle ?? null}
       flushDraft={layoutHook.flushSaves}
       canPublish={!layoutHook.isLoading && !layoutHook.loadError}
       previewSlug={activePage?.slug}
       hasUnsavedChanges={layoutHook.hasUnsavedChanges}
+      accountChanged={layoutHook.accountChanged}
       storeId={storeId}
+      createdStoreId={layoutHook.createdStoreId}
     />
   );
 
@@ -317,8 +341,9 @@ function Builder() {
   // Hidden until the saved layout has loaded: saving a theme or pages before
   // then would persist the not-yet-loaded (empty) draft.
   const settingsReady = !layoutHook.isLoading && !layoutHook.loadError;
-  const storeSettings = settingsReady ? (
+  const storeSettings = settingsReady && ownerKey !== null ? (
     <StoreSettingsDialog
+      accountId={ownerKey}
       editingHeading={editingHeading}
       canSave={layoutHook.hasUnsavedChanges && !layoutHook.isSaving}
       onSave={() => { void layoutHook.flushSaves(); }}
@@ -334,6 +359,7 @@ function Builder() {
         });
       }} />}
       identity={<IdentityEditor
+        accountId={ownerKey}
         theme={layoutHook.theme}
         legacyBrand={layoutHook.navigation?.brand}
         onChange={(theme) => layoutHook.updateDraft({ theme })}
@@ -345,12 +371,12 @@ function Builder() {
       dashboard={
         <>
           <DashboardSummary
-            productCount={productsHook.products.length}
+            productCount={productsHook.loadFailed ? null : productsHook.products.length}
             contactSubmissionCount={contactCountHook.count}
             newsletterSubscriberCount={newsletterCountHook.count}
             isLoading={contactCountHook.isLoading || newsletterCountHook.isLoading || productsHook.isLoading}
           />
-          {publicKey && <MerchantBilling key={`${publicKey}|${storeId ?? ''}`} ownerWallet={publicKey} storeId={storeId} />}
+          <MerchantBilling key={`${ownerKey}|${storeId ?? ''}`} accountId={ownerKey} ownerWallet={publicKey ?? ''} storeId={storeId} />
         </>
       }
     />
@@ -376,11 +402,12 @@ function Builder() {
     );
   }
 
-  if (!isConnected) {
+  if (!isConnected || ownerKey === null) {
     return (
       <div className="min-h-screen bg-white dark:bg-slate-950 transition-colors duration-300">
         {header}
         <main id="main" ref={mainRef} tabIndex={-1} className="focus:outline-none">
+          <AccountNotice signedIn={false} className="mx-4 mt-4 sm:mx-auto" />
           <LandingPage wallet={wallet} />
         </main>
         <footer className="border-t border-slate-200 px-4 py-8 text-center text-sm text-slate-600 dark:border-slate-800 dark:text-slate-400">
@@ -396,11 +423,14 @@ function Builder() {
       {header}
       <main id="main" ref={mainRef} tabIndex={-1} className="mx-auto max-w-[112rem] px-3 py-3 focus:outline-none sm:px-5">
         <h1 className="sr-only">SoroCart builder</h1>
+        <AccountNotice signedIn className="mb-3" />
         {selected.notFound ? (
           <StoreNotFound href="/" />
+        ) : selected.loadFailed ? (
+          <LoadFailed what="stores" message={selected.loadMessage} onRetry={selected.refresh} />
         ) : layoutHook.loadError ? (
           <Alert variant="destructive" className="mx-auto max-w-4xl text-center">
-            <p className="mb-4">We couldn&apos;t load your store. Your saved draft hasn&apos;t been changed.</p>
+            <p className="mb-4">{layoutHook.accountChanged ? ACCOUNT_CHANGED_MESSAGE : "We couldn't load your store. Your saved draft hasn't been changed."}</p>
             <Button type="button" onClick={layoutHook.retryLoad}>Try again</Button>
           </Alert>
         ) : (
@@ -415,7 +445,7 @@ function Builder() {
             toolbar={!layoutHook.isLoading && (
               <section aria-label="Builder controls" className="relative flex min-w-0 flex-1 flex-wrap items-center gap-2">
                 <PageSwitcher pages={layoutHook.pages} activePageId={activePageId} onSelect={setSelectedPageId} />
-                <StoreSwitcher stores={selected.stores} storeId={storeId} limit={selected.limit}
+                <StoreSwitcher accountId={ownerKey} stores={selected.stores} storeId={storeId} limit={selected.limit}
                   onSelect={(id) => { void leaveStore(() => selected.select(id)); }} onCreated={openCreatedStore}
                   onBeforeCreate={(open) => { void leaveStore(open); }} />
                 <UnsavedChangesDialog open={pendingLeave !== null} saveError={layoutHook.saveError}
@@ -431,7 +461,7 @@ function Builder() {
                   </div>
                   <nav aria-label="Store operations" className="flex flex-col gap-1 border-t border-slate-200 pt-2 [&>a]:justify-start">
                     <Link href={href('/products')} className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
-                      Products{!productsHook.isLoading ? ` (${productsHook.products.length})` : ''}
+                      Products{!productsHook.isLoading && !productsHook.loadFailed ? ` (${productsHook.products.length})` : ''}
                     </Link>
                     <Link href={href('/orders')} title="Pending orders" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
                       Orders{!ordersHook.isLoading && ordersHook.pendingCount > 0 ? ` (${ordersHook.pendingCount})` : ''}
@@ -458,10 +488,11 @@ function Builder() {
             )}
           >
             <SaveErrorBanner message={layoutHook.saveError} onRetry={() => { void layoutHook.flushSaves(); }} />
+            {productsHook.loadFailed && <LoadFailed what="products" message={productsHook.loadMessage} onRetry={productsHook.retryLoad} />}
             {storeIsEmpty && <StartingPoint ready={draftReady} isEmpty onApply={applyTemplate} canAddSamples={canAddSamples} focusAfterApply={editingHeading} />}
             <Canvas
               key={activePageId}
-              publicKey={publicKey!}
+              publicKey={publicKey ?? ''}
               handle={currentStore?.handle ?? null}
               components={activeComponents}
               onChange={handleCanvasChange}

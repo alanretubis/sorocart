@@ -1,4 +1,5 @@
 /** @jest-environment node */
+import { mockOwner } from '@/lib/auth/__tests__/testRequest';
 import { prisma } from '@/lib/db/prisma';
 import { ApiError } from '@/lib/auth/http';
 import { createStore, renameHandle } from '@/lib/stores/create';
@@ -10,7 +11,7 @@ import { mockStoreTable } from '@/lib/auth/__tests__/testStores';
 
 jest.mock('@/lib/db/prisma', () => ({
   prisma: {
-    walletSession: { findFirst: jest.fn() },
+    ownerSession: { findFirst: jest.fn() },
     store: { findFirst: jest.fn(), findUnique: jest.fn() },
     storeHandleRedirect: { findUnique: jest.fn() },
   },
@@ -20,7 +21,7 @@ jest.mock('@/lib/stores/queries', () => ({ ...jest.requireActual('@/lib/stores/q
 
 const ORIGIN = 'http://localhost';
 const token = 'a'.repeat(64);
-const ref = (id: string, handle: string, name = '') => ({ id, handle, name, ownerWallet: 'OWNER', createdAt: new Date() });
+const ref = (id: string, handle: string, name = '') => ({ id, handle, name, ownerId: 'OWNER', ownerWallet: 'OWNER', createdAt: new Date() });
 type Over = { origin?: string; cookie?: string };
 const req = (method: string, path: string, body?: unknown, over: Over = {}) => new Request(`${ORIGIN}/api/stores${path}`, {
   method, headers: { Origin: over.origin ?? ORIGIN, Cookie: over.cookie ?? `sorocart-session=${token}` }, body: body === undefined ? undefined : JSON.stringify(body),
@@ -31,7 +32,7 @@ const available = (query: string, over: Over = {}) => GET_HANDLE(req('GET', `/ha
 beforeEach(() => {
   jest.resetAllMocks();
   process.env.NEXTAUTH_URL = ORIGIN;
-  (prisma.walletSession.findFirst as jest.Mock).mockImplementation(async () => ({ publicKey: 'OWNER' }));
+  mockOwner(prisma, () => ({ userId: 'OWNER' }));
   mockStoreTable(prisma.store.findFirst as jest.Mock);
   (maxStoresPerOwner as jest.Mock).mockReturnValue(3);
   (storesOf as jest.Mock).mockResolvedValue([ref('s1', 'first', 'First'), ref('s2', 'second')]);
@@ -40,7 +41,7 @@ beforeEach(() => {
 });
 
 describe('GET /api/stores', () => {
-  test('lists the session wallet stores, first first, with the limit', async () => {
+  test('lists the session account stores, first first, with the limit', async () => {
     const res = await GET(req('GET', ''));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
@@ -51,11 +52,34 @@ describe('GET /api/stores', () => {
     expect(res.headers.get('Cache-Control')).toBe('private, no-store');
   });
 
-  test('needs a wallet session', async () => {
-    (prisma.walletSession.findFirst as jest.Mock).mockResolvedValue(null);
+  test('lists and creates by account for an account signed in by email without a wallet', async () => {
+    mockOwner(prisma, { userId: 'acct-email', wallet: null, email: 'owner@example.com', method: 'EMAIL' });
+    expect((await GET(req('GET', ''))).status).toBe(200);
+    expect(storesOf).toHaveBeenCalledWith('acct-email');
+    expect((await POST(req('POST', '', { name: 'Cedar Goods' }))).status).toBe(201);
+    expect(createStore).toHaveBeenCalledWith('acct-email', { name: 'Cedar Goods', handle: undefined });
+  });
+
+  test('needs an owner session', async () => {
+    mockOwner(prisma, null);
     expect((await GET(req('GET', '', undefined, { cookie: '' }))).status).toBe(401);
     expect(storesOf).not.toHaveBeenCalled();
   });
+});
+
+test('a page working as another account is refused on every store route, and nothing is listed, created or renamed', async () => {
+  const as = (request: Request) => { request.headers.set('X-SoroCart-Account', 'OTHER'); return request; };
+  const answers = [
+    await GET(as(req('GET', ''))),
+    await POST(as(req('POST', '', { name: 'Cedar' }))),
+    await GET_HANDLE(as(req('GET', '/handle?handle=cedar'))),
+    await PATCH(as(req('PATCH', '/s1/handle', { handle: 'cedar' })), { params: Promise.resolve({ storeId: 's1' }) }),
+  ];
+  for (const res of answers) {
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe('account_changed');
+  }
+  for (const fn of [storesOf, createStore, renameHandle, prisma.store.findFirst, prisma.store.findUnique]) expect(fn).not.toHaveBeenCalled();
 });
 
 describe('POST /api/stores', () => {
@@ -99,7 +123,7 @@ describe('POST /api/stores', () => {
 
   test('a session and the Origin are checked before the body', async () => {
     expect((await POST(req('POST', '', { name: 'X' }, { origin: 'https://evil.example' }))).status).toBe(403);
-    (prisma.walletSession.findFirst as jest.Mock).mockResolvedValue(null);
+    mockOwner(prisma, null);
     const noBody = new Request(`${ORIGIN}/api/stores`, { method: 'POST', headers: { Origin: ORIGIN } });
     expect((await POST(noBody)).status).toBe(401);
     expect(createStore).not.toHaveBeenCalled();
@@ -112,8 +136,15 @@ describe('GET /api/stores/handle', () => {
     (prisma.storeHandleRedirect.findUnique as jest.Mock).mockResolvedValue(redirect);
   };
 
-  test('needs a wallet session', async () => {
-    (prisma.walletSession.findFirst as jest.Mock).mockResolvedValue(null);
+  test('an account signed in by email without a wallet checks against its own store by storeId', async () => {
+    mockOwner(prisma, { userId: 'OWNER', wallet: null, email: 'owner@example.com', method: 'EMAIL' });
+    taken({ id: 's1' }, null);
+    expect(await (await available('?handle=mine&storeId=s1')).json()).toEqual({ available: true, handle: 'mine' });
+    expect((await available('?handle=mine&storeId=s-foreign')).status).toBe(404);
+  });
+
+  test('needs an owner session', async () => {
+    mockOwner(prisma, null);
     expect((await available('?handle=cedar', { cookie: '' })).status).toBe(401);
   });
 
@@ -181,7 +212,7 @@ describe('PATCH /api/stores/{storeId}/handle', () => {
 
   test('needs a session and a same-origin request', async () => {
     expect((await patch('s1', { handle: 'x-store' }, { origin: 'https://evil.example' })).status).toBe(403);
-    (prisma.walletSession.findFirst as jest.Mock).mockResolvedValue(null);
+    mockOwner(prisma, null);
     expect((await patch('s1', { handle: 'x-store' }, { cookie: '' })).status).toBe(401);
     expect(renameHandle).not.toHaveBeenCalled();
   });

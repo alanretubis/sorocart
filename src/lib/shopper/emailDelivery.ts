@@ -7,7 +7,25 @@ export function shopperEmailEnabled(): boolean {
   return Boolean(process.env.SHOPPER_EMAIL_FROM && process.env.RESEND_API_KEY);
 }
 
-export async function sendShopperCode(email: string, code: string, requestId: string): Promise<void> {
+// What a code email says. The shopper and owner emails share the subject; only the body differs.
+export type CodeEmailCopy = { subject: string; text: (code: string) => string };
+
+export const SHOPPER_CODE_COPY: CodeEmailCopy = {
+  subject: 'Your SoroCart sign-in code',
+  text: (code) => `Your SoroCart sign-in code is ${code}. It expires in 10 minutes. If you did not request it, you can ignore this email.`,
+};
+
+export const OWNER_CODE_COPY: CodeEmailCopy = {
+  subject: 'Your SoroCart sign-in code',
+  text: (code) => `Your SoroCart sign-in code is ${code}. It expires in 10 minutes.`,
+};
+
+export function sendShopperCode(email: string, code: string, requestId: string): Promise<void> {
+  return sendCode(email, code, requestId, SHOPPER_CODE_COPY);
+}
+
+// `requestId` is the Resend idempotency key: one email per code request, however often the send is retried.
+export async function sendCode(email: string, code: string, requestId: string, copy: CodeEmailCopy): Promise<void> {
   const from = process.env.SHOPPER_EMAIL_FROM;
   const key = process.env.RESEND_API_KEY;
   if (!from || !key) throw unavailable();
@@ -23,8 +41,7 @@ export async function sendShopperCode(email: string, code: string, requestId: st
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10_000),
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'Idempotency-Key': requestId },
       body: JSON.stringify({
-        from, to: [email], subject: 'Your SoroCart sign-in code',
-        text: `Your SoroCart sign-in code is ${code}. It expires in 10 minutes. If you did not request it, you can ignore this email.`,
+        from, to: [email], subject: copy.subject, text: copy.text(code),
       }),
     });
     if (!response.ok) throw unavailable();

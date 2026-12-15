@@ -36,7 +36,7 @@ for (const name of ['Hana', 'xBull'] as const) {
       await installHana(page, key);
       await installXBull(page, key);
       await page.goto('/');
-      await page.getByRole('banner').getByRole('button', { name: 'Connect wallet' }).click();
+      await page.locator('#sign-in').getByRole('button', { name: 'Connect a wallet' }).click();
       const chooser = page.getByRole('dialog', { name: 'Connect a Stellar wallet' });
       await expect(chooser.getByRole('button', { name: /^Connect with/ })).toHaveText(['Connect with Varial', 'Connect with Hana', 'Connect with xBull']);
       await chooser.getByRole('button', { name: `Connect with ${name}` }).click();
@@ -86,7 +86,7 @@ test('anonymous shoppers browse published stores and use public forms, but previ
     await shopper.goto(await storefrontUrl(owner.api));
     await expect(shopper.getByRole('heading', { name: 'Public store title' })).toBeVisible();
     await shopper.goto(`${await storefrontUrl(owner.api)}/preview`);
-    await expect(shopper.getByRole('heading', { name: 'Verify your wallet to preview this store' })).toBeVisible();
+    await expect(shopper.getByRole('heading', { name: 'Sign in to preview this store' })).toBeVisible();
     await expect(shopper.getByText('Public store title')).toHaveCount(0);
     expect((await request.post('/api/store/contact', { data: { publicKey: owner.publicKey, name: 'Shopper', email: 'shopper@example.com', message: 'Hello' } })).status()).toBe(201);
     expect((await request.post('/api/store/newsletter', { data: { publicKey: owner.publicKey, email: 'shopper@example.com' } })).status()).toBe(201);
@@ -121,7 +121,7 @@ test('wallet rejection can be retried; a verified session survives reload and lo
   try {
     await installWallet(page, key, true);
     await page.goto('/');
-    const connect = page.getByRole('banner').getByRole('button', { name: 'Connect wallet' });
+    const connect = page.locator('#sign-in').getByRole('button', { name: 'Connect a wallet' });
     await connect.click();
     await expect(page.getByRole('banner').getByRole('alert')).toContainText('rejected');
     await expect(connect).toBeEnabled();
@@ -133,7 +133,7 @@ test('wallet rejection can be retried; a verified session survives reload and lo
     await expect(page.getByRole('heading', { name: 'Editing: Home' })).toBeVisible();
     expect(await noHorizontalOverflow(page)).toBe(true);
     await page.getByRole('button', { name: shortAddress(key.publicKey()) }).click();
-    await page.getByRole('menuitem', { name: 'Disconnect' }).click();
+    await page.getByRole('menuitem', { name: 'Sign out' }).click();
     await expect(page.getByRole('heading', { name: 'Build your own online store in minutes' })).toBeVisible();
     expect((await (await page.request.get('/api/auth/session')).json()).publicKey).toBeNull();
   } finally { await deleteOwner(key.publicKey()); }
@@ -144,7 +144,7 @@ test('expired saves preserve edits and verification requires an explicit save re
   try {
     await installWallet(page, key);
     await page.goto('/');
-    await page.getByRole('banner').getByRole('button', { name: 'Connect wallet' }).click();
+    await page.locator('#sign-in').getByRole('button', { name: 'Connect a wallet' }).click();
     await expect(page.getByRole('heading', { name: 'Editing: Home' })).toBeVisible();
     expect((await page.request.post('/api/store/layout', { headers, data: { publicKey: key.publicKey(), layout: [hero('keep', 'Keep my draft')], theme: DEFAULT_THEME } })).ok()).toBe(true);
     await page.reload();
@@ -174,7 +174,7 @@ test('switching wallets revokes prior authority and clears the prior private dra
   try {
     const wallet = await installWallet(page, first);
     await page.goto('/');
-    await page.getByRole('banner').getByRole('button', { name: 'Connect wallet' }).click();
+    await page.locator('#sign-in').getByRole('button', { name: 'Connect a wallet' }).click();
     await expect(page.getByRole('heading', { name: 'Editing: Home' })).toBeVisible();
     const saved = await page.request.post('/api/store/layout', { headers, data: { layout: [hero('first', 'First wallet private title')], theme: DEFAULT_THEME } });
     const firstStoreId = (await saved.json() as { storeId: string }).storeId;

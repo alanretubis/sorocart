@@ -78,7 +78,14 @@ describe('admin store list and searches', () => {
       { name: { contains: WALLET.toLowerCase(), mode: 'insensitive' } },
       { handle: { contains: WALLET.toLowerCase() } },
       { user: { publicKey: { contains: WALLET } } },
+      { user: { email: { contains: WALLET.toLowerCase() } } },
     ] });
+  });
+
+  test("an email search finds the owner's stores by the account email, case-insensitively", async () => {
+    await readDashboard(new URLSearchParams({ q: ' Owner@Example.com ' }));
+    const { where } = db.store.findMany.mock.calls[0][0];
+    expect(where.OR).toContainEqual({ user: { email: { contains: 'owner@example.com' } } });
   });
 
   test('the commission ledger store filter matches name, handle and wallet', () => {

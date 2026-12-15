@@ -4,7 +4,8 @@ import React from 'react';
 import { Card } from '@/components/ui/card';
 
 interface Props {
-  productCount: number;
+  // Null when the product list could not be loaded.
+  productCount: number | null;
   contactSubmissionCount: number;
   newsletterSubscriberCount: number;
   isLoading: boolean;
@@ -20,6 +21,8 @@ export const DashboardSummary = ({ productCount, contactSubmissionCount, newslet
           <p className="text-xs font-medium text-slate-500">Products</p>
           {isLoading ? (
             <p className="text-2xl font-bold text-slate-300">...</p>
+          ) : productCount === null ? (
+            <p className="text-sm text-slate-700">Couldn&apos;t load</p>
           ) : (
             <p className="text-2xl font-bold text-slate-800">{productCount}</p>
           )}

@@ -25,7 +25,7 @@ test('without ?store= it opens the first store once the list has loaded', async 
   expect(result.current.ready).toBe(false);
   expect(result.current.storeId).toBeNull();
   await waitFor(() => expect(result.current.ready).toBe(true));
-  expect(fetchMock).toHaveBeenCalledWith('/api/stores', { cache: 'no-store' });
+  expect(fetchMock).toHaveBeenCalledWith('/api/stores', expect.objectContaining({ cache: 'no-store' }));
   expect(result.current).toMatchObject({ storeId: 's-a', requestedId: null, stores: [A, B], limit: 2, notFound: false });
 });
 
@@ -48,14 +48,14 @@ test('a failed list falls back to the URL store and never reports not found', as
   fetchMock.mockImplementation(() => json(500, { error: 'boom' }));
   const { result } = renderHook(() => useSelectedStore('GOWNER'));
   await waitFor(() => expect(result.current.ready).toBe(true));
-  expect(result.current).toMatchObject({ storeId: 's-x', notFound: false, stores: [] });
+  expect(result.current).toMatchObject({ storeId: 's-x', notFound: false, loadFailed: false, stores: [] });
 });
 
 test('a wallet with no store yet has no store selected and no error', async () => {
   fetchMock.mockImplementation(() => json(200, { stores: [], limit: 1 }));
   const { result } = renderHook(() => useSelectedStore('GNEW'));
   await waitFor(() => expect(result.current.ready).toBe(true));
-  expect(result.current).toMatchObject({ storeId: null, notFound: false, limit: 1 });
+  expect(result.current).toMatchObject({ storeId: null, notFound: false, loadFailed: false, limit: 1 });
 });
 
 test('select writes ?store= with router.replace, keeping the other parameters, and trusts the store before the list has it', async () => {
@@ -98,4 +98,14 @@ test('ownerHref keeps the store on links between owner pages', () => {
   expect(ownerHref('/orders', 's 1')).toBe('/orders?store=s%201');
   expect(ownerHref('/orders?filter=issues', 's-1')).toBe('/orders?filter=issues&store=s-1');
   expect(ownerHref('/', 's-1')).toBe('/?store=s-1');
+});
+
+test('a failed list with no store in the URL is a load failure, not an owner without stores; refresh recovers', async () => {
+  fetchMock.mockImplementation(() => json(500, { error: 'boom' }));
+  const { result } = renderHook(() => useSelectedStore('GOWNER'));
+  await waitFor(() => expect(result.current.ready).toBe(true));
+  expect(result.current).toMatchObject({ storeId: null, loadFailed: true });
+  fetchMock.mockImplementation(() => json(200, { stores: [A], limit: 1 }));
+  await act(() => result.current.refresh());
+  expect(result.current).toMatchObject({ storeId: 's-a', loadFailed: false });
 });

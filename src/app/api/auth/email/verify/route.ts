@@ -1,0 +1,18 @@
+import { NextResponse } from 'next/server';
+import { apiRoute, readJson } from '@/lib/auth/http';
+import { verifyOwnerEmailCode } from '@/lib/auth/ownerEmail';
+import { createOwnerSession } from '@/lib/auth/ownerSession';
+import { readCookie, requireOrigin, SESSION_SECONDS, setAuthCookie } from '@/lib/auth/session';
+
+export const dynamic = 'force-dynamic';
+
+export const POST = apiRoute(async (request: Request) => {
+  requireOrigin(request);
+  const body = await readJson(request, 2048);
+  const { userId } = await verifyOwnerEmailCode(body.code, readCookie(request, 'owner-email-code'));
+  const session = await createOwnerSession(userId, 'EMAIL');
+  const response = NextResponse.json({ ok: true });
+  setAuthCookie(response, 'owner-email-code', '', 0);
+  setAuthCookie(response, 'session', session.token, SESSION_SECONDS);
+  return response;
+});

@@ -8,6 +8,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 interface Props {
+  // The account the store belongs to.
+  accountId: string;
   pages: React.ReactNode;
   navigation: React.ReactNode;
   identity: React.ReactNode;
@@ -23,7 +25,7 @@ interface Props {
 
 // Pages, navigation, identity and the dashboard summary. They edit the builder's own draft, so
 // they open over it (not on another page) and unsaved changes stay in the same session.
-export function StoreSettingsDialog({ pages, navigation, identity, storefront, dashboard, editingHeading, canSave, onSave, saveError, storeId = null }: Props) {
+export function StoreSettingsDialog({ accountId, pages, navigation, identity, storefront, dashboard, editingHeading, canSave, onSave, saveError, storeId = null }: Props) {
   const [open, setOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('pages');
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -68,7 +70,7 @@ export function StoreSettingsDialog({ pages, navigation, identity, storefront, d
           <TabsContent value="navigation">{navigation}</TabsContent>
           <TabsContent value="identity">{identity}</TabsContent>
           <TabsContent value="storefront">{storefront}</TabsContent>
-          <TabsContent value="sign-in"><StoreGoogleSignIn key={storeId ?? ''} storeId={storeId} /></TabsContent>
+          <TabsContent value="sign-in"><StoreGoogleSignIn key={storeId ?? ''} accountId={accountId} storeId={storeId} /></TabsContent>
           <TabsContent value="dashboard">{dashboard}</TabsContent>
         </Tabs>
         {activeTab !== 'sign-in' && saveError && <Alert variant="destructive">{saveError}</Alert>}

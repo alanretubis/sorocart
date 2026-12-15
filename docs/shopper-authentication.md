@@ -6,6 +6,8 @@ Implementation: `feature/shopper-sign-in`. Design: [shopper sign-in, cart and or
 
 Shoppers on published stores can sign in with Google or verify their email with a one-time code. The first verified sign-in creates an account. The session lasts 30 days and supports checkout and order history. See [shopper cart and orders](shopper-cart-and-orders.md).
 
+Shopper accounts are separate from owner accounts, even with the same email. Owners sign in with Google, an emailed code or a wallet ([wallet authentication](wallet-authentication.md)). Owner codes use the same email settings (`RESEND_API_KEY`, `SHOPPER_EMAIL_FROM`) and the same Google client, with its own callback `/api/auth/google/callback`.
+
 - **One account per store.** An account is keyed by `(store, Google user)` and `(store, email)`. The same person on two stores has two accounts, and a session for one store reads as signed out on another.
 - **Email linking.** A verified email code can sign in to the existing store account for that address. Google can link to an existing email account when it is authoritative for that email, such as a Gmail address or a verified Google Workspace account, and the account is available for linking.
 - **Owners and shoppers are separate.** Different cookies, tables and routes. A shopper session never grants access to a draft, and a wallet session never signs a shopper in.

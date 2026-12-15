@@ -1,20 +1,31 @@
-// Grants, removes and lists platform admins (existing Stellar wallets, by public address).
-//   npm run admin:add -- G… [--note "…"]
-//   npm run admin:remove -- G…
+// Grants, removes and lists platform admins, by account email.
+//   npm run admin:add -- <email> [--note "…"]
+//   npm run admin:remove -- <email>
 //   npm run admin:list
-// Never creates keys and never prints a value that might be a secret key.
+// A command-line tool only: nothing in the web app imports it. `add` creates an email-only account when no
+// account has that email; the admin then signs in at /admin with a code sent to that address.
+// Never prints a value that might be a secret key.
 import { pathToFileURL } from 'node:url';
 import { StrKey } from '@stellar/stellar-sdk';
 
-const USAGE = 'Usage: npm run admin:add -- G… [--note "…"] | admin:remove -- G… | admin:list';
+const USAGE = 'Usage: npm run admin:add -- <email> [--note "…"] | admin:remove -- <email> | admin:list';
 const MISSING_DATABASE_URL = 'Set DATABASE_URL to the target database.';
 const NOTE_LIMIT = 200;
 const ACTOR = 'cli';
-const SECRET_KEY_MESSAGE = "That is a secret key. Use the wallet's public address (G…).";
+const SECRET_KEY_MESSAGE = 'That is a Stellar secret key. Platform admins are added by email; never paste a secret key.';
+const INVALID_EMAIL = 'That is not a valid email address.';
 const RETRY_MESSAGE = 'Another admin change ran at the same time. Run the command again.';
 
 export function checkEnv(env) {
   return env.DATABASE_URL?.trim() ? null : MISSING_DATABASE_URL;
+}
+
+// The same rule as normalizeShopperEmail (src/lib/shopper/shopperEmail.ts), which the app uses for every
+// owner email it stores or looks up. tests/scripts/platform-admin.test.mjs checks the two agree.
+export function normalizeEmail(input) {
+  if (typeof input !== 'string') return null;
+  const email = input.trim().toLowerCase();
+  return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
 }
 
 // Prisma messages can quote the connection string; never print it.
@@ -47,62 +58,74 @@ function parseArgs(argv) {
   if (command === 'add' || command === 'remove') {
     if (positional.length !== 1 || (command === 'remove' && note !== undefined)) return null;
     const trimmedNote = note?.trim().slice(0, NOTE_LIMIT);
-    return { command, address: positional[0], rawNote: note, note: trimmedNote || null };
+    return { command, address: positional[0], note: trimmedNote || null };
   }
   return null;
 }
 
-// Returns the normalised public address, or the message to print. The message never includes the input.
-function normaliseAddress(input) {
-  const value = input.trim().toUpperCase();
-  if (StrKey.isValidEd25519PublicKey(value)) return { wallet: value };
-  if (StrKey.isValidEd25519SecretSeed(value)) {
-    return { error: SECRET_KEY_MESSAGE };
-  }
-  return { error: 'That is not a Stellar public address (G…).' };
+// True when any argument contains a Stellar secret key anywhere, even inside other text (an email's local
+// part, a note, `--note=`): every 56-character window starting with S in a run of base32 characters is checked.
+function containsSecretKey(argv) {
+  return argv.some((arg) => {
+    for (const [run] of String(arg).toUpperCase().matchAll(/[A-Z2-7]{56,}/g)) {
+      for (let i = 0; i + 56 <= run.length; i += 1) {
+        if (run[i] === 'S' && StrKey.isValidEd25519SecretSeed(run.slice(i, i + 56))) return true;
+      }
+    }
+    return false;
+  });
 }
 
-// True when any whitespace-separated token of the text is a Stellar secret key.
-function containsSecretKey(text) {
-  return text.split(/\s+/).some((token) => token && StrKey.isValidEd25519SecretSeed(token.toUpperCase()));
+// Free text from the database; drop control characters (newlines, escape sequences) before printing.
+function printable(text) {
+  return (text ?? '').replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').replace(/ {2,}/g, ' ').trim();
 }
 
-// Notes are free text; drop control characters (newlines, escape sequences) before printing.
-function printableNote(note) {
-  return (note ?? '').replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').replace(/ {2,}/g, ' ').trim();
+// The account with this email, or a new email-only account. A concurrent create of the same email loses on
+// the unique index; the caller retries and then finds it.
+async function accountFor(tx, email) {
+  return (await tx.user.findUnique({ where: { email }, select: { id: true } }))
+    ?? tx.user.create({ data: { email }, select: { id: true } });
 }
 
-async function addAdmin(prisma, wallet, note) {
+async function addAdmin(prisma, email, note, retried = false) {
   try {
     return await prisma.$transaction(async (tx) => {
-      if (await tx.platformAdmin.findUnique({ where: { wallet } })) return 'exists';
-      await tx.platformAdmin.create({ data: { wallet, note } });
+      const { id: userId } = await accountFor(tx, email);
+      if (await tx.platformAdmin.findUnique({ where: { userId } })) return 'exists';
+      await tx.platformAdmin.create({ data: { userId, note } });
       await tx.platformAdminAudit.create({
-        data: { actor: ACTOR, action: 'platformAdmin.add', targetId: wallet, reason: note ?? '', details: {} },
+        data: { actor: ACTOR, action: 'platformAdmin.add', targetId: email, reason: note ?? '', details: {} },
       });
       return 'added';
     });
   } catch (error) {
-    // A concurrent add of the same wallet won the race.
-    if (error?.code === 'P2002') return 'exists';
+    // A concurrent add of the same email won the race, for the account or for the admin row.
+    if (error?.code === 'P2002') return retried ? 'exists' : addAdmin(prisma, email, note, true);
     throw error;
   }
 }
 
-async function removeAdmin(prisma, wallet) {
+async function removeAdmin(prisma, email) {
   // Count and delete in one serializable transaction, so two concurrent removals cannot empty the table.
   return prisma.$transaction(async (tx) => {
-    if (!(await tx.platformAdmin.findUnique({ where: { wallet } }))) return 'missing';
+    const account = await tx.user.findUnique({ where: { email }, select: { id: true } });
+    if (!account || !(await tx.platformAdmin.findUnique({ where: { userId: account.id } }))) return 'missing';
     if ((await tx.platformAdmin.count()) <= 1) return 'last';
-    await tx.platformAdmin.delete({ where: { wallet } });
+    await tx.platformAdmin.delete({ where: { userId: account.id } });
     await tx.platformAdminAudit.create({
-      data: { actor: ACTOR, action: 'platformAdmin.remove', targetId: wallet, reason: '', details: {} },
+      data: { actor: ACTOR, action: 'platformAdmin.remove', targetId: email, reason: '', details: {} },
     });
     return 'removed';
   }, { isolationLevel: 'Serializable' });
 }
 
 export async function runAdminCommand(argv, { prisma, out }) {
+  // Checked before anything else, and never echoed: a secret key pasted anywhere stops the command.
+  if (containsSecretKey(argv)) {
+    out(SECRET_KEY_MESSAGE);
+    return 1;
+  }
   const args = parseArgs(argv);
   if (!args) {
     out(USAGE);
@@ -111,44 +134,42 @@ export async function runAdminCommand(argv, { prisma, out }) {
 
   try {
     if (args.command === 'list') {
-      const admins = await prisma.platformAdmin.findMany({ orderBy: { createdAt: 'asc' } });
+      const admins = await prisma.platformAdmin.findMany({
+        orderBy: { createdAt: 'asc' }, select: { createdAt: true, note: true, user: { select: { email: true } } },
+      });
       if (admins.length === 0) {
         out('No platform admins yet.');
         return 0;
       }
-      for (const { wallet, createdAt, note } of admins) {
-        out(`${wallet}  ${new Date(createdAt).toISOString().slice(0, 10)}  ${printableNote(note)}`.trimEnd());
+      for (const { user, createdAt, note } of admins) {
+        const email = printable(user?.email) || '(no email)';
+        out(`${email}  ${new Date(createdAt).toISOString().slice(0, 10)}  ${printable(note)}`.trimEnd());
       }
       return 0;
     }
 
-    const { wallet, error } = normaliseAddress(args.address);
-    if (error) {
-      out(error);
+    const email = normalizeEmail(args.address);
+    if (!email) {
+      out(INVALID_EMAIL);
       return 1;
     }
 
     if (args.command === 'add') {
-      // Check the full note, before the 200-character cap, and never echo it.
-      if (args.rawNote !== undefined && containsSecretKey(args.rawNote)) {
-        out(SECRET_KEY_MESSAGE);
-        return 1;
-      }
-      const result = await addAdmin(prisma, wallet, args.note);
-      out(result === 'added' ? `Added platform admin ${wallet}.` : `${wallet} is already a platform admin.`);
+      const result = await addAdmin(prisma, email, args.note);
+      out(result === 'added' ? `Added platform admin ${email}.` : `${email} is already a platform admin.`);
       return 0;
     }
 
-    const result = await removeAdmin(prisma, wallet);
+    const result = await removeAdmin(prisma, email);
     if (result === 'missing') {
-      out(`${wallet} is not a platform admin.`);
+      out(`${email} is not a platform admin.`);
       return 1;
     }
     if (result === 'last') {
       out('Refusing to remove the last platform admin.');
       return 1;
     }
-    out(`Removed platform admin ${wallet}.`);
+    out(`Removed platform admin ${email}.`);
     return 0;
   } catch (error) {
     out(error?.code === 'P2034' ? RETRY_MESSAGE : safeMessage(error));

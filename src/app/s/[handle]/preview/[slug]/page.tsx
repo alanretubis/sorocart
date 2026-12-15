@@ -11,6 +11,6 @@ export default async function StorePreviewPageBySlug({
 }) {
   const { handle, slug } = await params;
   const search = await searchParams;
-  const { id, store } = await storefrontStore(handle, `preview/${encodeURIComponent(slug)}`, search);
-  return <PreviewStorefront store={store} storeId={id} slug={slug} search={search} />;
+  const { id, ownerId, store } = await storefrontStore(handle, `preview/${encodeURIComponent(slug)}`, search);
+  return <PreviewStorefront store={store} accountId={ownerId} storeId={id} slug={slug} search={search} />;
 }
