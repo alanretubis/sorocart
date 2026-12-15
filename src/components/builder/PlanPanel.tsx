@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useAvailableWallets } from '@/hooks/useAvailableWallets';
 import { ACCOUNT_CHANGED_MESSAGE, isAccountChanged, ownerFetch } from '@/lib/ownerFetch';
-import { planRank, type Plan } from '@/lib/plans/catalog';
+import { formatStorage, planRank, type Plan } from '@/lib/plans/catalog';
 import type { AccountStatus } from '@/lib/plans/status';
 import type { PlanPayment, PlanView } from '@/lib/plans/view';
 import { formatDate, formatMoney } from '@/lib/platformAdmin/view';
@@ -21,13 +21,12 @@ const STATUS: Record<AccountStatus, string> = {
 const CONFIRM_TRIES = 5;
 const CONFIRM_WAIT_MS = 2000;
 
-const storage = (mb: number) => (mb >= 1024 ? `${mb / 1024} GB` : `${mb} MB`);
 const count = (value: number) => value.toLocaleString('en-US');
 const LIMITS = [
   { key: 'stores', label: 'Stores', format: count },
   { key: 'products', label: 'Products', format: count },
   { key: 'ordersPerMonth', label: 'Orders this month', format: count },
-  { key: 'storageMb', label: 'File storage', format: storage },
+  { key: 'storageMb', label: 'File storage', format: formatStorage },
 ] as const;
 
 function Usage({ view, plan }: { view: PlanView; plan: Plan }) {
@@ -181,7 +180,7 @@ export function PlanPanel({ accountId }: { accountId: string }) {
               <li key={plan.key} className="rounded-md border p-3 text-sm">
                 <p className="font-semibold">{plan.name} · {formatMoney(plan.priceCents)} a month{isCurrent ? ' · Current plan' : ''}</p>
                 <p className="mt-1 text-muted-foreground">
-                  {count(plan.limits.stores)} {plan.limits.stores === 1 ? 'store' : 'stores'}, {count(plan.limits.products)} products, {count(plan.limits.ordersPerMonth)} orders a month, {storage(plan.limits.storageMb)} of files
+                  {count(plan.limits.stores)} {plan.limits.stores === 1 ? 'store' : 'stores'}, {count(plan.limits.products)} products, {count(plan.limits.ordersPerMonth)} orders a month, {formatStorage(plan.limits.storageMb)} of files
                 </p>
                 <div className="mt-2 flex flex-wrap gap-2 empty:hidden">
                   {payable && view.canPay && !sent && (

@@ -20,7 +20,7 @@ export function StoreIdentity({ store, link = false }: {
           ) : <span className="font-mono">{handle}</span>}
         </p>
       )}
-      <p className="break-all font-mono text-xs text-muted-foreground">{store.user.publicKey ?? store.user.email}</p>
+      <p className="break-all font-mono text-xs text-muted-foreground">{store.user.publicKey ?? store.user.email ?? 'Deleted account'}</p>
     </div>
   );
 }

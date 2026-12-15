@@ -17,3 +17,5 @@ export const TRIAL_PLAN: PlanKey = 'STANDARD';
 
 export const isPlanKey = (value: unknown): value is PlanKey => PLAN_KEYS.includes(value as PlanKey);
 export const planRank = (key: PlanKey): number => PLAN_KEYS.indexOf(key);
+
+export const formatStorage = (mb: number): string => (mb >= 1024 ? `${mb / 1024} GB` : `${mb} MB`);

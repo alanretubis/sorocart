@@ -76,6 +76,39 @@ export async function deleteAccountByEmail(email: string): Promise<void> {
   await deleteAccounts({ email });
 }
 
+export interface AccountRecords { userId: string; storeIds: string[]; shopperIds: string[] }
+
+/** The ids behind the account with this wallet, to look at its rows after the account is deleted. */
+export async function accountRecords(publicKey: string): Promise<AccountRecords> {
+  const user = await db().user.findUniqueOrThrow({
+    where: { publicKey }, select: { id: true, stores: { select: { id: true, shopperAccounts: { select: { id: true } } } } },
+  });
+  return { userId: user.id, storeIds: user.stores.map((s) => s.id), shopperIds: user.stores.flatMap((s) => s.shopperAccounts.map((a) => a.id)) };
+}
+
+/** What is left of an account, read straight from the database. */
+export async function leftovers({ userId, storeIds, shopperIds }: AccountRecords) {
+  const prisma = db();
+  const storeId = { in: storeIds };
+  const [user, stores, shoppers, orders, issueMessages, products, carts, contacts, subscribers, ownerSessions, shopperSessions] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId } }),
+    prisma.store.findMany({ where: { id: storeId } }),
+    prisma.shopperAccount.findMany({ where: { id: { in: shopperIds } } }),
+    prisma.order.findMany({ where: { storeId }, include: { items: true }, orderBy: { number: 'asc' } }),
+    prisma.orderIssueMessage.findMany({ where: { issue: { storeId } } }),
+    prisma.product.count({ where: { storeId } }),
+    prisma.cart.count({ where: { storeId } }),
+    prisma.contactSubmission.count({ where: { storeId } }),
+    prisma.newsletterSubscription.count({ where: { storeId } }),
+    prisma.ownerSession.count({ where: { userId } }),
+    prisma.shopperSession.count({ where: { accountId: { in: shopperIds } } }),
+  ]);
+  return { user, stores, shoppers, orders, issueMessages, counts: { products, carts, contacts, subscribers, ownerSessions, shopperSessions } };
+}
+
+/** Removes the records a deleted account leaves behind. */
+export const deleteLeftovers = (userId: string): Promise<void> => deleteAccounts({ id: userId });
+
 /** Number of rows (user, store, products, submissions, subscriptions) that still belong to the owner. */
 export async function ownerRowCount(publicKey: string): Promise<number> {
   const prisma = db();

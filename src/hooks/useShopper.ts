@@ -20,6 +20,8 @@ export interface UseShopperResult {
   recheck: () => Promise<'signedIn' | 'signedOut' | 'unknown'>;
   signIn: () => Promise<void>;
   signOut: () => Promise<void>;
+  // The account was deleted: every part of the page shows the shopper as signed out.
+  ended: () => void;
 }
 
 const FAILED_MESSAGE = "Google sign-in didn't work. Please try again.";
@@ -150,5 +152,7 @@ export function useShopper(handle: string): UseShopperResult {
     }
   }, [handle]);
 
-  return { status, account, emailSignInEnabled, googleSignInEnabled, expired, recheck, error, errorAction, isSigningIn, isSigningOut, signIn, signOut };
+  const ended = useCallback(() => announceEnd({ handle, expired: false }), [handle]);
+
+  return { ended, status, account, emailSignInEnabled, googleSignInEnabled, expired, recheck, error, errorAction, isSigningIn, isSigningOut, signIn, signOut };
 }

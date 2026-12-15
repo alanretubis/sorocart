@@ -6,8 +6,13 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { EmailCodeForm } from '@/components/site/EmailCodeForm';
 import { emailSignInOffered } from '@/lib/emailSignIn';
 import { WalletLinkButtons } from '@/components/site/WalletLinkButtons';
+import { DeleteAccount } from '@/components/site/DeleteAccount';
+import { DownloadData } from '@/components/site/DownloadData';
+import { LegalLinks } from '@/components/site/LegalPage';
 import { useWalletLink } from '@/hooks/useStellarWallet';
-import type { OwnerAccount } from '@/store/authStore';
+import { goTo } from '@/lib/navigate';
+import { ownerFetch } from '@/lib/ownerFetch';
+import { useAuthStore, type OwnerAccount } from '@/store/authStore';
 
 // Names the account, so a page left open after another tab signed in to a different one links nothing.
 const googleLinkPath = (accountId: string) => `/api/auth/google/start?purpose=link&account=${encodeURIComponent(accountId)}`;
@@ -25,7 +30,8 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 const value = 'break-all text-sm text-slate-700 dark:text-slate-300';
 
 // The ways the signed-in owner can sign in, with what is missing to add: an email (by code), Google, and the
-// account's wallet (the one payments go to; it cannot be changed once linked).
+// account's wallet (the one payments go to; it cannot be changed once linked). Then the account's data: download and
+// deletion.
 export function AccountSettings({ account, onChanged }: { account: OwnerAccount; onChanged: () => void | Promise<unknown> }) {
   const [addingEmail, setAddingEmail] = useState(false);
   const walletLink = useWalletLink(account.id);
@@ -67,6 +73,20 @@ export function AccountSettings({ account, onChanged }: { account: OwnerAccount;
         )}
         {walletLink.error && <Alert variant="destructive">{walletLink.error}</Alert>}
       </Row>
+      <Row label="Your data">
+        <p className="text-xs text-slate-600 dark:text-slate-400">One file with your account, stores, products, orders and invoices.</p>
+        <DownloadData accountId={account.id} />
+      </Row>
+      <Row label="Delete account">
+        <DeleteAccount
+          request={(body) => ownerFetch(account.id, '/api/account', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })}
+          onDeleted={() => { useAuthStore.getState().disconnect(); goTo('/'); }}
+        >
+          <p>This deletes your account and all of your stores, products and store links. <strong>It cannot be undone.</strong></p>
+          <p>Past orders and payments stay as records, without names, emails, phone numbers or addresses. Download your data first if you want a copy.</p>
+        </DeleteAccount>
+      </Row>
+      <LegalLinks className="border-t border-slate-200 pt-3 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-400" />
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { LegalLinks } from '@/components/site/LegalPage';
 import { cn } from '@/lib/utils';
 import { GoogleSignInButton } from './GoogleSignInButton';
 
@@ -113,6 +114,7 @@ export function ShopperSignInOptions({ handle, emailEnabled, googleEnabled = tru
           </Button>
           {step === 'code' && <Button type="button" variant="ghost" disabled={pending} onClick={() => { setError(null); setStep('email'); }}>Change email or resend code</Button>}
         </form>
+        <LegalLinks className="text-xs text-muted-foreground" />
       </DialogContent>
     </Dialog>
   );

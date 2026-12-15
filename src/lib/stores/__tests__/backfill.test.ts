@@ -42,6 +42,9 @@ test('names from theme.brandName, then name, then my-store', async () => {
     { id: 'd', name: '', theme: null },
   ];
   await expect(backfillStoreHandles()).resolves.toEqual({ assigned: 4 });
+  // Stores kept only as records of a deleted account never get an address back.
+  expect(db.store.count).toHaveBeenCalledWith({ where: { handle: null, deletedAt: null } });
+  expect(db.store.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { handle: null, deletedAt: null } }));
   expect(assigned()).toEqual([['a', 'cedar-goods'], ['b', 'pine-shop'], ['c', 'my-store'], ['d', 'my-store-2']]);
   expect(db.store.updateMany).toHaveBeenCalledWith({ where: { id: 'a', handle: null }, data: { handle: 'cedar-goods' } });
 });
