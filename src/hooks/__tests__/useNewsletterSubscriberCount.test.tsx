@@ -21,7 +21,7 @@ test('fetches the count, clears it when the key changes, handles a failed reques
   expect(result.current.isLoading).toBe(true);
   await waitFor(() => expect(result.current.isLoading).toBe(false));
   expect(result.current.count).toBe(3);
-  expect(fetchMock).toHaveBeenCalledWith('/api/store/newsletter?publicKey=K1');
+  expect(fetchMock).toHaveBeenCalledWith('/api/store/newsletter?publicKey=K1', expect.anything());
 
   // Another wallet whose request fails: the old count is cleared and the hook settles on 0.
   rerender({ key: 'K2' });

@@ -14,8 +14,8 @@ import { ProductDTO } from '@/types/product';
 
 // What useSelectedStore returns (no store in the URL by default), and the wallet it was asked about.
 const mockUseSelectedStore = jest.fn();
-type MockSelected = { storeId: string | null; requestedId: string | null; stores: { id: string; handle: string; name: string }[]; limit: number; ready: boolean; notFound: boolean; select: jest.Mock; refresh: jest.Mock };
-const noStore = (): MockSelected => ({ storeId: null, requestedId: null, stores: [], limit: 1, ready: true, notFound: false, select: jest.fn(), refresh: jest.fn() });
+type MockSelected = { storeId: string | null; requestedId: string | null; stores: { id: string; handle: string; name: string }[]; limit: number; ready: boolean; notFound: boolean; loadFailed: boolean; loadMessage: string | null; select: jest.Mock; refresh: jest.Mock };
+const noStore = (): MockSelected => ({ storeId: null, requestedId: null, stores: [], limit: 1, ready: true, notFound: false, loadFailed: false, loadMessage: null, select: jest.fn(), refresh: jest.fn() });
 let mockSelected: MockSelected = noStore();
 // The selected store: none chosen in the URL, the first store (null here: the hooks are mocked).
 jest.mock('@/hooks/useSelectedStore', () => ({
@@ -34,19 +34,21 @@ jest.mock('sonner', () => ({ ...jest.requireActual('sonner'), toast: jest.fn() }
 // The connected wallet; a test may switch it mid-flow.
 let mockPublicKey: string | null = 'GPAGETEST' + 'A'.repeat(47);
 jest.mock('@/store/authStore', () => {
-  const state = () => ({ publicKey: mockPublicKey, isConnected: mockPublicKey !== null });
+  // A wallet account whose id is its address, so the hooks' account key reads as the wallet.
+  const state = () => ({ publicKey: mockPublicKey, isConnected: mockPublicKey !== null, account: mockPublicKey === null ? null : { id: mockPublicKey, email: null, wallet: mockPublicKey, method: 'WALLET', google: false } });
   return { useAuthStore: Object.assign(state, { persist: { rehydrate: () => undefined } }) };
 });
 const mockConnectFreighter = jest.fn();
 const mockHandleDisconnect = jest.fn();
 jest.mock('@/hooks/useStellarWallet', () => ({
+  useWalletLink: () => ({ link: jest.fn(), wallets: ['Varial'], isLinking: false, error: null, clearError: jest.fn() }),
   useStellarWallet: () => ({ connectFreighter: mockConnectFreighter, handleDisconnect: mockHandleDisconnect, isLoading: false, error: null, sessionReady: true, needsVerification: false }),
 }));
 // Whether the stored session has been read; most tests start after it has.
 let mockHydrated = true;
 jest.mock('@/hooks/useAuthHydrated', () => ({ useAuthHydrated: () => mockHydrated }));
 // What useProducts returns; a test replaces it to control products and creates.
-let mockProducts: UseProductsResult = { products: [], isLoading: false, isOffline: false, addProduct: jest.fn(), updateProduct: jest.fn(), removeProduct: jest.fn() };
+let mockProducts: UseProductsResult = { products: [], isLoading: false, isOffline: false, loadFailed: false, loadMessage: null, retryLoad: jest.fn(), addProduct: jest.fn(), updateProduct: jest.fn(), removeProduct: jest.fn() };
 jest.mock('@/hooks/useProducts', () => ({
   useProducts: () => mockProducts,
 }));
@@ -93,6 +95,7 @@ const layout = (over: { components?: StoreComponent[]; pages?: StorePage[]; isLo
     pages: over.pages ?? [],
     navigation: null,
     updateDraft: over.updateDraft ?? jest.fn(),
+    accountChanged: false,
     saveError: null,
     hasUnsavedChanges: false,
     isSaving: false,
@@ -102,6 +105,7 @@ const layout = (over: { components?: StoreComponent[]; pages?: StorePage[]; isLo
     isLoading: over.isLoading ?? false,
     loadError: over.loadError ?? false,
     authError: false,
+    createdStoreId: null,
     retryLoad: jest.fn(),
   });
 };
@@ -111,7 +115,7 @@ beforeEach(() => {
   mockUseSelectedStore.mockClear();
   mockLayout.mockReset();
   mockToast.mockClear();
-  mockProducts = { products: [], isLoading: false, isOffline: false, addProduct: jest.fn(), updateProduct: jest.fn(), removeProduct: jest.fn() };
+  mockProducts = { products: [], isLoading: false, isOffline: false, loadFailed: false, loadMessage: null, retryLoad: jest.fn(), addProduct: jest.fn(), updateProduct: jest.fn(), removeProduct: jest.fn() };
   mockOrders = noOrders;
   mockUseOrders.mockClear();
   mockPublicKey = KEY;
@@ -469,8 +473,11 @@ const SAMPLES = withSamples.sampleProducts;
 const existing: ProductDTO = { id: 'p1', name: 'Mug', description: null, priceAmount: 5, priceAssetCode: 'XLM', imageUrl: null, inventory: 3, lowStockThreshold: 1 };
 
 const fetchMock = jest.fn();
-const serverHas = (products: ProductDTO[]) =>
-  fetchMock.mockResolvedValue({ ok: true, json: async () => ({ products }) });
+// The owner's store list and that store's products, as the server has them now.
+const answers = (products: unknown) => async (url: string) => ({
+  ok: true, json: async () => (url === '/api/stores' ? { stores: [{ id: 's-1', handle: 'shop', name: 'Shop' }], limit: 1 } : { products }),
+});
+const serverHas = (products: ProductDTO[]) => fetchMock.mockImplementation(answers(products));
 
 const realFetch = globalThis.fetch;
 beforeEach(() => {
@@ -499,7 +506,7 @@ test('with samples ticked and no products on the server, addProduct is called on
   await applyWithSamples();
   await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Added 8 sample products'));
   expect(updateDraft).toHaveBeenCalledTimes(1);
-  expect(fetchMock).toHaveBeenCalledWith(`/api/store/products?store=${KEY}`);
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/stores', '/api/store/products?storeId=s-1']);
   expect(addProduct.mock.calls.map((c) => c[0])).toEqual(SAMPLES);
   expect(mockToast).toHaveBeenCalledWith('Template applied');
 });
@@ -552,7 +559,9 @@ test('samples are not added when the server check finds products, and the owner 
 test.each([
   ['the request rejects', () => fetchMock.mockRejectedValue(new Error('offline'))],
   ['the server answers an error', () => fetchMock.mockResolvedValue({ ok: false, json: async () => ({ error: 'Internal Server Error' }) })],
-  ['the answer has no product list', () => fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) })],
+  ['the answer has no product list', () => fetchMock.mockImplementation(answers(undefined))],
+  ['the store list is missing', () => fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) })],
+  ["the store's products cannot be read", () => fetchMock.mockImplementation(async (url: string) => (url === '/api/stores' ? answers([])(url) : { ok: false, json: async () => ({}) }))],
 ])('samples are not added when the server check fails (%s), and the owner is told', async (_name, fail) => {
   const updateDraft = jest.fn();
   const addProduct = jest.fn().mockResolvedValue(undefined);
@@ -564,6 +573,29 @@ test.each([
   await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Template applied, but sample products could not be added.'));
   expect(updateDraft).toHaveBeenCalledTimes(1);
   expect(addProduct).not.toHaveBeenCalled();
+});
+
+test('an owner whose store does not exist yet has no products to mix with: samples are added', async () => {
+  const addProduct = jest.fn().mockResolvedValue(undefined);
+  mockProducts = { ...mockProducts, addProduct };
+  fetchMock.mockResolvedValue({ ok: true, json: async () => ({ stores: [], limit: 1 }) });
+  layout({});
+  render(<Home />);
+  await applyWithSamples();
+  await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Added 8 sample products'));
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/stores']);
+});
+
+test('when the stores cannot be loaded the builder says so with a retry and loads nothing', async () => {
+  mockSelected = { ...noStore(), loadFailed: true };
+  layout({});
+  render(<Home />);
+  expect(screen.getByRole('alert')).toHaveTextContent("We couldn't load your stores.");
+  expect(screen.queryByRole('group', { name: 'Publish' })).not.toBeInTheDocument();
+  noStartingPoint();
+  expect(mockUseOrders).toHaveBeenLastCalledWith(null);
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(mockSelected.refresh).toHaveBeenCalled();
 });
 
 test('a rejecting addProduct still applies the template, tries the rest and shows the failure toast', async () => {
@@ -600,7 +632,7 @@ test('a second Apply while the samples are being created adds nothing more', asy
   });
   await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Added 8 sample products'));
   expect(addProduct).toHaveBeenCalledTimes(SAMPLES.length);
-  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
   // The skipped Apply says why no samples came from it.
   expect(mockToast).toHaveBeenCalledWith('Sample products are still being added. Try again in a moment.');
 });
@@ -621,7 +653,7 @@ test('one sample product is announced in the singular', async () => {
   }
 });
 
-test('switching wallets while samples are being added stops adding them, and the owner is told', async () => {
+test('switching accounts while samples are being added stops adding them, and the owner is told', async () => {
   let release: () => void = () => undefined;
   const first = new Promise<void>((resolve) => {
     release = resolve;
@@ -639,12 +671,12 @@ test('switching wallets while samples are being added stops adding them, and the
     release();
   });
   // Only the one already under way went to the first wallet; none went to the second.
-  await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Added 1 of 8 sample products before you switched wallets. The rest were not added.'));
+  await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Added 1 of 8 sample products before you switched accounts. The rest were not added.'));
   expect(addProduct).toHaveBeenCalledTimes(1);
   expect(mockToast).not.toHaveBeenCalledWith(expect.stringMatching(/^Added \d+ sample/));
 });
 
-test('switching wallets while the server is being checked adds no samples, and the owner is told', async () => {
+test('switching accounts while the server is being checked adds no samples, and the owner is told', async () => {
   let answer: (v: unknown) => void = () => undefined;
   fetchMock.mockReturnValue(new Promise((resolve) => {
     answer = resolve;
@@ -658,9 +690,9 @@ test('switching wallets while the server is being checked adds no samples, and t
   mockPublicKey = 'GOTHER' + 'B'.repeat(50);
   rerender(<Home />);
   await act(async () => {
-    answer({ ok: true, json: async () => ({ products: [] }) });
+    answer({ ok: true, json: async () => ({ stores: [], limit: 1 }) });
   });
-  await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Sample products were not added because you switched wallets.'));
+  await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Sample products were not added because you switched accounts.'));
   expect(addProduct).not.toHaveBeenCalled();
 });
 
@@ -689,13 +721,13 @@ describe('the site header and landing page', () => {
     expect(screen.queryByRole('heading', { name: /^Editing:/ })).not.toBeInTheDocument();
   });
 
-  test("disconnected and hydrated shows the landing page and the header's Connect wallet", () => {
+  test("disconnected and hydrated shows the landing page and the header's Sign in", () => {
     mockPublicKey = null;
     layout({});
     const { container } = render(<Home />);
     expect(landing(container)).not.toBeNull();
     expect(screen.getByRole('main')).not.toHaveAttribute('aria-busy');
-    expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Connect wallet' })).toBeInTheDocument();
+    expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
     expect(screen.getByRole('contentinfo')).toHaveTextContent('SoroCart: a store builder on the Stellar network.');
     expect(screen.queryByRole('heading', { name: /^Editing:/ })).not.toBeInTheDocument();
     // The old in-body title, button and hint are gone.
@@ -703,17 +735,15 @@ describe('the site header and landing page', () => {
     expect(screen.queryByText('Please connect your wallet to start building your store.')).not.toBeInTheDocument();
   });
 
-  test('either Connect wallet calls connectFreighter once', async () => {
+  test("Connect a wallet, in the hero or the header's sign-in dialog, calls connectFreighter once", async () => {
     mockPublicKey = null;
     layout({});
     render(<Home />);
-    const buttons = screen.getAllByRole('button', { name: 'Connect wallet' });
-    // The header's, the hero's and the closing band's.
-    expect(buttons.length).toBeGreaterThanOrEqual(2);
-    await userEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Connect wallet' }));
+    await userEvent.click(within(screen.getByRole('main')).getByRole('button', { name: 'Connect a wallet' }));
     expect(mockConnectFreighter).toHaveBeenCalledTimes(1);
     mockConnectFreighter.mockClear();
-    await userEvent.click(within(screen.getByRole('main')).getAllByRole('button', { name: 'Connect wallet' })[0]);
+    await userEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Sign in' }));
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Sign in to SoroCart' })).getByRole('button', { name: 'Connect a wallet' }));
     expect(mockConnectFreighter).toHaveBeenCalledTimes(1);
   });
 
@@ -728,11 +758,11 @@ describe('the site header and landing page', () => {
     expect(screen.queryByText('Connected:')).not.toBeInTheDocument();
   });
 
-  test('Disconnect from the header menu calls handleDisconnect', async () => {
+  test('Sign out from the header menu calls handleDisconnect', async () => {
     layout({});
     render(<Home />);
     await userEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: /GPAGET…AAAAAA/ }));
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Disconnect' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
     expect(mockHandleDisconnect).toHaveBeenCalledTimes(1);
   });
 
@@ -751,14 +781,14 @@ describe('the site header and landing page', () => {
     expect(landingH1s[0]).not.toHaveClass('sr-only');
   });
 
-  test('after Disconnect focus lands on main', async () => {
+  test('after Sign out focus lands on main', async () => {
     layout({});
     mockHandleDisconnect.mockImplementation(() => {
       mockPublicKey = null;
     });
     const { rerender } = render(<Home />);
     await userEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: /GPAGET…AAAAAA/ }));
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Disconnect' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
     rerender(<Home />);
     const main = screen.getByRole('main');
     expect(main).toHaveAttribute('id', 'main');
@@ -960,4 +990,22 @@ describe('the selected store', () => {
     expect(mockSelected.select).toHaveBeenCalledWith('s-new');
     expect(mockSelected.refresh).toHaveBeenCalled();
   });
+});
+
+test('products that could not be loaded are a load error with a retry: no samples, and no count of none', async () => {
+  layout({ components: [createComponent('TEXT_BLOCK', 'h1', 0)] });
+  const retryLoad = jest.fn();
+  mockProducts = { ...mockProducts, loadFailed: true, retryLoad };
+  render(<Home />);
+  expect(screen.getByRole('alert')).toHaveTextContent("We couldn't load your products.");
+  expect(screen.queryByText('Products (0)')).not.toBeInTheDocument();
+  await userEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Try again' }));
+  expect(retryLoad).toHaveBeenCalledTimes(1);
+});
+
+test('a draft refused because another account is signed in says to reload', () => {
+  layout({ loadError: true });
+  mockLayout.mockReturnValue({ ...mockLayout({} as never), accountChanged: true });
+  render(<Home />);
+  expect(screen.getByRole('alert')).toHaveTextContent('You are now signed in to a different account. Reload this page to continue.');
 });

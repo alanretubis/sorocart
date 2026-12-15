@@ -6,13 +6,14 @@ import { Button } from '@/components/ui/button';
 import { InvoiceSummary } from '@/components/billing/InvoiceSummary';
 import { CommissionEntries } from '@/components/billing/CommissionEntries';
 import { CommissionStatements } from '@/components/billing/CommissionStatements';
+import { ACCOUNT_CHANGED_MESSAGE, isAccountChanged, ownerFetch } from '@/lib/ownerFetch';
 import { cadences, formatDate, formatMoney, subscriptionStatuses, type MerchantBillingView } from '@/lib/platformAdmin/view';
 
 const endpoint = '/api/store/billing';
 
-// storeId: the store whose billing this is (null: the owner's first store). The page remounts this (key)
+// accountId: the account whose stores the page shows. storeId: the store whose billing this is (null: the owner's first store). The page remounts this (key)
 // when the store changes.
-export function MerchantBilling({ ownerWallet, storeId = null }: { ownerWallet: string; storeId?: string | null }) {
+export function MerchantBilling({ accountId, ownerWallet, storeId = null }: { accountId: string; ownerWallet: string; storeId?: string | null }) {
   const [view, setView] = useState<MerchantBillingView | null>(null);
   const [selected, setSelected] = useState('');
   const [error, setError] = useState('');
@@ -25,8 +26,11 @@ export function MerchantBilling({ ownerWallet, storeId = null }: { ownerWallet: 
     async function load() {
       try {
         const url = storeId ? `${endpoint}?storeId=${encodeURIComponent(storeId)}` : endpoint;
-        const response = await fetch(url, { cache: 'no-store', signal: controller.signal });
-        if (!response.ok) throw new Error('Could not load billing. Verify your wallet and try again.');
+        const response = await ownerFetch(accountId, url, { cache: 'no-store', signal: controller.signal });
+        if (!response.ok) {
+          const refused = isAccountChanged(await response.json().catch(() => null));
+          throw new Error(refused ? ACCOUNT_CHANGED_MESSAGE : 'Could not load billing. Please try again.');
+        }
         const data: MerchantBillingView = await response.json();
         if (!controller.signal.aborted) setView(data);
       } catch (failure) {
@@ -35,7 +39,7 @@ export function MerchantBilling({ ownerWallet, storeId = null }: { ownerWallet: 
     }
     void load();
     return () => controller.abort();
-  }, [revision, storeId]);
+  }, [accountId, revision, storeId]);
 
   function refresh() {
     setView(null);
@@ -51,7 +55,7 @@ export function MerchantBilling({ ownerWallet, storeId = null }: { ownerWallet: 
     setPending(true);
     setError('');
     try {
-      const response = await fetch(endpoint, {
+      const response = await ownerFetch(accountId, endpoint, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...plan, ownerWallet, ...(storeId ? { storeId } : {}) }),
       });
       if (!response.ok) {
@@ -126,7 +130,7 @@ export function MerchantBilling({ ownerWallet, storeId = null }: { ownerWallet: 
           <CommissionEntries entries={view.commissions} totals={view.commissionTotals} />
         </div>
       )}
-      {view?.hasStore && <CommissionStatements storeId={storeId} />}
+      {view?.hasStore && <CommissionStatements accountId={accountId} storeId={storeId} />}
     </section>
   );
 }

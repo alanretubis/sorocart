@@ -12,6 +12,8 @@ export const STORE_LIMIT_MESSAGE = 'You have reached the store limit for your ac
 const CREATE = '__create-store__';
 
 interface Props {
+  // The account these stores belong to.
+  accountId: string;
   stores: StoreSummary[];
   storeId: string | null;
   limit: number;
@@ -27,7 +29,7 @@ export const storeLabel = (store: StoreSummary): string => store.name.trim() || 
 // The owner's stores and Create store. From sm up a disclosure listing each store with its address;
 // on phones it collapses to a Select whose last entry opens Create store. Hidden until the owner has a
 // store: a wallet's first store is made by its first save.
-export function StoreSwitcher({ stores, storeId, limit, onSelect, onCreated, onBeforeCreate }: Props) {
+export function StoreSwitcher({ accountId, stores, storeId, limit, onSelect, onCreated, onBeforeCreate }: Props) {
   const limitId = useId();
   const [creating, setCreating] = useState(false);
   const disclosure = useRef<HTMLDetailsElement>(null);
@@ -118,7 +120,7 @@ export function StoreSwitcher({ stores, storeId, limit, onSelect, onCreated, onB
           </SelectContent>
         </Select>
       </div>
-      <CreateStoreDialog open={creating} onOpenChange={setCreating} onCreated={(store) => { setCreating(false); onCreated(store); }} returnFocus={trigger} />
+      <CreateStoreDialog accountId={accountId} open={creating} onOpenChange={setCreating} onCreated={(store) => { setCreating(false); onCreated(store); }} returnFocus={trigger} />
     </>
   );
 }

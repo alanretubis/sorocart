@@ -22,7 +22,7 @@ function queryOf(search: PageSearch | undefined): string {
 // The store a `/s/{handle}/{rest}` page shows. An unknown handle is the 404 page; an old handle, or the
 // handle spelled in another case, is a 308 to the current address with the same sub-path and query.
 // A wallet is a 308 to its first store's address (404 when it has none). `rest` is already URL-encoded.
-export async function storefrontStore(handle: string, rest: string, search?: PageSearch): Promise<{ id: string; store: StorefrontStore }> {
+export async function storefrontStore(handle: string, rest: string, search?: PageSearch): Promise<{ id: string; ownerId: string; store: StorefrontStore }> {
   if (WALLET_PATTERN.test(handle)) {
     const first = await firstStoreOfWallet(handle.toUpperCase());
     if (!first) notFound();
@@ -32,7 +32,7 @@ export async function storefrontStore(handle: string, rest: string, search?: Pag
   if (!found) notFound();
   const current = 'redirectTo' in found ? found.redirectTo : found.store.handle;
   if (current !== handle || !('store' in found)) permanentRedirect(`${storefrontPath(current, rest)}${queryOf(search)}`);
-  return { id: found.store.id, store: storefrontOf(found.store) };
+  return { id: found.store.id, ownerId: found.store.ownerId, store: storefrontOf(found.store) };
 }
 
 // Publishing needs a wallet, so a published storefront always has one. Only a draft preview of a store

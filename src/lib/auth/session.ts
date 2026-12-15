@@ -4,6 +4,7 @@ import { prisma } from '@/lib/db/prisma';
 import { ApiError } from './http';
 import { firstStoreOf } from '@/lib/stores/queries';
 import { ensureFirstStore } from '@/lib/stores/create';
+import { ACCOUNT_CHANGED, ACCOUNT_CHANGED_MESSAGE, ACCOUNT_HEADER } from '@/lib/ownerFetch';
 import type { Owner } from './ownerSession';
 
 export type { Owner } from './ownerSession';
@@ -75,11 +76,16 @@ const STORE_NOT_FOUND = 'Store not found.';
 const MAX_STORE_ID_LENGTH = 64;
 
 // Origin (on anything but GET/HEAD) and owner session, however it started. Routes call it before reading a
-// body, so a caller without a session or from another origin gets 401/403 and never a body error.
+// body, so a caller without a session or from another origin gets 401/403 and never a body error. A page that
+// names the account it is working as (ACCOUNT_HEADER) is refused when the session is another account's, before
+// anything is read or written; without the header the session alone decides. Every helper below that takes a
+// request comes through here.
 export async function requireOwner(request: Request): Promise<Owner> {
   if (!['GET', 'HEAD'].includes(request.method)) requireOrigin(request);
   const owner = await getOwner(request);
   if (!owner) throw new ApiError(401, 'Sign in to continue.');
+  const workingAs = request.headers.get(ACCOUNT_HEADER);
+  if (workingAs !== null && workingAs !== owner.userId) throw new ApiError(409, ACCOUNT_CHANGED_MESSAGE, ACCOUNT_CHANGED);
   return { userId: owner.userId, wallet: owner.wallet, email: owner.email, method: owner.method };
 }
 

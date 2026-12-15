@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { StoreDraft, StoreTheme } from '@/types/store';
 import { normalizeComponents, normalizeNavigation, normalizePages } from '@/lib/storeContent';
 import { DEFAULT_THEME, storeBrand } from '@/lib/themePresets';
+import { ACCOUNT_CHANGED_MESSAGE, isAccountChanged, ownerFetch } from '@/lib/ownerFetch';
 
 const EMPTY_DRAFT: StoreDraft = { components: [], theme: DEFAULT_THEME, pages: [], navigation: null };
 
@@ -41,8 +42,9 @@ function normalizeDraft(raw: {
 // never be mistaken for an empty draft.
 async function fetchDraft(publicKey: string, storeId: string | null): Promise<StoreDraft> {
   const store = storeId ? `&storeId=${encodeURIComponent(storeId)}` : '';
-  const res = await fetch(`/api/store/layout?publicKey=${encodeURIComponent(publicKey)}${store}`);
+  const res = await ownerFetch(publicKey, `/api/store/layout?publicKey=${encodeURIComponent(publicKey)}${store}`);
   if (!res.ok) {
+    if (isAccountChanged(await res.json().catch(() => null))) throw new Error(ACCOUNT_CHANGED_MESSAGE);
     throw new Error(`Layout request failed with status ${res.status}`);
   }
   const data: DraftResponse = await res.json();
@@ -54,11 +56,14 @@ async function fetchDraft(publicKey: string, storeId: string | null): Promise<St
   });
 }
 
+const isAccountChangedError = (e: unknown) => e instanceof Error && e.message === ACCOUNT_CHANGED_MESSAGE;
+
 const GENERIC_SAVE_ERROR = "Your latest changes couldn't be saved.";
 
 interface SaveSession {
-  // The wallet and store this session saves to, as one string (see scopeOf).
+  // The account and store this session saves to, as one string (see scopeOf).
   key: string | null;
+  // The account the draft belongs to, fixed when the session starts: every save names it (ownerFetch).
   wallet: string | null;
   // The store saves go to; null sends no storeId (the wallet's first store, created by the first save) until
   // a save's response says which store that is.
@@ -104,9 +109,9 @@ const wakeWaiters = (s: SaveSession) => {
   waiters.forEach((w) => w());
 };
 
-async function postDraft(body: string): Promise<{ ok: true; storeId: string | null } | { ok: false; error: string; auth?: boolean }> {
+async function postDraft(accountId: string, body: string): Promise<{ ok: true; storeId: string | null } | { ok: false; error: string; auth?: boolean; accountChanged?: boolean }> {
   try {
-    const res = await fetch('/api/store/layout', {
+    const res = await ownerFetch(accountId, '/api/store/layout', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body,
@@ -121,7 +126,7 @@ async function postDraft(body: string): Promise<{ ok: true; storeId: string | nu
     const data: unknown = await res.json().catch(() => null);
     const message =
       typeof data === 'object' && data !== null && 'error' in data ? (data as { error: unknown }).error : null;
-    return { ok: false, auth, error: typeof message === 'string' && message ? message : GENERIC_SAVE_ERROR };
+    return { ok: false, auth, accountChanged: isAccountChanged(data), error: typeof message === 'string' && message ? message : GENERIC_SAVE_ERROR };
   } catch (e) {
     console.error('Failed to save store', e);
     return { ok: false, error: GENERIC_SAVE_ERROR };
@@ -189,6 +194,8 @@ export function useStoreLayout(publicKey: string | null, { autoSave = true, stor
   // the key changed still sees the current state when it finally runs.
   const loadedKeyRef = useRef<string | null>(null);
   const [authError, setAuthError] = useState(false);
+  // The last read or save of the draft was refused because the session is another account's now.
+  const [accountChanged, setAccountChanged] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   // Mirrors of the current session's unsaved and in-flight state, for the UI.
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
@@ -208,6 +215,7 @@ export function useStoreLayout(publicKey: string | null, { autoSave = true, stor
     setDraft(EMPTY_DRAFT);
     setSaveError(null);
     setAuthError(false);
+    setAccountChanged(false);
     setHasUnsavedChanges(false);
     setIsSaving(false);
     setLoadedKey(null);
@@ -237,6 +245,7 @@ export function useStoreLayout(publicKey: string | null, { autoSave = true, stor
         if (cancelled) return;
         console.error('Failed to load layout', e);
         setFailedKey(key);
+        if (isAccountChangedError(e)) setAccountChanged(true);
         if (e instanceof Error && /status (401|403)/.test(e.message)) {
           setAuthError(true);
           window.dispatchEvent(new Event('sorocart-session-expired'));
@@ -290,10 +299,10 @@ export function useStoreLayout(publicKey: string | null, { autoSave = true, stor
     busySessionsRef.current.add(session);
     if (sessionRef.current === session) setIsSaving(true);
     try {
-      while (!session.cancelled && session.pending !== null) {
+      while (!session.cancelled && session.pending !== null && session.wallet !== null) {
         const body = session.pending;
         session.pending = null;
-        const result = await postDraft(body);
+        const result = await postDraft(session.wallet, body);
         session.lastOk = result.ok;
         if (result.ok) session.saved = draftOfBody(body);
         if (result.ok && result.storeId && session.storeId === null && !session.cancelled) {
@@ -304,16 +313,20 @@ export function useStoreLayout(publicKey: string | null, { autoSave = true, stor
             onStoreCreatedRef.current?.(result.storeId);
           }
         }
-        if (!result.ok && result.auth) {
+        // Auto-save stops here: the edits stay on screen, unsaved, until the owner saves again (flushSaves).
+        if (!result.ok && (result.auth || result.accountChanged)) {
           session.blocked = true;
           session.pending = null;
           session.unsaved = true;
           if (sessionRef.current === session) {
             setHasUnsavedChanges(true);
-            window.dispatchEvent(new Event('sorocart-session-expired'));
+            if (result.auth) window.dispatchEvent(new Event('sorocart-session-expired'));
           }
         }
-        if (sessionRef.current === session) setSaveError(result.ok ? null : result.error);
+        if (sessionRef.current === session) {
+          setSaveError(result.ok ? null : result.error);
+          setAccountChanged(!result.ok && result.accountChanged === true);
+        }
       }
     } finally {
       session.inFlight = false;
@@ -403,6 +416,7 @@ export function useStoreLayout(publicKey: string | null, { autoSave = true, stor
     setDraft(session.saved);
     setHasUnsavedChanges(false);
     setSaveError(null);
+    setAccountChanged(false);
   };
 
   // Replaces the draft: must not be called from an editor with unsaved changes.
@@ -417,6 +431,7 @@ export function useStoreLayout(publicKey: string | null, { autoSave = true, stor
     try {
       const latest = await fetchDraft(publicKey, session.storeId);
       if (epoch !== epochRef.current || loadedKeyRef.current !== scope) return 'failed';
+      setAccountChanged(false);
       const current = normalizeDraft(draftRef.current);
       if (JSON.stringify(latest) === JSON.stringify(current)) return 'unchanged';
       draftRef.current = latest;
@@ -424,6 +439,7 @@ export function useStoreLayout(publicKey: string | null, { autoSave = true, stor
       return 'changed';
     } catch (e) {
       if (epoch !== epochRef.current || loadedKeyRef.current !== scope) return 'failed';
+      setAccountChanged(isAccountChangedError(e));
       if (e instanceof Error && /status (401|403)/.test(e.message)) { setAuthError(true); window.dispatchEvent(new Event('sorocart-session-expired')); }
       return 'failed';
     }
@@ -444,6 +460,9 @@ export function useStoreLayout(publicKey: string | null, { autoSave = true, stor
     isLoading,
     loadError,
     authError,
+    accountChanged,
     retryLoad,
+    // The store a save with no storeId went to (for a new owner, the one it created); null until then.
+    createdStoreId: learned !== null && adopted ? learned.storeId : null,
   };
 }

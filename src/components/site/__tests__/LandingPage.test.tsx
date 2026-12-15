@@ -49,37 +49,41 @@ test('the secondary link points at How it works', () => {
   expect(screen.getByRole('link', { name: 'See how it works' })).toHaveAttribute('href', '#how-it-works');
 });
 
-test('both Connect wallet buttons call onConnect', async () => {
+test('the hero offers the three sign-in choices; the closing band links to them', async () => {
   const wallet = makeWallet();
   render(<LandingPage wallet={wallet} />);
-  const buttons = screen.getAllByRole('button', { name: 'Connect wallet' });
-  expect(buttons).toHaveLength(2);
-  await userEvent.click(buttons[0]);
-  await userEvent.click(buttons[1]);
-  expect(wallet.onConnect).toHaveBeenCalledTimes(2);
+  const choices = document.getElementById('sign-in')!;
+  expect(within(choices).getByRole('link', { name: 'Continue with Google' })).toHaveAttribute('href', '/api/auth/google/start?purpose=sign-in');
+  expect(within(choices).getByRole('button', { name: 'Email me a code' })).toBeInTheDocument();
+  await userEvent.click(within(choices).getByRole('button', { name: 'Connect a wallet' }));
+  expect(wallet.onConnect).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('link', { name: 'Get started' })).toHaveAttribute('href', '#sign-in');
 });
 
-test('while loading both buttons are disabled and busy', () => {
+test('while a wallet connects its button is disabled and busy', () => {
   render(<LandingPage wallet={makeWallet({ isLoading: true })} />);
-  const buttons = screen.getAllByRole('button', { name: /connect/i });
-  expect(buttons).toHaveLength(2);
-  for (const b of buttons) {
-    expect(b).toBeDisabled();
-    expect(b).toHaveAttribute('aria-busy', 'true');
-  }
+  const button = screen.getByRole('button', { name: 'Connecting...' });
+  expect(button).toBeDisabled();
+  expect(button).toHaveAttribute('aria-busy', 'true');
 });
 
-test('an error is announced once, in the hero, and shown again by the closing button', () => {
+test('an error is announced once, in the hero', () => {
   const { container } = render(<LandingPage wallet={makeWallet({ error: 'Freighter wallet not found.' })} />);
   const alerts = screen.getAllByRole('alert');
   expect(alerts).toHaveLength(1);
   expect(alerts[0]).toHaveTextContent('Freighter wallet not found.');
-  const areas = container.querySelectorAll('[data-cta]');
-  expect(areas).toHaveLength(2);
-  expect(areas[0]).toContainElement(alerts[0]);
-  // The closing band repeats the message visibly, without a second announcement.
-  expect(areas[1]).toHaveTextContent('Freighter wallet not found.');
-  expect(areas[1].querySelector('[role="alert"]')).toBeNull();
+  expect(container.querySelector('[data-cta]')).toContainElement(alerts[0]);
+});
+
+test('a code accepted in the hero reads the new session', async () => {
+  global.fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true }) })) as unknown as typeof fetch;
+  const onSignedIn = jest.fn();
+  render(<LandingPage wallet={makeWallet({ onSignedIn })} />);
+  await userEvent.type(screen.getByLabelText('Email address'), 'owner@example.com');
+  await userEvent.click(screen.getByRole('button', { name: 'Email me a code' }));
+  await userEvent.type(await screen.findByLabelText('Enter the 8-digit code we emailed to owner@example.com'), '12345678');
+  await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+  expect(onSignedIn).toHaveBeenCalled();
 });
 
 test('no alert without an error', () => {
@@ -113,7 +117,7 @@ test('the three steps are an ordered list of three items', () => {
   expect(ol).not.toBeNull();
   const items = within(ol as HTMLElement).getAllByRole('listitem');
   expect(items).toHaveLength(3);
-  expect(items[0]).toHaveTextContent('Connect your wallet');
+  expect(items[0]).toHaveTextContent('Sign in');
   expect(items[1]).toHaveTextContent('Choose a template and make it yours');
   expect(items[2]).toHaveTextContent('Publish and share your store');
 });

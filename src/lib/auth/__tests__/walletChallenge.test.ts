@@ -149,7 +149,7 @@ test('wallet sign-in reuses the account that owns the stores', async () => {
   expect(sessions.get(tokenHash(token!))).toMatchObject({ userId: 'owner-1', method: 'WALLET' });
   const body = await (await status(req('session', undefined, cookie))).json();
   expect(body).toEqual({
-    account: { id: 'owner-1', email: null, wallet: key.publicKey(), method: 'WALLET' },
+    account: { id: 'owner-1', email: null, wallet: key.publicKey(), method: 'WALLET', google: false },
     expiresAt: sessions.get(tokenHash(token!))!.expiresAt.toISOString(),
     publicKey: key.publicKey(),
   });

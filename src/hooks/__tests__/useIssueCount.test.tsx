@@ -12,7 +12,7 @@ test('loads the counts for a signed-in owner', async () => {
   fetchMock.mockImplementation(() => json(200, { unread: 2, open: 5 }));
   const { result } = renderHook(() => useIssueCount('GOWNER'));
   await waitFor(() => expect(result.current).toEqual({ unread: 2, open: 5 }));
-  expect(fetchMock).toHaveBeenCalledWith('/api/store/issues');
+  expect(fetchMock).toHaveBeenCalledWith('/api/store/issues', expect.anything());
 });
 
 test('no key: zeros and no request', () => {
@@ -51,4 +51,16 @@ test('polls every 30 s while visible, and clears when the wallet goes', async ()
   expect(result.current).toEqual({ unread: 0, open: 0 });
   await act(async () => { jest.advanceTimersByTime(60_000); });
   expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+test('polling stops, on the timer and on focus, once the session is another account\'s', async () => {
+  jest.useFakeTimers();
+  fetchMock.mockImplementationOnce(() => json(200, { unread: 1, open: 1 })).mockImplementation(() => json(409, { error: 'x', code: 'account_changed' }));
+  const { result } = renderHook(() => useIssueCount('acct-A'));
+  await waitFor(() => expect(result.current.unread).toBe(1));
+  await act(async () => { jest.advanceTimersByTime(30_000); });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  await act(async () => { jest.advanceTimersByTime(120_000); window.dispatchEvent(new Event('focus')); });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(result.current.unread).toBe(1);
 });

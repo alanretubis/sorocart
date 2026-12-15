@@ -15,7 +15,7 @@ beforeEach(() => jest.clearAllMocks());
 
 test('a current handle gives the store to show', async () => {
   jest.mocked(storeByHandle).mockResolvedValue({ store: cedar });
-  await expect(storefrontStore('cedar-goods', 'about')).resolves.toEqual({ id: 's1', store: { handle: 'cedar-goods', ownerWallet: 'GOWNER' } });
+  await expect(storefrontStore('cedar-goods', 'about')).resolves.toEqual({ id: 's1', ownerId: 'acct-1', store: { handle: 'cedar-goods', ownerWallet: 'GOWNER' } });
   expect(permanentRedirect).not.toHaveBeenCalled();
 });
 

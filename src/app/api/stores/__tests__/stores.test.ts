@@ -67,6 +67,21 @@ describe('GET /api/stores', () => {
   });
 });
 
+test('a page working as another account is refused on every store route, and nothing is listed, created or renamed', async () => {
+  const as = (request: Request) => { request.headers.set('X-SoroCart-Account', 'OTHER'); return request; };
+  const answers = [
+    await GET(as(req('GET', ''))),
+    await POST(as(req('POST', '', { name: 'Cedar' }))),
+    await GET_HANDLE(as(req('GET', '/handle?handle=cedar'))),
+    await PATCH(as(req('PATCH', '/s1/handle', { handle: 'cedar' })), { params: Promise.resolve({ storeId: 's1' }) }),
+  ];
+  for (const res of answers) {
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe('account_changed');
+  }
+  for (const fn of [storesOf, createStore, renameHandle, prisma.store.findFirst, prisma.store.findUnique]) expect(fn).not.toHaveBeenCalled();
+});
+
 describe('POST /api/stores', () => {
   test('creates a store and answers 201', async () => {
     const res = await POST(req('POST', '', { name: '  Cedar Goods ', handle: 'Cedar-Goods' }));

@@ -35,7 +35,7 @@ test('disconnected: shows the three section links', () => {
   for (const link of screen.getAllByRole('link', { name: 'How it works' })) expect(link).toHaveAttribute('href', '#how-it-works');
   for (const link of screen.getAllByRole('link', { name: 'Templates' })) expect(link).toHaveAttribute('href', '#templates');
   for (const link of screen.getAllByRole('link', { name: 'Features' })) expect(link).toHaveAttribute('href', '#features');
-  expect(screen.getByRole('button', { name: 'Connect wallet' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
 });
 
 test('connected: the section links and navigation are absent', () => {
@@ -73,7 +73,7 @@ test('not ready: a same-size placeholder instead of the wallet control, and no v
     <SiteHeader wallet={wallet()} darkMode={false} onToggleDarkMode={jest.fn()} ready={false} />,
   );
   const banner = screen.getByRole('banner');
-  expect(screen.queryByRole('button', { name: 'Connect wallet' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument();
   expect(screen.queryByRole('navigation', { name: 'Primary' })).not.toBeInTheDocument();
   const placeholder = banner.querySelector('[data-wallet-placeholder]');
   expect(placeholder).toHaveAttribute('aria-hidden', 'true');
@@ -82,6 +82,6 @@ test('not ready: a same-size placeholder instead of the wallet control, and no v
   expect(screen.getByRole('button', { name: 'Toggle dark mode' })).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'SoroCart' })).toBeInTheDocument();
   rerender(<SiteHeader wallet={wallet()} darkMode={false} onToggleDarkMode={jest.fn()} />);
-  expect(screen.getByRole('button', { name: 'Connect wallet' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
   expect(banner.querySelector('[data-wallet-placeholder]')).toBeNull();
 });

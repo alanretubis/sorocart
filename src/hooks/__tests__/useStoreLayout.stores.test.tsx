@@ -71,6 +71,7 @@ test('a first save with no store learns the created store, reports it once, and 
   await waitFor(() => expect(posts).toHaveLength(2));
   expect(posts[1]).toMatchObject({ storeId: 's-new' });
   expect(onStoreCreated).toHaveBeenCalledTimes(1);
+  expect(result.current.createdStoreId).toBe('s-new');
 });
 
 test('without a storeId nothing changes: no storeId is sent', async () => {
@@ -125,4 +126,29 @@ describe('discard', () => {
     await act(async () => { expect(await result.current.flushSaves()).toBe(true); });
     expect(posts).toHaveLength(sent);
   });
+});
+
+test('signing in to a different account after the session expired drops the unsaved draft: it is never sent', async () => {
+  const bodies: Record<string, unknown>[] = [];
+  let expired = true;
+  global.fetch = jest.fn(async (_url: string, init?: RequestInit) => {
+    if (init?.method !== 'POST') return { ok: true, status: 200, json: async () => ({ layout: [], theme: {}, pages: [], navigation: null }) } as Response;
+    bodies.push(JSON.parse(init.body as string));
+    return expired ? { ok: false, status: 401, json: async () => ({ error: 'Sign in to continue.' }) } as Response
+      : { ok: true, status: 200, json: async () => ({ storeId: 's-b' }) } as Response;
+  }) as unknown as typeof fetch;
+  let account = 'acct-a';
+  const { result, rerender } = renderHook(() => useStoreLayout(account, { autoSave: false }));
+  await waitFor(() => expect(result.current.isLoading).toBe(false));
+  act(() => result.current.updateDraft({ components: [text('a', 'Account A draft')] }));
+  await act(async () => { expect(await result.current.flushSaves()).toBe(false); });
+  expect(bodies).toHaveLength(1);
+  expired = false;
+  account = 'acct-b';
+  rerender();
+  await waitFor(() => expect(result.current.isLoading).toBe(false));
+  expect(result.current.components).toEqual([]);
+  expect(result.current.hasUnsavedChanges).toBe(false);
+  await act(async () => { await result.current.flushSaves(); });
+  expect(bodies).toHaveLength(1);
 });

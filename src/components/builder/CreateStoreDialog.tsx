@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { handleCheckMessage, useHandleAvailability } from '@/hooks/useHandleAvailability';
 import type { StoreSummary } from '@/hooks/useSelectedStore';
+import { ownerFetch } from '@/lib/ownerFetch';
 import { slugifyHandle } from '@/lib/stores/handle';
 import { cn } from '@/lib/utils';
 
@@ -15,6 +16,8 @@ const MAX_NAME = 40;
 const FALLBACK = "Couldn't create the store. Please try again.";
 
 interface Props {
+  // The account the store is created for: the one whose stores the page shows.
+  accountId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreated: (store: StoreSummary) => void;
@@ -30,7 +33,7 @@ function isSummary(data: unknown): data is StoreSummary {
 
 // A new store: its name and address (suggested from the name until the owner edits it, checked as they
 // type). It starts as an empty, unpublished draft; the builder then offers the template picker.
-export function CreateStoreDialog({ open, onOpenChange, onCreated, returnFocus }: Props) {
+export function CreateStoreDialog({ accountId, open, onOpenChange, onCreated, returnFocus }: Props) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[calc(100vw-2rem)] max-w-md p-4 sm:p-6"
@@ -45,13 +48,13 @@ export function CreateStoreDialog({ open, onOpenChange, onCreated, returnFocus }
           <DialogDescription>It starts as an unpublished draft. You can change its address later.</DialogDescription>
         </DialogHeader>
         {/* Mounted only while open, so every opening starts from empty fields. */}
-        {open && <CreateStoreForm onCreated={onCreated} onCancel={() => onOpenChange(false)} />}
+        {open && <CreateStoreForm accountId={accountId} onCreated={onCreated} onCancel={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
   );
 }
 
-function CreateStoreForm({ onCreated, onCancel }: { onCreated: (store: StoreSummary) => void; onCancel: () => void }) {
+function CreateStoreForm({ accountId, onCreated, onCancel }: { accountId: string; onCreated: (store: StoreSummary) => void; onCancel: () => void }) {
   const nameId = useId();
   const handleId = useId();
   const statusId = useId();
@@ -62,7 +65,7 @@ function CreateStoreForm({ onCreated, onCancel }: { onCreated: (store: StoreSumm
   const [busy, setBusy] = useState(false);
   const suggested = name.trim() ? slugifyHandle(name) : '';
   const handle = customHandle ?? suggested;
-  const check = useHandleAvailability(handle);
+  const check = useHandleAvailability(accountId, handle);
   const message = handleCheckMessage(check);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -74,7 +77,7 @@ function CreateStoreForm({ onCreated, onCancel }: { onCreated: (store: StoreSumm
     setError(null);
     try {
       const chosen = handle.trim();
-      const res = await fetch('/api/stores', {
+      const res = await ownerFetch(accountId, '/api/stores', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         // A blank address is left out, so the server suggests one from the name.

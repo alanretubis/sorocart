@@ -7,6 +7,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { ownerFetch } from '@/lib/ownerFetch';
 import { formatDate, type BillingStore } from '@/lib/platformAdmin/view';
 
 type Totals = { assetCode: string; fees: string; credits: string; carried: string; netAmount: string };
@@ -20,8 +21,12 @@ type Statement = Totals & StoreFields & {
 type Line = { id: string; amount: string; orderNumber: number; transactionHash: string; postedAt: string };
 type StatementPage = { statements: Statement[]; page: number; hasNext: boolean };
 
-async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(url, { ...options, cache: 'no-store' });
+type FetchOptions = Parameters<typeof ownerFetch>[2];
+
+// accountId: the account an owner's read is for; undefined on the admin pages, which work as the admin session.
+async function fetchJson<T>(accountId: string | undefined, url: string, options?: FetchOptions): Promise<T> {
+  const init = { ...options, cache: 'no-store' as const };
+  const response = await (accountId === undefined ? fetch(url, init) : ownerFetch(accountId, url, init));
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || 'Commission statements are temporarily unavailable.');
   return result;
@@ -173,7 +178,7 @@ function StatementPreview({ store, post, refresh }: {
   );
 }
 
-function StatementLines({ endpoint, id, asset, storeQuery = '' }: { endpoint: string; id: string; asset: string; storeQuery?: string }) {
+function StatementLines({ accountId, endpoint, id, asset, storeQuery = '' }: { accountId?: string; endpoint: string; id: string; asset: string; storeQuery?: string }) {
   const [lines, setLines] = useState<Line[] | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -183,7 +188,7 @@ function StatementLines({ endpoint, id, asset, storeQuery = '' }: { endpoint: st
     setPending(true);
     setError('');
     try {
-      const result = await fetchJson<{ lines: Line[] }>(`${endpoint}?id=${encodeURIComponent(id)}${storeQuery}`);
+      const result = await fetchJson<{ lines: Line[] }>(accountId, `${endpoint}?id=${encodeURIComponent(id)}${storeQuery}`);
       setLines(result.lines);
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Could not load statement lines.');
@@ -201,7 +206,7 @@ function StatementLines({ endpoint, id, asset, storeQuery = '' }: { endpoint: st
   );
 }
 
-function StatementCard({ statement, endpoint, save, storeQuery }: { statement: Statement; endpoint: string; save?: SaveBilling; storeQuery?: string }) {
+function StatementCard({ accountId, statement, endpoint, save, storeQuery }: { accountId?: string; statement: Statement; endpoint: string; save?: SaveBilling; storeQuery?: string }) {
   const { assetCode, id } = statement;
   return (
     <li className="space-y-3 rounded-lg border p-4">
@@ -212,7 +217,7 @@ function StatementCard({ statement, endpoint, save, storeQuery }: { statement: S
       </div>
       <StatementTotals totals={statement} />
       {statement.status !== 'Credit carried forward' && <p className="text-sm">Recorded payments {statement.paid} {assetCode} · Balance due {statement.due} {assetCode}</p>}
-      <StatementLines endpoint={endpoint} id={id} asset={assetCode} storeQuery={storeQuery} />
+      <StatementLines accountId={accountId} endpoint={endpoint} id={id} asset={assetCode} storeQuery={storeQuery} />
       {statement.payments.length > 0 && (
         <StatementDisclosure label="Payment history">
           <ul className="divide-y text-sm">
@@ -248,11 +253,12 @@ function StatementCard({ statement, endpoint, save, storeQuery }: { statement: S
   );
 }
 
+// accountId (owner only): the account whose stores the page shows.
 // storeId (owner only): the store whose statements to read; null or omitted means the owner's first store.
 // previewStore (admin only): the store a new statement is prepared for; null until the admin chooses one.
-export function CommissionStatements({ admin = false, storeId = null, previewStore = null }: {
-  admin?: boolean; storeId?: string | null; previewStore?: BillingStore | null;
-}) {
+export function CommissionStatements({ admin = false, accountId, storeId = null, previewStore = null }:
+  | { admin: true; accountId?: undefined; storeId?: undefined; previewStore: BillingStore | null }
+  | { admin?: false; accountId: string; storeId?: string | null; previewStore?: undefined }) {
   const endpoint = admin ? '/api/admin/statements' : '/api/store/billing/statements';
   const storeQuery = !admin && storeId ? `&storeId=${encodeURIComponent(storeId)}` : '';
   const [view, setView] = useState<StatementPage | null>(null);
@@ -264,14 +270,14 @@ export function CommissionStatements({ admin = false, storeId = null, previewSto
   useEffect(() => {
     const controller = new AbortController();
     setError('');
-    void fetchJson<StatementPage>(`${endpoint}?page=${page}${storeQuery}`, { signal: controller.signal })
+    void fetchJson<StatementPage>(accountId, `${endpoint}?page=${page}${storeQuery}`, { signal: controller.signal })
       .then((result) => { if (!controller.signal.aborted) setView(result); })
       .catch((error: Error) => { if (!controller.signal.aborted) setError(error.message); });
     return () => controller.abort();
-  }, [endpoint, page, version, storeQuery]);
+  }, [accountId, endpoint, page, version, storeQuery]);
 
   async function post<T>(input: Record<string, string>) {
-    return fetchJson<T>(endpoint, {
+    return fetchJson<T>(accountId, endpoint, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
     });
   }
@@ -293,7 +299,7 @@ export function CommissionStatements({ admin = false, storeId = null, previewSto
         <>
           {current.statements.length ? (
             <ul className="space-y-3">
-              {current.statements.map((statement) => <StatementCard key={statement.id} {...{ statement, endpoint, save, storeQuery }} />)}
+              {current.statements.map((statement) => <StatementCard key={statement.id} {...{ accountId, statement, endpoint, save, storeQuery }} />)}
             </ul>
           ) : <p className="text-sm text-muted-foreground">No commission statements have been issued.</p>}
           {(current.page > 1 || current.hasNext) && (

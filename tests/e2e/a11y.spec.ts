@@ -20,6 +20,8 @@ const IMAGE_URL = 'https://images.test/photo.png';
 for (const scheme of ['light', 'dark'] as const) {
   for (const type of ['IMAGE', 'HERO'] as const) {
     test(`open ${type} starter image picker is accessible in ${scheme}`, async ({ owner }) => {
+      // Two full accessibility scans over the image grid take about half the default 30 s on an idle machine.
+      test.setTimeout(60_000);
       const { page, api } = owner;
       const block: StoreComponent = type === 'IMAGE'
         ? { id: 'picker-image', position: 0, type: 'IMAGE', props: { imageUrl: '', alt: 'Authored description', caption: '', aspect: 'auto' } }
@@ -629,9 +631,9 @@ for (const scheme of ['light', 'dark'] as const) {
   });
 }
 
-test('open wallet menu is accessible', async ({ owner }) => {
+test('open account menu is accessible', async ({ owner }) => {
   await owner.page.goto('/');
   await owner.page.getByRole('banner').getByRole('button', { name: /…/ }).click();
-  await expect(owner.page.getByRole('menu', { name: 'Wallet' })).toBeVisible();
+  await expect(owner.page.getByRole('menu', { name: 'Account' })).toBeVisible();
   await expectNoViolations(owner.page, 'builder');
 });

@@ -2,7 +2,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import { accountForWallet, createOwnerSession } from '@/lib/auth/ownerSession';
-import { getOwner, requireOwner, SESSION_SECONDS, tokenHash } from '@/lib/auth/session';
+import { getOwner, ownedStoreIfAny, requireOwnedStore, requireOwner, SESSION_SECONDS, tokenHash } from '@/lib/auth/session';
 
 jest.mock('@/lib/db/prisma', () => ({ prisma: {
   ownerSession: { create: jest.fn(), findFirst: jest.fn() },
@@ -91,4 +91,41 @@ test('accountForWallet returns the account another sign-in created at the same m
   m(prisma.user.findUnique).mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'user-raced' });
   m(prisma.user.create).mockRejectedValue(new Prisma.PrismaClientKnownRequestError('duplicate', { code: 'P2002', clientVersion: 'test' }));
   expect(await accountForWallet('GRACE')).toEqual({ id: 'user-raced' });
+});
+
+describe('the account a page says it is working as (X-SoroCart-Account)', () => {
+  const asAccount = (token: string | null, account: string, method = 'GET', origin = 'http://localhost') => {
+    const plain = request(token, method, origin);
+    const headers = new Headers(plain.headers);
+    headers.set('X-SoroCart-Account', account);
+    return new Request(plain, { headers });
+  };
+  const refused = { status: 409, code: 'account_changed', message: 'You are now signed in to a different account. Reload this page to continue.' };
+
+  test('the session\'s own account passes; another or an empty one is refused, on reads and writes', async () => {
+    users.set('user-1', { id: 'user-1', publicKey: null, email: 'owner@example.com' });
+    const { token } = await createOwnerSession('user-1', 'EMAIL');
+    for (const method of ['GET', 'POST', 'PATCH', 'DELETE']) {
+      expect(await requireOwner(asAccount(token, 'user-1', method))).toMatchObject({ userId: 'user-1' });
+      await expect(requireOwner(asAccount(token, 'user-2', method))).rejects.toMatchObject(refused);
+      await expect(requireOwner(asAccount(token, '', method))).rejects.toMatchObject(refused);
+    }
+  });
+
+  test('every helper that takes the request refuses it before looking up a store', async () => {
+    users.set('user-1', { id: 'user-1', publicKey: null, email: 'owner@example.com' });
+    const { token } = await createOwnerSession('user-1', 'EMAIL');
+    // prisma.store is not mocked here, so a store lookup would throw something else.
+    for (const storeId of [undefined, 's1']) {
+      await expect(ownedStoreIfAny(asAccount(token, 'user-2'), storeId)).rejects.toMatchObject(refused);
+      await expect(requireOwnedStore(asAccount(token, 'user-2'), storeId)).rejects.toMatchObject(refused);
+    }
+  });
+
+  test('it never replaces the session or origin checks', async () => {
+    users.set('user-1', { id: 'user-1', publicKey: null, email: 'owner@example.com' });
+    const { token } = await createOwnerSession('user-1', 'EMAIL');
+    await expect(requireOwner(asAccount(null, 'user-1'))).rejects.toMatchObject({ status: 401 });
+    await expect(requireOwner(asAccount(token, 'user-1', 'POST', 'https://evil.example'))).rejects.toMatchObject({ status: 403 });
+  });
 });

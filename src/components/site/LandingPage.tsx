@@ -13,9 +13,8 @@ import {
   WalletIcon,
 } from '@heroicons/react/24/outline';
 
-import { Button } from '@/components/ui/button';
 import type { WalletState } from '@/components/site/WalletButton';
-import { WalletChooser } from '@/components/site/WalletChooser';
+import { SignInChoices } from '@/components/site/SignInChoices';
 import { STORE_TEMPLATES } from '@/lib/templates';
 import { VARIAL_INSTALL_URL } from '@/lib/stellar/varial';
 
@@ -23,8 +22,8 @@ type Icon = React.ComponentType<React.SVGProps<SVGSVGElement>>;
 
 const STEPS: readonly { title: string; text: string }[] = [
   {
-    title: 'Connect your wallet',
-    text: 'Your Varial wallet is your login. There is no password to remember.',
+    title: 'Sign in',
+    text: 'Continue with Google, get a code by email, or connect a Stellar wallet. There is no password to remember.',
   },
   {
     title: 'Choose a template and make it yours',
@@ -32,7 +31,7 @@ const STEPS: readonly { title: string; text: string }[] = [
   },
   {
     title: 'Publish and share your store',
-    text: 'Publish when you are ready and share the link with your customers.',
+    text: 'Connect a Stellar wallet when you first publish, then share the link with your customers.',
   },
 ];
 
@@ -58,8 +57,8 @@ const FEATURES: readonly { title: string; text: string; icon: Icon }[] = [
     icon: BanknotesIcon,
   },
   {
-    title: 'Sign in with your wallet',
-    text: 'No passwords and no separate account: connecting your wallet signs you in.',
+    title: 'Sign in your way',
+    text: 'Use Google, a code we email you, or your Stellar wallet. No passwords to remember.',
     icon: KeyIcon,
   },
   {
@@ -71,41 +70,6 @@ const FEATURES: readonly { title: string; text: string; icon: Icon }[] = [
 
 const sectionHeading = 'text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl dark:text-white';
 const sectionLead = 'mt-3 text-base text-slate-600 sm:text-lg dark:text-slate-300';
-
-// A "Connect wallet" button with its error, wired to the shared wallet state.
-// The landing page has two of these areas (hero and closing band). Only the
-// hero's error is an alert, so a screen reader announces it once.
-function ConnectArea({ wallet, onBand }: { wallet: WalletState; onBand: boolean }) {
-  const { isLoading, error, onConnect, choices } = wallet;
-  return (
-    <div data-cta className="flex flex-col items-center gap-3 sm:items-start">
-      <WalletChooser wallets={choices} purpose="connect">
-        <Button
-          type="button"
-          onClick={(choices?.length ?? 0) > 1 ? undefined : onConnect}
-          disabled={isLoading}
-          aria-busy={isLoading}
-          className={
-            onBand
-              ? 'h-12 rounded-full bg-white px-7 text-base font-semibold text-blue-700 shadow-lg hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-blue-600 disabled:opacity-80 dark:bg-white dark:text-blue-800 dark:focus-visible:ring-offset-blue-700'
-              : 'h-12 rounded-full bg-blue-600 px-7 text-base font-semibold text-white shadow-lg shadow-blue-600/25 hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:bg-blue-400 disabled:opacity-100 dark:shadow-blue-900/40 dark:focus-visible:ring-offset-slate-950'
-          }
-        >
-          <WalletIcon className="h-5 w-5" aria-hidden="true" />
-          {isLoading ? 'Connecting...' : 'Connect wallet'}
-        </Button>
-      </WalletChooser>
-      {error && (
-        <p
-          role={onBand ? undefined : 'alert'}
-          className="max-w-sm rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300"
-        >
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
 
 // The hero's decoration: a stylised store window with a few blocks and a
 // wallet badge. Pure markup, hidden from assistive technology.
@@ -198,10 +162,11 @@ export function LandingPage({ wallet }: { wallet: WalletState }) {
             </h1>
             <p className="mt-5 max-w-xl text-lg text-slate-600 sm:text-xl dark:text-slate-300">
               Pick a ready-made template, arrange blocks by dragging them, and publish a store with a link you can
-              share. Your Stellar wallet is your login.
+              share. Sign in with Google or your email, and connect a Stellar wallet when you publish.
             </p>
-            <div className="mt-8 flex flex-col items-center gap-4 sm:flex-row sm:items-start">
-              <ConnectArea wallet={wallet} onBand={false} />
+            <div className="mt-8 flex flex-col items-center gap-4 sm:items-start">
+              <SignInChoices id="sign-in" wallet={wallet} onSignedIn={() => wallet.onSignedIn?.()}
+                className="scroll-mt-4 rounded-2xl border border-slate-200 bg-white/90 p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/90" />
               <a
                 href="#how-it-works"
                 className="inline-flex h-12 items-center gap-2 rounded-full px-5 text-base font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-white"
@@ -316,8 +281,8 @@ export function LandingPage({ wallet }: { wallet: WalletState }) {
             <div className="flex-1">
               <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">New to wallets?</h2>
               <p className="mt-2 text-slate-600 dark:text-slate-300">
-                To connect, you need the Varial wallet extension in your browser. Install it, create or import a
-                wallet, then come back and select Connect wallet.
+                You connect a Stellar wallet when you first publish a store. Install the Varial extension in your
+                browser, create or import a wallet, then come back and select Connect a wallet.
               </p>
             </div>
             <a
@@ -348,11 +313,15 @@ export function LandingPage({ wallet }: { wallet: WalletState }) {
           <div className="relative flex flex-col items-center">
             <h2 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">Ready to open your store?</h2>
             <p className="mt-3 max-w-xl text-lg text-white">
-              Connect your wallet to start building. Your store is saved under your wallet address.
+              Sign in to start building. Your stores are saved to your SoroCart account.
             </p>
-            <div className="mt-8">
-              <ConnectArea wallet={wallet} onBand />
-            </div>
+            <a
+              href="#sign-in"
+              className="mt-8 inline-flex h-12 items-center gap-2 rounded-full bg-white px-7 text-base font-semibold text-blue-700 shadow-lg transition hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-blue-600 dark:text-blue-800 dark:focus-visible:ring-offset-blue-700"
+            >
+              Get started
+              <ArrowRightIcon className="h-4 w-4" aria-hidden="true" />
+            </a>
           </div>
         </div>
       </section>

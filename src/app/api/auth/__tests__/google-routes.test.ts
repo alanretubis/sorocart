@@ -56,12 +56,25 @@ describe('GET /api/auth/google/start', () => {
   });
   test('link passes the signed-in account', async () => {
     ownerSessions.set(tokenHash(SESSION), { userId: 'user-1' });
-    const res = await start(get('/api/auth/google/start?purpose=link', { session: SESSION }));
+    const res = await start(get('/api/auth/google/start?purpose=link&account=user-1', { session: SESSION }));
     expect(res.status).toBe(302);
     expect(startOwnerGoogle).toHaveBeenCalledWith('link', 'user-1');
   });
+  test.each([['another account', '&account=user-2'], ['no account', ''], ['an empty account', '&account='], ['two accounts', '&account=user-2&account=user-1']])('link naming %s than the session\'s never starts, and says so', async (_name, query) => {
+    ownerSessions.set(tokenHash(SESSION), { userId: 'user-1' });
+    const res = await start(get(`/api/auth/google/start?purpose=link${query}`, { session: SESSION }));
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe(`${ORIGIN}/?account=changed`);
+    expect(startOwnerGoogle).not.toHaveBeenCalled();
+    expect(cookie(res, 'oauth')).toBeUndefined();
+  });
+  test('sign-in ignores an account in the link', async () => {
+    ownerSessions.set(tokenHash(SESSION), { userId: 'user-1' });
+    await start(get('/api/auth/google/start?purpose=sign-in&account=user-2', { session: SESSION }));
+    expect(startOwnerGoogle).toHaveBeenCalledWith('sign-in', undefined);
+  });
   test('link without an owner session (a shopper cookie is not one) never starts', async () => {
-    const res = await start(get('/api/auth/google/start?purpose=link', { shopper: SHOPPER }));
+    const res = await start(get('/api/auth/google/start?purpose=link&account=user-1', { shopper: SHOPPER }));
     expect(res.status).toBe(302);
     expect(new URL(res.headers.get('location')!).pathname + new URL(res.headers.get('location')!).search).toBe('/?signin=failed');
     expect(startOwnerGoogle).not.toHaveBeenCalled();

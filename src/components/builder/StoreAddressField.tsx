@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { handleCheckMessage, useHandleAvailability } from '@/hooks/useHandleAvailability';
 import type { StoreSummary } from '@/hooks/useSelectedStore';
+import { ownerFetch } from '@/lib/ownerFetch';
 import { normalizeHandle } from '@/lib/stores/handle';
 import { cn } from '@/lib/utils';
 
@@ -14,6 +15,8 @@ const SAVED = 'Address saved. Links to your old address keep working.';
 const FALLBACK = "Couldn't save the address. Please try again.";
 
 interface Props {
+  // The account the store belongs to.
+  accountId: string;
   // The store being edited; null while it has not been saved yet (it gets an address on its first save).
   store: StoreSummary | null;
   onRenamed: (handle: string) => void;
@@ -21,10 +24,10 @@ interface Props {
 
 // The store's address (/s/{handle}). Saved on its own, straight away, not with the draft: the old address
 // keeps working and redirects to the new one.
-export function StoreAddressField({ store, onRenamed }: Props) {
+export function StoreAddressField({ accountId, store, onRenamed }: Props) {
   return (
     <Card className="p-6">
-      {store ? <AddressForm key={store.id} store={store} onRenamed={onRenamed} /> : (
+      {store ? <AddressForm key={store.id} accountId={accountId} store={store} onRenamed={onRenamed} /> : (
         <>
           <h3 className="font-semibold">Store address</h3>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Your store gets its address when you first save it.</p>
@@ -34,7 +37,7 @@ export function StoreAddressField({ store, onRenamed }: Props) {
   );
 }
 
-function AddressForm({ store, onRenamed }: { store: StoreSummary; onRenamed: (handle: string) => void }) {
+function AddressForm({ accountId, store, onRenamed }: { accountId: string; store: StoreSummary; onRenamed: (handle: string) => void }) {
   const inputId = useId();
   const statusId = useId();
   const [value, setValue] = useState(store.handle);
@@ -42,7 +45,7 @@ function AddressForm({ store, onRenamed }: { store: StoreSummary; onRenamed: (ha
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const unchanged = normalizeHandle(value) === store.handle;
-  const check = useHandleAvailability(value, { storeId: store.id, skip: unchanged });
+  const check = useHandleAvailability(accountId, value, { storeId: store.id, skip: unchanged });
   const message = error ?? notice ?? (unchanged ? `Shoppers find your store at /s/${store.handle}.` : handleCheckMessage(check));
   const bad = error !== null || check.state === 'unavailable';
 
@@ -52,7 +55,7 @@ function AddressForm({ store, onRenamed }: { store: StoreSummary; onRenamed: (ha
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch(`/api/stores/${encodeURIComponent(store.id)}/handle`, {
+      const res = await ownerFetch(accountId, `/api/stores/${encodeURIComponent(store.id)}/handle`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ handle: normalizeHandle(value) }),

@@ -25,7 +25,7 @@ const signedIn = (userId: string, wallet: string | null, method: 'WALLET' | 'EMA
 test('the signed-in owner of a different store gets the non-owner page, not the draft', async () => {
   signedIn('acct-b', OWNER_B);
   await show();
-  expect(screen.getByRole('heading', { name: 'Verify your wallet to preview this store' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Sign in to preview this store' })).toBeInTheDocument();
   expect(screen.queryByText('Draft content')).not.toBeInTheDocument();
 });
 

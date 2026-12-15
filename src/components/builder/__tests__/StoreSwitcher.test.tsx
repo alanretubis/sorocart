@@ -11,13 +11,13 @@ beforeEach(() => { fetchMock = jest.fn(() => json(200, { available: true, handle
 const setup = (over: Partial<React.ComponentProps<typeof StoreSwitcher>> = {}) => {
   const onSelect = jest.fn();
   const onCreated = jest.fn();
-  const view = render(<StoreSwitcher stores={[A, B]} storeId="s-a" limit={3} onSelect={onSelect} onCreated={onCreated} {...over} />);
+  const view = render(<StoreSwitcher accountId="acct-1" stores={[A, B]} storeId="s-a" limit={3} onSelect={onSelect} onCreated={onCreated} {...over} />);
   const desktop = view.container.querySelector('[data-store-switcher]') as HTMLDetailsElement;
   return { onSelect, onCreated, desktop, ...view };
 };
 
 test('shows nothing while the owner has no store (the first save makes it)', () => {
-  const { container } = render(<StoreSwitcher stores={[]} storeId={null} limit={1} onSelect={jest.fn()} onCreated={jest.fn()} />);
+  const { container } = render(<StoreSwitcher accountId="acct-1" stores={[]} storeId={null} limit={1} onSelect={jest.fn()} onCreated={jest.fn()} />);
   expect(container).toBeEmptyDOMElement();
 });
 
@@ -68,7 +68,7 @@ test('Create store suggests an address from the name, checks it, creates the sto
     ? json(200, { available: true, handle: 'cafe-uno' })
     : json(201, { id: 's-new', handle: 'cafe-uno', name: 'Café Uno' })));
   expect(await within(dialog).findByText('/s/cafe-uno is available.')).toBeInTheDocument();
-  expect(fetchMock).toHaveBeenCalledWith('/api/stores/handle?handle=cafe-uno', { cache: 'no-store' });
+  expect(fetchMock).toHaveBeenCalledWith('/api/stores/handle?handle=cafe-uno', expect.objectContaining({ cache: 'no-store' }));
   await userEvent.click(within(dialog).getByRole('button', { name: 'Create store' }));
   await waitFor(() => expect(onCreated).toHaveBeenCalledWith({ id: 's-new', handle: 'cafe-uno', name: 'Café Uno' }));
   expect(fetchMock).toHaveBeenCalledWith('/api/stores', expect.objectContaining({ method: 'POST', body: JSON.stringify({ name: 'Café Uno', handle: 'cafe-uno' }) }));

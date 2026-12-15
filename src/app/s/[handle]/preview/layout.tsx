@@ -14,7 +14,7 @@ export default async function PreviewLayout({ children, params }: { children: Re
   const owner = await getOwner(request);
   if (!owner || owner.userId !== store.ownerId) return (
     <main className="mx-auto max-w-xl p-8 text-center">
-      <h1 className="text-xl font-semibold">Verify your wallet to preview this store</h1>
+      <h1 className="text-xl font-semibold">Sign in to preview this store</h1>
       <p className="my-4">Drafts are private to the store owner.</p>
       <Link href="/" className="text-blue-700 underline focus-visible:outline focus-visible:outline-2">Return to the builder</Link>
     </main>

@@ -33,7 +33,7 @@ test('the owner sets a receiving address, sees warnings, and can go back to the 
   await page.getByRole('button', { name: 'Payment settings' }).click();
   const input = page.getByLabel('Receiving address');
   await expect(input).toHaveValue(publicKey);
-  await expect(page.getByText('This is the wallet you sign in with.')).toBeVisible();
+  await expect(page.getByText("This is your account's wallet.")).toBeVisible();
   await input.fill(custom);
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Payment address saved')).toBeVisible();
@@ -45,7 +45,7 @@ test('the owner sets a receiving address, sees warnings, and can go back to the 
   await page.reload();
   await page.getByRole('button', { name: 'Payment settings' }).click();
   await expect(page.getByText('This account has no USDC trustline, so it cannot receive USDC.')).toBeVisible();
-  await page.getByRole('button', { name: 'Use my sign-in wallet' }).click();
+  await page.getByRole('button', { name: "Use my account's wallet" }).click();
   await expect(page.getByText('Payment address reset')).toBeVisible();
   await expect(page.getByLabel('Receiving address')).toHaveValue(publicKey);
 });

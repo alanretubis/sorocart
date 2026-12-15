@@ -61,8 +61,10 @@ const findStore = async ({ where }: { where: StoreWhere }) => {
 const token = 'a'.repeat(64);
 // Query added to every request URL (a client sending storeId in the query of a write).
 let extraQuery = '';
+// Headers added to every request (the account the page says it is working as).
+let extraHeaders: Record<string, string> = {};
 const request = (path: string, method = 'GET', body?: unknown, cookie = true, origin = 'http://localhost') => new Request(`http://localhost/api/store/${path}${extraQuery ? `${path.includes('?') ? '&' : '?'}${extraQuery}` : ''}`, {
-  method, headers: { Origin: origin, ...(cookie ? { Cookie: `sorocart-session=${token}` } : {}) },
+  method, headers: { Origin: origin, ...(cookie ? { Cookie: `sorocart-session=${token}` } : {}), ...extraHeaders },
   ...(body === undefined ? {} : { body: JSON.stringify(body) }),
 });
 const id = (value: string) => ({ params: Promise.resolve({ id: value }) });
@@ -72,7 +74,7 @@ const noWrites = () => {
 };
 let wallet = 'OWNER';
 beforeEach(() => {
-  jest.resetAllMocks(); process.env.NEXTAUTH_URL = 'http://localhost'; wallet = 'OWNER'; extraQuery = '';
+  jest.resetAllMocks(); process.env.NEXTAUTH_URL = 'http://localhost'; wallet = 'OWNER'; extraQuery = ''; extraHeaders = {};
   mockOwner(prisma, () => ({ userId: wallet }));
   (prisma.$transaction as jest.Mock).mockImplementation((fn) => fn(prisma));
   (prisma.store.findFirst as jest.Mock).mockImplementation(findStore);
@@ -123,6 +125,35 @@ test('all owner-only surfaces reject an anonymous request without writing data',
     expect(response.headers.get('cache-control')).toContain('no-store');
   }
   noWrites(); expect(prisma.store.findFirst).not.toHaveBeenCalled();
+});
+
+const ACCOUNT_CHANGED = { error: 'You are now signed in to a different account. Reload this page to continue.', code: 'account_changed' };
+
+// Tabs share the session cookie: a page still working as another account is refused, whether or not it names a store.
+test.each([[undefined], ['s-own']])('a request for another account than the session\'s (storeId %j) is 409 account_changed on every owner surface, before any read or write', async (storeId) => {
+  extraHeaders = { 'X-SoroCart-Account': 'FOREIGN' };
+  for (const [name, call] of ownerCalls(storeId)) {
+    const response = await call();
+    expect([name, response.status, await response.json()]).toEqual([name, 409, ACCOUNT_CHANGED]);
+  }
+  noWrites();
+  for (const read of [prisma.store.findFirst, prisma.store.findUnique, prisma.product.findFirst, prisma.product.findMany, prisma.contactSubmission.count, prisma.newsletterSubscription.count, getPaymentSettings, readMerchantBilling, readStatements, readStoreGoogleSettings, prisma.$transaction]) expect(read).not.toHaveBeenCalled();
+});
+
+test('the account header never selects an account: without a session it is 401, and a store of the named account stays 404', async () => {
+  extraHeaders = { 'X-SoroCart-Account': 'OWNER' };
+  expect((await draft(request('layout', 'GET', undefined, false))).status).toBe(401);
+  expect((await save(request('layout', 'POST', { layout: [], theme: {}, storeId: 's-foreign' }))).status).toBe(404);
+  noWrites();
+});
+
+test('a save for the session\'s own account, or without the header, is saved as before', async () => {
+  (prisma.store.update as jest.Mock).mockResolvedValue({ id: 's-own' });
+  for (const headers of [{ 'X-SoroCart-Account': 'OWNER' }, {}] as Record<string, string>[]) {
+    extraHeaders = headers;
+    expect((await save(request('layout', 'POST', { layout: [], theme: {} }))).status).toBe(200);
+  }
+  expect(prisma.store.update).toHaveBeenCalledTimes(2);
 });
 
 test.each([['s-foreign'], ['s-missing'], [''], [42], [null]])('storeId %j that the session wallet does not own is 404 Store not found. on every owner surface', async (storeId) => {

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { ownerFetch } from '@/lib/ownerFetch';
 
 export interface UseNewsletterSubscriberCountResult {
   count: number;
@@ -24,7 +25,7 @@ export function useNewsletterSubscriberCount(publicKey: string | null, storeId: 
     async function loadCount(key: string) {
       try {
         const store = storeId ? `&storeId=${encodeURIComponent(storeId)}` : '';
-        const res = await fetch(`/api/store/newsletter?publicKey=${encodeURIComponent(key)}${store}`);
+        const res = await ownerFetch(key, `/api/store/newsletter?publicKey=${encodeURIComponent(key)}${store}`);
         const data: unknown = await res.json();
         if (
           !cancelled &&

@@ -12,7 +12,7 @@ test('loads for the wallet and clears when there is none', async () => {
   const { result, rerender } = renderHook(() => usePaymentSettings(key));
   expect(result.current.isLoading).toBe(true);
   await waitFor(() => expect(result.current.settings).toEqual(settings()));
-  expect(fetchMock).toHaveBeenCalledWith('/api/store/payment-settings');
+  expect(fetchMock).toHaveBeenCalledWith('/api/store/payment-settings', expect.anything());
   key = null;
   rerender();
   await waitFor(() => expect(result.current.settings).toBeNull());
@@ -61,4 +61,22 @@ test('a rejected save keeps the settings and rejects with the server message; a 
   await act(async () => { await expect(result.current.save('x')).rejects.toThrow(); });
   expect(expired).toHaveBeenCalled();
   window.removeEventListener('sorocart-session-expired', expired);
+});
+
+test('an account with no wallet loads with no address, and loads again once a wallet is linked', async () => {
+  fetchMock.mockImplementationOnce(() => json(200, settings({ address: null })));
+  let wallet: string | null = null;
+  const { result, rerender } = renderHook(() => usePaymentSettings('acct-1', null, wallet));
+  await waitFor(() => expect(result.current.isLoading).toBe(false));
+  expect(result.current).toMatchObject({ error: null, settings: { address: null, isDefault: true, warnings: [] } });
+  fetchMock.mockImplementationOnce(() => json(200, settings({ address: 'GLINKED' })));
+  wallet = 'GLINKED';
+  rerender();
+  await waitFor(() => expect(result.current.settings?.address).toBe('GLINKED'));
+});
+
+test('an answer without an address is still a failed load', async () => {
+  fetchMock.mockImplementationOnce(() => json(200, {}));
+  const { result } = renderHook(() => usePaymentSettings('acct-1'));
+  await waitFor(() => expect(result.current.error).toBe("Couldn't load your payment settings."));
 });
