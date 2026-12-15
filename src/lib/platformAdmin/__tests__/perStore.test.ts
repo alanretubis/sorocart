@@ -78,7 +78,8 @@ describe('admin store list and searches', () => {
     await readDashboard(new URLSearchParams({ q: WALLET.toLowerCase() }));
     const { where, take } = db.store.findMany.mock.calls[0][0];
     expect(take).toBeGreaterThan(1);
-    expect(where).toEqual({ OR: [
+    // Stores of deleted accounts are kept as records only and are not listed.
+    expect(where).toEqual({ deletedAt: null, OR: [
       { name: { contains: WALLET.toLowerCase(), mode: 'insensitive' } },
       { handle: { contains: WALLET.toLowerCase() } },
       { user: { publicKey: { contains: WALLET } } },

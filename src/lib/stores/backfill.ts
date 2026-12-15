@@ -5,6 +5,8 @@ import { isUniqueViolation } from '@/lib/db/uniqueViolation';
 import { handleNameOf, handleNameSelect, lockKey, pickFreeHandle } from '@/lib/stores/create';
 
 const BACKFILL_LOCK = 'store-handle-backfill';
+// A store kept only for its records after its owner deleted the account must not get an address back.
+const NEEDS_HANDLE = { handle: null, deletedAt: null };
 const ATTEMPTS = 3;
 // One transaction for every store without a handle; allow far more than the default 5 seconds.
 const TRANSACTION_TIMEOUT_MS = 5 * 60 * 1000;
@@ -13,13 +15,13 @@ const TRANSACTION_TIMEOUT_MS = 5 * 60 * 1000;
 // name, else 'my-store'), made unique with -2, -3… Idempotent; server instances starting together take turns
 // on a global lock.
 export async function backfillStoreHandles(): Promise<{ assigned: number }> {
-  if (await prisma.store.count({ where: { handle: null } }) === 0) return { assigned: 0 };
+  if (await prisma.store.count({ where: NEEDS_HANDLE }) === 0) return { assigned: 0 };
   for (let attempt = 1; ; attempt++) {
     try {
       return await prisma.$transaction(async (tx) => {
         await lockKey(tx, BACKFILL_LOCK);
         const stores = await tx.store.findMany({
-          where: { handle: null }, orderBy: firstStoreOrder, select: { id: true, ...handleNameSelect },
+          where: NEEDS_HANDLE, orderBy: firstStoreOrder, select: { id: true, ...handleNameSelect },
         });
         const given = new Set<string>();
         let assigned = 0;

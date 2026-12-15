@@ -43,19 +43,19 @@ export async function readDashboard(query: URLSearchParams) {
   const now = new Date();
   const search = query.get('q')?.trim().slice(0, 100);
   // One row per store: a wallet or email search lists every store that owner account has.
-  const storesFilter: Prisma.StoreWhereInput = search ? { OR: [
+  const storesFilter: Prisma.StoreWhereInput = search ? { deletedAt: null, OR: [
     { name: { contains: search, mode: 'insensitive' } },
     { handle: { contains: search.toLowerCase() } },
     { user: { publicKey: { contains: search.toUpperCase() } } },
     // Owner emails are stored lowercase (normalizeShopperEmail).
     { user: { email: { contains: search.toLowerCase() } } },
-  ] } : {};
+  ] } : { deletedAt: null };
   const planQuery = query.get('plan')?.trim().slice(0, 100);
   const planFilter: Prisma.MerchantBillingPlanWhereInput = planQuery ? { name: { contains: planQuery, mode: 'insensitive' } } : {};
   const commissionsFilter = commissionFilter(query);
 
   const [storeCount, published, activeSubscriptions, policy, scheduledPolicy, stores, plans, subscriptions, invoices, commissions, commissionTotals, audit] = await Promise.all([
-    prisma.store.count(),
+    prisma.store.count({ where: { deletedAt: null } }),
     prisma.store.count({ where: { publishedAt: { not: null } } }),
     prisma.merchantSubscription.count({ where: { status: 'ACTIVE' } }),
     currentBillingPolicy(prisma, now),

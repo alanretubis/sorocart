@@ -300,7 +300,7 @@ export function WalletButton({ wallet }: { wallet: WalletState }) {
           <DialogContent onCloseAutoFocus={returnFocus} className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-xl">
             <DialogHeader>
               <DialogTitle>Account settings</DialogTitle>
-              <DialogDescription>The ways you can sign in, and the wallet your stores are paid to.</DialogDescription>
+              <DialogDescription>The ways you can sign in, the wallet your stores are paid to, and your data.</DialogDescription>
             </DialogHeader>
             <AccountSettings key={account.id} account={account} onChanged={() => wallet.onSignedIn?.()} />
           </DialogContent>

@@ -16,6 +16,9 @@ model User {
   googleSub String?  @unique
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  // Set when the owner deleted the account but its order or payment records stay. Such a row has no identity left,
+  // so nobody can sign in to it (src/lib/account/deleteOwner.ts).
+  deletedAt DateTime?
   stores    Store[]
   sessions  OwnerSession[]
   platformAdmin PlatformAdmin?
@@ -62,6 +65,8 @@ model Store {
   // Throttles payment checks against Horizon to one per few seconds per store.
   lastPaymentCheckAt DateTime?
   handleRedirects    StoreHandleRedirect[]
+  // Set when the owner deleted the account but this store's records stay. It has no handle, content or products left.
+  deletedAt          DateTime?
 
   // An owner's first store is the earliest createdAt, ties by id.
   @@index([userId, createdAt])

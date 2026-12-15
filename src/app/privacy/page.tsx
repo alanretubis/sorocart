@@ -1,0 +1,63 @@
+import type { Metadata } from 'next';
+import { ContactSection, LegalPage, LegalSection } from '@/components/site/LegalPage';
+
+export const metadata: Metadata = { title: 'Privacy | SoroCart', description: 'What SoroCart stores, who receives it and how to delete it.' };
+
+// Keep this in step with src/lib/account/ (what deletion and export do) and src/lib/auth/session.ts (cookies).
+export default function PrivacyPage() {
+  return (
+    <LegalPage title="Privacy" updated="16 December 2026">
+      <p>SoroCart lets people build online stores and take orders paid on the Stellar Testnet. This page says what we store, why, and how to remove it. We do not sell your data or show ads.</p>
+
+      <LegalSection title="What we store">
+        <ul>
+          <li><strong>Store owners:</strong> your email address, Google account ID and Stellar wallet address, whichever you sign in with; your stores, products and settings; and your plan and payments.</li>
+          <li><strong>Shoppers:</strong> your email address and, if you use Google, your name and Google account ID. Each store has its own separate shopper account.</li>
+          <li><strong>Orders:</strong> the name, email, phone number and address given at checkout, a map location if you add one, what was bought, the payment, and messages about a problem with the order.</li>
+          <li><strong>Contact forms and newsletters:</strong> what you send to a store through them.</li>
+        </ul>
+        <p>Order details, contact messages and newsletter sign-ups go to the owner of that store, who is responsible for how they use them.</p>
+      </LegalSection>
+
+      <LegalSection title="Cookies and browser storage">
+        <p>We use cookies only to keep you signed in, to complete a sign-in and to remember your cart. Your browser also keeps builder preferences, such as auto-save, on your device. There are no advertising or tracking cookies.</p>
+      </LegalSection>
+
+      <LegalSection title="Who else receives data">
+        <ul>
+          <li><strong>Hosting and database providers</strong> run the app and store its data.</li>
+          <li><strong>Google</strong>, if you choose to sign in with it.</li>
+          <li><strong>Resend</strong> delivers sign-in codes to your email address.</li>
+          <li><strong>The Stellar network</strong> receives payments. Wallet addresses, amounts and payment references on it are public and permanent. Nobody, including us, can delete them.</li>
+          <li><strong>OpenStreetMap</strong> supplies the map at checkout and receives your IP address when the map loads.</li>
+        </ul>
+      </LegalSection>
+
+      <LegalSection title="Download your data">
+        <p>Store owners can download their account, stores, products, orders and invoices as one file from Account settings. Shoppers can see their orders under My orders in each store.</p>
+      </LegalSection>
+
+      <LegalSection title="Delete a store owner account">
+        <p>Choose Delete account in Account settings. It takes effect at once and cannot be undone. You first need to finish pending orders, refunds you still owe and open order problems.</p>
+        <ul>
+          <li><strong>Deleted:</strong> your sign-in details, your stores&apos; pages, products, addresses and settings, and your shoppers&apos; accounts, contact messages and newsletter sign-ups.</li>
+          <li><strong>Kept:</strong> past orders, refunds, plan payments and commission statements, with the store&apos;s name and the Stellar transaction details. Names, emails, phone numbers, addresses and messages are removed from them.</li>
+        </ul>
+      </LegalSection>
+
+      <LegalSection title="Delete a shopper account">
+        <p>Choose Delete account under My orders in the store. You can do this once the store has completed or cancelled your open orders.</p>
+        <ul>
+          <li><strong>Deleted:</strong> your sign-in details and cart.</li>
+          <li><strong>Kept:</strong> the store&apos;s record of your finished orders, without your name, email, phone number, address or messages.</li>
+          <li><strong>Not included:</strong> contact messages and newsletter sign-ups you sent to the store, and accounts you have in other stores.</li>
+        </ul>
+      </LegalSection>
+
+      <LegalSection title="Records and backups">
+        <p>We keep a log of actions taken by platform admins, which can name the account concerned. Deleted data can remain in database backups until those backups are replaced.</p>
+      </LegalSection>
+      <ContactSection />
+    </LegalPage>
+  );
+}

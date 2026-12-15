@@ -182,6 +182,10 @@ SELECT count(*) FROM "Store" WHERE handle IS NULL;
 
 A separate branch, built only after Release A is deployed and the check above returns `0` in every environment. It makes `Store.handle` required. No app behavior changes. It needs its own backup, reviewed diff and owner approval.
 
+## Account data rollout
+
+Status: built on `feature/account-data`. Not released. It adds two optional columns, `User.deletedAt` and `Store.deletedAt`. Apply them with the [account plans](#account-plans-rollout) schema changes, **before** the new code starts: the app reads `Store.deletedAt` at startup. Set `NEXT_PUBLIC_SUPPORT_EMAIL` to show a contact address on `/privacy` and `/terms`. What deletion keeps: [account data](account-data.md).
+
 ## Account plans rollout
 
 Status: built on `feature/required-subscriptions` (merges to `develop`). Not released. Design: [account plans](superpowers/specs/2026-12-15-account-plans-design.md). Apply it after [owner accounts](#owner-accounts-rollout), or in the same window with the same backup.

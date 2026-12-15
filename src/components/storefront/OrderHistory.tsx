@@ -4,6 +4,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { ShopperSignInOptions } from '@/components/storefront/ShopperSignInOptions';
 import { shopperCard } from '@/components/storefront/CartPanel';
+import { DeleteAccount } from '@/components/site/DeleteAccount';
+import { LegalLinks } from '@/components/site/LegalPage';
 import { useShopper } from '@/hooks/useShopper';
 import { cn } from '@/lib/utils';
 import { orderLabel, type OrderFilter, type OrderSummary } from '@/lib/shopper/orderStatus';
@@ -155,6 +157,17 @@ export function OrderHistory({ handle }: { handle: string }) {
     <section className={shopperCard} aria-labelledby="orders-heading">
       {heading}
       {body}
+      <section aria-labelledby="account-heading" className="mt-8 grid gap-3 border-t border-slate-200 pt-4">
+        <h2 id="account-heading" className="text-base font-semibold">Your account in this store</h2>
+        <DeleteAccount
+          request={(confirm) => fetch('/api/shopper/account', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ store: handle, ...confirm }) })}
+          onDeleted={shopper.ended}
+        >
+          <p>This deletes your account and cart in this store. <strong>It cannot be undone.</strong></p>
+          <p>The store keeps a record of your finished orders, without your name, email, phone number or address.</p>
+        </DeleteAccount>
+        <LegalLinks className="text-sm text-slate-600" />
+      </section>
     </section>
   );
 }

@@ -8,6 +8,7 @@ import { useStellarWallet } from '@/hooks/useStellarWallet';
 import { useAuthHydrated } from '@/hooks/useAuthHydrated';
 import { SiteHeader } from '@/components/site/SiteHeader';
 import { LandingPage } from '@/components/site/LandingPage';
+import { LegalLinks } from '@/components/site/LegalPage';
 import type { WalletState } from '@/components/site/WalletButton';
 import { Canvas } from '@/components/builder/Canvas';
 import { IdentityEditor } from '@/components/builder/IdentityEditor';
@@ -411,7 +412,8 @@ function Builder() {
           <LandingPage wallet={wallet} />
         </main>
         <footer className="border-t border-slate-200 px-4 py-8 text-center text-sm text-slate-600 dark:border-slate-800 dark:text-slate-400">
-          SoroCart: a store builder on the Stellar network.
+          <p>SoroCart: a store builder on the Stellar network.</p>
+          <LegalLinks className="mt-2" />
         </footer>
         <Toaster />
       </div>
