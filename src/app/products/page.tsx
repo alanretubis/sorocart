@@ -16,6 +16,7 @@ import { useProducts } from '@/hooks/useProducts';
 import { SiteHeader } from '@/components/site/SiteHeader';
 import type { WalletState } from '@/components/site/WalletButton';
 import { ProductManagerPanel } from '@/components/builder/ProductManager';
+import { UploadsProvider } from '@/components/builder/uploads/UploadsProvider';
 import { Card } from '@/components/ui/card';
 import { Toaster } from '@/components/ui/sonner';
 import { buttonVariants } from '@/components/ui/button';
@@ -114,13 +115,13 @@ function ProductsPageContent() {
           </div>
           {selected.notFound ? <StoreNotFound href="/products" /> : selected.loadFailed ? <LoadFailed what="stores" message={selected.loadMessage} onRetry={selected.refresh} />
             : productsHook.loadFailed ? <LoadFailed what="products" message={productsHook.loadMessage} onRetry={productsHook.retryLoad} /> : <Card className="p-4 sm:p-6">
-            <ProductManagerPanel
+            <UploadsProvider accountId={ownerKey} storeId={storeId}><ProductManagerPanel
               products={productsHook.products}
               isLoading={productsHook.isLoading}
               addProduct={productsHook.addProduct}
               updateProduct={productsHook.updateProduct}
               removeProduct={productsHook.removeProduct}
-            />
+            /></UploadsProvider>
           </Card>}
         </div>
       </main>

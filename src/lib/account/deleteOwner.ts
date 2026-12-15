@@ -4,6 +4,7 @@ import { lockKey } from '@/lib/db/lockKey';
 import { ApiError } from '@/lib/auth/http';
 import { closeLapsedIssues } from '@/lib/issues/store';
 import { openWorkMessage, refundDue } from './openOrders';
+import { deleteMarkedUploads, markStoreUploads } from '@/lib/uploads/store';
 import { removeShoppers, scrubOrders } from './scrub';
 
 export const OPEN_WORK = 'open_work';
@@ -21,11 +22,11 @@ export async function deleteOwnerAccount(userId: string, now: Date): Promise<voi
   // A proposed answer nobody replied to in time counts as closed.
   for (const { id } of owned) await closeLapsedIssues({ storeId: id }, now);
 
-  await prisma.$transaction(async (tx) => {
+  const files = await prisma.$transaction(async (tx) => {
     await lockKey(tx, userId);
     const user = await tx.user.findUnique({ where: { id: userId }, select: { publicKey: true, email: true, deletedAt: true, platformAdmin: { select: { userId: true } } } });
     // A second request that waited for the first.
-    if (!user || user.deletedAt) return;
+    if (!user || user.deletedAt) return [];
     if (user.platformAdmin) throw new ApiError(409, ADMIN_ACCOUNT);
 
     // Checkout updates its store's row, so no order can be added to a locked store until this ends.
@@ -52,6 +53,9 @@ export async function deleteOwnerAccount(userId: string, now: Date): Promise<voi
     await tx.shopperEmailCode.deleteMany({ where: { storeId } });
     await tx.storeGoogleSignIn.deleteMany({ where: { storeId } });
 
+    // Uploaded pictures: the files go once this has committed, so a rollback never loses one.
+    const uploads = await markStoreUploads(tx, ids, now);
+
     // The stores' content. Old addresses go too, so every link stops working.
     await tx.product.deleteMany({ where: { storeId } });
     await tx.discountCode.deleteMany({ where: { storeId } });
@@ -73,5 +77,8 @@ export async function deleteOwnerAccount(userId: string, now: Date): Promise<voi
     await tx.accountInvoice.deleteMany({ where: { userId, paidAt: null } });
     const gone = await tx.user.deleteMany({ where: { id: userId, stores: { none: {} }, accountInvoices: { none: {} } } });
     if (gone.count === 0) await tx.user.update({ where: { id: userId }, data: { publicKey: null, email: null, googleSub: null, deletedAt: now } });
+    return uploads;
   }, TRANSACTION);
+  // The account is gone either way. Files storage could not delete keep their row, for a later try.
+  try { await deleteMarkedUploads(files); } catch { /* tried again later */ }
 }

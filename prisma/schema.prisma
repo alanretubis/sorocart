@@ -65,11 +65,34 @@ model Store {
   // Throttles payment checks against Horizon to one per few seconds per store.
   lastPaymentCheckAt DateTime?
   handleRedirects    StoreHandleRedirect[]
+  uploads            StoreUpload[]
   // Set when the owner deleted the account but this store's records stay. It has no handle, content or products left.
   deletedAt          DateTime?
 
   // An owner's first store is the earliest createdAt, ties by id.
   @@index([userId, createdAt])
+}
+
+// A picture an owner uploaded to file storage (Cloudflare R2). It counts towards the plan's storage from the moment the
+// upload is allowed, so parallel uploads cannot pass the limit. The row outlives its store: it is removed only once the
+// file itself is gone (src/lib/uploads/store.ts).
+model StoreUpload {
+  id          String    @id @default(cuid())
+  storeId     String?
+  store       Store?    @relation(fields: [storeId], references: [id], onDelete: SetNull)
+  // The object's name in the bucket: stores/{storeId}/{random}.{ext}
+  key         String    @unique
+  name        String
+  contentType String
+  size        Int
+  createdAt   DateTime  @default(now())
+  // When the file was found in storage with the promised size. Null while the upload is under way.
+  storedAt    DateTime?
+  // Set when the file should go; a row with this set still has a file to delete.
+  deletedAt   DateTime?
+
+  @@index([storeId, createdAt])
+  @@index([deletedAt])
 }
 
 // An old handle keeps pointing at its store after a rename, and no other store can claim it.

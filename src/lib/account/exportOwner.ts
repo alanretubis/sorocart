@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/db/prisma';
+import { listUploads } from '@/lib/uploads/store';
 
 const ORDERS_PER_READ = 200;
 
@@ -76,7 +77,7 @@ export async function* exportOwner(userId: string, now: Date): AsyncGenerator<st
   yield `${head.slice(0, -1)},"stores":[`;
   const stores = await prisma.store.findMany({ where: { userId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true } });
   for (const [index, { id }] of stores.entries()) {
-    yield `${index ? ',' : ''}${JSON.stringify(await storePart(id)).slice(0, -1)},"orders":[`;
+    yield `${index ? ',' : ''}${JSON.stringify({ ...(await storePart(id)), uploadedPictures: (await listUploads(id)).map(({ name, url, size }) => ({ name, url, size })) }).slice(0, -1)},"orders":[`;
     let last = 0;
     for (;;) {
       const orders = await ordersAfter(id, last);

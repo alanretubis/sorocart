@@ -4,7 +4,7 @@ import { lockKey } from '@/lib/db/lockKey';
 import { ApiError } from '@/lib/auth/http';
 import { readBillingSettings } from '@/lib/billing/settings';
 import { loadAccountBilling } from '@/lib/billing/status';
-import { PLAN_SEED, isPlanKey, planRank, type Plan, type PlanKey } from '@/lib/plans/catalog';
+import { PLAN_SEED, formatStorage, isPlanKey, planRank, type Plan, type PlanKey } from '@/lib/plans/catalog';
 import type { AccountUsage } from '@/lib/plans/status';
 
 type Db = Prisma.TransactionClient;
@@ -43,14 +43,34 @@ export const monthStart = (now: Date): Date => new Date(Date.UTC(now.getUTCFullY
 const countOrders = (db: Db, userId: string, now: Date) =>
   db.order.count({ where: { store: { userId }, createdAt: { gte: monthStart(now) } } });
 
+const MB = 1024 * 1024;
+
+// Uploads under way count too, with the size they asked for.
+async function storedBytes(db: Db, userId: string): Promise<number> {
+  return (await db.storeUpload.aggregate({ where: { store: { userId }, deletedAt: null }, _sum: { size: true } }))._sum.size ?? 0;
+}
+
+// Refuses a file that would pass the account's storage. The caller holds the account's lock (lockKey). Without a plan in
+// use, the largest plan's storage is the ceiling.
+export async function assertStorageRoom(tx: Db, userId: string, bytes: number, now: Date): Promise<void> {
+  const { plan: key } = await loadAccountBilling(userId, now, tx);
+  const plan = await readPlan(key ?? 'PREMIUM', tx);
+  if (await storedBytes(tx, userId) + bytes <= plan.limits.storageMb * MB) return;
+  const room = formatStorage(plan.limits.storageMb);
+  throw new ApiError(409, key
+    ? `Your ${plan.name} plan includes ${room} of file storage. Delete some pictures${key === 'PREMIUM' ? '' : ' or upgrade your plan'} to add more.`
+    : `Your account can store ${room} of files. Delete some pictures to add more.`, PLAN_LIMIT);
+}
+
 export async function readUsage(userId: string, now: Date, db: Db = prisma): Promise<AccountUsage> {
-  const [stores, products, ordersPerMonth] = await Promise.all([
+  const [stores, products, ordersPerMonth, storage] = await Promise.all([
     db.store.count({ where: { userId } }),
     db.product.count({ where: { store: { userId } } }),
     countOrders(db, userId, now),
+    storedBytes(db, userId),
   ]);
-  // Uploaded files are counted once uploads exist.
-  return { stores, products, ordersPerMonth, storageMb: 0 };
+  // Rounded up to a tenth, so a small file never shows as nothing.
+  return { stores, products, ordersPerMonth, storageMb: Math.ceil((storage / MB) * 10) / 10 };
 }
 
 export const STORE_LIMIT_MESSAGE = 'You have reached the store limit for your account.';
