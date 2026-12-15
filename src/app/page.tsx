@@ -10,6 +10,7 @@ import { SiteHeader } from '@/components/site/SiteHeader';
 import { LandingPage } from '@/components/site/LandingPage';
 import { LegalLinks } from '@/components/site/LegalPage';
 import type { WalletState } from '@/components/site/WalletButton';
+import { UploadsProvider } from '@/components/builder/uploads/UploadsProvider';
 import { Canvas } from '@/components/builder/Canvas';
 import { IdentityEditor } from '@/components/builder/IdentityEditor';
 import { StorefrontSettings } from '@/components/builder/StorefrontSettings';
@@ -492,7 +493,7 @@ function Builder() {
             <SaveErrorBanner message={layoutHook.saveError} onRetry={() => { void layoutHook.flushSaves(); }} />
             {productsHook.loadFailed && <LoadFailed what="products" message={productsHook.loadMessage} onRetry={productsHook.retryLoad} />}
             {storeIsEmpty && <StartingPoint ready={draftReady} isEmpty onApply={applyTemplate} canAddSamples={canAddSamples} focusAfterApply={editingHeading} />}
-            <Canvas
+            <UploadsProvider accountId={ownerKey} storeId={storeId}><Canvas
               key={activePageId}
               publicKey={publicKey ?? ''}
               handle={currentStore?.handle ?? null}
@@ -510,7 +511,7 @@ function Builder() {
               inspectorSlot={wide ? inspectorSlot : undefined}
               selectedId={selection}
               onSelect={setSelectedId}
-            />
+            /></UploadsProvider>
           </BuilderWorkspace>
         )}
       </main>

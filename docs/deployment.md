@@ -182,6 +182,10 @@ SELECT count(*) FROM "Store" WHERE handle IS NULL;
 
 A separate branch, built only after Release A is deployed and the check above returns `0` in every environment. It makes `Store.handle` required. No app behavior changes. It needs its own backup, reviewed diff and owner approval.
 
+## Picture uploads rollout
+
+Status: built on `feature/r2-uploads`. Not released. It adds one table, `StoreUpload`; apply it before the new code starts, because plan usage reads it. Uploads stay hidden until the R2 settings are present. Bucket, token and CORS steps: [uploads](uploads.md#setup).
+
 ## Account data rollout
 
 Status: built on `feature/account-data`. Not released. It adds two optional columns, `User.deletedAt` and `Store.deletedAt`. Apply them with the [account plans](#account-plans-rollout) schema changes, **before** the new code starts: the app reads `Store.deletedAt` at startup. Set `NEXT_PUBLIC_SUPPORT_EMAIL` to show a contact address on `/privacy` and `/terms`. What deletion keeps: [account data](account-data.md).

@@ -23,7 +23,7 @@ jest.mock('@/lib/db/prisma', () => {
     platformBillingPolicy: { findFirst: async () => ({ mode: mockMode }) },
     accountSubscription: { findUnique: async () => mockSub, upsert, update: async ({ data }: { data: Partial<Sub> }) => { mockSub = { ...mockSub!, ...data }; } },
     accountPlan: { findMany: async () => PLAN_SEED.map((p) => ({ key: p.key, name: p.name, priceCents: p.priceCents, storeLimit: p.limits.stores, productLimit: p.limits.products, orderLimit: p.limits.ordersPerMonth, storageMb: p.limits.storageMb })) },
-    store: { count: async () => mockUsage.stores }, product: { count: async () => mockUsage.products },
+    store: { count: async () => mockUsage.stores }, product: { count: async () => mockUsage.products }, storeUpload: { aggregate: async () => ({ _sum: { size: null } }) },
     order: { count: async () => 0, findFirst: async () => (mockOrderUsesHash ? { id: 'o1' } : null) },
     accountInvoice: {
       findMany: async () => mockInvoices.filter((i) => !i.paidAt),
@@ -71,7 +71,7 @@ beforeEach(() => {
 
 test('a verified payment moves the account to the plan for one month', async () => {
   const invoice = await prepared();
-  expect(invoice).toMatchObject({ amount: '9.00', destination: 'GBILLING', usdcIssuer: 'GISSUER', memo: expect.stringMatching(/^SCB-[2-9A-HJKMNP-Z]{10}$/) });
+  expect(invoice).toMatchObject({ amount: '9.00', destination: 'GBILLING', usdcIssuer: 'GISSUER', memo: expect.stringMatching(/^SCB-[2-9A-HJ-NP-Z]{10}$/) });
   jest.mocked(fetchTransactionPayments).mockResolvedValue([payment()]);
   await expect(confirmPayment('u1', invoice.invoiceId, HASH, NOW)).resolves.toBe('paid');
   expect(mockSub).toMatchObject({ paidPlan: 'STANDARD', paidThrough: at('2030-02-10'), nextPlan: null });

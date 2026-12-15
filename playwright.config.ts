@@ -67,6 +67,14 @@ export default defineConfig({
       stdout: 'ignore',
     },
     {
+      // Stands in for Cloudflare R2 (picture uploads); never started outside the browser tests.
+      command: 'node tests/e2e/helpers/fakeR2Server.mjs',
+      url: 'http://localhost:3104/__health',
+      reuseExistingServer: false,
+      timeout: 30_000,
+      stdout: 'ignore',
+    },
+    {
       // Keep idle keep-alive sockets open longer than the Playwright client reuses them, to avoid ECONNRESET.
       command: `npm run build && node_modules/.bin/next start -p ${PORT} --keepAliveTimeout 75000`,
       env: {
@@ -78,6 +86,8 @@ export default defineConfig({
         SHOPPER_EMAIL_FROM: 'SoroCart Test <test@example.com>', RESEND_API_KEY: 'test-email-key', SHOPPER_EMAIL_TEST_URL: 'http://localhost:3101/email',
         STELLAR_HORIZON_URL: 'http://localhost:3102', STELLAR_USDC_ISSUER: TEST_USDC_ISSUER,
         NEXT_PUBLIC_MAP_TILE_URL: 'http://localhost:3103/{z}/{x}/{y}.png',
+        R2_ACCOUNT_ID: 'test', R2_ACCESS_KEY_ID: 'test-r2-id', R2_SECRET_ACCESS_KEY: 'test-r2-secret', R2_BUCKET: 'pictures',
+        R2_PUBLIC_URL: 'http://localhost:3104/pictures', R2_TEST_ENDPOINT: 'http://localhost:3104',
         // Two stores per owner, so the browser tests can switch between stores and reach the limit.
         MAX_STORES_PER_OWNER: '2',
         // Billing status honours the x-sorocart-test-now header, so store-availability.spec.ts can move the clock.

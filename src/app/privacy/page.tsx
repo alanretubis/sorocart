@@ -26,6 +26,7 @@ export default function PrivacyPage() {
       <LegalSection title="Who else receives data">
         <ul>
           <li><strong>Hosting and database providers</strong> run the app and store its data.</li>
+          <li><strong>Cloudflare</strong> stores the pictures owners upload. Anyone with a picture&apos;s address can see it.</li>
           <li><strong>Google</strong>, if you choose to sign in with it.</li>
           <li><strong>Resend</strong> delivers sign-in codes to your email address.</li>
           <li><strong>The Stellar network</strong> receives payments. Wallet addresses, amounts and payment references on it are public and permanent. Nobody, including us, can delete them.</li>
@@ -40,7 +41,7 @@ export default function PrivacyPage() {
       <LegalSection title="Delete a store owner account">
         <p>Choose Delete account in Account settings. It takes effect at once and cannot be undone. You first need to finish pending orders, refunds you still owe and open order problems.</p>
         <ul>
-          <li><strong>Deleted:</strong> your sign-in details, your stores&apos; pages, products, addresses and settings, and your shoppers&apos; accounts, contact messages and newsletter sign-ups.</li>
+          <li><strong>Deleted:</strong> your sign-in details, your stores&apos; pages, products, uploaded pictures, addresses and settings, and your shoppers&apos; accounts, contact messages and newsletter sign-ups.</li>
           <li><strong>Kept:</strong> past orders, refunds, plan payments and commission statements, with the store&apos;s name and the Stellar transaction details. Names, emails, phone numbers, addresses and messages are removed from them.</li>
         </ul>
       </LegalSection>

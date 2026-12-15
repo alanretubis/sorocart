@@ -53,6 +53,7 @@ async function deleteAccounts(user: Prisma.UserWhereInput): Promise<void> {
     prisma.merchantInvoicePayment.deleteMany({ where: { invoice: { subscription: { store: { user } } } } }),
     prisma.merchantInvoice.deleteMany({ where: { subscription: { store: { user } } } }),
     prisma.merchantSubscription.deleteMany({ where: { store: { user } } }),
+    prisma.storeUpload.deleteMany({ where: { storeId: inStores } }),
     prisma.store.deleteMany({ where: { user } }),
     prisma.user.deleteMany({ where: user }),
   ]);
@@ -336,4 +337,14 @@ export async function deletePlatformAdminAccount(email: string): Promise<void> {
     prisma.walletChallenge.deleteMany({ where: { publicKey: { in: wallets } } }),
     prisma.user.deleteMany({ where: { email, stores: { none: {} } } }),
   ]);
+}
+
+/** Storage names of a store's uploads, including ones marked for deletion. */
+export async function uploadKeys(storeId: string): Promise<string[]> {
+  return (await db().storeUpload.findMany({ where: { key: { startsWith: `stores/${storeId}/` } }, select: { key: true } })).map((u) => u.key);
+}
+
+/** Fills the store's storage with a record of this size (no file behind it). */
+export async function seedUpload(storeId: string, size: number): Promise<void> {
+  await db().storeUpload.create({ data: { storeId, key: `stores/${storeId}/seed-${randomBytes(8).toString('hex')}.png`, name: 'Seed', contentType: 'image/png', size, storedAt: new Date() } });
 }

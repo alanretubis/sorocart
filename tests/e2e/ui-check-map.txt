@@ -103,7 +103,10 @@ src/components/site/DownloadData.tsx	account-data.spec.ts
 src/components/site/LegalPage.tsx	account-data.spec.ts landing.spec.ts
 src/app/privacy/*	account-data.spec.ts
 src/app/terms/*	account-data.spec.ts
-src/lib/account/*	account-data.spec.ts
+src/lib/account/*	account-data.spec.ts uploads.spec.ts
+src/lib/uploads/*	uploads.spec.ts account-data.spec.ts
+src/components/builder/uploads/*	uploads.spec.ts
+src/app/api/store/uploads/*	uploads.spec.ts
 src/components/site/WalletLinkButtons.tsx	owner-accounts.spec.ts
 src/components/site/LandingPage.tsx	landing.spec.ts owner-accounts.spec.ts wallet-ownership.spec.ts
 src/components/site/WalletChooser.tsx	landing.spec.ts wallet-ownership.spec.ts stellar-freighter-pay.spec.ts

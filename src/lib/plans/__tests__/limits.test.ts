@@ -2,11 +2,11 @@
 import { prisma } from '@/lib/db/prisma';
 import { loadAccountBilling } from '@/lib/billing/status';
 import { PLAN_SEED } from '@/lib/plans/catalog';
-import { assertPlanRoom, planTakesOrder, readPlans } from '@/lib/plans/limits';
+import { assertPlanRoom, assertStorageRoom, planTakesOrder, readPlans } from '@/lib/plans/limits';
 
 jest.mock('@/lib/db/prisma', () => ({ prisma: {
   accountPlan: { findMany: jest.fn(), createMany: jest.fn() }, store: { count: jest.fn(), findUniqueOrThrow: jest.fn() },
-  product: { count: jest.fn() }, order: { count: jest.fn() }, $executeRaw: jest.fn(),
+  product: { count: jest.fn() }, order: { count: jest.fn() }, storeUpload: { aggregate: jest.fn() }, $executeRaw: jest.fn(),
 } }));
 jest.mock('@/lib/billing/status', () => ({ loadAccountBilling: jest.fn() }));
 
@@ -73,4 +73,18 @@ test("orders count from the month's first day in UTC, across the account's store
   expect(db.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(db.order.count.mock.invocationCallOrder[0]);
   db.order.count.mockResolvedValue(30);
   await expect(planTakesOrder(prisma, 's1', NOW)).resolves.toBe(false);
+});
+
+test('a file fits up to the exact storage limit, and without plans the largest plan counts', async () => {
+  const MB = 1024 * 1024;
+  onPlan('FREE');
+  db.storeUpload.aggregate.mockResolvedValue({ _sum: { size: 99 * MB } } as never);
+  await expect(assertStorageRoom(db, 'u1', MB, NOW)).resolves.toBeUndefined();
+  await expect(assertStorageRoom(db, 'u1', MB + 1, NOW)).rejects.toMatchObject({
+    status: 409, code: 'plan_limit', message: 'Your Free plan includes 100 MB of file storage. Delete some pictures or upgrade your plan to add more.',
+  });
+  onPlan(null);
+  await expect(assertStorageRoom(db, 'u1', MB + 1, NOW)).resolves.toBeUndefined();
+  db.storeUpload.aggregate.mockResolvedValue({ _sum: { size: 2048 * MB } } as never);
+  await expect(assertStorageRoom(db, 'u1', 1, NOW)).rejects.toMatchObject({ message: 'Your account can store 2 GB of files. Delete some pictures to add more.' });
 });

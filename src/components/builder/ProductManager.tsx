@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { ProductDTO } from '@/types/product';
 import { SAMPLE_PREFIX, isSampleProduct } from '@/lib/templates';
 import { UseProductsResult } from '@/hooks/useProducts';
+import { PicturePicker } from '@/components/builder/uploads/PicturePicker';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/alert';
 import { Input } from '@/components/ui/input';
@@ -497,7 +498,7 @@ export const ProductManagerPanel = ({ products, isLoading, addProduct, updatePro
         {priceError && <p id="product-price-error" className="text-sm text-red-700">{priceError}</p>}
 
         <div>
-          <Label htmlFor="product-image-url" className={labelClass}>Image URL</Label>
+          <Label id="product-image-url-label" htmlFor="product-image-url" className={labelClass}>Image URL</Label>
           <Input
             id="product-image-url"
             type="text"
@@ -505,6 +506,7 @@ export const ProductManagerPanel = ({ products, isLoading, addProduct, updatePro
             onChange={(e) => setImageUrl(e.target.value)}
             className={fieldClass}
           />
+          <PicturePicker describedBy="product-image-url-label" onSelect={setImageUrl} />
         </div>
 
         <div>
