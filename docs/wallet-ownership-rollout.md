@@ -2,6 +2,8 @@
 
 Wallet ownership merged in [PR #41](https://github.com/alanretubis/sorocart/pull/41). Use this template for the chosen release target and review it with the owner before any deployment or schema change. This template is pending target selection and approval. See the [local verification record](wallet-ownership-local-verification.md) for evidence gathered in Docker. Authentication is Testnet-only in this increment.
 
+Owner accounts later replaced `WalletSession` with `OwnerSession` and changed `PlatformAdmin`; that release has its own steps: [owner accounts rollout](deployment.md#owner-accounts-rollout).
+
 ## 1. Target record (non-secret identifiers only)
 
 Fill in and review before anything else. Never write passwords, connection-string credentials, tokens, session cookies or seed phrases here.

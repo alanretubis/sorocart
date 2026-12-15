@@ -15,7 +15,18 @@ Worked passing and failing examples for SoroCart tests. Rules and commands: [tes
 ## Platform admin
 
 - A verified admin enrolls a merchant in a plan, closes the subscription, and switches the platform to commission billing. The log records the actor and reason.
-- An unlisted wallet receives HTTP 403 on the admin endpoint even if it owns a store. The admin cannot switch to commission billing while a merchant subscription remains active or paused. [Browser tests](../../tests/e2e/platform-admin.spec.ts)
+- An account that is not listed as an admin receives HTTP 403 on the admin endpoint even if it owns a store. The admin cannot switch to commission billing while a merchant subscription remains active or paused. [Browser tests](../../tests/e2e/platform-admin.spec.ts)
+
+## Owner accounts
+
+- Passing: a new owner signs up with an emailed code, builds a store without a wallet, and is asked to connect a wallet when they press Publish. After they connect it and sign once, the store publishes and a shopper can open it. [Browser tests](../../tests/e2e/owner-accounts.spec.ts)
+- Failing: an owner on an account with no wallet publishes and the store goes live anyway. The first publish must answer 409 `wallet_required`; a published store without a wallet to receive payments fails the test.
+- Passing: tab A is open on account A while tab B signs in to account B. Tab A's next save answers 409 `account_changed`, shows "You are now signed in to a different account. Reload this page to continue.", keeps its edits, and account B's draft is unchanged.
+- Failing: tab A's save lands in account B's store. Any change to account B's draft from tab A fails the test.
+- Passing: linking a wallet that another account owns shows "This wallet is linked to another SoroCart account. Sign in with it instead." and changes neither account.
+- Failing: the link moves the wallet from account B to account A, or merges the accounts.
+- Passing: a platform admin signs in at `/admin` with an emailed code and sees the dashboard. A wallet session on the same account receives 403 "This account does not have platform admin access."
+- Failing: a Google or wallet session on an admin account reads admin data.
 
 ## Store-specific Google sign-in
 
