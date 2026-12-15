@@ -16,9 +16,10 @@ import {
   type AdminDashboardView, type BillingStore, type MerchantPlan, type SubscriptionRecord,
 } from '@/lib/platformAdmin/view';
 import {
-  BillingPolicyForm, IssueInvoiceForm, panelClass, PlanForm, RecordInvoicePaymentForm,
-  ReverseInvoicePaymentForm, SubscriptionForm, UpdateSubscriptionForm, VoidInvoiceForm,
+  BillingPolicyForm, BillingSettingsForm, IssueInvoiceForm, panelClass, PlanForm, RecordInvoicePaymentForm,
+  ReverseInvoicePaymentForm, SubscriptionForm, SuspensionForm, UpdateSubscriptionForm, VoidInvoiceForm, type SaveBilling,
 } from './BillingForms';
+import { PLAN_SEED } from '@/lib/plans/catalog';
 import { StoreIdentity } from './StoreIdentity';
 import { AdminEmailSignIn } from './AdminEmailSignIn';
 
@@ -57,7 +58,16 @@ function Search({ id, label, value, onSearch }: { id: string; label: string; val
   );
 }
 
-function StoreList({ stores, select, prepareStatement, paginate, search, filter, enrolledMode }: {
+const accountStatuses = { FREE: '', NOT_REQUIRED: '', TRIAL: 'trial', ACTIVE: 'paid', GRACE: 'payment due', UNAVAILABLE: 'unpaid, stores closed', SUSPENDED: 'suspended' } as const;
+
+// " · Premium, paid until Jan 3, 2027"; empty when no plan applies.
+function accountLabel({ plan, status, until }: AdminDashboardView['stores']['items'][number]['account']): string {
+  const name = PLAN_SEED.find((seed) => seed.key === plan)?.name;
+  const parts = [name && `${name} plan`, accountStatuses[status] && `${accountStatuses[status]}${until ? ` until ${formatDate(until)}` : ''}`].filter(Boolean);
+  return parts.length ? ` · ${parts.join(', ')}` : '';
+}
+
+function StoreList({ stores, select, prepareStatement, paginate, search, filter, enrolledMode, save }: {
   stores: AdminDashboardView['stores'];
   select: (store: BillingStore) => void;
   prepareStatement: (store: BillingStore) => void;
@@ -65,6 +75,7 @@ function StoreList({ stores, select, prepareStatement, paginate, search, filter,
   search: (query: string) => void;
   filter?: string;
   enrolledMode: boolean;
+  save: SaveBilling;
 }) {
   return (
     <section className={panelClass}>
@@ -76,12 +87,13 @@ function StoreList({ stores, select, prepareStatement, paginate, search, filter,
             <li key={store.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
               <div className="min-w-0">
                 <StoreIdentity store={store} link={Boolean(store.publishedAt)} />
-                <p className="mt-1 text-sm text-muted-foreground">{store.publishedAt ? 'Published' : 'Draft'}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{store.publishedAt ? 'Published' : 'Draft'}{accountLabel(store.account)}</p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button type="button" variant="outline" onClick={() => prepareStatement(store)}>Prepare statement</Button>
                 {enrolledMode && <Button type="button" variant="outline" onClick={() => select(store)}>Add subscription</Button>}
               </div>
+              <SuspensionForm key={store.account.status} storeId={store.id} suspended={store.account.status === 'SUSPENDED'} save={save} />
             </li>
           ))}
         </ul>
@@ -256,10 +268,11 @@ export function PlatformAdminDashboard() {
               </TabsList>
               <TabsContent value="overview">
                 <StoreList stores={data.stores} select={pickStore} prepareStatement={pickStatementStore} paginate={(page) => goToPage('stores', page)} search={searchStores} filter={query.q}
-                  enrolledMode={data.policy?.mode === 'SUBSCRIPTIONS' && data.scheduledPolicy?.mode !== 'COMMISSION'} />
+                  enrolledMode={data.policy?.mode === 'SUBSCRIPTIONS' && data.scheduledPolicy?.mode !== 'COMMISSION'} save={save} />
               </TabsContent>
-              <TabsContent value="billing">
+              <TabsContent value="billing" className="grid gap-4">
                 <BillingPolicyForm key={data.policy?.id ?? 'none'} current={data.policy} scheduled={data.scheduledPolicy} save={save} />
+                <BillingSettingsForm settings={data.settings} save={save} />
               </TabsContent>
               <TabsContent value="plans" className="grid gap-4 lg:grid-cols-2">
                 <section className={panelClass}>

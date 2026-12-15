@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
   billingModes, cadences, formatDate, formatMoney, subscriptionStatuses,
-  type AdminDashboardView, type BillingMode, type MerchantPlan, type SubscriptionRecord, type SubscriptionStatus,
+  type AdminDashboardView, type BillingMode, type BillingStore, type MerchantPlan, type SubscriptionRecord, type SubscriptionStatus,
 } from '@/lib/platformAdmin/view';
 
 export const panelClass = 'min-w-0 rounded-xl border bg-card p-4 text-card-foreground sm:p-6';
@@ -168,6 +168,44 @@ export function BillingPolicyForm({ current, scheduled, save }: {
   );
 }
 
+// The settings of the 'Plans with limits' mode.
+export function BillingSettingsForm({ settings, save }: { settings: AdminDashboardView['settings']; save: SaveBilling }) {
+  return (
+    <section className={panelClass}>
+      <AdminForm title="Plan settings" action="saveBillingSettings" submit="Save plan settings" save={save}>
+        <div className="grid gap-1.5">
+          <Label htmlFor="billing-address">Stellar address that receives plan payments</Label>
+          <Input id="billing-address" name="billingAddress" maxLength={56} autoComplete="off" spellCheck={false} defaultValue={settings.billingAddress ?? ''} />
+          <p className="text-sm text-muted-foreground">{settings.billingAddress ? 'It needs a USDC trustline.' : 'Owners cannot pay for a plan until this is set. It needs a USDC trustline.'}</p>
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="trial-days">Free trial length in days</Label>
+          <Input id="trial-days" name="trialDays" type="number" min="1" max="90" required defaultValue={settings.trialDays} />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="grace-days">Days to pay after a plan ends</Label>
+          <Input id="grace-days" name="graceDays" type="number" min="0" max="60" required defaultValue={settings.graceDays} />
+        </div>
+      </AdminForm>
+    </section>
+  );
+}
+
+// Suspends or restores the account that owns a store. All of the account's stores follow.
+export function SuspensionForm({ storeId, suspended, save }: { storeId: string; suspended: boolean; save: SaveBilling }) {
+  return (
+    <details className="w-full rounded-md border p-2">
+      <summary className="cursor-pointer text-sm font-medium">{suspended ? 'Restore this account' : 'Suspend this account'}</summary>
+      <div className="mt-3">
+        <AdminForm title={suspended ? 'Restore account' : 'Suspend account'} action="setSuspension" storeId={storeId} submit={suspended ? 'Restore account' : 'Suspend account'} save={save}>
+          <input type="hidden" name="suspended" value={suspended ? 'false' : 'true'} />
+          <p className="text-sm text-muted-foreground">{suspended ? 'Reopens every store this account owns.' : 'Closes every store this account owns to shoppers. The owner sees the reason you enter.'}</p>
+        </AdminForm>
+      </div>
+    </details>
+  );
+}
+
 export function PlanForm({ plan, save }: { plan: MerchantPlan | null; save: SaveBilling }) {
   return (
     <section className={panelClass}>
@@ -199,7 +237,7 @@ export function PlanForm({ plan, save }: { plan: MerchantPlan | null; save: Save
 }
 
 export function SubscriptionForm({ store, plans, save }: {
-  store: AdminDashboardView['stores']['items'][number];
+  store: BillingStore;
   plans: MerchantPlan[];
   save: SaveBilling;
 }) {

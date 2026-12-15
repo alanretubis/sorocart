@@ -14,6 +14,7 @@ import {
 } from '@heroicons/react/24/outline';
 
 import type { WalletState } from '@/components/site/WalletButton';
+import { emailSignInOffered } from '@/lib/emailSignIn';
 import { SignInChoices } from '@/components/site/SignInChoices';
 import { STORE_TEMPLATES } from '@/lib/templates';
 import { VARIAL_INSTALL_URL } from '@/lib/stellar/varial';
@@ -23,7 +24,9 @@ type Icon = React.ComponentType<React.SVGProps<SVGSVGElement>>;
 const STEPS: readonly { title: string; text: string }[] = [
   {
     title: 'Sign in',
-    text: 'Continue with Google, get a code by email, or connect a Stellar wallet. There is no password to remember.',
+    text: emailSignInOffered()
+      ? 'Continue with Google, get a code by email, or connect a Stellar wallet. There is no password to remember.'
+      : 'Continue with Google or connect a Stellar wallet. There is no password to remember.',
   },
   {
     title: 'Choose a template and make it yours',
@@ -58,7 +61,9 @@ const FEATURES: readonly { title: string; text: string; icon: Icon }[] = [
   },
   {
     title: 'Sign in your way',
-    text: 'Use Google, a code we email you, or your Stellar wallet. No passwords to remember.',
+    text: emailSignInOffered()
+      ? 'Use Google, a code we email you, or your Stellar wallet. No passwords to remember.'
+      : 'Use Google or your Stellar wallet. No passwords to remember.',
     icon: KeyIcon,
   },
   {
@@ -162,7 +167,7 @@ export function LandingPage({ wallet }: { wallet: WalletState }) {
             </h1>
             <p className="mt-5 max-w-xl text-lg text-slate-600 sm:text-xl dark:text-slate-300">
               Pick a ready-made template, arrange blocks by dragging them, and publish a store with a link you can
-              share. Sign in with Google or your email, and connect a Stellar wallet when you publish.
+              share. Sign in with Google{emailSignInOffered() ? ' or your email' : ''}, and connect a Stellar wallet when you publish.
             </p>
             <div className="mt-8 flex flex-col items-center gap-4 sm:items-start">
               <SignInChoices id="sign-in" wallet={wallet} onSignedIn={() => wallet.onSignedIn?.()}

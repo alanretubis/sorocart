@@ -1,6 +1,7 @@
 import { request as playwrightRequest, type FullConfig } from '@playwright/test';
 import { PrismaClient } from '@prisma/client';
 import { signInByEmail } from './helpers/admin';
+import { TEST_BILLING_ADDRESS } from './helpers/test-stellar';
 import { resolveTestDatabaseUrl } from './helpers/test-db-url';
 
 /**
@@ -17,6 +18,9 @@ export default async function globalSetup(config: FullConfig): Promise<() => Pro
   try {
     const user = await prisma.user.upsert({ where: { email }, update: {}, create: { email } });
     await prisma.platformAdmin.upsert({ where: { userId: user.id }, update: {}, create: { userId: user.id, note: 'e2e' } });
+    // One settings row for the whole run. The store limit is set here because the env seeds that row only once.
+    const settings = { storeLimit: 2, trialDays: 14, graceDays: 7, billingAddress: TEST_BILLING_ADDRESS };
+    await prisma.platformBillingSettings.upsert({ where: { id: 'default' }, update: settings, create: { id: 'default', ...settings } });
   } finally {
     await prisma.$disconnect();
   }

@@ -45,7 +45,7 @@ export async function startOwnerGoogle(purpose: OwnerGooglePurpose, userId?: str
       expiresAt: new Date(now.getTime() + OAUTH_STATE_SECONDS * 1000),
     },
   });
-  return { authorizeUrl: googleAuthorizeUrl(config, { state, nonce, codeVerifier }), browserToken };
+  return { authorizeUrl: googleAuthorizeUrl(config, { state, nonce, codeVerifier, chooseAccount: true }), browserToken };
 }
 
 interface CallbackParams { code: string | null; state: string | null; error: string | null }

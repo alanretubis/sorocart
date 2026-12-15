@@ -4,7 +4,8 @@ import { GET as published } from '@/app/api/store/published/route';
 import { GET as products } from '@/app/api/store/products/route';
 import { POST as contact } from '@/app/api/store/contact/route';
 import { POST as subscribe } from '@/app/api/store/newsletter/route';
-import { PUBLISHED_STOREFRONT_HEADER } from '@/pwa/storefront';
+import { PUBLISHED_STOREFRONT_HEADER, STORE_UNAVAILABLE_HEADER } from '@/pwa/storefront';
+import { loadStoreBilling } from '@/lib/billing/status';
 
 // One wallet with two published stores (cedar first, pine second) and an old handle of pine.
 const WALLET = `G${'C'.repeat(55)}`;
@@ -27,6 +28,8 @@ jest.mock('@/lib/db/prisma', () => ({ prisma: {
   contactSubmission: { create: jest.fn() },
   newsletterSubscription: { upsert: jest.fn() },
 } }));
+jest.mock('@/lib/billing/status', () => ({ ...jest.requireActual('@/lib/billing/status'), loadStoreBilling: jest.fn() }));
+const load = loadStoreBilling as jest.Mock;
 
 const db = jest.mocked(prisma, { shallow: false });
 
@@ -41,6 +44,8 @@ beforeEach(() => {
     (where.user?.publicKey === WALLET ? full(STORES[0]) : null));
   (db.storeHandleRedirect.findUnique as jest.Mock).mockImplementation(async ({ where }: { where: { handle: string } }) =>
     (where.handle === 'old-pine' ? { handle: 'old-pine', store: full(STORES[1]) } : null));
+  load.mockResolvedValue({ status: 'NOT_REQUIRED', until: null, plan: null });
+  delete process.env.E2E_CLOCK;
   (db.product.findMany as jest.Mock).mockImplementation(async ({ where }: { where: { storeId: string } }) => [
     { id: `p-${where.storeId}`, storeId: where.storeId, name: 'Mug', priceAmount: '1', assetCode: 'XLM', createdAt: new Date(), updatedAt: new Date() },
   ]);
@@ -74,7 +79,7 @@ describe('GET /api/store/published (public)', () => {
   });
 
   test('an unknown store reads as never published; no parameter is 400', async () => {
-    expect(await (await published(get('published?store=nobody'))).json()).toEqual({ layout: [], theme: {}, pages: [], navigation: null, publishedAt: null });
+    expect(await (await published(get('published?store=nobody'))).json()).toEqual({ layout: [], theme: {}, pages: [], navigation: null, publishedAt: null, available: true });
     expect((await published(get('published'))).status).toBe(400);
   });
 });
@@ -94,6 +99,64 @@ describe('GET /api/store/products (public)', () => {
   test('an unknown store lists nothing; no parameter is 400', async () => {
     expect((await (await products(get('products?store=nobody'))).json()).products).toEqual([]);
     expect((await products(get('products'))).status).toBe(400);
+  });
+});
+
+describe('storefront data and store availability', () => {
+  const requiredWith = (status: string) => {
+    load.mockResolvedValue({ status, until: null, plan: null });
+  };
+
+  test('outside REQUIRED the snapshot is served as today, marked available, after one billing read', async () => {
+    const res = await published(get('published?store=pine&offline=1'));
+    expect(res.headers.get(PUBLISHED_STOREFRONT_HEADER)).toBe('1');
+    expect(res.headers.get(STORE_UNAVAILABLE_HEADER)).toBeNull();
+    expect((await res.json()).available).toBe(true);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  test('a GRACE store under REQUIRED is served and available', async () => {
+    requiredWith('GRACE');
+    const res = await published(get('published?store=pine&offline=1'));
+    expect(res.headers.get(PUBLISHED_STOREFRONT_HEADER)).toBe('1');
+    expect(await title(res)).toBe('Pine');
+    expect(load).toHaveBeenCalledWith('s-pine', expect.any(Date), prisma);
+  });
+
+  test('an UNAVAILABLE store serves no snapshot, is marked unavailable, and is never saved or cached', async () => {
+    requiredWith('UNAVAILABLE');
+    const res = await published(get('published?store=pine&offline=1'));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ layout: [], theme: {}, pages: [], navigation: null, publishedAt: null, available: false });
+    expect(res.headers.get(PUBLISHED_STOREFRONT_HEADER)).toBeNull();
+    expect(res.headers.get(STORE_UNAVAILABLE_HEADER)).toBe('1');
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+  });
+
+  test('an UNAVAILABLE store lists no products, with one billing read however many products it has', async () => {
+    requiredWith('UNAVAILABLE');
+    const res = await products(get('products?store=pine&offline=1'));
+    expect(await res.json()).toEqual({ products: [], available: false });
+    expect(res.headers.get(PUBLISHED_STOREFRONT_HEADER)).toBeNull();
+    expect(res.headers.get(STORE_UNAVAILABLE_HEADER)).toBe('1');
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(db.product.findMany).not.toHaveBeenCalled();
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  test('products of an available store: one billing read, the same answer as today', async () => {
+    const res = await products(get('products?store=pine&offline=1'));
+    const json = await res.json();
+    expect(Object.keys(json)).toEqual(['products']);
+    expect(res.headers.get(PUBLISHED_STOREFRONT_HEADER)).toBe('1');
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  test('the availability check follows the E2E test clock', async () => {
+    process.env.E2E_CLOCK = '1';
+    requiredWith('GRACE');
+    await published(new Request('http://localhost/api/store/published?store=pine', { headers: { 'x-sorocart-test-now': '2031-05-01T00:00:00.000Z' } }));
+    expect(load).toHaveBeenCalledWith('s-pine', new Date('2031-05-01T00:00:00.000Z'), prisma);
   });
 });
 

@@ -5,6 +5,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { InvoiceSummary } from '@/components/billing/InvoiceSummary';
 import { CommissionEntries } from '@/components/billing/CommissionEntries';
+import { PlanPanel } from '@/components/builder/PlanPanel';
 import { CommissionStatements } from '@/components/billing/CommissionStatements';
 import { ACCOUNT_CHANGED_MESSAGE, isAccountChanged, ownerFetch } from '@/lib/ownerFetch';
 import { cadences, formatDate, formatMoney, subscriptionStatuses, type MerchantBillingView } from '@/lib/platformAdmin/view';
@@ -74,6 +75,7 @@ export function MerchantBilling({ accountId, ownerWallet, storeId = null }: { ac
   return (
     <section aria-labelledby="merchant-billing-heading" className="mt-4 space-y-3 rounded-lg border bg-card p-4 text-card-foreground">
       <h3 id="merchant-billing-heading" className="font-semibold">Merchant billing</h3>
+      <PlanPanel accountId={accountId} />
       {notice && <p role="status" className="text-sm">{notice}</p>}
       {error && (
         <>

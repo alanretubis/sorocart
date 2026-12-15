@@ -4,17 +4,26 @@ import { GET, POST } from '@/app/api/store/published/route';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import { mockStoreTable } from '@/lib/auth/__tests__/testStores';
+import { loadStoreBilling, type BillingStatus } from '@/lib/billing/status';
 
 jest.mock('@/lib/db/prisma', () => ({
   prisma: {
     ownerSession: { findFirst: jest.fn() },
     store: { findFirst: jest.fn(), findUnique: jest.fn(), update: jest.fn() },
+    platformBillingPolicy: { findFirst: jest.fn() },
+    $transaction: jest.fn(),
+    $queryRaw: jest.fn(),
   },
 }));
+jest.mock('@/lib/billing/status', () => ({ ...jest.requireActual('@/lib/billing/status'), loadStoreBilling: jest.fn() }));
 
 const findFirst = prisma.store.findFirst as jest.Mock;
 const update = prisma.store.update as jest.Mock;
 const findUnique = prisma.store.findUnique as jest.Mock;
+const findPolicy = prisma.platformBillingPolicy.findFirst as jest.Mock;
+const load = loadStoreBilling as jest.Mock;
+
+const billing = (status: BillingStatus) => ({ status, until: null, plan: null });
 
 const hero = { id: 'h1', type: 'HERO', position: 0, props: { title: 'Hi' } };
 const page = { id: 'p1', title: 'About', slug: 'about', components: [] };
@@ -28,6 +37,10 @@ const publish = (storeId: unknown = 's1') =>
 beforeEach(() => {
   jest.clearAllMocks();
   process.env.NEXTAUTH_URL = 'http://localhost';
+  (prisma.$transaction as jest.Mock).mockImplementation(async (fn: (tx: unknown) => unknown) => fn(prisma));
+  findPolicy.mockResolvedValue(null);
+  load.mockResolvedValue(billing('NOT_REQUIRED'));
+  delete process.env.E2E_CLOCK;
   mockOwner(prisma, { userId: 'GABC' });
 });
 
@@ -92,6 +105,48 @@ describe('POST /api/store/published', () => {
   });
 });
 
+describe('POST /api/store/published: billing', () => {
+  const draft = { id: 's1', layout: [hero], theme: {}, pages: [page], navigation: nav };
+  beforeEach(() => {
+    mockOwner(prisma, { userId: 'OWNER' });
+    mockStoreTable(findFirst);
+    findUnique.mockResolvedValue(draft);
+  });
+
+  test.each<[BillingStatus, string]>([
+    ['UNAVAILABLE', 'Your plan is unpaid. Pay for it, or move to Free, to publish.'],
+    ['SUSPENDED', 'Your account is suspended, so you cannot publish.'],
+  ])('an account that is %s is 402 with its status and publishes nothing', async (status, error) => {
+    load.mockResolvedValue(billing(status));
+    const res = await publish();
+    expect(res.status).toBe(402);
+    expect(await res.json()).toEqual({ error, billing: { status } });
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  test.each<BillingStatus>(['NOT_REQUIRED', 'FREE', 'TRIAL', 'ACTIVE', 'GRACE'])('a %s store publishes', async (status) => {
+    load.mockResolvedValue(billing(status));
+    expect((await publish()).status).toBe(200);
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  test('billing is read and the store written in one transaction, at the same now', async () => {
+    const res = await publish();
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledWith('s1', expect.any(Date), prisma);
+    const { publishedAt } = await res.json();
+    expect(load.mock.calls[0][1].toISOString()).toBe(publishedAt);
+  });
+
+  test('under E2E_CLOCK the publish uses the test clock', async () => {
+    process.env.E2E_CLOCK = '1';
+    const res = await POST(ownerRequest('http://localhost/api/store/published', {
+      method: 'POST', body: JSON.stringify({ storeId: 's1' }), headers: { 'x-sorocart-test-now': '2031-05-01T00:00:00.000Z' },
+    }));
+    expect((await res.json()).publishedAt).toBe('2031-05-01T00:00:00.000Z');
+  });
+});
+
 describe('GET /api/store/published', () => {
   // The legacy publicKey= names the wallet's first store; the snapshot is then read by id.
   beforeEach(() => {
@@ -129,6 +184,6 @@ describe('GET /api/store/published', () => {
 
   test('never published returns empty values', async () => {
     findUnique.mockResolvedValue({ publishedLayout: null });
-    expect(await (await get()).json()).toEqual({ layout: [], theme: {}, pages: [], navigation: null, publishedAt: null });
+    expect(await (await get()).json()).toEqual({ layout: [], theme: {}, pages: [], navigation: null, publishedAt: null, available: true });
   });
 });

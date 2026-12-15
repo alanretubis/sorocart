@@ -5,7 +5,7 @@ import { storefrontPath } from '../lib/stores/paths';
 import { storeBrand } from '../lib/themePresets';
 import {
   isLegacyStorefrontEntry, isPrivatePath, isStorefrontData, OFFLINE_STOREFRONT_HEADER, publicStorefrontKey,
-  PUBLISHED_STOREFRONT_HEADER, storefrontDataPath,
+  isUnavailablePage, PUBLISHED_STOREFRONT_HEADER, savedStoreKey, storefrontDataPath, unavailableStoreKey,
 } from './storefront';
 
 declare global {
@@ -83,9 +83,41 @@ async function offlineHome(): Promise<Response> {
 
 const offlinePage = { handlerDidError: offlineHome };
 
+// Drops every saved page and data entry of one store.
+async function forgetStore(key: string): Promise<void> {
+  await Promise.all([pageCache, dataCache].map(async (name) => {
+    const cache = await caches.open(name);
+    await Promise.all((await cache.keys()).filter((saved) => savedStoreKey(new URL(saved.url)) === key)
+      .map((saved) => cache.delete(saved)));
+  }));
+}
+
+// A store the server says is temporarily unavailable (a data response's header): its saved pages and data are
+// dropped, so they are not shown later offline. Those answers are never saved (cachePublic keeps only 200s marked
+// published).
+const forgetUnavailableStore: SerwistPlugin = {
+  async fetchDidSucceed({ request, response }) {
+    const key = unavailableStoreKey(new URL(request.url), response);
+    if (key) await forgetStore(key);
+    return response;
+  },
+};
+
+// The unavailable page itself (a 200 marked by an attribute): never saved, and the store's saved copy is dropped.
+const forgetUnavailablePage: SerwistPlugin = {
+  async cacheWillUpdate({ request, response }) {
+    if (!isUnavailablePage(await response.clone().text())) return response;
+    const key = savedStoreKey(new URL(request.url));
+    if (key) await forgetStore(key);
+    return null;
+  },
+};
+
 const storefrontPages = new NetworkFirst({
   cacheName: pageCache,
-  plugins: [cachePublic('text/html', 512 * 1024), new ExpirationPlugin({ maxEntries: 24, maxAgeSeconds: day }), offlinePage],
+  plugins: [
+    cachePublic('text/html', 512 * 1024), forgetUnavailablePage, new ExpirationPlugin({ maxEntries: 24, maxAgeSeconds: day }), offlinePage,
+  ],
 });
 
 const storefrontData = new NetworkFirst({
@@ -94,6 +126,7 @@ const storefrontData = new NetworkFirst({
   plugins: [
     cachePublic('application/json', 256 * 1024, true),
     new ExpirationPlugin({ maxEntries: 24, maxAgeSeconds: day }),
+    forgetUnavailableStore,
     {
       cachedResponseWillBeUsed({ cachedResponse }) {
         if (!cachedResponse) return undefined;

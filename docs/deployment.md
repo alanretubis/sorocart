@@ -169,7 +169,7 @@ The schema adds the nullable, unique `Store.handle`, a `userId, createdAt` index
 SELECT count(*) FROM "Store" WHERE handle IS NULL;
 ```
 
-**Environment variable.** `MAX_STORES_PER_OWNER` caps how many stores one wallet can create. When unset it is 1, so production stays at one store per owner until the subscriptions project replaces it with an admin setting. Local, test and staging environments set it to 2 or more (the browser-test app sets 2).
+**Environment variable.** `MAX_STORES_PER_OWNER` caps how many stores one wallet can create. When unset it is 1, so production stays at one store per owner; with [account plans](#account-plans-rollout) it only seeds the admin setting. Local, test and staging environments set it to 2 or more (the browser-test app sets 2).
 
 **Verify on staging** with `MAX_STORES_PER_OWNER=2`:
 - an old `/store/{wallet}` link redirects to the store's `/s/{handle}` address;
@@ -181,6 +181,19 @@ SELECT count(*) FROM "Store" WHERE handle IS NULL;
 ### Release B (later)
 
 A separate branch, built only after Release A is deployed and the check above returns `0` in every environment. It makes `Store.handle` required. No app behavior changes. It needs its own backup, reviewed diff and owner approval.
+
+## Account plans rollout
+
+Status: built on `feature/required-subscriptions` (merges to `develop`). Not released. Design: [account plans](superpowers/specs/2026-12-15-account-plans-design.md). Apply it after [owner accounts](#owner-accounts-rollout), or in the same window with the same backup.
+
+1. **Review the diff** as in the owner accounts steps. Besides changes not yet applied, expect only additions: the `AccountPlan`, `AccountSubscription`, `AccountInvoice` and `PlatformBillingSettings` tables, the `REQUIRED` billing mode and `AccountInvoice`'s unique transaction hash. Nothing is dropped. Apply it with the owner's approval.
+2. **Deploy.** Nothing changes for owners or shoppers yet: plans apply only in the **Plans with limits** billing mode.
+3. **Set the receiving address** under `/admin` → **Billing settings**: a Testnet account with a trustline to the USDC issuer in `STELLAR_USDC_ISSUER`. Without it owners cannot pay for a plan.
+4. **Turn on Plans with limits**, now or on a date. Accounts start on Free. One already above Free keeps its stores open but cannot add more.
+
+`MAX_STORES_PER_OWNER` only seeds the store limit when the settings row is first created. After that the admin's setting counts, or the plan's limit while plans apply.
+
+**Without a verified email domain** (for example on a `vercel.app` address), Resend's test sender delivers only to the Resend account's own address. Set `SHOPPER_EMAIL_FROM="onboarding@resend.dev"` and `NEXT_PUBLIC_EMAIL_SIGN_IN=off`, and register Resend with the platform admin's address: owners and shoppers then sign in with Google (owners also with a wallet), and the admin still gets a code. The setting is built in, so redeploy after changing it. In Google Cloud, the OAuth consent screen must be **In production**, or only listed test users can sign in.
 
 ## Owner accounts rollout
 

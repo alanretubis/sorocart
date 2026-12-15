@@ -34,7 +34,12 @@ jest.mock('@/lib/db/prisma', () => ({ prisma: {
   product: { create: jest.fn(), updateMany: jest.fn(), deleteMany: jest.fn(), findFirst: jest.fn(), findMany: jest.fn() },
   contactSubmission: { create: jest.fn(), count: jest.fn() },
   newsletterSubscription: { upsert: jest.fn(), count: jest.fn() }, $transaction: jest.fn(),
+  // Billing is not required (no policy): publishing and the storefront behave as before.
+  platformBillingPolicy: { findFirst: jest.fn() }, $queryRaw: jest.fn(), $executeRaw: jest.fn(),
 } }));
+jest.mock('@/lib/billing/status', () => ({ ...jest.requireActual('@/lib/billing/status'), loadStoreBilling: jest.fn() }));
+import { loadStoreBilling } from '@/lib/billing/status';
+jest.mock('@/lib/plans/limits', () => ({ ...jest.requireActual('@/lib/plans/limits'), assertPlanRoom: jest.fn() }));
 jest.mock('@/lib/stores/create', () => ({ ensureFirstStore: jest.fn() }));
 jest.mock('@/lib/paymentSettings', () => ({ ...jest.requireActual('@/lib/paymentSettings'), getPaymentSettings: jest.fn() }));
 jest.mock('@/lib/platformAdmin/merchant', () => ({ ...jest.requireActual('@/lib/platformAdmin/merchant'), readMerchantBilling: jest.fn() }));
@@ -77,6 +82,7 @@ beforeEach(() => {
   jest.resetAllMocks(); process.env.NEXTAUTH_URL = 'http://localhost'; wallet = 'OWNER'; extraQuery = ''; extraHeaders = {};
   mockOwner(prisma, () => ({ userId: wallet }));
   (prisma.$transaction as jest.Mock).mockImplementation((fn) => fn(prisma));
+  (loadStoreBilling as jest.Mock).mockResolvedValue({ status: 'NOT_REQUIRED', until: null, plan: null });
   (prisma.store.findFirst as jest.Mock).mockImplementation(findStore);
   (prisma.store.findUnique as jest.Mock).mockImplementation(findStore);
   (ensureFirstStore as jest.Mock).mockResolvedValue({ id: 's-own', handle: 'own', name: '', ownerWallet: 'OWNER', createdAt: new Date() });

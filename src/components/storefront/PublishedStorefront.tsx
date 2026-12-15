@@ -4,6 +4,7 @@ import React from 'react';
 import { usePublishedStore } from '@/hooks/usePublishedStore';
 import { useProducts } from '@/hooks/useProducts';
 import { StorefrontView } from '@/components/storefront/StorefrontView';
+import { StoreUnavailable } from '@/components/storefront/StoreUnavailable';
 import { LISTING_SLUG, selectPage } from '@/lib/storeContent';
 import { parseListingParams, type ListingSearch } from '@/lib/productListing';
 import { storefrontPath, type StorefrontStore } from '@/lib/stores/paths';
@@ -11,7 +12,7 @@ import { storefrontPath, type StorefrontStore } from '@/lib/stores/paths';
 // The live storefront of one store. Its data is read by handle (a handle is a public store value the
 // storefront APIs accept, as `publicKey` too until the offline cache moves to `store=`).
 export function PublishedStorefront({ store, slug, search }: { store: StorefrontStore; slug?: string; search?: ListingSearch }) {
-  const { components, theme, pages, navigation, isLoading: layoutLoading, error, isOffline } = usePublishedStore(store.handle, true);
+  const { components, theme, pages, navigation, isLoading: layoutLoading, error, isOffline, available } = usePublishedStore(store.handle, true);
   const { products, isLoading: productsLoading, isOffline: productsOffline } = useProducts(store.handle, true);
 
   if (layoutLoading) {
@@ -32,6 +33,9 @@ export function PublishedStorefront({ store, slug, search }: { store: Storefront
       </div>
     );
   }
+
+  // The server renders the unavailable page itself (src/app/s/[handle]); this covers a page opened before.
+  if (available === false) return <StoreUnavailable />;
 
   // Nothing published at all: the whole store isn't live, so any address says
   // so rather than claiming that one page is missing.

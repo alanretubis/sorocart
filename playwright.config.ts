@@ -80,6 +80,8 @@ export default defineConfig({
         NEXT_PUBLIC_MAP_TILE_URL: 'http://localhost:3103/{z}/{x}/{y}.png',
         // Two stores per owner, so the browser tests can switch between stores and reach the limit.
         MAX_STORES_PER_OWNER: '2',
+        // Billing status honours the x-sorocart-test-now header, so store-availability.spec.ts can move the clock.
+        E2E_CLOCK: '1',
       },
       url: `http://localhost:${PORT}`,
       // Opt-in: a server already on this port may have been built against another database.

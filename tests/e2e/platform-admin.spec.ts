@@ -99,7 +99,7 @@ test('an admin manages plans and subscription records and can then switch to com
     await page.goto('/admin');
     await page.getByRole('tab', { name: 'Billing settings' }).click();
     await page.getByLabel('Billing mode').selectOption('SUBSCRIPTIONS');
-    await page.getByLabel('Reason for change').fill(`${tag} enable subscriptions`);
+    await page.getByRole('group', { name: 'Change billing mode' }).getByLabel('Reason for change').fill(`${tag} enable subscriptions`);
     await page.getByRole('button', { name: 'Save billing mode' }).click();
     await expect(page.getByText('Optional subscriptions', { exact: true }).first()).toBeVisible();
     await page.getByRole('tab', { name: 'Plans' }).click();
@@ -231,15 +231,15 @@ test('an admin manages plans and subscription records and can then switch to com
     await page.getByRole('tab', { name: 'Billing settings' }).click();
     await page.getByLabel('Billing mode').selectOption('COMMISSION');
     await page.getByLabel('Commission percent').fill('2.50');
-    await page.getByLabel('Reason for change').fill(commission.reason);
+    await page.getByRole('group', { name: 'Change billing mode' }).getByLabel('Reason for change').fill(commission.reason);
     await page.getByRole('button', { name: 'Save billing mode' }).click();
     await expect(page.getByText('Commission (2.5%)')).toBeVisible();
     await page.getByLabel('Billing mode').selectOption('OFF');
     await page.getByLabel('Effective date (UTC)').fill(renewal);
-    await page.getByLabel('Reason for change').fill(`${tag} schedule off`);
+    await page.getByRole('group', { name: 'Change billing mode' }).getByLabel('Reason for change').fill(`${tag} schedule off`);
     await page.getByRole('button', { name: 'Save billing mode' }).click();
     await expect(page.getByText(/Scheduled for .*Billing off/)).toBeVisible();
-    await page.getByLabel('Reason for change').fill(`${tag} cancel scheduled change`);
+    await page.getByRole('group', { name: 'Cancel scheduled change' }).getByLabel('Reason for change').fill(`${tag} cancel scheduled change`);
     await page.getByRole('button', { name: 'Cancel schedule' }).click();
     await expect(page.getByText(/Scheduled for .*Billing off/)).toHaveCount(0);
     await expect(page.getByText('Commission (2.5%)')).toBeVisible();

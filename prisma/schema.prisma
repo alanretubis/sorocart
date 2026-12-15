@@ -19,6 +19,8 @@ model User {
   stores    Store[]
   sessions  OwnerSession[]
   platformAdmin PlatformAdmin?
+  subscription  AccountSubscription?
+  accountInvoices AccountInvoice[]
 }
 
 model Store {
@@ -555,6 +557,63 @@ enum PlatformBillingMode {
   OFF
   SUBSCRIPTIONS
   COMMISSION
+  REQUIRED
+}
+
+// One row, id 'default', created on first read (src/lib/billing/settings.ts); the admin owns it afterwards.
+model PlatformBillingSettings {
+  id             String         @id @default("default")
+  storeLimit     Int
+  trialDays      Int            @default(14)
+  graceDays      Int            @default(7)
+  // Stellar public key that receives subscription payments.
+  billingAddress String?
+  updatedAt      DateTime       @updatedAt
+}
+
+// What an owner account's plan costs and allows, across all of its stores. Seeded from src/lib/plans/catalog.ts.
+model AccountPlan {
+  key          String @id
+  name         String
+  priceCents   Int
+  storeLimit   Int
+  productLimit Int
+  // New orders per calendar month (UTC).
+  orderLimit   Int
+  storageMb    Int
+}
+
+// An owner account's plan dates; no row means Free. The status is calculated from these (src/lib/plans/status.ts).
+model AccountSubscription {
+  userId          String    @id
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trialEndsAt     DateTime?
+  paidPlan        String?
+  paidThrough     DateTime?
+  // A downgrade (or FREE, a cancellation) chosen for the end of the paid period.
+  nextPlan        String?
+  suspendedAt     DateTime?
+  suspendedReason String?
+  updatedAt       DateTime  @updatedAt
+}
+
+// One month of a plan, paid from the owner's wallet. The period is set when the payment is verified.
+model AccountInvoice {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planKey     String
+  planName    String
+  priceCents  Int
+  memo        String    @unique
+  issuedAt    DateTime  @default(now())
+  periodStart DateTime?
+  periodEnd   DateTime?
+  paidAt      DateTime?
+  // One transaction pays at most one invoice.
+  txHash      String?   @unique
+
+  @@index([userId, issuedAt])
 }
 
 enum PlatformBillingCadence {

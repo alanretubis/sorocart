@@ -1,6 +1,7 @@
 /** @jest-environment node */
 import {
-  isLegacyStorefrontEntry, isPrivatePath, isStorefrontData, publicStorefrontKey, storefrontDataPath,
+  isLegacyStorefrontEntry, isPrivatePath, isStorefrontData, publicStorefrontKey, savedStoreKey, STORE_UNAVAILABLE_HEADER,
+  storefrontDataPath, unavailableStoreKey, isUnavailablePage, STORE_UNAVAILABLE_MARKER,
 } from '../storefront';
 
 const key = (path: string) => publicStorefrontKey(new URL(path, 'https://shop.test'));
@@ -59,4 +60,43 @@ describe('isLegacyStorefrontEntry', () => {
     expect(legacy('/s/cedar-goods')).toBe(false);
     expect(legacy('/api/store/published?store=cedar-goods&offline=1')).toBe(false);
   });
+});
+
+describe('an unavailable store in the offline copy', () => {
+  const url = (path: string) => new URL(path, 'https://shop.test');
+  const marked = (value: string | null) => new Response('{}', { headers: value === null ? {} : { [STORE_UNAVAILABLE_HEADER]: value } });
+
+  test('savedStoreKey names the store of each saved page and data entry, and nothing else', () => {
+    expect(savedStoreKey(url('/s/cedar-goods'))).toBe('cedar-goods');
+    expect(savedStoreKey(url('/s/cedar-goods/about'))).toBe('cedar-goods');
+    expect(savedStoreKey(url('/api/store/published?store=cedar-goods&offline=1'))).toBe('cedar-goods');
+    expect(savedStoreKey(url('/api/store/products?store=cedar-goods&offline=1'))).toBe('cedar-goods');
+    expect(savedStoreKey(url('/api/store/published?store=cedar-goods'))).toBeNull();
+    expect(savedStoreKey(url('/s/cedar-goods/cart'))).toBeNull();
+    expect(savedStoreKey(url('/'))).toBeNull();
+  });
+
+  test('a response marked unavailable names the store to forget; an unmarked one names none', () => {
+    expect(unavailableStoreKey(url('/s/cedar-goods/about'), marked('1'))).toBe('cedar-goods');
+    expect(unavailableStoreKey(url('/api/store/published?store=cedar-goods&offline=1'), marked('1'))).toBe('cedar-goods');
+    expect(unavailableStoreKey(url('/s/cedar-goods'), marked(null))).toBeNull();
+    expect(unavailableStoreKey(url('/s/cedar-goods'), marked('0'))).toBeNull();
+    expect(unavailableStoreKey(url('/'), marked('1'))).toBeNull();
+  });
+});
+
+test('isUnavailablePage spots the unavailable page by its marker attribute only', () => {
+  expect(STORE_UNAVAILABLE_MARKER).toBe('data-store-unavailable');
+  expect(isUnavailablePage('<main data-store-unavailable=""><h1>This store is temporarily unavailable.</h1></main>')).toBe(true);
+  expect(isUnavailablePage('<main><h1>Lamp Shop</h1><p>This store is temporarily unavailable.</p></main>')).toBe(false);
+});
+
+test('isUnavailablePage ignores the marker text anywhere but as an attribute of <main>', () => {
+  // As rendered by React: the attribute with an empty value, beside the class.
+  expect(isUnavailablePage('<body><main data-store-unavailable="" class="flex"><h1>x</h1></main></body>')).toBe(true);
+  expect(isUnavailablePage('<main class="flex" data-store-unavailable=""><h1>x</h1></main>')).toBe(true);
+  // Owner text in the page body, and the same string in the RSC flight data, are not the marker.
+  expect(isUnavailablePage('<main><p>data-store-unavailable=&quot;&quot;</p><p>data-store-unavailable=""</p></main>')).toBe(false);
+  expect(isUnavailablePage('<script>self.__next_f.push([1,"{\\"text\\":\\"<main data-store-unavailable=\\\\\\"\\\\\\">\\"}"])</script>')).toBe(false);
+  expect(isUnavailablePage('<div data-store-unavailable=""></div>')).toBe(false);
 });

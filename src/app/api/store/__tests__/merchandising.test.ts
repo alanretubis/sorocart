@@ -8,8 +8,9 @@ import { mockStoreTable } from '@/lib/auth/__tests__/testStores';
 
 jest.mock('@/lib/db/prisma', () => ({ prisma: {
   ownerSession: { findFirst: jest.fn() }, store: { findFirst: jest.fn() },
-  product: { create: jest.fn(), updateMany: jest.fn(), findFirst: jest.fn() }, $transaction: jest.fn(), $queryRaw: jest.fn(),
+  product: { create: jest.fn(), updateMany: jest.fn(), findFirst: jest.fn() }, $transaction: jest.fn(), $queryRaw: jest.fn(), $executeRaw: jest.fn(),
 } }));
+jest.mock('@/lib/plans/limits', () => ({ ...jest.requireActual('@/lib/plans/limits'), assertPlanRoom: jest.fn() }));
 jest.mock('@/lib/stores/create', () => ({ ensureFirstStore: jest.fn() }));
 const token = 'a'.repeat(64);
 const call = (method: string, body: unknown, path = 'products') => new Request(`http://localhost/api/store/${path}`, {

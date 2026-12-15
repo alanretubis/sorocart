@@ -4,6 +4,7 @@ import React, { useId, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { EmailCodeForm } from '@/components/site/EmailCodeForm';
+import { emailSignInOffered } from '@/lib/emailSignIn';
 import { WalletLinkButtons } from '@/components/site/WalletLinkButtons';
 import { useWalletLink } from '@/hooks/useStellarWallet';
 import type { OwnerAccount } from '@/store/authStore';
@@ -31,7 +32,7 @@ export function AccountSettings({ account, onChanged }: { account: OwnerAccount;
 
   return (
     <div className="grid">
-      <Row label="Email">
+      {(account.email || emailSignInOffered()) && <Row label="Email">
         {account.email ? <p className={value}>{account.email}</p> : addingEmail ? (
           <EmailCodeForm
             accountId={account.id}
@@ -43,7 +44,7 @@ export function AccountSettings({ account, onChanged }: { account: OwnerAccount;
         ) : (
           <Button type="button" variant="outline" size="sm" className="justify-self-start" onClick={() => setAddingEmail(true)}>Add email</Button>
         )}
-      </Row>
+      </Row>}
       <Row label="Google">
         {account.google ? <p className={value}>Connected</p> : (
           <a href={googleLinkPath(account.id)} className={buttonVariants({ variant: 'outline', size: 'sm', className: 'justify-self-start' })}>Connect Google</a>

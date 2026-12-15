@@ -1,7 +1,10 @@
+import type { AccountStatus } from '@/lib/plans/status';
+
 export const billingModes = {
   OFF: 'Billing off',
   SUBSCRIPTIONS: 'Optional subscriptions',
   COMMISSION: 'Commission',
+  REQUIRED: 'Plans with limits',
 } as const;
 
 export const cadences = { MONTHLY: 'Monthly', YEARLY: 'Yearly' } as const;
@@ -124,7 +127,8 @@ export interface AdminDashboardView {
   counts: { stores: number; published: number; activeSubscriptions: number };
   policy: BillingPolicy | null;
   scheduledPolicy: BillingPolicy | null;
-  stores: DashboardPage<BillingStore>;
+  stores: DashboardPage<BillingStore & { account: { plan: string | null; status: AccountStatus; until: string | null } }>;
+  settings: { trialDays: number; graceDays: number; billingAddress: string | null };
   plans: DashboardPage<MerchantPlan>;
   subscriptions: DashboardPage<SubscriptionRecord>;
   invoices: DashboardPage<MerchantInvoiceView & { subscription: { store: BillingStore } }>;

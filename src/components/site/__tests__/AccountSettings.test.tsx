@@ -63,3 +63,13 @@ test('with several wallets each has its own button', async () => {
   await userEvent.click(within(row('Wallet')).getByRole('button', { name: 'Connect with xBull' }));
   expect(mockLink).toHaveBeenCalledWith('xBull');
 });
+
+test('without email sign-in, an account with no email is not offered one; an email it has still shows', () => {
+  process.env.NEXT_PUBLIC_EMAIL_SIGN_IN = 'off';
+  try {
+    const { rerender } = render(<AccountSettings account={walletOnly} onChanged={jest.fn()} />);
+    expect(screen.queryByRole('group', { name: 'Email' })).not.toBeInTheDocument();
+    rerender(<AccountSettings account={full} onChanged={jest.fn()} />);
+    expect(within(row('Email')).getByText('owner@example.com')).toBeInTheDocument();
+  } finally { delete process.env.NEXT_PUBLIC_EMAIL_SIGN_IN; }
+});

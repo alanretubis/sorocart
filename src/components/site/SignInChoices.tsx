@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 import type { WalletState } from '@/components/site/WalletButton';
 import { WalletChooser } from '@/components/site/WalletChooser';
 import { EmailCodeForm } from '@/components/site/EmailCodeForm';
+import { emailSignInOffered } from '@/lib/emailSignIn';
 
 export const GOOGLE_SIGN_IN_PATH = '/api/auth/google/start?purpose=sign-in';
 
@@ -47,14 +48,18 @@ interface Props {
   className?: string;
 }
 
-// The three ways an owner signs in or signs up: Google, a code emailed to them, or a Stellar wallet.
+// The ways an owner signs in or signs up: Google, a code emailed to them (when offered), or a Stellar wallet.
 export function SignInChoices({ wallet, onSignedIn, id, className }: Props) {
   const { isLoading, error, onConnect, choices } = wallet;
   return (
     <div id={id} data-cta className={cn('grid w-full max-w-sm gap-4 text-left', className)}>
       <GoogleSignInLink />
-      <Divider />
-      <EmailCodeForm onVerified={onSignedIn} />
+      {emailSignInOffered() && (
+        <>
+          <Divider />
+          <EmailCodeForm onVerified={onSignedIn} />
+        </>
+      )}
       <Divider />
       <WalletChooser wallets={choices} purpose="connect">
         <Button

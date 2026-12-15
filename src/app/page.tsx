@@ -445,7 +445,7 @@ function Builder() {
             toolbar={!layoutHook.isLoading && (
               <section aria-label="Builder controls" className="relative flex min-w-0 flex-1 flex-wrap items-center gap-2">
                 <PageSwitcher pages={layoutHook.pages} activePageId={activePageId} onSelect={setSelectedPageId} />
-                <StoreSwitcher accountId={ownerKey} stores={selected.stores} storeId={storeId} limit={selected.limit}
+                <StoreSwitcher accountId={ownerKey} stores={selected.stores} storeId={storeId} limit={selected.limit} limitMessage={selected.limitMessage}
                   onSelect={(id) => { void leaveStore(() => selected.select(id)); }} onCreated={openCreatedStore}
                   onBeforeCreate={(open) => { void leaveStore(open); }} />
                 <UnsavedChangesDialog open={pendingLeave !== null} saveError={layoutHook.saveError}

@@ -17,6 +17,7 @@ interface Props {
   stores: StoreSummary[];
   storeId: string | null;
   limit: number;
+  limitMessage?: string;
   onSelect: (id: string) => void;
   onCreated: (store: StoreSummary) => void;
   // Runs before Create store opens and calls `open` when it may (the builder first deals with unsaved edits).
@@ -29,7 +30,7 @@ export const storeLabel = (store: StoreSummary): string => store.name.trim() || 
 // The owner's stores and Create store. From sm up a disclosure listing each store with its address;
 // on phones it collapses to a Select whose last entry opens Create store. Hidden until the owner has a
 // store: a wallet's first store is made by its first save.
-export function StoreSwitcher({ accountId, stores, storeId, limit, onSelect, onCreated, onBeforeCreate }: Props) {
+export function StoreSwitcher({ accountId, stores, storeId, limit, limitMessage = STORE_LIMIT_MESSAGE, onSelect, onCreated, onBeforeCreate }: Props) {
   const limitId = useId();
   const [creating, setCreating] = useState(false);
   const disclosure = useRef<HTMLDetailsElement>(null);
@@ -103,7 +104,7 @@ export function StoreSwitcher({ accountId, stores, storeId, limit, onSelect, onC
               aria-describedby={atLimit ? limitId : undefined} onClick={startCreate}>
               <Plus aria-hidden="true" className="size-4" />Create store
             </Button>
-            {atLimit && <p id={limitId} className="mt-2 text-xs leading-5 text-slate-600">{STORE_LIMIT_MESSAGE}</p>}
+            {atLimit && <p id={limitId} className="mt-2 text-xs leading-5 text-slate-600">{limitMessage}</p>}
           </div>
         </div>
       </details>
@@ -116,7 +117,7 @@ export function StoreSwitcher({ accountId, stores, storeId, limit, onSelect, onC
             {stores.map((store) => <SelectItem key={store.id} value={store.id}>{storeLabel(store)}</SelectItem>)}
             <SelectSeparator />
             <SelectItem value={CREATE} disabled={atLimit}>Create store</SelectItem>
-            {atLimit && <p className="max-w-60 px-2 py-1.5 text-xs leading-5 text-slate-600">{STORE_LIMIT_MESSAGE}</p>}
+            {atLimit && <p className="max-w-60 px-2 py-1.5 text-xs leading-5 text-slate-600">{limitMessage}</p>}
           </SelectContent>
         </Select>
       </div>

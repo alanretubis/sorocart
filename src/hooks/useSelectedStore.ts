@@ -18,6 +18,8 @@ export interface SelectedStore {
   requestedId: string | null;
   stores: StoreSummary[];
   limit: number;
+  // What to say at the limit, such as a plan's upgrade prompt; undefined until the list loads.
+  limitMessage?: string;
   // The list has loaded, or failed to: the pages then use the URL's store, or report loadFailed without one.
   ready: boolean;
   // The URL asked for a store this wallet does not have.
@@ -40,6 +42,7 @@ export function useSelectedStore(publicKey: string | null): SelectedStore {
   const requested = params?.get('store') || null;
   const [stores, setStores] = useState<StoreSummary[]>([]);
   const [limit, setLimit] = useState(1);
+  const [limitMessage, setLimitMessage] = useState<string>();
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   // The wallet whose list last loaded successfully: only that list can say a store is missing.
   const [listedFor, setListedFor] = useState<string | null>(null);
@@ -63,6 +66,7 @@ export function useSelectedStore(publicKey: string | null): SelectedStore {
       if (res.ok && isStoreList(data)) {
         setStores(data.stores);
         setLimit(data.limit);
+        setLimitMessage(data.limitMessage);
         setListedFor(key);
       }
     } catch {
@@ -77,6 +81,7 @@ export function useSelectedStore(publicKey: string | null): SelectedStore {
     // The previous wallet's stores go at once.
     setStores([]);
     setLimit(1);
+    setLimitMessage(undefined);
     setLoadedFor(null);
     setListedFor(null);
     setLoadMessage(null);
@@ -102,13 +107,13 @@ export function useSelectedStore(publicKey: string | null): SelectedStore {
   const loadFailed = ready && listedFor !== publicKey && requested === null;
   const storeId = notFound ? null : requested ?? stores[0]?.id ?? null;
 
-  return { storeId, requestedId: requested, stores, limit, ready, notFound, loadFailed, loadMessage, select, refresh };
+  return { storeId, requestedId: requested, stores, limit, limitMessage, ready, notFound, loadFailed, loadMessage, select, refresh };
 }
 
-export function isStoreList(data: unknown): data is { stores: StoreSummary[]; limit: number } {
+export function isStoreList(data: unknown): data is { stores: StoreSummary[]; limit: number; limitMessage?: string } {
   if (typeof data !== 'object' || data === null) return false;
   const d = data as Record<string, unknown>;
-  return Array.isArray(d.stores) && typeof d.limit === 'number' && d.stores.every((s) =>
+  return Array.isArray(d.stores) && typeof d.limit === 'number' && (d.limitMessage === undefined || typeof d.limitMessage === 'string') && d.stores.every((s) =>
     typeof s === 'object' && s !== null && typeof (s as StoreSummary).id === 'string' &&
     typeof (s as StoreSummary).handle === 'string' && typeof (s as StoreSummary).name === 'string');
 }

@@ -2,6 +2,19 @@ import { HANDLE_PATTERN } from '../lib/stores/handle';
 
 export const PUBLISHED_STOREFRONT_HEADER = 'X-SoroCart-Published-Storefront';
 export const OFFLINE_STOREFRONT_HEADER = 'X-SoroCart-Offline-Storefront';
+// On a storefront data response of a store that is temporarily unavailable: the worker saves nothing for it and
+// drops what it saved before.
+export const STORE_UNAVAILABLE_HEADER = 'X-SoroCart-Store-Unavailable';
+// The same signal on a storefront page, which cannot set headers: an attribute on the unavailable page's <main>.
+export const STORE_UNAVAILABLE_MARKER = 'data-store-unavailable';
+
+// Only as an attribute of a <main> tag, with React's empty value: text React escaped (`&lt;`, `&quot;`) and the
+// escaped quotes of inline flight data never match, so an owner's text cannot mark a page.
+const UNAVAILABLE_PAGE = new RegExp(`<main(?:\\s[^<>]*)?\\s${STORE_UNAVAILABLE_MARKER}=""`);
+
+export function isUnavailablePage(html: string): boolean {
+  return UNAVAILABLE_PAGE.test(html);
+}
 
 const shopperPages = new Set(['preview', 'cart', 'checkout', 'order', 'orders']);
 
@@ -20,6 +33,16 @@ export function isStorefrontData(url: URL): boolean {
   if (url.pathname !== '/api/store/published' && url.pathname !== '/api/store/products') return false;
   const key = url.searchParams.get('store');
   return key !== null && HANDLE_PATTERN.test(key) && url.search === `?store=${key}&offline=1`;
+}
+
+// The store a saved page or data entry belongs to, else null.
+export function savedStoreKey(url: URL): string | null {
+  return publicStorefrontKey(url) ?? (isStorefrontData(url) ? url.searchParams.get('store') : null);
+}
+
+// The store whose saved copy must go, when a network response says the store is temporarily unavailable.
+export function unavailableStoreKey(url: URL, response: Response): string | null {
+  return response.headers.get(STORE_UNAVAILABLE_HEADER) === '1' ? savedStoreKey(url) : null;
 }
 
 // Entries saved when storefronts were keyed by wallet (`/store/{wallet}`, `?publicKey=`): dropped on activate.

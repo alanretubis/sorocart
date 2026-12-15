@@ -99,3 +99,9 @@ test('a blank name is refused without a request', async () => {
   expect(within(dialog).getByRole('alert')).toHaveTextContent('Enter a store name.');
   expect(fetchMock).not.toHaveBeenCalled();
 });
+
+test("at a plan's store limit it shows the plan's upgrade prompt", () => {
+  const message = 'Your Free plan includes 1 store. Upgrade your plan to add more.';
+  const { desktop } = setup({ limit: 2, limitMessage: message });
+  expect(within(desktop).getByRole('button', { name: 'Create store' })).toHaveAccessibleDescription(message);
+});

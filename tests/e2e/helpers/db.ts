@@ -269,6 +269,22 @@ export async function seedStatementCredit(commissionId: string, postedAt: Date) 
   ]);
 }
 
+/** Adds billing policies (test database only) and returns their ids, for removeBillingPolicies. */
+export async function addBillingPolicies(policies: Array<{ mode: 'OFF' | 'REQUIRED'; effectiveAt: Date }>): Promise<string[]> {
+  const rows = await db().$transaction(policies.map((data) => db().platformBillingPolicy.create({ data, select: { id: true } })));
+  return rows.map((row) => row.id);
+}
+
+export async function removeBillingPolicies(ids: string[]): Promise<void> {
+  await db().platformBillingPolicy.deleteMany({ where: { id: { in: ids } } });
+}
+
+/** Sets an account's plan dates (test database only). */
+export async function setAccountPlan(publicKey: string, data: { paidPlan?: string | null; paidThrough?: Date | null; trialEndsAt?: Date | null; nextPlan?: string | null; suspendedAt?: Date | null }): Promise<void> {
+  const { id: userId } = await db().user.findUniqueOrThrow({ where: { publicKey }, select: { id: true } });
+  await db().accountSubscription.upsert({ where: { userId }, update: data, create: { userId, ...data } });
+}
+
 /** Makes the account with this email (created when missing, with `publicKey` if given) a platform admin. */
 export async function seedPlatformAdmin(email: string, publicKey?: string): Promise<void> {
   const prisma = db();

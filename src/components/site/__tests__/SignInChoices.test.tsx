@@ -50,3 +50,13 @@ test('a verified code signs in', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
   expect(onSignedIn).toHaveBeenCalled();
 });
+
+test('without email sign-in, only Google and a wallet are offered', () => {
+  process.env.NEXT_PUBLIC_EMAIL_SIGN_IN = 'off';
+  try {
+    render(<SignInChoices wallet={wallet()} onSignedIn={jest.fn()} />);
+    expect(screen.queryByLabelText('Email address')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Continue with Google' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Connect a wallet' })).toBeInTheDocument();
+  } finally { delete process.env.NEXT_PUBLIC_EMAIL_SIGN_IN; }
+});

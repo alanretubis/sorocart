@@ -4,8 +4,10 @@ import { GET as getCart } from '@/app/api/shopper/cart/route';
 import { POST as addItem, PATCH as setItem } from '@/app/api/shopper/cart/items/route';
 import { createFakeShopperDb, FakeShopperDb } from '@/lib/shopper/__tests__/fakeShopperDb';
 import { storeCartCookie } from '@/lib/shopper/cart';
+import { loadStoreBilling } from '@/lib/billing/status';
 
 let db: FakeShopperDb;
+jest.mock('@/lib/billing/status', () => ({ ...jest.requireActual('@/lib/billing/status'), loadStoreBilling: jest.fn(async () => ({ status: 'NOT_REQUIRED', until: null, plan: null })) }));
 jest.mock('@/lib/db/prisma', () => ({ get prisma() { return (globalThis as any).__fakeShopperDb.prisma; } })); // eslint-disable-line @typescript-eslint/no-explicit-any
 
 const ORIGIN = 'http://localhost:3000';
@@ -114,4 +116,23 @@ test('a guest\'s existing single cart cookie still finds its cart after the chan
   expect((await res.json()).cart.itemCount).toBe(2);
   expect(setCookie(res)).toContain(`${A_CART()}=${token}`);
   expect(setCookie(res, cookieName('cart'))).toMatch(/Max-Age=0/i);
+});
+
+describe('an unavailable store (REQUIRED, after grace)', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  test('adding to the cart is 403 This store is temporarily unavailable.; reading and changing the cart still work', async () => {
+    const added = await addItem(call('POST', '/api/shopper/cart/items', { store: 'store-a', productId: 'p1', quantity: 2 }));
+    expect(added.status).toBe(200);
+    const cookie = cartCookie(added);
+    (loadStoreBilling as jest.Mock).mockResolvedValue({ status: 'UNAVAILABLE', until: null, plan: null });
+
+    const refused = await addItem(call('POST', '/api/shopper/cart/items', { store: 'store-a', productId: 'p1', quantity: 1 }, cookie));
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({ error: 'This store is temporarily unavailable.' });
+    expect((await (await getCart(call('GET', '/api/shopper/cart?store=store-a', undefined, cookie))).json()).cart.itemCount).toBe(2);
+    const lowered = await setItem(call('PATCH', '/api/shopper/cart/items', { store: 'store-a', productId: 'p1', quantity: 1 }, cookie));
+    expect(lowered.status).toBe(200);
+  });
+
 });

@@ -1,9 +1,11 @@
 import { NextResponse } from 'next/server';
 import { ApiError, apiRoute, readJson } from '@/lib/auth/http';
 import { requireOwner } from '@/lib/auth/session';
+import { nowForRequest } from '@/lib/billing/status';
+import { storeLimitOf } from '@/lib/plans/limits';
 import { createStore } from '@/lib/stores/create';
 import { validateHandle } from '@/lib/stores/handle';
-import { maxStoresPerOwner, storesOf } from '@/lib/stores/queries';
+import { storesOf } from '@/lib/stores/queries';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,7 +14,8 @@ const MAX_NAME_LENGTH = 40;
 export const GET = apiRoute(async (request: Request) => {
   const owner = await requireOwner(request);
   const stores = (await storesOf(owner.userId)).map(({ id, handle, name }) => ({ id, handle, name }));
-  return NextResponse.json({ stores, limit: maxStoresPerOwner() });
+  const { limit, message } = await storeLimitOf(owner.userId, nowForRequest(request));
+  return NextResponse.json({ stores, limit, limitMessage: message });
 });
 
 export const POST = apiRoute(async (request: Request) => {
@@ -28,6 +31,6 @@ export const POST = apiRoute(async (request: Request) => {
     if (!valid.ok) throw new ApiError(400, valid.error);
     handle = typeof body.handle === 'string' ? body.handle : valid.handle;
   }
-  const store = await createStore(owner.userId, { name, handle });
+  const store = await createStore(owner.userId, { name, handle }, nowForRequest(request));
   return NextResponse.json({ id: store.id, handle: store.handle, name: store.name }, { status: 201 });
 });

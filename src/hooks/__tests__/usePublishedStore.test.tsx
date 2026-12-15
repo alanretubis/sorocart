@@ -23,3 +23,16 @@ test('a legacy published layout is normalized', async () => {
   });
   expect(result.current.components[1].props).toEqual({ heading: 'Contact Us', intro: '' });
 });
+
+test('available follows the response: missing (an older or offline copy) is available, false is unavailable', async () => {
+  const respond = (body: object) => { global.fetch = jest.fn(async () => ({ ok: true, json: async () => body })) as unknown as typeof fetch; };
+  respond({ layout: [], theme: {} });
+  const first = renderHook(() => usePublishedStore('K1'));
+  await waitFor(() => expect(first.result.current.isLoading).toBe(false));
+  expect(first.result.current.available).toBe(true);
+
+  respond({ layout: [], theme: {}, available: false });
+  const second = renderHook(() => usePublishedStore('K2'));
+  await waitFor(() => expect(second.result.current.isLoading).toBe(false));
+  expect(second.result.current.available).toBe(false);
+});

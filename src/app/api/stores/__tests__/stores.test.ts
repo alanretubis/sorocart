@@ -3,7 +3,8 @@ import { mockOwner } from '@/lib/auth/__tests__/testRequest';
 import { prisma } from '@/lib/db/prisma';
 import { ApiError } from '@/lib/auth/http';
 import { createStore, renameHandle } from '@/lib/stores/create';
-import { maxStoresPerOwner, storesOf } from '@/lib/stores/queries';
+import { storeLimitOf } from '@/lib/plans/limits';
+import { storesOf } from '@/lib/stores/queries';
 import { GET, POST } from '@/app/api/stores/route';
 import { GET as GET_HANDLE } from '@/app/api/stores/handle/route';
 import { PATCH } from '@/app/api/stores/[storeId]/handle/route';
@@ -17,7 +18,8 @@ jest.mock('@/lib/db/prisma', () => ({
   },
 }));
 jest.mock('@/lib/stores/create', () => ({ ...jest.requireActual('@/lib/stores/create'), createStore: jest.fn(), renameHandle: jest.fn() }));
-jest.mock('@/lib/stores/queries', () => ({ ...jest.requireActual('@/lib/stores/queries'), storesOf: jest.fn(), maxStoresPerOwner: jest.fn() }));
+jest.mock('@/lib/stores/queries', () => ({ ...jest.requireActual('@/lib/stores/queries'), storesOf: jest.fn() }));
+jest.mock('@/lib/plans/limits', () => ({ storeLimitOf: jest.fn() }));
 
 const ORIGIN = 'http://localhost';
 const token = 'a'.repeat(64);
@@ -34,7 +36,7 @@ beforeEach(() => {
   process.env.NEXTAUTH_URL = ORIGIN;
   mockOwner(prisma, () => ({ userId: 'OWNER' }));
   mockStoreTable(prisma.store.findFirst as jest.Mock);
-  (maxStoresPerOwner as jest.Mock).mockReturnValue(3);
+  (storeLimitOf as jest.Mock).mockResolvedValue({ limit: 3, message: 'Full.' });
   (storesOf as jest.Mock).mockResolvedValue([ref('s1', 'first', 'First'), ref('s2', 'second')]);
   (createStore as jest.Mock).mockResolvedValue(ref('s3', 'cedar-goods', 'Cedar Goods'));
   (renameHandle as jest.Mock).mockResolvedValue(ref('s1', 'new-handle'));
@@ -46,7 +48,7 @@ describe('GET /api/stores', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       stores: [{ id: 's1', handle: 'first', name: 'First' }, { id: 's2', handle: 'second', name: '' }],
-      limit: 3,
+      limit: 3, limitMessage: 'Full.',
     });
     expect(storesOf).toHaveBeenCalledWith('OWNER');
     expect(res.headers.get('Cache-Control')).toBe('private, no-store');
@@ -57,7 +59,7 @@ describe('GET /api/stores', () => {
     expect((await GET(req('GET', ''))).status).toBe(200);
     expect(storesOf).toHaveBeenCalledWith('acct-email');
     expect((await POST(req('POST', '', { name: 'Cedar Goods' }))).status).toBe(201);
-    expect(createStore).toHaveBeenCalledWith('acct-email', { name: 'Cedar Goods', handle: undefined });
+    expect(createStore).toHaveBeenCalledWith('acct-email', { name: 'Cedar Goods', handle: undefined }, expect.any(Date));
   });
 
   test('needs an owner session', async () => {
@@ -87,12 +89,12 @@ describe('POST /api/stores', () => {
     const res = await POST(req('POST', '', { name: '  Cedar Goods ', handle: 'Cedar-Goods' }));
     expect(res.status).toBe(201);
     expect(await res.json()).toEqual({ id: 's3', handle: 'cedar-goods', name: 'Cedar Goods' });
-    expect(createStore).toHaveBeenCalledWith('OWNER', { name: 'Cedar Goods', handle: 'Cedar-Goods' });
+    expect(createStore).toHaveBeenCalledWith('OWNER', { name: 'Cedar Goods', handle: 'Cedar-Goods' }, expect.any(Date));
   });
 
   test('without a handle the handle is derived from the name', async () => {
     await POST(req('POST', '', { name: 'Cedar Goods' }));
-    expect(createStore).toHaveBeenCalledWith('OWNER', { name: 'Cedar Goods', handle: undefined });
+    expect(createStore).toHaveBeenCalledWith('OWNER', { name: 'Cedar Goods', handle: undefined }, expect.any(Date));
   });
 
   test('at the cap it is a 409 with the limit message', async () => {

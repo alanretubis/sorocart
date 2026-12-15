@@ -48,8 +48,7 @@ test('StoreGoogleSignIn reads the store\'s settings', async () => {
 
 test('MerchantBilling and the owner\'s commission statements read the store\'s billing', async () => {
   render(<MerchantBilling accountId="acct-1" ownerWallet="G" storeId="s-2" />);
-  await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-  expect(fetchMock.mock.calls[0][0]).toBe('/api/store/billing?storeId=s-2');
+  await waitFor(() => expect(fetchMock.mock.calls.map(([url]) => url)).toContain('/api/store/billing?storeId=s-2'));
   fetchMock.mockClear();
   render(<CommissionStatements accountId="acct-1" storeId="s-2" />);
   await waitFor(() => expect(fetchMock).toHaveBeenCalled());

@@ -3,6 +3,8 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import { isUniqueViolation } from '@/lib/db/uniqueViolation';
 import { ApiError } from '@/lib/auth/http';
+import { lockKey } from '@/lib/db/lockKey';
+import { STORE_LIMIT_MESSAGE, assertPlanRoom } from '@/lib/plans/limits';
 import { slugifyHandle, validateHandle } from '@/lib/stores/handle';
 import { firstStoreOrder, maxStoresPerOwner, storeRefSelect, toStoreRef, type StoreRef } from '@/lib/stores/queries';
 
@@ -21,15 +23,10 @@ const HANDLE_ATTEMPTS = 3;
 const RENAMES_ALLOWED = 3;
 const RENAME_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
-const LIMIT_REACHED = 'You have reached the store limit for your account.';
 const HANDLE_TAKEN = 'That handle is taken.';
 const RENAME_LIMIT = 'You can change the handle 3 times in 30 days.';
 
-// Serializes work on one key until the transaction ends. Store.userId is not unique, so this lock (on the
-// account id) is what keeps one first store per account and the store cap when two requests race.
-export async function lockKey(tx: Db, key: string): Promise<void> {
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
-}
+export { lockKey };
 
 // `base` with a suffix (`-2`, `-k3x9q`); the base is cut so the result stays within 63 characters.
 function withSuffix(base: string, suffix: string): string {
@@ -92,7 +89,7 @@ async function withHandleRetry<T>(run: () => Promise<T>): Promise<T> {
 
 // Name and handle are the caller's; an omitted handle is suggested from the name. `userId` is the signed-in
 // account, which already exists; its stores count toward the cap.
-export async function createStore(userId: string, input: { name: string; handle?: string }): Promise<StoreRef> {
+export async function createStore(userId: string, input: { name: string; handle?: string }, now: Date = new Date()): Promise<StoreRef> {
   const name = input.name.trim();
   let explicit: string | null = null;
   if (input.handle !== undefined) {
@@ -102,7 +99,10 @@ export async function createStore(userId: string, input: { name: string; handle?
   }
   const create = () => prisma.$transaction(async (tx) => {
     await lockKey(tx, userId);
-    if (await tx.store.count({ where: { userId } }) >= maxStoresPerOwner()) throw new ApiError(409, LIMIT_REACHED);
+    // The plan's store limit while plans apply; the admin's store limit otherwise.
+    if (!(await assertPlanRoom(tx, userId, 'stores', now)) && await tx.store.count({ where: { userId } }) >= await maxStoresPerOwner(tx)) {
+      throw new ApiError(409, STORE_LIMIT_MESSAGE);
+    }
     let handle: string;
     if (explicit) {
       if ((await takenHandles(tx, [explicit])).size > 0) throw new ApiError(409, HANDLE_TAKEN);

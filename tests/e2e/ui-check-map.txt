@@ -35,6 +35,9 @@ tests/e2e/ui-check-map.txt	smoke.spec.ts
 src/app/api/admin/*	platform-admin.spec.ts commission-statements.spec.ts
 src/app/api/store/billing/*	platform-admin.spec.ts commission-statements.spec.ts
 src/app/api/auth/*	wallet-ownership.spec.ts landing.spec.ts owner-accounts.spec.ts
+src/app/api/account/plan/*	account-plans.spec.ts
+src/lib/plans/*	account-plans.spec.ts store-availability.spec.ts multi-store.spec.ts products-page.spec.ts shopper-checkout.spec.ts
+src/components/builder/PlanPanel.tsx	account-plans.spec.ts
 src/app/api/account/*	owner-accounts.spec.ts wallet-ownership.spec.ts
 
 # --- API routes: shopper -----------------------------------------------------------------
@@ -218,6 +221,7 @@ src/lib/issues/*	order-issues.spec.ts
 src/lib/map/*	map-tiles.spec.ts order-page.spec.ts
 src/lib/platformAdmin/*	platform-admin.spec.ts commission-statements.spec.ts
 src/lib/refunds/*	refund-records.spec.ts
+src/lib/emailSignIn.ts	owner-accounts.spec.ts shopper-email.spec.ts
 src/lib/shopper/google*	shopper-sign-in.spec.ts store-google-sign-in.spec.ts shopper-fake-google.spec.ts
 src/lib/shopper/idToken.ts	shopper-sign-in.spec.ts shopper-fake-google.spec.ts
 src/lib/shopper/storeGoogleSettings.ts	store-google-sign-in.spec.ts shopper-sign-in.spec.ts

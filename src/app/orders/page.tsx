@@ -116,7 +116,7 @@ function OrdersPageContent() {
               <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Orders placed in your store.</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <StoreSwitcher accountId={ownerKey} stores={selected.stores} storeId={storeId} limit={selected.limit} onSelect={selected.select}
+              <StoreSwitcher accountId={ownerKey} stores={selected.stores} storeId={storeId} limit={selected.limit} limitMessage={selected.limitMessage} onSelect={selected.select}
                 onCreated={(store) => router.push(ownerHref('/', store.id))} />
               <Link href={ownerHref('/', selected.requestedId)} className={buttonVariants({ variant: 'outline' })}>Back to builder</Link>
               <Button type="button" variant="outline" aria-expanded={showPaymentSettings} aria-controls="orders-payment-settings" onClick={() => setShowPaymentSettings(!showPaymentSettings)}>

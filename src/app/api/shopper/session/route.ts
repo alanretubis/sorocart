@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { apiRoute } from '@/lib/auth/http';
+import { emailSignInOffered } from '@/lib/emailSignIn';
 import { resolveStoreKey } from '@/lib/stores/queries';
 import { getShopperSession } from '@/lib/shopper/shopperSession';
 import { shopperEmailEnabled } from '@/lib/shopper/emailDelivery';
@@ -25,6 +26,6 @@ export const GET = apiRoute(async (request: Request) => {
   return NextResponse.json({
     account,
     googleSignInEnabled: Boolean(store && storeGoogleCredentials(store.id, store.googleSignIn)),
-    ...(store && shopperEmailEnabled() ? { emailSignInEnabled: true } : {}),
+    ...(store && emailSignInOffered() && shopperEmailEnabled() ? { emailSignInEnabled: true } : {}),
   });
 });

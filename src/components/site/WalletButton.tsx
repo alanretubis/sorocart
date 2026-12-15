@@ -10,6 +10,7 @@ import { shortAddress } from '@/lib/shortAddress';
 import { VARIAL_INSTALL_URL, WALLET_NOT_FOUND } from '@/lib/stellar/varial';
 import type { OwnerAccount } from '@/store/authStore';
 import { AccountSettings } from '@/components/site/AccountSettings';
+import { emailSignInOffered } from '@/lib/emailSignIn';
 import { EmailCodeForm } from './EmailCodeForm';
 import { GoogleSignInLink, SignInChoices } from './SignInChoices';
 import { type WalletChoice } from './WalletChooser';
@@ -311,7 +312,7 @@ export function WalletButton({ wallet }: { wallet: WalletState }) {
             <DialogHeader>
               <DialogTitle>Sign in again</DialogTitle>
               <DialogDescription>
-                {account.email
+                {account.email && emailSignInOffered()
                   ? 'Your session expired. Your edits stay on screen.'
                   : "Your session expired. Changes you haven't saved will be lost when you continue with Google."}
               </DialogDescription>
@@ -325,7 +326,7 @@ export function WalletButton({ wallet }: { wallet: WalletState }) {
                   {readingSession ? 'Checking…' : 'Try again'}
                 </Button>
               </div>
-            ) : account.email
+            ) : account.email && emailSignInOffered()
               ? <EmailCodeForm email={account.email} onVerified={finishSignInAgain} />
               : <GoogleSignInLink />}
           </DialogContent>

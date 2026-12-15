@@ -21,11 +21,12 @@ export async function purgeExpiredOAuthStates(now: Date): Promise<void> {
   if (old.length) await prisma.oAuthState.deleteMany({ where: { id: { in: old.map((r) => r.id) }, expiresAt: { lte: now } } });
 }
 
-export function googleAuthorizeUrl(config: GoogleConfig, { state, nonce, codeVerifier }: { state: string; nonce: string; codeVerifier: string }): string {
+export function googleAuthorizeUrl(config: GoogleConfig, { state, nonce, codeVerifier, chooseAccount = false }: { state: string; nonce: string; codeVerifier: string; chooseAccount?: boolean }): string {
   const url = new URL(config.authUrl);
   url.search = new URLSearchParams({
     client_id: config.clientId, redirect_uri: config.redirectUri, response_type: 'code', scope: 'openid email profile',
     state, nonce, code_challenge: pkceChallenge(codeVerifier), code_challenge_method: 'S256',
+    ...(chooseAccount ? { prompt: 'select_account' } : {}),
   }).toString();
   return url.toString();
 }
