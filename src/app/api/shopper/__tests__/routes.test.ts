@@ -125,3 +125,15 @@ test('a return path in another store falls back to the signing-in store\'s home'
   expect(res.status).toBe(200);
   expect(Array.from(db.states.values())[0].returnPath).toBe('/s/store-a-two');
 });
+
+test('the session offers emailed codes only when a sender is set and email sign-in is not turned off', async () => {
+  const before = { ...process.env };
+  const offered = async () => (await (await status(new Request(`${ORIGIN}/api/shopper/session?store=store-a`))).json()).emailSignInEnabled;
+  try {
+    process.env.SHOPPER_EMAIL_FROM = 'shop@example.com';
+    process.env.RESEND_API_KEY = 'test';
+    expect(await offered()).toBe(true);
+    process.env.NEXT_PUBLIC_EMAIL_SIGN_IN = 'off';
+    expect(await offered()).toBeUndefined();
+  } finally { process.env = before; }
+});

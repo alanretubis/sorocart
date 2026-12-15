@@ -26,7 +26,7 @@ Rules for AI agents working on SoroCart, for consistency, security and the estab
 - **Security:** never commit private keys or seed phrases; use `.env` files.
 - **Blockchain costs:** always default to Testnet.
 - **PWA performance:** keep the offline cache minimal; no large binary files in IndexedDB.
-- **UI checks:** a change to what a user sees adds or updates a browser test, and `npm run test:ui` passes before every commit (the pre-commit hook enforces it once `npm run prepare` is run; see `docs/testing.md`). Never commit screenshots.
+- **UI checks:** a change to what a user sees adds or updates a browser test, and the pre-commit hook runs the related browser tests (`npm run test:ui:specs`; the full `npm run test:ui` for wide-reach or unmapped changes, or with `UI_CHECK_FULL=1`) and they must pass before every commit (enabled by `npm run prepare`). New `src/` files need a rule in `tests/e2e/ui-check-map.txt`. Run the full `npm run test:ui` before a PR merges or when the owner asks; see `docs/testing.md`. Never commit screenshots.
 
 ## 🐳 Local runtime: Docker
 On the owner's machine, run the app and its checks (TypeScript, lint, Jest, `sorocart_test`) in the Docker Desktop stack `sorocart-local`, not on the host. Use `DOCKER_CONTEXT=desktop-linux` with `docker compose -p sorocart-local -f docker-compose.restore.local.yml`. Never run `down -v` or remove `sorocart-local_postgres_data`. Browser tests run in the Playwright container (`docker-compose.e2e.yml`). Commands and caveats: [docs/testing.md](docs/testing.md#owners-local-docker-stack-sorocart-local).

@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures';
-import { addBillingPolicies, removeBillingPolicies, setFirstPublishedAt, storeBillingDates, withFirstStoreTrial } from './helpers/db';
+import { addBillingPolicies, removeBillingPolicies, setAccountPlan } from './helpers/db';
 import { hero } from './helpers/blocks';
 import { expectWorkerControl } from './helpers/pwa';
 import { placeShopperOrderKeepingSession, publishShop } from './helpers/shopper';
@@ -8,7 +8,7 @@ import type { StoreApi } from './helpers/store';
 // REQUIRED takes effect in the past and ends a month later, so at the real time (every other spec) billing is not
 // required, while this spec's requests move the clock (E2E_CLOCK=1, x-sorocart-test-now) into the window.
 const SWITCH = new Date('1990-01-01T00:00:00.000Z');
-const IN_GRACE = '1990-01-02T00:00:00.000Z'; // a store live before the switch, in its one grace period
+const IN_GRACE = '1990-01-02T00:00:00.000Z'; // the paid plan ended a day ago: payment due
 const AFTER_GRACE = '1990-01-31T00:00:00.000Z'; // grace (7 days by default) is over: UNAVAILABLE
 const CLOCK = 'x-sorocart-test-now';
 const COPY = 'This store is temporarily unavailable.';
@@ -22,19 +22,19 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => removeBillingPolicies(policies));
 
-// The owner's second store (the first store is free under the default first-store setting), live before the switch.
-async function secondStore(api: StoreApi, name: string): Promise<{ store: StoreApi; handle: string; productId: string }> {
-  await api.saveDraft({ components: [hero('first', 'First store')] });
-  const created = await api.createStore(name);
-  const store = api.forStore(created.id);
+// A published store whose owner's paid plan ends as the plans mode starts.
+async function unpaidStore(owner: { api: StoreApi; publicKey: string }, name: string): Promise<{ store: StoreApi; handle: string; productId: string }> {
+  await owner.api.saveDraft({ components: [hero('first', 'First store')] });
+  const created = await owner.api.createStore(name);
+  const store = owner.api.forStore(created.id);
   const [product] = await publishShop(store, [{ name: 'Lamp', priceAmount: 12, inventory: 5 }]);
-  await setFirstPublishedAt(created.id, new Date('1989-12-01T00:00:00.000Z'));
+  await setAccountPlan(owner.publicKey, { paidPlan: 'STANDARD', paidThrough: SWITCH });
   return { store, handle: created.handle, productId: product.id };
 }
 
 test('a store past its grace period is closed to shoppers, existing orders keep working, and publishing asks for payment', async ({ owner, browser, baseURL, viewport, isMobile, hasTouch }) => {
   test.setTimeout(90_000);
-  const { store, handle, productId } = await secondStore(owner.api, 'Lamp Shop');
+  const { store, handle, productId } = await unpaidStore(owner, 'Lamp Shop');
   const origin = new URL(baseURL!).origin;
 
   // Billing not required at the real time: the store is exactly as before. An order is placed now.
@@ -90,7 +90,7 @@ test('a store past its grace period is closed to shoppers, existing orders keep 
     // The owner cannot publish it until they pay, but can still preview it.
     const publish = await owner.page.request.post('/api/store/published', { headers: { Origin: origin, [CLOCK]: AFTER_GRACE }, data: { storeId: store.storeId } });
     expect(publish.status()).toBe(402);
-    expect(await publish.json()).toEqual({ error: 'Pay for this store to publish it.', billing: { status: 'UNAVAILABLE' } });
+    expect(await publish.json()).toEqual({ error: 'Your plan is unpaid. Pay for it, or move to Free, to publish.', billing: { status: 'UNAVAILABLE' } });
     await owner.page.context().setExtraHTTPHeaders({ [CLOCK]: AFTER_GRACE });
     const preview = await owner.page.goto(`/s/${handle}/preview`);
     expect(preview?.status()).toBe(200);
@@ -106,34 +106,9 @@ test('a store past its grace period is closed to shoppers, existing orders keep 
   }
 });
 
-test('the first publish records when the store went live; a republish keeps it', async ({ owner }) => {
-  await owner.api.saveDraft({ components: [hero('h', 'Hello')] });
-  const { publishedAt } = await owner.api.publish();
-  const { stores } = await owner.api.listStores();
-  const first = await storeBillingDates(stores[0].id);
-  expect(first.firstPublishedAt?.toISOString()).toBe(publishedAt);
-  await owner.api.publish();
-  expect((await storeBillingDates(stores[0].id)).firstPublishedAt?.toISOString()).toBe(publishedAt);
-});
-
-test('under REQUIRED with the trial setting, a first store\'s first publish starts its trial', async ({ owner }) => {
-  const DAY = 86_400_000;
-  await owner.api.saveDraft({ components: [hero('h', 'Trial store')] });
-  const { stores } = await owner.api.listStores();
-  await withFirstStoreTrial(async (trialDays) => {
-    const res = await owner.api.request.post('/api/store/published', { headers: { [CLOCK]: IN_GRACE }, data: { storeId: stores[0].id } });
-    expect(res.status()).toBe(200);
-    const { publishedAt } = await res.json() as { publishedAt: string };
-    expect(publishedAt).toBe(IN_GRACE);
-    const dates = await storeBillingDates(stores[0].id);
-    expect(dates.firstPublishedAt?.toISOString()).toBe(publishedAt);
-    expect(dates.trialEndsAt?.toISOString()).toBe(new Date(Date.parse(publishedAt) + trialDays * DAY).toISOString());
-  });
-});
-
 test('the installed app drops its saved copy of a store that becomes unavailable', async ({ owner, browser, baseURL, viewport, isMobile, hasTouch }) => {
   test.setTimeout(60_000);
-  const { handle } = await secondStore(owner.api, 'Saved Shop');
+  const { handle } = await unpaidStore(owner, 'Saved Shop');
   const pwa = await browser.newContext({ baseURL, serviceWorkers: 'allow', viewport: viewport ?? undefined, isMobile, hasTouch });
   try {
     const page = await pwa.newPage();

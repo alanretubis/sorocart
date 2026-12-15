@@ -107,8 +107,8 @@ test('the layout fits the screen: list beside the form when wide, stacked when n
   expect(await noHorizontalOverflow(page)).toBe(true);
 });
 
-bare('without a signed-in wallet the page asks to connect and shows no products', async ({ page }) => {
+bare('the signed-out page asks to sign in and shows no products', async ({ page }) => {
   await page.goto('/products');
-  await bareExpect(page.getByText('Connect your wallet to manage your products.')).toBeVisible();
+  await bareExpect(page.getByText('Sign in to manage your products.')).toBeVisible();
   await bareExpect(page.getByLabel('Name')).toHaveCount(0);
 });

@@ -7,12 +7,20 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// The owner account. It always has at least one identity: a Stellar wallet, an email (stored lowercase)
+// or a Google subject.
 model User {
   id        String   @id @default(cuid())
-  publicKey String   @unique
+  publicKey String?  @unique
+  email     String?  @unique
+  googleSub String?  @unique
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   stores    Store[]
+  sessions  OwnerSession[]
+  platformAdmin PlatformAdmin?
+  subscription  AccountSubscription?
+  accountInvoices AccountInvoice[]
 }
 
 model Store {
@@ -54,15 +62,6 @@ model Store {
   // Throttles payment checks against Horizon to one per few seconds per store.
   lastPaymentCheckAt DateTime?
   handleRedirects    StoreHandleRedirect[]
-  // Required subscriptions. firstPublishedAt is the first publish ever (backfilled from publishedAt).
-  firstPublishedAt    DateTime?
-  // Set on a first store that was FREE when the admin switched first stores to a trial; it stays FREE.
-  freeFirstStoreSince DateTime?
-  // Set when the trial starts; never recomputed if the trial length changes later.
-  trialEndsAt         DateTime?
-  // The status the daily job saw last, to record changes.
-  lastBillingStatus   String?
-  billingEvents       StoreBillingEvent[]
 
   // An owner's first store is the earliest createdAt, ties by id.
   @@index([userId, createdAt])
@@ -130,13 +129,38 @@ model WalletChallenge {
   @@index([expiresAt])
 }
 
-model WalletSession {
-  tokenHash String   @id
-  publicKey String
+enum OwnerSignInMethod {
+  GOOGLE
+  EMAIL
+  WALLET
+}
+
+// An owner's signed-in browser, keyed by account. `method` records how the session started.
+model OwnerSession {
+  tokenHash String            @id
+  userId    String
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  method    OwnerSignInMethod
   expiresAt DateTime
-  createdAt DateTime @default(now())
+  createdAt DateTime          @default(now())
 
   @@index([expiresAt])
+}
+
+// An emailed owner sign-in code, bound to the browser that asked for it. `userId` is set when the code
+// links the email to that signed-in account instead of signing in.
+model OwnerEmailCode {
+  browserHash String    @id
+  email       String
+  userId      String?
+  codeHash    String
+  sentAt      DateTime
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  attempts    Int       @default(0)
+
+  @@index([email, sentAt])
+  @@index([sentAt])
 }
 
 // A shopper's sign-in identity on one store. The same Google user on two stores has two accounts.
@@ -192,10 +216,20 @@ model StoreGoogleSignIn {
   secretCiphertext String?
 }
 
-// One in-flight Google sign-in; consumed (deleted) when the callback arrives.
+// Who a Google sign-in is for: a store's shopper, an owner signing in, or a signed-in owner linking Google.
+enum OAuthKind {
+  SHOPPER
+  OWNER_SIGN_IN
+  OWNER_LINK
+}
+
+// One in-flight Google sign-in; consumed (deleted) when the callback arrives. SHOPPER rows carry the
+// store; OWNER_LINK rows carry the account to link.
 model OAuthState {
-  id           String   @id @default(cuid())
-  storeId      String
+  id           String    @id @default(cuid())
+  kind         OAuthKind @default(SHOPPER)
+  storeId      String?
+  userId       String?
   stateHash    String   @unique
   nonce        String
   codeVerifier String
@@ -526,16 +560,10 @@ enum PlatformBillingMode {
   REQUIRED
 }
 
-enum FirstStoreMode {
-  FREE
-  TRIAL
-}
-
 // One row, id 'default', created on first read (src/lib/billing/settings.ts); the admin owns it afterwards.
 model PlatformBillingSettings {
   id             String         @id @default("default")
   storeLimit     Int
-  firstStore     FirstStoreMode @default(FREE)
   trialDays      Int            @default(14)
   graceDays      Int            @default(7)
   // Stellar public key that receives subscription payments.
@@ -543,16 +571,49 @@ model PlatformBillingSettings {
   updatedAt      DateTime       @updatedAt
 }
 
-// A store's billing status change, from the daily job or an action.
-model StoreBillingEvent {
-  id      String   @id @default(cuid())
-  storeId String
-  store   Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  from    String?
-  to      String
-  at      DateTime @default(now())
+// What an owner account's plan costs and allows, across all of its stores. Seeded from src/lib/plans/catalog.ts.
+model AccountPlan {
+  key          String @id
+  name         String
+  priceCents   Int
+  storeLimit   Int
+  productLimit Int
+  // New orders per calendar month (UTC).
+  orderLimit   Int
+  storageMb    Int
+}
 
-  @@index([storeId, at])
+// An owner account's plan dates; no row means Free. The status is calculated from these (src/lib/plans/status.ts).
+model AccountSubscription {
+  userId          String    @id
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trialEndsAt     DateTime?
+  paidPlan        String?
+  paidThrough     DateTime?
+  // A downgrade (or FREE, a cancellation) chosen for the end of the paid period.
+  nextPlan        String?
+  suspendedAt     DateTime?
+  suspendedReason String?
+  updatedAt       DateTime  @updatedAt
+}
+
+// One month of a plan, paid from the owner's wallet. The period is set when the payment is verified.
+model AccountInvoice {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planKey     String
+  planName    String
+  priceCents  Int
+  memo        String    @unique
+  issuedAt    DateTime  @default(now())
+  periodStart DateTime?
+  periodEnd   DateTime?
+  paidAt      DateTime?
+  // One transaction pays at most one invoice.
+  txHash      String?   @unique
+
+  @@index([userId, issuedAt])
 }
 
 enum PlatformBillingCadence {
@@ -617,8 +678,6 @@ model MerchantInvoice {
   periodEnd      DateTime
   issuedAt       DateTime               @default(now())
   voidedAt       DateTime?
-  // Payment memo for wallet payments.
-  memo           String?                @unique
   payments       MerchantInvoicePayment[]
 
   @@index([subscriptionId, periodStart])
@@ -634,14 +693,15 @@ model MerchantInvoicePayment {
   receivedOn  DateTime
   recordedAt  DateTime        @default(now())
   reversedAt  DateTime?
-  // A wallet payment's transaction hash; one hash pays at most one invoice.
-  txHash      String?         @unique
 
   @@index([invoiceId, recordedAt])
 }
 
+// Platform admins are accounts, granted by email with `npm run admin:add -- <email>`. Admin routes accept
+// only a session started by an emailed code on one of these accounts.
 model PlatformAdmin {
-  wallet    String   @id
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
   note      String?
 }

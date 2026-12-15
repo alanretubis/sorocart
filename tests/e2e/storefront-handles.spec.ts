@@ -88,7 +88,7 @@ test('two stores of one wallet are served at their own handles; publicKey= still
   // The owner previews the second store's draft at its handle.
   await page.goto(`/s/${second.handle}/preview`);
   await expect(page.getByRole('heading', { name: 'Second store home' })).toBeVisible();
-  await expect(page.getByText('Verify your wallet to preview this store')).toHaveCount(0);
+  await expect(page.getByText('Sign in to preview this store')).toHaveCount(0);
 });
 
 test('a second store of the same wallet takes its own order #1 with its own memo, paid through the fake Horizon', async ({ owner, browser, baseURL, request }, testInfo) => {

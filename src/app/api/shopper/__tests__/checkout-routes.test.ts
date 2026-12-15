@@ -8,7 +8,7 @@ import { createFakeShopperDb, FakeShopperDb, WALLET_A } from '@/lib/shopper/__te
 import { loadStoreBilling } from '@/lib/billing/status';
 
 let db: FakeShopperDb;
-jest.mock('@/lib/billing/status', () => ({ ...jest.requireActual('@/lib/billing/status'), loadStoreBilling: jest.fn() }));
+jest.mock('@/lib/billing/status', () => ({ ...jest.requireActual('@/lib/billing/status'), loadStoreBilling: jest.fn(async () => ({ status: 'NOT_REQUIRED', until: null, plan: null })) }));
 jest.mock('@/lib/db/prisma', () => ({ get prisma() { return (globalThis as any).__fakeShopperDb.prisma; } })); // eslint-disable-line @typescript-eslint/no-explicit-any
 
 const ORIGIN = 'http://localhost:3000';
@@ -194,9 +194,9 @@ test('the old store=<wallet> still means the wallet\'s first store', async () =>
 });
 
 describe('an unavailable store (REQUIRED, after grace)', () => {
+  afterAll(() => { (loadStoreBilling as jest.Mock).mockResolvedValue({ status: 'NOT_REQUIRED', until: null, plan: null }); });
   beforeEach(() => {
-    db.billing.mode = 'REQUIRED';
-    (loadStoreBilling as jest.Mock).mockResolvedValue({ status: 'UNAVAILABLE', until: null, facts: {} });
+    (loadStoreBilling as jest.Mock).mockResolvedValue({ status: 'UNAVAILABLE', until: null, plan: null });
   });
 
   test('checkout is 403 This store is temporarily unavailable. and no order is placed', async () => {
@@ -211,9 +211,8 @@ describe('an unavailable store (REQUIRED, after grace)', () => {
   test('an order placed before still reads back', async () => {
     const cookie = signIn('acc-1', 'st-a', 'a'.repeat(64));
     await addToCart({ kind: 'account', accountId: 'acc-1' }, 'st-a', 'p1', 1);
-    db.billing.mode = null;
+    (loadStoreBilling as jest.Mock).mockResolvedValueOnce({ status: 'NOT_REQUIRED', until: null, plan: null });
     expect((await checkout(post({ store: 'store-a', ...contact }, cookie))).status).toBe(201);
-    db.billing.mode = 'REQUIRED';
     const view = await read('1', 'store-a', cookie);
     expect(view.status).toBe(200);
     expect((await view.json()).order).toMatchObject({ number: 1 });

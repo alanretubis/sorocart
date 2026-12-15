@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
+import { planTakesOrder } from '@/lib/plans/limits';
 import { ApiError } from '@/lib/auth/http';
 import { formatMoney } from '@/lib/money';
 import { CartIssue, priceCart } from './cartPricing';
@@ -13,6 +14,9 @@ import { DiscountConflict, INVALID_CODE, redeemInTransaction, termsOf, usedBySho
 export interface Contact { name: string; email: string; phone: string; address: string }
 
 // A checkout that cannot go ahead because of what is in the cart (stock, missing products).
+// The store owner's monthly order limit is reached. Shoppers are not told why.
+const NOT_TAKING_ORDERS = "This store isn't taking new orders right now. Please try again later.";
+
 export class CheckoutConflict extends ApiError {
   constructor(message: string, public readonly issues: CartIssue[] = []) { super(409, message); }
 }
@@ -78,13 +82,13 @@ export async function checkDiscount(
 // discount code if one was sent, number the order within the store, snapshot the lines and empty the cart. Any failure
 // rolls it all back.
 export async function placeOrder(
-  accountId: string, storeId: string, contact: Contact, location: GeoPoint | null = null, discountCode: string | null = null,
+  accountId: string, storeId: string, contact: Contact, location: GeoPoint | null = null, discountCode: string | null = null, now: Date = new Date(),
 ): Promise<{ number: number }> {
   // A unique payment memo is drawn for each attempt. In the (very unlikely) case it collides with
   // another order's, the whole order is retried with a new one. A discount refusal is never retried.
   for (let attempt = 0; ; attempt++) {
     try {
-      return await placeOrderOnce(accountId, storeId, contact, location, discountCode);
+      return await placeOrderOnce(accountId, storeId, contact, location, discountCode, now);
     } catch (error) {
       if (error instanceof DiscountConflict) throw error;
       const target = (error as { meta?: { target?: unknown } }).meta?.target;
@@ -99,9 +103,10 @@ export async function placeOrder(
 const CHECKOUT_TRANSACTION = { maxWait: 10_000, timeout: 15_000 };
 
 async function placeOrderOnce(
-  accountId: string, storeId: string, contact: Contact, location: GeoPoint | null, discountCode: string | null,
+  accountId: string, storeId: string, contact: Contact, location: GeoPoint | null, discountCode: string | null, now: Date,
 ): Promise<{ number: number }> {
   return prisma.$transaction(async (tx) => {
+    if (!(await planTakesOrder(tx, storeId, now))) throw new CheckoutConflict(NOT_TAKING_ORDERS);
     const priced = await loadPricedCart(tx, accountId, storeId);
     for (const line of priced.lines) {
       const taken = await tx.product.updateMany({

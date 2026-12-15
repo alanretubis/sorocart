@@ -14,8 +14,11 @@ test('visitors see the sections, template collection and wallet help', async ({ 
   for (const title of ['How it works', 'Start from a template', 'Everything you need', 'New to wallets?']) {
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
   }
-  await expect(page.getByRole('banner').getByRole('button', { name: 'Connect wallet' })).toBeVisible();
-  await expect(page.locator('[data-cta]').first().getByRole('button', { name: 'Connect wallet' })).toBeVisible();
+  await expect(page.getByRole('banner').getByRole('button', { name: 'Sign in' })).toBeVisible();
+  const choices = page.locator('#sign-in');
+  await expect(choices.getByRole('link', { name: 'Continue with Google' })).toBeVisible();
+  await expect(choices.getByRole('button', { name: 'Email me a code' })).toBeVisible();
+  await expect(choices.getByRole('button', { name: 'Connect a wallet' })).toBeVisible();
   for (const template of STORE_TEMPLATES.filter((t) => t.id !== 'blank')) {
     await expect(page.locator('#templates').getByRole('heading', { name: template.name, exact: true })).toBeVisible();
   }
@@ -41,7 +44,7 @@ test('header anchors navigate and skip link focuses main', async ({ page }, info
 
 test('missing Varial reports an error and allows another attempt', async ({ page }) => {
   await page.goto('/');
-  const connect = page.getByRole('banner').getByRole('button', { name: 'Connect wallet' });
+  const connect = page.locator('#sign-in').getByRole('button', { name: 'Connect a wallet' });
   await connect.click();
   await expect(page.getByRole('banner').getByRole('alert')).toContainText(/Varial wallet not found/, { timeout: 15000 });
   await expect(page.getByRole('banner').getByRole('alert').getByRole('link', { name: /Install Varial/ })).toHaveAttribute('href', 'https://www.varialwallet.com/');
@@ -91,7 +94,9 @@ test('wallet menu supports keyboard, clipboard and disconnect', async ({ owner }
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('menuitem', { name: 'Copy address' })).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  await expect(page.getByRole('menuitem', { name: 'Disconnect' })).toBeFocused();
+  await expect(page.getByRole('menuitem', { name: 'Account settings' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(chip).toBeFocused();
   await expect(chip).toHaveAttribute('aria-expanded', 'false');
@@ -100,7 +105,7 @@ test('wallet menu supports keyboard, clipboard and disconnect', async ({ owner }
   await expect(page.getByRole('banner').getByRole('status')).toHaveText('Address copied');
   await expect(page.locator('html')).toHaveAttribute('data-copied-address', publicKey);
   await chip.click();
-  await page.getByRole('menuitem', { name: 'Disconnect' }).click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
   await expect(page.getByRole('heading', { name: hero })).toBeVisible();
   await expect(page.getByRole('main')).toBeFocused();
 });
@@ -113,7 +118,7 @@ test('landing header fits one row in both themes', async ({ page }) => {
     const boxes = await Promise.all([
       page.getByRole('banner').getByRole('link', { name: 'SoroCart' }).boundingBox(),
       page.getByRole('button', { name: 'Toggle dark mode' }).boundingBox(),
-      page.getByRole('banner').getByRole('button', { name: 'Connect wallet' }).boundingBox(),
+      page.getByRole('banner').getByRole('button', { name: 'Sign in' }).boundingBox(),
     ]);
     for (const box of boxes) {
       expect(box).not.toBeNull();
@@ -134,7 +139,7 @@ test('connected header and builder fit without sideways scrolling', async ({ own
   expect(await noHorizontalOverflow(page)).toBe(true);
   await reviewShot(page, 'landing-connected-builder');
   await page.getByRole('button', { name: shortAddress(publicKey) }).click();
-  await expect(page.getByRole('menu', { name: 'Wallet' })).toBeVisible();
+  await expect(page.getByRole('menu', { name: 'Account' })).toBeVisible();
   expect(await noHorizontalOverflow(page)).toBe(true);
   await reviewShot(page, 'landing-wallet-menu');
 });
@@ -149,6 +154,6 @@ for (const storage of ['blocked', 'corrupt'] as const) {
     await page.goto('/');
     await expect(page.getByRole('heading', { name: hero })).toBeVisible();
     await expect(page.getByRole('main')).not.toHaveAttribute('aria-busy');
-    await expect(page.getByRole('banner').getByRole('button', { name: 'Connect wallet' })).toBeEnabled();
+    await expect(page.getByRole('banner').getByRole('button', { name: 'Sign in' })).toBeEnabled();
   });
 }

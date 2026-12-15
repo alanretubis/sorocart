@@ -1,6 +1,6 @@
 /** @jest-environment node */
 import { prisma } from '@/lib/db/prisma';
-import { firstStoreOf, resolvePublicStore, resolveStoreKey, storeByHandle, storefrontPath, storesOf } from '@/lib/stores/queries';
+import { firstStoreOf, firstStoreOfWallet, resolvePublicStore, resolveStoreKey, storeByHandle, storefrontPath, storesOf } from '@/lib/stores/queries';
 
 const WALLET = `G${'A'.repeat(55)}`;
 
@@ -16,9 +16,9 @@ jest.mock('@/lib/db/prisma', () => ({
 const db = jest.mocked(prisma, { shallow: false });
 const created = new Date('2026-12-01T00:00:00Z');
 const row = (over: Record<string, unknown> = {}) => ({
-  id: 's1', handle: 'new-name', name: 'New Name', createdAt: created, user: { publicKey: 'OWNER' }, ...over,
+  id: 's1', handle: 'new-name', name: 'New Name', createdAt: created, userId: 'u1', user: { publicKey: 'OWNER' }, ...over,
 });
-const ref = { id: 's1', handle: 'new-name', name: 'New Name', ownerWallet: 'OWNER', createdAt: created };
+const ref = { id: 's1', handle: 'new-name', name: 'New Name', ownerId: 'u1', ownerWallet: 'OWNER', createdAt: created };
 
 beforeEach(() => {
   jest.resetAllMocks();
@@ -49,24 +49,37 @@ describe('storeByHandle', () => {
 });
 
 describe('first store and store list', () => {
-  test('firstStoreOf orders by createdAt then id', async () => {
+  test('firstStoreOf finds the account\'s store, ordered by createdAt then id', async () => {
     db.store.findFirst.mockResolvedValue(row() as never);
-    await expect(firstStoreOf('OWNER')).resolves.toEqual(ref);
+    await expect(firstStoreOf('u1')).resolves.toEqual(ref);
+    expect(db.store.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { userId: 'u1' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    }));
+  });
+
+  test('firstStoreOfWallet finds the first store of the account that has the wallet', async () => {
+    db.store.findFirst.mockResolvedValue(row() as never);
+    await expect(firstStoreOfWallet('OWNER')).resolves.toEqual(ref);
     expect(db.store.findFirst).toHaveBeenCalledWith(expect.objectContaining({
       where: { user: { publicKey: 'OWNER' } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     }));
   });
 
-  test('firstStoreOf returns null for a wallet without stores', async () => {
+  test('a store of an account without a wallet has ownerWallet null', async () => {
+    db.store.findFirst.mockResolvedValue(row({ user: { publicKey: null } }) as never);
+    await expect(firstStoreOf('u1')).resolves.toEqual({ ...ref, ownerWallet: null });
+  });
+
+  test('firstStoreOf returns null for an account without stores', async () => {
     db.store.findFirst.mockResolvedValue(null);
     await expect(firstStoreOf('NOBODY')).resolves.toBeNull();
   });
 
   test('storesOf lists the first store first', async () => {
     db.store.findMany.mockResolvedValue([row(), row({ id: 's2', handle: 'second', name: null })] as never);
-    await expect(storesOf('OWNER')).resolves.toEqual([ref, { ...ref, id: 's2', handle: 'second', name: '' }]);
+    await expect(storesOf('u1')).resolves.toEqual([ref, { ...ref, id: 's2', handle: 'second', name: '' }]);
     expect(db.store.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { user: { publicKey: 'OWNER' } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      where: { userId: 'u1' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     }));
   });
 });
@@ -88,7 +101,7 @@ describe('a store left without a handle (failed startup backfill)', () => {
     db.store.findFirst.mockResolvedValue(row({ handle: null, userId: 'u1' }) as never);
     listing([]);
     healed('cedar-goods');
-    await expect(firstStoreOf('OWNER')).resolves.toEqual({ ...ref, handle: 'cedar-goods' });
+    await expect(firstStoreOf('u1')).resolves.toEqual({ ...ref, handle: 'cedar-goods' });
     expect(db.store.updateMany).toHaveBeenCalledWith({ where: { id: 's1', handle: null }, data: { handle: 'cedar-goods' } });
     expect((db.$executeRaw as jest.Mock).mock.calls[0][1]).toBe('u1');
   });
@@ -96,7 +109,7 @@ describe('a store left without a handle (failed startup backfill)', () => {
   test('storesOf heals it the same way and keeps the order', async () => {
     listing([row({ id: 's0', handle: 'first' }), row({ handle: null, userId: 'u1' })]);
     healed('cedar-goods');
-    const stores = await storesOf('OWNER');
+    const stores = await storesOf('u1');
     expect(stores.map((s) => s.handle)).toEqual(['first', 'cedar-goods']);
     expect(db.store.updateMany).toHaveBeenCalledWith({ where: { id: 's1', handle: null }, data: { handle: 'cedar-goods' } });
   });

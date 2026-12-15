@@ -1,7 +1,8 @@
 import { prisma } from '@/lib/db/prisma';
 import { slugifyHandle } from '@/lib/stores/handle';
 import { firstStoreOrder } from '@/lib/stores/queries';
-import { handleNameOf, handleNameSelect, isUniqueViolation, lockKey, pickFreeHandle } from '@/lib/stores/create';
+import { isUniqueViolation } from '@/lib/db/uniqueViolation';
+import { handleNameOf, handleNameSelect, lockKey, pickFreeHandle } from '@/lib/stores/create';
 
 const BACKFILL_LOCK = 'store-handle-backfill';
 const ATTEMPTS = 3;
@@ -35,13 +36,4 @@ export async function backfillStoreHandles(): Promise<{ assigned: number }> {
       if (!isUniqueViolation(error) || attempt >= ATTEMPTS) throw error;
     }
   }
-}
-
-// Stores published before firstPublishedAt existed take their publish time as their first. Idempotent: a
-// store that already has firstPublishedAt keeps it.
-export async function backfillFirstPublishedAt(): Promise<{ updated: number }> {
-  const updated = await prisma.$executeRaw`
-    UPDATE "Store" SET "firstPublishedAt" = "publishedAt"
-    WHERE "firstPublishedAt" IS NULL AND "publishedAt" IS NOT NULL`;
-  return { updated };
 }

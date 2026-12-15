@@ -21,13 +21,12 @@ const full = (s: (typeof STORES)[number]) => ({
 });
 
 jest.mock('@/lib/db/prisma', () => ({ prisma: {
-  walletSession: { findFirst: jest.fn() },
+  ownerSession: { findFirst: jest.fn() },
   store: { findFirst: jest.fn(), findUnique: jest.fn() },
   storeHandleRedirect: { findUnique: jest.fn() },
   product: { findMany: jest.fn() },
   contactSubmission: { create: jest.fn() },
   newsletterSubscription: { upsert: jest.fn() },
-  platformBillingPolicy: { findFirst: jest.fn() },
 } }));
 jest.mock('@/lib/billing/status', () => ({ ...jest.requireActual('@/lib/billing/status'), loadStoreBilling: jest.fn() }));
 const load = loadStoreBilling as jest.Mock;
@@ -45,7 +44,7 @@ beforeEach(() => {
     (where.user?.publicKey === WALLET ? full(STORES[0]) : null));
   (db.storeHandleRedirect.findUnique as jest.Mock).mockImplementation(async ({ where }: { where: { handle: string } }) =>
     (where.handle === 'old-pine' ? { handle: 'old-pine', store: full(STORES[1]) } : null));
-  (db.platformBillingPolicy.findFirst as jest.Mock).mockResolvedValue(null);
+  load.mockResolvedValue({ status: 'NOT_REQUIRED', until: null, plan: null });
   delete process.env.E2E_CLOCK;
   (db.product.findMany as jest.Mock).mockImplementation(async ({ where }: { where: { storeId: string } }) => [
     { id: `p-${where.storeId}`, storeId: where.storeId, name: 'Mug', priceAmount: '1', assetCode: 'XLM', createdAt: new Date(), updatedAt: new Date() },
@@ -105,17 +104,15 @@ describe('GET /api/store/products (public)', () => {
 
 describe('storefront data and store availability', () => {
   const requiredWith = (status: string) => {
-    (db.platformBillingPolicy.findFirst as jest.Mock).mockResolvedValue({ mode: 'REQUIRED' });
-    load.mockResolvedValue({ status, until: null, facts: {} });
+    load.mockResolvedValue({ status, until: null, plan: null });
   };
 
-  test('outside REQUIRED the snapshot is served as today, marked available, after one policy read', async () => {
+  test('outside REQUIRED the snapshot is served as today, marked available, after one billing read', async () => {
     const res = await published(get('published?store=pine&offline=1'));
     expect(res.headers.get(PUBLISHED_STOREFRONT_HEADER)).toBe('1');
     expect(res.headers.get(STORE_UNAVAILABLE_HEADER)).toBeNull();
     expect((await res.json()).available).toBe(true);
-    expect(db.platformBillingPolicy.findFirst).toHaveBeenCalledTimes(1);
-    expect(load).not.toHaveBeenCalled();
+    expect(load).toHaveBeenCalledTimes(1);
   });
 
   test('a GRACE store under REQUIRED is served and available', async () => {
@@ -147,19 +144,19 @@ describe('storefront data and store availability', () => {
     expect(load).toHaveBeenCalledTimes(1);
   });
 
-  test('products of an available store: one policy read, the same answer as today', async () => {
+  test('products of an available store: one billing read, the same answer as today', async () => {
     const res = await products(get('products?store=pine&offline=1'));
     const json = await res.json();
     expect(Object.keys(json)).toEqual(['products']);
     expect(res.headers.get(PUBLISHED_STOREFRONT_HEADER)).toBe('1');
-    expect(db.platformBillingPolicy.findFirst).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledTimes(1);
   });
 
   test('the availability check follows the E2E test clock', async () => {
     process.env.E2E_CLOCK = '1';
     requiredWith('GRACE');
     await published(new Request('http://localhost/api/store/published?store=pine', { headers: { 'x-sorocart-test-now': '2031-05-01T00:00:00.000Z' } }));
-    expect(db.platformBillingPolicy.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { canceledAt: null, effectiveAt: { lte: new Date('2031-05-01T00:00:00.000Z') } } }));
+    expect(load).toHaveBeenCalledWith('s-pine', new Date('2031-05-01T00:00:00.000Z'), prisma);
   });
 });
 

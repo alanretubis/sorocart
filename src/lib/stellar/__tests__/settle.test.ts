@@ -135,3 +135,10 @@ test('errors are swallowed: a Horizon failure, a database error and a unique vio
   (prisma.order.updateMany as jest.Mock).mockRejectedValue(Object.assign(new Error('unique'), { code: 'P2002' }));
   await expect(settleStoreOrders('st')).resolves.toBeUndefined();
 });
+
+test('a store with no saved address whose account has no wallet is never checked against a null destination', async () => {
+  (prisma.store.findUnique as jest.Mock).mockResolvedValue({ paymentAddress: null, user: { publicKey: null } });
+  await settleStoreOrders('st');
+  expect(fetchRecentPayments).not.toHaveBeenCalled();
+  expect(prisma.order.updateMany).not.toHaveBeenCalled();
+});

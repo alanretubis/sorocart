@@ -51,6 +51,7 @@ export async function getOrderPayment(accountId: string, storeId: string, number
   let destination: string | null = null;
   if (payable) {
     const store = await prisma.store.findUnique({ where: { id: storeId }, select: { paymentAddress: true, user: { select: { publicKey: true } } } });
+    // Null when the store has no saved address and its account no wallet yet: the order is then not payable.
     destination = store ? store.paymentAddress ?? store.user.publicKey : null;
   }
   const receiving = destination && order.paymentStatus === 'UNPAID' && order.status !== 'CANCELLED'

@@ -237,9 +237,9 @@ test('the filter narrows the list by status', async ({ owner, browser, baseURL }
   await expect(page.getByText('No cancelled orders.')).toBeVisible();
 });
 
-test('the signed-out page asks to connect a wallet and shows no orders', async ({ page }) => {
+test('the signed-out page asks to sign in and shows no orders', async ({ page }) => {
   await page.goto('/orders');
-  await expect(page.getByText('Connect your wallet to see your orders.')).toBeVisible();
+  await expect(page.getByText('Sign in to see your orders.')).toBeVisible();
   await expect(page.getByRole('article')).toHaveCount(0);
 });
 

@@ -1,6 +1,8 @@
 import { Prisma } from '@prisma/client';
+import { StrKey } from '@stellar/stellar-sdk';
 import { ApiError } from '@/lib/auth/http';
 import { prisma } from '@/lib/db/prisma';
+import { readBillingSettings } from '@/lib/billing/settings';
 import { currentBillingPolicy, openSubscription, scheduledBillingPolicy } from './dashboard';
 import { nextRenewal } from './calendar';
 
@@ -26,6 +28,12 @@ function amount(value: unknown, max: number, label: string): number {
   const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
   if (cents < 1 || cents > max) throw new ApiError(400, `Enter ${label} between 0.01 and ${max / 100}.`);
   return cents;
+}
+
+function wholeNumber(value: unknown, min: number, max: number, label: string): number {
+  const number = typeof value === 'string' && /^\d{1,4}$/.test(value) ? Number(value) : NaN;
+  if (!(number >= min && number <= max)) throw new ApiError(400, `Enter ${label} between ${min} and ${max}.`);
+  return number;
 }
 
 export function date(value: unknown, label: string): Date {
@@ -101,7 +109,7 @@ export async function changeBilling(actor: string, input: Input) {
 
     switch (input.action) {
       case 'savePolicy': {
-        const mode = choice(input.mode, ['OFF', 'SUBSCRIPTIONS', 'COMMISSION'] as const, 'billing mode');
+        const mode = choice(input.mode, ['OFF', 'SUBSCRIPTIONS', 'COMMISSION', 'REQUIRED'] as const, 'billing mode');
         const commissionBps = mode === 'COMMISSION' ? amount(input.commission, 10_000, 'a commission percent') : null;
         const effectiveAt = input.effectiveDate === '' ? now : date(input.effectiveDate, 'effective date');
         if (effectiveAt < now) throw new ApiError(400, 'Choose a future date or leave it blank to apply immediately.');
@@ -116,6 +124,33 @@ export async function changeBilling(actor: string, input: Input) {
           mode, commissionBps, effectiveAt: effectiveAt.toISOString(),
         });
         return { id: policy.id };
+      }
+      case 'saveBillingSettings': {
+        const trialDays = wholeNumber(input.trialDays, 1, 90, 'trial days');
+        const graceDays = wholeNumber(input.graceDays, 0, 60, 'grace days');
+        const raw = typeof input.billingAddress === 'string' ? input.billingAddress.trim() : '';
+        if (raw && !StrKey.isValidEd25519PublicKey(raw)) throw new ApiError(400, 'Enter a Stellar public address, starting with G.');
+        const before = await readBillingSettings(tx);
+        const after = { trialDays, graceDays, billingAddress: raw || null };
+        await tx.platformBillingSettings.update({ where: { id: 'default' }, data: after });
+        await audit('Billing settings saved', 'default', {
+          before: { trialDays: before.trialDays, graceDays: before.graceDays, billingAddress: before.billingAddress }, after,
+        });
+        return { id: 'default' };
+      }
+      case 'setSuspension': {
+        // Every store of the account closes or reopens, so the admin acts on the account behind the store named.
+        const { userId } = await adminStore(tx, input, { userId: true });
+        const suspend = input.suspended === 'true';
+        if (!suspend && input.suspended !== 'false') throw new ApiError(400, 'Choose to suspend or restore the account.');
+        const owner = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true, platformAdmin: { select: { userId: true } } } });
+        if (suspend && owner.platformAdmin) throw new ApiError(409, 'This is a platform admin account. Remove its admin access first.');
+        const row = await tx.accountSubscription.findUnique({ where: { userId }, select: { suspendedAt: true } });
+        if (!!row?.suspendedAt === suspend) throw new ApiError(409, suspend ? 'This account is already suspended.' : 'This account is not suspended.');
+        const data = { suspendedAt: suspend ? now : null, suspendedReason: suspend ? reason : null };
+        await tx.accountSubscription.upsert({ where: { userId }, update: data, create: { userId, ...data } });
+        await audit(suspend ? 'Account suspended' : 'Account restored', userId, {});
+        return { id: userId };
       }
       case 'cancelPolicy': {
         const id = text(input.id, 100, 'A policy');

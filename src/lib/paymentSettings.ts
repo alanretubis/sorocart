@@ -4,12 +4,13 @@ import { ApiError } from '@/lib/auth/http';
 import { fetchAccountStatus } from '@/lib/stellar/horizon';
 import { paymentsEnabled } from '@/lib/stellar/paymentConfig';
 
-// Where the store receives payments: a saved address, or else the owner's wallet. `storeId` is a store the
-// caller has verified `ownerWallet` owns, or null for a wallet with no store yet (the default address).
-export async function getPaymentSettings(storeId: string | null, ownerWallet: string): Promise<{ address: string; isDefault: boolean; warnings: string[] }> {
+// Where the store receives payments: a saved address, or else the account's wallet (`ownerWallet`, null when
+// the account has none yet: then there is no address until one is saved or a wallet is linked). `storeId` is a
+// store the caller has verified the account owns, or null for an account with no store yet (the default address).
+export async function getPaymentSettings(storeId: string | null, ownerWallet: string | null): Promise<{ address: string | null; isDefault: boolean; warnings: string[] }> {
   const store = storeId === null ? null : await prisma.store.findUnique({ where: { id: storeId }, select: { paymentAddress: true } });
   const address = store?.paymentAddress ?? ownerWallet;
-  return { address, isDefault: !store?.paymentAddress, warnings: await warningsFor(address) };
+  return { address, isDefault: !store?.paymentAddress, warnings: address === null ? [] : await warningsFor(address) };
 }
 
 // Advisory only: asking the network can fail, and that never blocks the owner.
@@ -36,8 +37,8 @@ export function parsePaymentAddress(address: unknown): string | null {
   return trimmed === '' ? null : trimmed;
 }
 
-// `storeId` is a store the caller has verified `ownerWallet` owns.
-export async function setPaymentAddress(storeId: string, ownerWallet: string, address: unknown): Promise<{ address: string; isDefault: boolean }> {
+// `storeId` is a store the caller has verified the account owns; `ownerWallet` is that account's wallet, if any.
+export async function setPaymentAddress(storeId: string, ownerWallet: string | null, address: unknown): Promise<{ address: string | null; isDefault: boolean }> {
   const paymentAddress = parsePaymentAddress(address);
   await prisma.store.update({ where: { id: storeId }, data: { paymentAddress } });
   return { address: paymentAddress ?? ownerWallet, isDefault: paymentAddress === null };

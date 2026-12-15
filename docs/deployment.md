@@ -52,7 +52,7 @@ Set the following in the platform's runtime secret store or in a restricted env 
 | `STELLAR_HORIZON_URL` | `https://horizon-testnet.stellar.org` for Testnet verification. |
 | `GAIAN_QR_PREVIEW` | Leave unset. The QR preview is loopback-only and outside this acceptance run. |
 
-Staging OAuth and email credentials are needed only if shopper sign-in is included in the test run. Register the exact staging origin plus `/api/shopper/auth/google/callback` for Google. Use staging-specific credentials and inboxes. [Shopper authentication](shopper-authentication.md)
+Staging OAuth and email credentials are needed only if shopper or owner sign-in by Google or emailed code is included in the test run. Register the exact staging origin plus `/api/shopper/auth/google/callback` and `/api/auth/google/callback` for Google. The email settings (`RESEND_API_KEY`, `SHOPPER_EMAIL_FROM`) also serve owners and platform admins. Use staging-specific credentials and inboxes. [Shopper authentication](shopper-authentication.md)
 
 Compare the schema from a runtime that has the candidate's generated Prisma client and can reach the staging database. Use a direct connection for this operator check when the provider offers both direct and pooled URLs. The storefront changes use the existing layout JSON and require no new tables. `migrate diff` exits `0` for a match, `2` for a difference, and `1` for an error. A new, empty staging database needs a separately authorized first-time schema setup. After confirming that the destination is empty and dedicated to staging, run `node_modules/.bin/prisma db push --skip-generate` once against it and repeat the read-only check. For an existing database with differences, review the changes and back up the database before an authorized schema update.
 
@@ -80,7 +80,7 @@ docker run --rm --env-file "${STAGING_ENV_FILE:?Set the staging env file path}" 
     --env-file "$STAGING_ENV_FILE" --publish 127.0.0.1:3001:3000 "$STAGING_IMAGE"
 ```
 
-3. Route the test hostname to `127.0.0.1:3001`. Preserve the external host, HTTPS scheme, and browser's `Origin` header. Honor `private, no-store` responses. Confirm wallet sign-in and run the shared acceptance checks.
+3. Route the test hostname to `127.0.0.1:3001`. Preserve the external host, HTTPS scheme, and browser's `Origin` header. Honor `private, no-store` responses. Confirm owner sign-in (wallet, emailed code and Google, where configured) and run the shared acceptance checks.
 
 ### Option B. Railway
 
@@ -94,7 +94,7 @@ docker run --rm --env-file "${STAGING_ENV_FILE:?Set the staging env file path}" 
 1. Create a separate staging PostgreSQL database, for example a Neon database. Use its TLS-enabled pooled URL for the app where available, and run the schema check from an operator container with the direct URL. Keep both URLs in secret storage. [Neon connection settings](https://neon.com/docs/connect/connect-from-any-app)
 2. Import the GitHub repository using the **Next.js** preset, the repository root, and **Node.js 22**. Use `npm ci` for install. The repository's `vercel.json` generates Prisma Client before `npm run build`. For a revision without that config, set **Build Command** to `node_modules/.bin/prisma generate && npm run build`. This fixes the Prisma Client initialization error during `Collecting page data` and works with cached dependencies. Keep the Next.js output configuration at its default. [Vercel build settings](https://vercel.com/docs/builds/configure-a-build), [Prisma build configuration](https://www.prisma.io/docs/orm/v6/prisma-client/deployment/serverless/deploy-to-vercel#updating-prisma-client-during-vercel-builds)
 3. Deploy the approved branch to **Preview**. Scope staging variables to that Preview branch and set `NEXTAUTH_URL` to the stable branch Preview URL the testers will open. Use the same URL for wallet verification and any OAuth callback registration. Redeploy after setting the variables. [Vercel environment variables](https://vercel.com/docs/environment-variables), [Preview URLs](https://vercel.com/docs/deployments/environments)
-4. Enable Vercel Authentication with Standard Protection and verify tester access before distributing the URL. On Hobby, the production domain remains publicly accessible. Use the protected Preview URL and verify wallet sign-in, `/manifest.json`, and `/sw.js` there. [Vercel Deployment Protection](https://vercel.com/docs/deployment-protection)
+4. Enable Vercel Authentication with Standard Protection and verify tester access before distributing the URL. On Hobby, the production domain remains publicly accessible. Use the protected Preview URL and verify owner sign-in, `/manifest.json`, and `/sw.js` there. [Vercel Deployment Protection](https://vercel.com/docs/deployment-protection)
 
 ### Option D. Render
 
@@ -146,13 +146,9 @@ The current storefront accepts image addresses. Complete and approve the Media u
 
 For either provider, verify that an authorized owner can upload an allowed image and publish it, a second owner cannot access a private object, and an expired upload URL fails. Confirm that published assets still load after the original signed URL expires. Keep staging bucket credentials and object keys out of public client configuration.
 
-## Platform admin table
+## Platform admin accounts
 
-Platform admins are rows in the new `PlatformAdmin` table; see [platform admin](platform-admin.md#managing-admins).
-
-1. **Schema first.** Apply the new `PlatformAdmin` table BEFORE the new code serves traffic. The access check fails closed, so without the table every admin request gets a 500. Back up the target database, review the diff (`node_modules/.bin/prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --script`, expecting only the new table) and get owner approval before applying it.
-2. **After deploy,** run `npm run --silent admin:add -- G…` once for each admin, with `DATABASE_URL` pointing at the target database (the app container, or an operator shell for Vercel; see [running the command](platform-admin.md#managing-admins)). Check `npm run --silent admin:list`.
-3. **Then delete `PLATFORM_ADMIN_WALLETS`** from the environment. It is still honoured, with a warning, for one release.
+Platform admins are accounts listed in the `PlatformAdmin` table, by email, and sign in at `/admin` with an emailed code; see [platform admin](platform-admin.md#managing-admins). The owner accounts release changes this table, so follow [Owner accounts rollout](#owner-accounts-rollout) below. The admin access check fails closed: until the schema is applied, every admin request gets a 500.
 
 ## Multi-store rollout (store handles)
 
@@ -173,7 +169,7 @@ The schema adds the nullable, unique `Store.handle`, a `userId, createdAt` index
 SELECT count(*) FROM "Store" WHERE handle IS NULL;
 ```
 
-**Environment variable.** `MAX_STORES_PER_OWNER` caps how many stores one wallet can create. When unset it is 1, so production stays at one store per owner until the subscriptions project replaces it with an admin setting. Local, test and staging environments set it to 2 or more (the browser-test app sets 2).
+**Environment variable.** `MAX_STORES_PER_OWNER` caps how many stores one wallet can create. When unset it is 1, so production stays at one store per owner; with [account plans](#account-plans-rollout) it only seeds the admin setting. Local, test and staging environments set it to 2 or more (the browser-test app sets 2).
 
 **Verify on staging** with `MAX_STORES_PER_OWNER=2`:
 - an old `/store/{wallet}` link redirects to the store's `/s/{handle}` address;
@@ -185,6 +181,56 @@ SELECT count(*) FROM "Store" WHERE handle IS NULL;
 ### Release B (later)
 
 A separate branch, built only after Release A is deployed and the check above returns `0` in every environment. It makes `Store.handle` required. No app behavior changes. It needs its own backup, reviewed diff and owner approval.
+
+## Account plans rollout
+
+Status: built on `feature/required-subscriptions` (merges to `develop`). Not released. Design: [account plans](superpowers/specs/2026-12-15-account-plans-design.md). Apply it after [owner accounts](#owner-accounts-rollout), or in the same window with the same backup.
+
+1. **Review the diff** as in the owner accounts steps. Besides changes not yet applied, expect only additions: the `AccountPlan`, `AccountSubscription`, `AccountInvoice` and `PlatformBillingSettings` tables, the `REQUIRED` billing mode and `AccountInvoice`'s unique transaction hash. Nothing is dropped. Apply it with the owner's approval.
+2. **Deploy.** Nothing changes for owners or shoppers yet: plans apply only in the **Plans with limits** billing mode.
+3. **Set the receiving address** under `/admin` → **Billing settings**: a Testnet account with a trustline to the USDC issuer in `STELLAR_USDC_ISSUER`. Without it owners cannot pay for a plan.
+4. **Turn on Plans with limits**, now or on a date. Accounts start on Free. One already above Free keeps its stores open but cannot add more.
+
+`MAX_STORES_PER_OWNER` only seeds the store limit when the settings row is first created. After that the admin's setting counts, or the plan's limit while plans apply.
+
+**Without a verified email domain** (for example on a `vercel.app` address), Resend's test sender delivers only to the Resend account's own address. Set `SHOPPER_EMAIL_FROM="onboarding@resend.dev"` and `NEXT_PUBLIC_EMAIL_SIGN_IN=off`, and register Resend with the platform admin's address: owners and shoppers then sign in with Google (owners also with a wallet), and the admin still gets a code. The setting is built in, so redeploy after changing it. In Google Cloud, the OAuth consent screen must be **In production**, or only listed test users can sign in.
+
+## Owner accounts rollout
+
+Status: built on `feature/owner-accounts` (merges to `develop`). Not released: nothing is deployed or applied to any shared database yet. Design: [owner accounts](superpowers/specs/2026-12-14-owner-accounts-design.md). How sign-in works: [wallet authentication](wallet-authentication.md).
+
+The release lets an owner sign in with Google, an emailed code or a wallet. Platform admins become accounts that sign in with an emailed code only. It builds on [Release A](#release-a-this-release): apply Release A first, or in the same window with the same backup (step 3 expects both lists of changes).
+
+**Before the release (a day ahead if you can):**
+
+- Set `RESEND_API_KEY` and `SHOPPER_EMAIL_FROM` in the environment, with a sender on a verified Resend domain, and send a test code. These settings now serve owners and admins as well as shoppers. Without them owners cannot ask for a code, and no admin can sign in, because admins have no other way in. Test on staging first.
+- In the Google OAuth client, add `<origin>/api/auth/google/callback` as an authorized redirect URI, next to the shopper one. `<origin>` is the exact `NEXTAUTH_URL`. Steps: [Google sign-in](#google-sign-in-for-shoppers-oauth-client). Without it "Continue with Google" fails with `redirect_uri_mismatch`.
+- Note down the admins' email addresses. The wallet-keyed admin rows are deleted below.
+
+**Release steps, in order:**
+
+1. **Stop the old app** (or put it in maintenance). It reads `WalletSession`, which the schema push drops.
+2. **Back up** the target database.
+3. **Delete the existing `PlatformAdmin` rows.** Skip this if the target database has no `PlatformAdmin` table yet (the wallet-keyed admin release was never applied there). The rows are keyed by wallet, and Prisma refuses to add the required `userId` column while rows exist. With the backup in hand, run `DELETE FROM "PlatformAdmin";` against the target database. Nothing else in that table matters: the audit log is a separate table and stays.
+4. **Review the diff.** Generate it with `node_modules/.bin/prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --script`, with the connection supplied by the operator. Besides the Release A changes (if not yet applied), expect only:
+   - `User.publicKey` becomes optional, and `User` gains unique `email` and `googleSub`;
+   - the new `OwnerSession` and `OwnerEmailCode` tables and the `OwnerSignInMethod` and `OAuthKind` enums;
+   - `OAuthState` gains `kind` (default `SHOPPER`) and `userId`, and `storeId` becomes optional;
+   - `PlatformAdmin` drops `wallet` and gains `userId`, linked to `User`;
+   - the `WalletSession` table is dropped.
+5. **Apply it with the owner's approval.** The dropped `WalletSession` table and `PlatformAdmin.wallet` column make Prisma stop with a data-loss warning, as in Release A. After the backup and the reviewed diff, the operator runs `node_modules/.bin/prisma db push --skip-generate --accept-data-loss` once against the target database. Dropping `WalletSession` ends every owner session, so **every owner signs in once more** after the release. No stores, products or orders are lost. No other schema change may ride along unreviewed.
+6. **Deploy the new app.** Existing wallet owners sign in with their wallet and reach the same account and stores.
+7. **Add the admins again** with `DATABASE_URL` pointing at the target database: `npm run --silent admin:add -- <email>` for each admin, then `npm run --silent admin:list` to check. See [running the command](platform-admin.md#managing-admins).
+8. **Remove `PLATFORM_ADMIN_WALLETS`** from the environment. The app no longer reads it.
+
+**Check afterwards:**
+
+- An owner signs up with an emailed code, builds a store, is asked to connect a wallet at publish, and publishes.
+- "Continue with Google" returns to the builder signed in.
+- A wallet owner signs in with the wallet and sees their stores.
+- An admin signs in at `/admin` with a code. A wallet or Google session on the same account is refused.
+
+**Rolling back.** The old app cannot run on the new schema (it needs `WalletSession` and wallet-keyed admins). Restore the backup, then deploy the old revision. Restoring discards everything written since the backup, including new orders, payment records and accounts, so export those first and decide quickly whether to roll back.
 
 ## Local Development (Dockerized)
 1. **Environment Setup:** 
@@ -219,7 +265,7 @@ Before using `feature/wallet-ownership`, review [wallet authentication](wallet-a
 
 ## Google sign-in for shoppers (OAuth client)
 
-Shopper sign-in uses Google. Each environment (your local machine, staging, production) needs its own **OAuth client** from the Google Cloud Console, and the app needs its client ID and secret. How the sign-in works is described in [shopper authentication](shopper-authentication.md). Google's console changes its layout from time to time, so follow the names below rather than the exact screens.
+Shopper sign-in and owner sign-in both use Google, with the same client. Each needs its own redirect URI (below). Each environment (your local machine, staging, production) needs its own **OAuth client** from the Google Cloud Console, and the app needs its client ID and secret. How the sign-in works is described in [shopper authentication](shopper-authentication.md). Google's console changes its layout from time to time, so follow the names below rather than the exact screens.
 
 ### 1. Create a project and the consent screen
 
@@ -240,9 +286,11 @@ Shopper sign-in uses Google. Each environment (your local machine, staging, prod
    | Environment | Redirect URI |
    |---|---|
    | Local | `http://localhost:3000/api/shopper/auth/google/callback` |
+   | Local, owners | `http://localhost:3000/api/auth/google/callback` |
    | Production | `https://<your-domain>/api/shopper/auth/google/callback` |
+   | Production, owners | `https://<your-domain>/api/auth/google/callback` |
 
-   The value is the app's `NEXTAUTH_URL` origin followed by `/api/shopper/auth/google/callback`, character for character: same scheme, host and port, no trailing slash. Google does not allow wildcards, which is why SoroCart uses one callback for every store; store handles and subdomains do not need their own entries. A deployed site must use `https`; plain `http` is accepted only for `localhost`.
+   The value is the app's `NEXTAUTH_URL` origin followed by `/api/shopper/auth/google/callback`, character for character (owners use `/api/auth/google/callback` instead): same scheme, host and port, no trailing slash. Google does not allow wildcards, which is why SoroCart uses one callback for every store; store handles and subdomains do not need their own entries. A deployed site must use `https`; plain `http` is accepted only for `localhost`.
 4. You do not need **Authorized JavaScript origins**: the sign-in is a server-side redirect, not a browser script.
 5. Click **Create**, then copy the **Client ID** and **Client secret**. The secret can be shown again or rotated later from the same client.
 

@@ -21,7 +21,7 @@ const mockListeners = new Set<() => void>();
 let mockRehydrate: () => unknown = () => undefined;
 
 jest.mock('@/store/authStore', () => {
-  const state = () => ({ publicKey: mockKey, isConnected: mockKey !== null });
+  const state = () => ({ publicKey: mockKey, isConnected: mockKey !== null, account: mockKey === null ? null : { id: mockKey, email: null, wallet: mockKey, method: 'WALLET', google: false } });
   return {
     useAuthStore: Object.assign(state, {
       persist: {
@@ -37,6 +37,7 @@ jest.mock('@/store/authStore', () => {
 });
 const mockDisconnect = jest.fn();
 jest.mock('@/hooks/useStellarWallet', () => ({
+  useWalletLink: () => ({ link: jest.fn(), wallets: ['Varial'], isLinking: false, error: null, clearError: jest.fn() }),
   useStellarWallet: () => ({ connectFreighter: jest.fn(), handleDisconnect: mockDisconnect, isLoading: false, error: null, sessionReady: true, needsVerification: false }),
 }));
 jest.mock('@/hooks/useOrders', () => ({
@@ -120,11 +121,11 @@ test('a rehydrate that throws still shows the landing page', () => {
   expect(container.querySelector('[data-landing]')).not.toBeNull();
 });
 
-test('before the read the header shows neither Connect wallet nor the visitor links', () => {
+test('before the read the header shows neither Sign in nor the visitor links', () => {
   pendingRead(KEY);
   render(<Home />);
   const banner = screen.getByRole('banner');
-  expect(within(banner).queryByRole('button', { name: 'Connect wallet' })).not.toBeInTheDocument();
+  expect(within(banner).queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument();
   expect(within(banner).queryByRole('navigation', { name: 'Primary' })).not.toBeInTheDocument();
   expect(banner.querySelector('[data-wallet-placeholder]')).not.toBeNull();
 });
@@ -162,7 +163,7 @@ test('only disconnecting (connected to disconnected) moves focus to main', async
   const { rerender } = render(<Home />);
   expect(document.activeElement).not.toBe(main());
   await userEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: /GHYDRA…AAAAAA/ }));
-  await userEvent.click(screen.getByRole('menuitem', { name: 'Disconnect' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
   rerender(<Home />);
   expect(document.activeElement).toBe(main());
 });

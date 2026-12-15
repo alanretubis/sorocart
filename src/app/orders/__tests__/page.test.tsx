@@ -4,17 +4,21 @@ import OrdersPage from '@/app/orders/page';
 import type { UseOrdersResult } from '@/hooks/useOrders';
 
 // The selected store: none chosen in the URL, the first store (null here: the hooks are mocked).
+const mockRefresh = jest.fn();
+let mockLoadFailed = false;
 jest.mock('@/hooks/useSelectedStore', () => ({
   ...jest.requireActual('@/hooks/useSelectedStore'),
-  useSelectedStore: () => ({ storeId: null, requestedId: null, stores: [], limit: 1, ready: true, notFound: false, select: jest.fn(), refresh: jest.fn() }),
+  useSelectedStore: () => ({ storeId: null, requestedId: null, stores: [], limit: 1, ready: true, notFound: false, loadFailed: mockLoadFailed, select: jest.fn(), refresh: mockRefresh }),
 }));
 
 let mockPublicKey: string | null = 'GORDERSPAGE' + 'A'.repeat(45);
 jest.mock('@/store/authStore', () => {
-  const state = () => ({ publicKey: mockPublicKey, isConnected: mockPublicKey !== null });
+  // A wallet account whose id is its address, so the hooks' account key reads as the wallet.
+  const state = () => ({ publicKey: mockPublicKey, isConnected: mockPublicKey !== null, account: mockPublicKey === null ? null : { id: mockPublicKey, email: null, wallet: mockPublicKey, method: 'WALLET', google: false } });
   return { useAuthStore: Object.assign(state, { persist: { rehydrate: () => undefined } }) };
 });
 jest.mock('@/hooks/useStellarWallet', () => ({
+  useWalletLink: () => ({ link: jest.fn(), wallets: ['Varial'], isLinking: false, error: null, clearError: jest.fn() }),
   useStellarWallet: () => ({ connectFreighter: jest.fn(), handleDisconnect: jest.fn(), isLoading: false, error: null, sessionReady: true, needsVerification: false }),
 }));
 let mockHydrated = true;
@@ -35,6 +39,7 @@ beforeEach(() => {
   mockSearch = '';
   mockPublicKey = 'GORDERSPAGE' + 'A'.repeat(45);
   mockHydrated = true;
+  mockLoadFailed = false;
   mockUseOrders.mockReset().mockReturnValue(hook());
   mockUsePaymentSettings.mockReset().mockReturnValue({ settings: { address: 'GADDR', isDefault: true, warnings: [] }, isLoading: false, error: null, save: jest.fn() });
 });
@@ -50,7 +55,7 @@ test('a connected owner sees the heading, the back link and their orders, loaded
 test('signed out shows the connect message, no orders, and loads nothing', () => {
   mockPublicKey = null;
   render(<OrdersPage />);
-  expect(screen.getByText('Connect your wallet to see your orders.')).toBeInTheDocument();
+  expect(screen.getByText('Sign in to see your orders.')).toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'Order #4' })).not.toBeInTheDocument();
   expect(mockUseOrders).toHaveBeenLastCalledWith(null);
 });
@@ -110,4 +115,14 @@ describe('the Issues filter from the link', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Show conversation' }));
     await waitFor(() => expect(markIssueRead).toHaveBeenCalledWith(5));
   });
+});
+
+test('when the stores cannot be loaded it says so with a retry, and loads and shows no orders', async () => {
+  mockLoadFailed = true;
+  render(<OrdersPage />);
+  expect(screen.getByRole('alert')).toHaveTextContent("We couldn't load your stores.");
+  expect(screen.queryByRole('heading', { name: 'Order #4' })).not.toBeInTheDocument();
+  expect(mockUseOrders).toHaveBeenLastCalledWith(null);
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(mockRefresh).toHaveBeenCalled();
 });

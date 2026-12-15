@@ -4,7 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { SunIcon, MoonIcon } from '@heroicons/react/24/outline';
 
-import { WalletButton, type WalletState } from '@/components/site/WalletButton';
+import { WalletButton, WalletError, type WalletState } from '@/components/site/WalletButton';
 import { SkipLink } from '@/components/ui/skip-link';
 
 interface Props {
@@ -87,6 +87,7 @@ export function SiteHeader({ wallet, darkMode, onToggleDarkMode, wide = false, r
             {sectionLinks}
           </nav>
         )}
+        {ready && <WalletError error={wallet.error} />}
       </header>
     </>
   );

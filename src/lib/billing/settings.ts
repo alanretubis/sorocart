@@ -3,7 +3,6 @@ import { prisma } from '@/lib/db/prisma';
 
 export type BillingSettings = {
   storeLimit: number;
-  firstStore: 'FREE' | 'TRIAL';
   trialDays: number;
   graceDays: number;
   billingAddress: string | null;
@@ -12,7 +11,7 @@ export type BillingSettings = {
 const SETTINGS_ID = 'default';
 
 const settingsSelect = {
-  storeLimit: true, firstStore: true, trialDays: true, graceDays: true, billingAddress: true,
+  storeLimit: true, trialDays: true, graceDays: true, billingAddress: true,
 } as const;
 
 // The store limit for a new settings row: MAX_STORES_PER_OWNER when it is a whole number of at least 1, else 1.

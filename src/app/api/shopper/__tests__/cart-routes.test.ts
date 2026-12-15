@@ -7,7 +7,7 @@ import { storeCartCookie } from '@/lib/shopper/cart';
 import { loadStoreBilling } from '@/lib/billing/status';
 
 let db: FakeShopperDb;
-jest.mock('@/lib/billing/status', () => ({ ...jest.requireActual('@/lib/billing/status'), loadStoreBilling: jest.fn() }));
+jest.mock('@/lib/billing/status', () => ({ ...jest.requireActual('@/lib/billing/status'), loadStoreBilling: jest.fn(async () => ({ status: 'NOT_REQUIRED', until: null, plan: null })) }));
 jest.mock('@/lib/db/prisma', () => ({ get prisma() { return (globalThis as any).__fakeShopperDb.prisma; } })); // eslint-disable-line @typescript-eslint/no-explicit-any
 
 const ORIGIN = 'http://localhost:3000';
@@ -125,8 +125,7 @@ describe('an unavailable store (REQUIRED, after grace)', () => {
     const added = await addItem(call('POST', '/api/shopper/cart/items', { store: 'store-a', productId: 'p1', quantity: 2 }));
     expect(added.status).toBe(200);
     const cookie = cartCookie(added);
-    db.billing.mode = 'REQUIRED';
-    (loadStoreBilling as jest.Mock).mockResolvedValue({ status: 'UNAVAILABLE', until: null, facts: {} });
+    (loadStoreBilling as jest.Mock).mockResolvedValue({ status: 'UNAVAILABLE', until: null, plan: null });
 
     const refused = await addItem(call('POST', '/api/shopper/cart/items', { store: 'store-a', productId: 'p1', quantity: 1 }, cookie));
     expect(refused.status).toBe(403);
@@ -136,9 +135,4 @@ describe('an unavailable store (REQUIRED, after grace)', () => {
     expect(lowered.status).toBe(200);
   });
 
-  test('outside REQUIRED adding reads only the policy, never the store billing', async () => {
-    expect((await addItem(call('POST', '/api/shopper/cart/items', { store: 'store-a', productId: 'p1', quantity: 1 }))).status).toBe(200);
-    expect(db.billing.policyReads).toBe(1);
-    expect(loadStoreBilling).not.toHaveBeenCalled();
-  });
 });

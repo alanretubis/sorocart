@@ -12,6 +12,8 @@ jest.mock('@/lib/db/prisma', () => ({
     user: { upsert: jest.fn() },
     store: { findFirst: jest.fn(), findMany: jest.fn(), findUnique: jest.fn(), count: jest.fn(), create: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
     storeHandleRedirect: { findMany: jest.fn(), findUnique: jest.fn(), create: jest.fn(), delete: jest.fn() },
+    accountSubscription: { findUnique: jest.fn() },
+    platformBillingPolicy: { findFirst: jest.fn() },
     platformBillingSettings: { findUnique: jest.fn(), findUniqueOrThrow: jest.fn(), createMany: jest.fn() },
   },
 }));
@@ -19,7 +21,7 @@ jest.mock('@/lib/db/prisma', () => ({
 const db = jest.mocked(prisma, { shallow: false });
 const created = new Date('2026-12-01T00:00:00Z');
 const row = (over: Record<string, unknown> = {}) => ({
-  id: 's1', handle: 'cedar', name: 'Cedar', createdAt: created, user: { publicKey: 'OWNER' }, ...over,
+  id: 's1', handle: 'cedar', name: 'Cedar', createdAt: created, userId: 'u1', user: { publicKey: 'OWNER' }, ...over,
 });
 const duplicate = () => new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
   code: 'P2002', clientVersion: 'test', meta: { target: ['handle'] },
@@ -35,14 +37,14 @@ beforeEach(() => {
   db.storeHandleRedirect.findMany.mockResolvedValue([]);
   db.store.findFirst.mockResolvedValue(null);
   db.store.count.mockResolvedValue(0);
-  db.store.create.mockImplementation(((args: { data: { handle: string; name?: string } }) =>
-    Promise.resolve(row({ id: 'new', handle: args.data.handle, name: args.data.name ?? null }))) as never);
+  db.store.create.mockImplementation(((args: { data: { userId: string; handle: string; name?: string } }) =>
+    Promise.resolve(row({ id: 'new', userId: args.data.userId, handle: args.data.handle, name: args.data.name ?? null }))) as never);
 });
 
 // The billing settings row holds the store limit.
 function setStoreLimit(storeLimit: number) {
   db.platformBillingSettings.findUnique.mockResolvedValue({
-    storeLimit, firstStore: 'FREE', trialDays: 14, graceDays: 7, billingAddress: null,
+    storeLimit, trialDays: 14, graceDays: 7, billingAddress: null,
   } as never);
 }
 
@@ -50,7 +52,7 @@ const lockCall = () => (db.$executeRaw as jest.Mock).mock.calls[0];
 
 describe('createStore', () => {
   test('locks the owner inside a transaction before anything else', async () => {
-    await createStore('OWNER', { name: 'Cedar Goods' });
+    await createStore('u1', { name: 'Cedar Goods' });
     expect(db.$transaction).toHaveBeenCalledTimes(1);
     const [strings, userId] = lockCall();
     expect((strings as string[]).join('$1')).toBe('SELECT pg_advisory_xact_lock(hashtext($1))');
@@ -62,16 +64,25 @@ describe('createStore', () => {
 
   test('rejects with the limit message when the store limit is 1 and one store exists', async () => {
     db.store.count.mockResolvedValue(1);
-    await expect(createStore('OWNER', { name: 'Second' })).rejects.toEqual(
+    await expect(createStore('u1', { name: 'Second' })).rejects.toEqual(
       new ApiError(409, 'You have reached the store limit for your account.'));
     expect(db.store.create).not.toHaveBeenCalled();
+  });
+
+  test('counts the store limit per account, never creating a user', async () => {
+    db.store.count.mockResolvedValue(1);
+    await expect(createStore('acct-1', { name: 'Second' })).rejects.toEqual(
+      new ApiError(409, 'You have reached the store limit for your account.'));
+    expect(lockCall()[1]).toBe('acct-1');
+    expect(db.store.count).toHaveBeenCalledWith({ where: { userId: 'acct-1' } });
+    expect(db.user.upsert).not.toHaveBeenCalled();
   });
 
   test('creates a second store when the store limit is 2', async () => {
     setStoreLimit(2);
     db.store.count.mockResolvedValue(1);
-    const store = await createStore('OWNER', { name: 'Second Shop' });
-    expect(store).toEqual({ id: 'new', handle: 'second-shop', name: 'Second Shop', ownerWallet: 'OWNER', createdAt: created });
+    const store = await createStore('u1', { name: 'Second Shop' });
+    expect(store).toEqual({ id: 'new', handle: 'second-shop', name: 'Second Shop', ownerId: 'u1', ownerWallet: 'OWNER', createdAt: created });
     expect(db.store.create).toHaveBeenCalledWith(expect.objectContaining({
       data: { userId: 'u1', name: 'Second Shop', handle: 'second-shop', layout: [], theme: {} },
     }));
@@ -80,15 +91,15 @@ describe('createStore', () => {
   test('the stored limit wins over MAX_STORES_PER_OWNER', async () => {
     process.env.MAX_STORES_PER_OWNER = '5';
     db.store.count.mockResolvedValue(1);
-    await expect(createStore('OWNER', { name: 'Second' })).rejects.toMatchObject({ status: 409 });
+    await expect(createStore('u1', { name: 'Second' })).rejects.toMatchObject({ status: 409 });
   });
 
   test('reads the store limit inside the transaction, after the owner lock', async () => {
-    const txFind = jest.fn().mockResolvedValue({ storeLimit: 1, firstStore: 'FREE', trialDays: 14, graceDays: 7, billingAddress: null });
+    const txFind = jest.fn().mockResolvedValue({ storeLimit: 1, trialDays: 14, graceDays: 7, billingAddress: null });
     (db.$transaction as jest.Mock).mockImplementation((fn: (tx: typeof prisma) => unknown) =>
       fn({ ...prisma, platformBillingSettings: { ...prisma.platformBillingSettings, findUnique: txFind } } as unknown as typeof prisma));
     db.store.count.mockResolvedValue(1);
-    await expect(createStore('OWNER', { name: 'Second' })).rejects.toMatchObject({ status: 409 });
+    await expect(createStore('u1', { name: 'Second' })).rejects.toMatchObject({ status: 409 });
     expect(txFind).toHaveBeenCalledTimes(1);
     expect(db.platformBillingSettings.findUnique).not.toHaveBeenCalled();
     expect((db.$executeRaw as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan(txFind.mock.invocationCallOrder[0]);
@@ -96,33 +107,33 @@ describe('createStore', () => {
 
   test('an explicit handle that is taken by a store returns 409 instead of a suffix', async () => {
     db.store.findMany.mockResolvedValue([{ handle: 'cedar' }] as never);
-    await expect(createStore('OWNER', { name: 'Cedar', handle: 'cedar' })).rejects.toEqual(new ApiError(409, 'That handle is taken.'));
+    await expect(createStore('u1', { name: 'Cedar', handle: 'cedar' })).rejects.toEqual(new ApiError(409, 'That handle is taken.'));
     expect(db.store.create).not.toHaveBeenCalled();
   });
 
   test('an explicit handle held as another store\'s redirect returns 409', async () => {
     db.storeHandleRedirect.findMany.mockResolvedValue([{ handle: 'cedar' }] as never);
-    await expect(createStore('OWNER', { name: 'Cedar', handle: 'Cedar' })).rejects.toEqual(new ApiError(409, 'That handle is taken.'));
+    await expect(createStore('u1', { name: 'Cedar', handle: 'Cedar' })).rejects.toEqual(new ApiError(409, 'That handle is taken.'));
   });
 
   test('an explicit handle lost to a concurrent insert returns 409', async () => {
     db.store.create.mockRejectedValue(duplicate());
-    await expect(createStore('OWNER', { name: 'Cedar', handle: 'cedar' })).rejects.toEqual(new ApiError(409, 'That handle is taken.'));
+    await expect(createStore('u1', { name: 'Cedar', handle: 'cedar' })).rejects.toEqual(new ApiError(409, 'That handle is taken.'));
   });
 
   test('an invalid explicit handle returns 400 with the rule', async () => {
-    await expect(createStore('OWNER', { name: 'Cedar', handle: 'admin' })).rejects.toEqual(new ApiError(400, 'That handle is reserved.'));
+    await expect(createStore('u1', { name: 'Cedar', handle: 'admin' })).rejects.toEqual(new ApiError(400, 'That handle is reserved.'));
   });
 
   test('a suggested handle collision is suffixed', async () => {
     db.store.findMany.mockResolvedValue([{ handle: 'cedar' }] as never);
-    await expect(createStore('OWNER', { name: 'Cedar' })).resolves.toMatchObject({ handle: 'cedar-2' });
+    await expect(createStore('u1', { name: 'Cedar' })).resolves.toMatchObject({ handle: 'cedar-2' });
   });
 
   test('a suffix on a 63-character handle cuts the base so the result stays valid', async () => {
     const long = `${'a'.repeat(61)}-b`;
     db.store.findMany.mockResolvedValue([{ handle: long }] as never);
-    const { handle } = await createStore('OWNER', { name: long });
+    const { handle } = await createStore('u1', { name: long });
     expect(handle).toBe(`${'a'.repeat(61)}-2`);
     expect(handle.length).toBeLessThanOrEqual(63);
   });
@@ -131,8 +142,8 @@ describe('createStore', () => {
 describe('ensureFirstStore', () => {
   test('returns the earliest store under the owner lock without creating one', async () => {
     db.store.findFirst.mockResolvedValue(row() as never);
-    await expect(ensureFirstStore('OWNER')).resolves.toEqual({ id: 's1', handle: 'cedar', name: 'Cedar', ownerWallet: 'OWNER', createdAt: created });
-    expect(db.user.upsert).toHaveBeenCalledWith(expect.objectContaining({ where: { publicKey: 'OWNER' }, create: { publicKey: 'OWNER' } }));
+    await expect(ensureFirstStore('u1')).resolves.toEqual({ id: 's1', handle: 'cedar', name: 'Cedar', ownerId: 'u1', ownerWallet: 'OWNER', createdAt: created });
+    expect(db.user.upsert).not.toHaveBeenCalled();
     expect(lockCall()[1]).toBe('u1');
     expect(db.store.findFirst).toHaveBeenCalledWith(expect.objectContaining({
       where: { userId: 'u1' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -146,7 +157,7 @@ describe('ensureFirstStore', () => {
     db.store.findMany.mockResolvedValue([{ handle: 'cedar-goods' }] as never);
     db.store.updateMany.mockResolvedValue({ count: 1 });
     db.store.findUnique.mockResolvedValue(row({ handle: 'cedar-goods-2' }) as never);
-    await expect(ensureFirstStore('OWNER')).resolves.toMatchObject({ id: 's1', handle: 'cedar-goods-2' });
+    await expect(ensureFirstStore('u1')).resolves.toMatchObject({ id: 's1', handle: 'cedar-goods-2' });
     expect(db.store.findFirst).toHaveBeenCalledWith(expect.objectContaining({ select: expect.objectContaining({ theme: true }) }));
     expect(db.store.updateMany).toHaveBeenCalledWith({ where: { id: 's1', handle: null }, data: { handle: 'cedar-goods-2' } });
     expect(db.store.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 's1' } }));
@@ -159,7 +170,7 @@ describe('ensureFirstStore', () => {
     db.store.findFirst.mockResolvedValue(row({ handle: null, name: null, theme: {} }) as never);
     db.store.updateMany.mockResolvedValue({ count: 1 });
     db.store.findUnique.mockResolvedValue(row({ handle: 'my-store' }) as never);
-    await expect(ensureFirstStore('OWNER')).resolves.toMatchObject({ handle: 'my-store' });
+    await expect(ensureFirstStore('u1')).resolves.toMatchObject({ handle: 'my-store' });
     expect(db.store.updateMany).toHaveBeenCalledWith({ where: { id: 's1', handle: null }, data: { handle: 'my-store' } });
   });
 
@@ -167,39 +178,53 @@ describe('ensureFirstStore', () => {
     db.store.findFirst.mockResolvedValue(row({ handle: null, name: 'Cedar', theme: {} }) as never);
     db.store.updateMany.mockResolvedValue({ count: 0 });
     db.store.findUnique.mockResolvedValue(row({ handle: 'cedar-from-backfill' }) as never);
-    await expect(ensureFirstStore('OWNER')).resolves.toMatchObject({ handle: 'cedar-from-backfill' });
+    await expect(ensureFirstStore('u1')).resolves.toMatchObject({ handle: 'cedar-from-backfill' });
   });
 
   test('creates the first store with my-store, suffixing -2, -3 past taken handles and redirects', async () => {
     db.store.findMany.mockResolvedValue([{ handle: 'my-store' }] as never);
     db.storeHandleRedirect.findMany.mockResolvedValue([{ handle: 'my-store-2' }] as never);
-    await expect(ensureFirstStore('OWNER')).resolves.toMatchObject({ handle: 'my-store-3', name: '' });
+    await expect(ensureFirstStore('u1')).resolves.toMatchObject({ handle: 'my-store-3', name: '' });
     expect(db.store.create).toHaveBeenCalledWith(expect.objectContaining({
       data: { userId: 'u1', handle: 'my-store-3', layout: [], theme: {} },
     }));
   });
 
   test('derives the first-save handle from the store name passed by the save', async () => {
-    await expect(ensureFirstStore('OWNER', 'Cedar Goods')).resolves.toMatchObject({ handle: 'cedar-goods' });
+    await expect(ensureFirstStore('u1', 'Cedar Goods')).resolves.toMatchObject({ handle: 'cedar-goods' });
     expect(db.store.create).toHaveBeenCalledWith(expect.objectContaining({
       data: { userId: 'u1', handle: 'cedar-goods', layout: [], theme: {} },
     }));
   });
 
   test('a blank store name falls back to my-store', async () => {
-    await expect(ensureFirstStore('OWNER', '   ')).resolves.toMatchObject({ handle: 'my-store' });
+    await expect(ensureFirstStore('u1', '   ')).resolves.toMatchObject({ handle: 'my-store' });
   });
 
   test('retries the handle choice when another owner inserts it first', async () => {
     db.store.create.mockRejectedValueOnce(duplicate());
     db.store.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([{ handle: 'my-store' }] as never);
-    await expect(ensureFirstStore('OWNER')).resolves.toMatchObject({ handle: 'my-store-2' });
+    await expect(ensureFirstStore('u1')).resolves.toMatchObject({ handle: 'my-store-2' });
     expect(db.$transaction).toHaveBeenCalledTimes(2);
+  });
+
+  test('creates the store for an email-only account', async () => {
+    db.store.create.mockImplementation(((args: { data: { userId: string; handle: string } }) =>
+      Promise.resolve(row({ id: 'new', userId: args.data.userId, handle: args.data.handle, name: null, user: { publicKey: null } }))) as never);
+    await expect(ensureFirstStore('acct-email', 'Cedar')).resolves.toEqual({
+      id: 'new', handle: 'cedar', name: '', ownerId: 'acct-email', ownerWallet: null, createdAt: created,
+    });
+    expect(lockCall()[1]).toBe('acct-email');
+    expect(db.store.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: 'acct-email' } }));
+    expect(db.store.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: { userId: 'acct-email', handle: 'cedar', layout: [], theme: {} },
+    }));
+    expect(db.user.upsert).not.toHaveBeenCalled();
   });
 
   test('does not count toward or check the store cap when a store exists', async () => {
     db.store.findFirst.mockResolvedValue(row() as never);
-    await ensureFirstStore('OWNER');
+    await ensureFirstStore('u1');
     expect(db.store.count).not.toHaveBeenCalled();
   });
 });
@@ -383,7 +408,7 @@ describe('handleNameOf', () => {
 test('ensureFirstStore names a missing handle from a legacy navigation brand', async () => {
   db.store.findFirst.mockResolvedValue(row({ handle: null, name: null, theme: {}, navigation: { brand: 'Old Brand' }, publishedNavigation: null }) as never);
   db.store.findUnique.mockResolvedValue(row({ handle: 'old-brand' }) as never);
-  await ensureFirstStore('OWNER');
+  await ensureFirstStore('u1');
   expect(db.store.updateMany).toHaveBeenCalledWith({ where: { id: 's1', handle: null }, data: { handle: 'old-brand' } });
   expect(db.store.findFirst).toHaveBeenCalledWith(expect.objectContaining({ select: expect.objectContaining({ navigation: true, publishedNavigation: true }) }));
 });

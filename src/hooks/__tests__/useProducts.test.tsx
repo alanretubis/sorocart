@@ -48,3 +48,55 @@ test('an update that finishes after the wallet changed does not touch the new wa
   await act(async () => { release({ ok: true, status: 200, json: () => Promise.resolve({ product: { ...base, name: 'Late' } }) } as Response); await pending; });
   expect(result.current.products.map((p) => p.name)).toEqual(['B item']);
 });
+
+test('an owner with no store yet (storeId null) has no products, and nothing is looked up publicly', async () => {
+  const { result } = renderHook(() => useProducts('acct-1', false, null));
+  await waitFor(() => expect(result.current.isLoading).toBe(false));
+  expect(result.current.products).toEqual([]);
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test.each([
+  ['a server error', () => json(500, { error: 'Internal Server Error' })],
+  ['a malformed list', () => json(200, {})],
+  ['a network failure', () => Promise.reject(new Error('offline'))],
+])('%s is a load error, not an empty list, and the retry loads the products', async (_name, answer) => {
+  jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  fetchMock.mockImplementationOnce(answer);
+  const { result } = renderHook(() => useProducts('acct-1', false, 's-1'));
+  await waitFor(() => expect(result.current.loadFailed).toBe(true));
+  expect(result.current.isLoading).toBe(false);
+  // Still failing: the error stays while the retry runs, and after it.
+  fetchMock.mockImplementationOnce(answer);
+  await act(() => result.current.retryLoad());
+  expect(result.current.loadFailed).toBe(true);
+  fetchMock.mockImplementationOnce(() => json(200, { products: [base] }));
+  await act(() => result.current.retryLoad());
+  expect(result.current.loadFailed).toBe(false);
+  expect(result.current.products).toEqual([base]);
+});
+
+test('a retry that answers after the store changed is dropped', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  fetchMock.mockImplementationOnce(() => json(500, {}));
+  let storeId = 's-1';
+  const { result, rerender } = renderHook(() => useProducts('acct-1', false, storeId));
+  await waitFor(() => expect(result.current.loadFailed).toBe(true));
+  let release!: (r: Response) => void;
+  fetchMock.mockImplementationOnce(() => new Promise((r) => { release = r; }));
+  let retry!: Promise<void>;
+  act(() => { retry = result.current.retryLoad(); });
+  fetchMock.mockImplementationOnce(() => json(200, { products: [{ ...base, id: 'b1' }] }));
+  storeId = 's-2';
+  rerender();
+  await waitFor(() => expect(result.current.products[0]?.id).toBe('b1'));
+  await act(async () => { release({ ok: true, status: 200, json: () => Promise.resolve({ products: [base] }) } as Response); await retry; });
+  expect(result.current.products.map((p) => p.id)).toEqual(['b1']);
+});
+
+test('a load refused because another account is signed in says so', async () => {
+  const message = 'You are now signed in to a different account. Reload this page to continue.';
+  fetchMock.mockImplementationOnce(() => json(409, { error: message, code: 'account_changed' }));
+  const { result } = renderHook(() => useProducts('acct-1', false, 's-1'));
+  await waitFor(() => expect(result.current).toMatchObject({ loadFailed: true, loadMessage: message }));
+});

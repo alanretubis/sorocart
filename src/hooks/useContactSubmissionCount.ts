@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { ownerFetch } from '@/lib/ownerFetch';
 
 export interface UseContactSubmissionCountResult {
   count: number;
@@ -21,10 +22,10 @@ export function useContactSubmissionCount(publicKey: string | null, storeId: str
     }
     let cancelled = false;
     setIsLoading(true);
-    async function loadCount() {
+    async function loadCount(key: string) {
       try {
         const store = storeId ? `&storeId=${encodeURIComponent(storeId)}` : '';
-        const res = await fetch(`/api/store/contact?publicKey=${publicKey}${store}`);
+        const res = await ownerFetch(key, `/api/store/contact?publicKey=${key}${store}`);
         if (!res.ok) {
           if (!cancelled && res.status === 401) window.dispatchEvent(new Event('sorocart-session-expired'));
           throw new Error('Could not load private store count');
@@ -39,7 +40,7 @@ export function useContactSubmissionCount(publicKey: string | null, storeId: str
         if (!cancelled) setIsLoading(false);
       }
     }
-    loadCount();
+    loadCount(publicKey);
     return () => {
       cancelled = true;
     };

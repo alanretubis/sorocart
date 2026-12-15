@@ -19,7 +19,7 @@ const STORE_ACTION = { action: 'issue', storeId: 's2', asset: 'XLM', month: '202
 
 beforeEach(() => {
   jest.resetAllMocks();
-  access.mockRejectedValue(new ApiError(403, 'This wallet does not have platform admin access.'));
+  access.mockRejectedValue(new ApiError(403, 'This account does not have platform admin access.'));
 });
 
 test.each([
@@ -35,10 +35,21 @@ test.each([
   for (const fn of work) expect(fn).not.toHaveBeenCalled();
 });
 
-test('an admin store action passes the storeId it was sent through unchanged', async () => {
-  access.mockResolvedValue('GADMIN');
+const ADMIN = { userId: 'admin', wallet: null, email: 'admin@example.com', method: 'EMAIL' };
+
+test("an admin store action passes the storeId it was sent through unchanged, with the admin's email as actor", async () => {
+  access.mockResolvedValue(ADMIN);
   (changeStatement as jest.Mock).mockResolvedValue({ id: 'st' });
   const response = await statement(post('/api/admin/statements', STORE_ACTION));
   expect(response.status).toBe(200);
-  expect(changeStatement).toHaveBeenCalledWith('GADMIN', STORE_ACTION);
+  expect(changeStatement).toHaveBeenCalledWith('admin@example.com', STORE_ACTION);
+});
+
+test("a billing change is audited under the admin's email", async () => {
+  access.mockResolvedValue(ADMIN);
+  (changeBilling as jest.Mock).mockResolvedValue({ ok: true });
+  const body = { ...STORE_ACTION, action: 'saveSubscription' };
+  const response = await billing(post('/api/admin', body));
+  expect(response.status).toBe(200);
+  expect(changeBilling).toHaveBeenCalledWith('admin@example.com', body);
 });

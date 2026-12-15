@@ -6,20 +6,17 @@ export function backfillRetryDelayMs(failures: number): number {
   return Math.min(FIRST_RETRY_MS * 2 ** (failures - 1), MAX_RETRY_MS);
 }
 
-// Runs the store backfills (handles, then first publish times); on failure logs it and tries again later in the
-// background, until one run succeeds. Both are idempotent, so a retry repeats both.
+// Runs the backfill; on failure logs it and tries again later in the background, until one run succeeds.
 // Never rejects. Until then, owner reads and first saves heal the stores they touch (src/lib/stores/create.ts).
 async function backfillUntilDone(failures: number): Promise<void> {
   try {
     // Imported here so the Edge bundle never pulls in Prisma.
-    const { backfillFirstPublishedAt, backfillStoreHandles } = await import('@/lib/stores/backfill');
+    const { backfillStoreHandles } = await import('@/lib/stores/backfill');
     const { assigned } = await backfillStoreHandles();
     console.log(`store handles assigned: ${assigned}`);
-    const { updated } = await backfillFirstPublishedAt();
-    console.log(`store first publish times set: ${updated}`);
   } catch (error) {
     const delay = backfillRetryDelayMs(failures + 1);
-    console.error(`store backfill failed; retrying in ${delay / 1000} s:`, error);
+    console.error(`store handle backfill failed; retrying in ${delay / 1000} s:`, error);
     setTimeout(() => { void backfillUntilDone(failures + 1); }, delay);
   }
 }

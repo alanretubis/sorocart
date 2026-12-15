@@ -41,12 +41,14 @@ export async function settleOrderWithTransaction(orderId: string, storeId: strin
     if (await prisma.order.findFirst({ where: { OR: [{ paidTxHash: txHash }, { extraTxHashes: { has: txHash } }] }, select: { id: true } })) return false;
 
     const store = await prisma.store.findUnique({ where: { id: storeId }, select: { paymentAddress: true, user: { select: { publicKey: true } } } });
-    if (!store) return false;
+    const destination = store ? store.paymentAddress ?? store.user.publicKey : null;
+    // No saved address and an account without a wallet: nothing can have paid this store.
+    if (!destination) return false;
     // A throttled call changes nothing; the panel's polling still settles the order.
     if (!claimCheck(order.id)) return false;
     const payments = await fetchTransactionPayments(txHash);
     if (!payments) return false;
-    const ctx = { destination: store.paymentAddress ?? store.user.publicKey, usdcIssuer: usdcIssuer() };
+    const ctx = { destination, usdcIssuer: usdcIssuer() };
     const total = new Prisma.Decimal(order.total);
     const match = payments.find((p) => p.transactionHash === txHash && paymentSettles(p, { paymentMemo: order.paymentMemo as string, total, asset }, ctx));
     if (!match) return false;

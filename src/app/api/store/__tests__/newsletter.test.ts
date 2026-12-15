@@ -1,12 +1,12 @@
 /** @jest-environment node */
-import { ownerRequest } from '@/lib/auth/__tests__/testRequest';
+import { mockOwner, ownerRequest } from '@/lib/auth/__tests__/testRequest';
 import { GET, POST } from '@/app/api/store/newsletter/route';
 import { prisma } from '@/lib/db/prisma';
 import { mockStoreTable } from '@/lib/auth/__tests__/testStores';
 
 jest.mock('@/lib/db/prisma', () => ({
   prisma: {
-    walletSession: { findFirst: jest.fn() },
+    ownerSession: { findFirst: jest.fn() },
     user: { upsert: jest.fn(), create: jest.fn() },
     store: { findFirst: jest.fn(), findUnique: jest.fn(), upsert: jest.fn(), create: jest.fn() },
     newsletterSubscription: { upsert: jest.fn(), create: jest.fn(), count: jest.fn() },
@@ -63,7 +63,7 @@ function expectNoDatabase() {
 beforeEach(() => {
   jest.resetAllMocks();
   process.env.NEXTAUTH_URL = 'http://localhost';
-  (prisma.walletSession.findFirst as jest.Mock).mockResolvedValue({ publicKey: GABC, expiresAt: new Date(Date.now() + 60000) });
+  mockOwner(prisma, { userId: GABC });
   // The route resolves the store (findFirst for a wallet), then reads it by id: the row findFirst last gave.
   (prisma.store.findUnique as jest.Mock).mockImplementation(async ({ where }: { where: { id?: string } }) => {
     const last = await findFirst.mock.results.at(-1)?.value;
@@ -229,7 +229,7 @@ describe('POST /api/store/newsletter', () => {
 
 describe('GET /api/store/newsletter', () => {
   beforeEach(() => {
-    (prisma.walletSession.findFirst as jest.Mock).mockResolvedValue({ publicKey: 'OWNER', expiresAt: new Date(Date.now() + 60000) });
+    mockOwner(prisma, { userId: 'OWNER' });
     mockStoreTable(findFirst);
   });
 
@@ -254,7 +254,7 @@ describe('GET /api/store/newsletter', () => {
   });
 
   test('a wallet with no store counts 0 without a storeId, and gets 404 for an explicit one', async () => {
-    (prisma.walletSession.findFirst as jest.Mock).mockResolvedValue({ publicKey: GUNKNOWN });
+    mockOwner(prisma, { userId: GUNKNOWN });
     const res = await GET(ownerRequest(URL_BASE));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ count: 0 });

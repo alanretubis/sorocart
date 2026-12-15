@@ -16,7 +16,7 @@ const bodyOf = (call: unknown[]) => JSON.parse(String((call[1] as RequestInit).b
 
 test('DiscountsPanel lists the store\'s codes', async () => {
   fetchMock.mockImplementation(() => json(200, { discounts: [] }));
-  render(<DiscountsPanel storeId="s-2" />);
+  render(<DiscountsPanel accountId="acct-1" storeId="s-2" />);
   await waitFor(() => expect(fetchMock).toHaveBeenCalled());
   expect(fetchMock.mock.calls[0][0]).toBe('/api/store/discounts?storeId=s-2');
 });
@@ -40,18 +40,17 @@ test('RefundRecordForm prepares the refund on the store\'s order', async () => {
 });
 
 test('StoreGoogleSignIn reads the store\'s settings', async () => {
-  render(<StoreGoogleSignIn storeId="s-2" />);
+  render(<StoreGoogleSignIn accountId="acct-1" storeId="s-2" />);
   await waitFor(() => expect(fetchMock).toHaveBeenCalled());
   expect(fetchMock.mock.calls[0][0]).toBe('/api/store/google-sign-in?storeId=s-2');
   expect((fetchMock.mock.calls[0][1] as RequestInit).body).toBeUndefined();
 });
 
 test('MerchantBilling and the owner\'s commission statements read the store\'s billing', async () => {
-  render(<MerchantBilling ownerWallet="G" storeId="s-2" />);
-  await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-  expect(fetchMock.mock.calls[0][0]).toBe('/api/store/billing?storeId=s-2');
+  render(<MerchantBilling accountId="acct-1" ownerWallet="G" storeId="s-2" />);
+  await waitFor(() => expect(fetchMock.mock.calls.map(([url]) => url)).toContain('/api/store/billing?storeId=s-2'));
   fetchMock.mockClear();
-  render(<CommissionStatements storeId="s-2" />);
+  render(<CommissionStatements accountId="acct-1" storeId="s-2" />);
   await waitFor(() => expect(fetchMock).toHaveBeenCalled());
   expect(fetchMock.mock.calls[0][0]).toBe('/api/store/billing/statements?page=1&storeId=s-2');
 });

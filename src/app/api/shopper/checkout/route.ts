@@ -4,6 +4,7 @@ import { requireOrigin } from '@/lib/auth/session';
 import { CheckoutConflict, parseContact, placeOrder } from '@/lib/shopper/checkout';
 import { DiscountConflict, INVALID_CODE } from '@/lib/discounts/redeem';
 import { normalizeCode } from '@/lib/discounts/rules';
+import { nowForRequest } from '@/lib/billing/status';
 import { parseLocation } from '@/lib/shopper/location';
 import { getShopperSession } from '@/lib/shopper/shopperSession';
 import { orderableStoreId } from '@/lib/shopper/store';
@@ -31,7 +32,7 @@ export const POST = apiRoute(async (request: Request) => {
   const location = parseLocation(body.location);
   try {
     const discountCode = readDiscountCode(body.discountCode);
-    const { number } = await placeOrder(session.accountId, storeId, contact, location, discountCode);
+    const { number } = await placeOrder(session.accountId, storeId, contact, location, discountCode, nowForRequest(request));
     return NextResponse.json({ number }, { status: 201 });
   } catch (error) {
     if (error instanceof DiscountConflict) return NextResponse.json({ error: error.message, discount: error.refusal.code }, { status: 409 });

@@ -11,6 +11,7 @@ import {
   MESSAGES, MESSAGE_MAX, OUTCOMES, REASONS, statusLabel,
   type IssueCloseReasonName, type IssueOutcomeName, type IssueReasonName, type IssueStatusName,
 } from '@/lib/issues/rules';
+import { ACCOUNT_CHANGED_MESSAGE, isAccountChanged, ownerFetch } from '@/lib/ownerFetch';
 import type { IssueThread } from '@/lib/issues/store';
 import type { OwnerOrderView } from '@/lib/ownerOrders';
 import { cn } from '@/lib/utils';
@@ -50,6 +51,7 @@ const checkBody = (text: string): string | null => {
 // The owner's side of an order's issue, on the order's card: the reason and status, and on request the conversation,
 // a reply box and Mark resolved. Opening it marks it read; while open it checks for new messages every 30 s.
 export function OwnerIssueSection({ publicKey, storeId = null, number, summary, onRead, hasVerifiedRefunds = false }: {
+  // The signed-in account (its id): everything here belongs to it, and every request names it.
   publicKey: string | null;
   // The order's store (null: the owner's first store); reads name it in the query, writes in the body.
   storeId?: string | null;
@@ -65,6 +67,8 @@ export function OwnerIssueSection({ publicKey, storeId = null, number, summary, 
   const [seen, setSeen] = useState(false);
   const [thread, setThread] = useState<IssueThread | null>(null);
   const [load, setLoad] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  // The last read was refused because the session is another account's now: no more polling, and it says so.
+  const [refused, setRefused] = useState(false);
   // Typed text lives in its own state, so a poll replacing the thread never touches it.
   const [replyText, setReplyText] = useState('');
   const [proposing, setProposing] = useState(false);
@@ -98,18 +102,20 @@ export function OwnerIssueSection({ publicKey, storeId = null, number, summary, 
 
   const read = useCallback(async (poll: boolean) => {
     const key = publicKey;
+    if (key === null) return;
     const n = ++seq.current;
     try {
       const query = new URLSearchParams();
       if (storeId) query.set('storeId', storeId);
       if (poll) query.set('poll', '1');
       const search = query.toString();
-      const res = await fetch(search ? `${base}?${search}` : base);
+      const res = await ownerFetch(key, search ? `${base}?${search}` : base);
       // A response for a wallet that has since signed out is dropped.
       if (activeKey.current !== key) return;
       if (res.status === 401) window.dispatchEvent(new Event(SESSION_EXPIRED));
       const data: unknown = await res.json();
       if (n <= applied.current) return;
+      setRefused(isAccountChanged(data));
       if (res.ok && isThread(data)) {
         applied.current = n;
         setThread(data);
@@ -132,7 +138,7 @@ export function OwnerIssueSection({ publicKey, storeId = null, number, summary, 
   }, [base, publicKey, storeId, number, onRead]);
 
   // No poll while a write is under way; its response is the fresher thread.
-  useVisiblePoll(() => { if (!busyRef.current) void read(true); }, POLL_MS, open && load === 'ready');
+  useVisiblePoll(() => { if (!busyRef.current) void read(true); }, POLL_MS, open && load === 'ready' && !refused);
 
   const toggle = () => {
     if (open) { setOpen(false); return; }
@@ -142,14 +148,14 @@ export function OwnerIssueSection({ publicKey, storeId = null, number, summary, 
   };
 
   const post = async (path: string, payload: Record<string, string>, field: Field, done: string, after: () => void) => {
-    if (busyRef.current) return;
+    const key = publicKey;
+    if (busyRef.current || key === null) return;
     busyRef.current = true;
     setBusy(true);
     setError(null);
-    const key = publicKey;
     const n = ++seq.current;
     try {
-      const res = await fetch(`${base}${path}`, {
+      const res = await ownerFetch(key, `${base}${path}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(storeId ? { ...payload, storeId } : payload),
@@ -169,7 +175,8 @@ export function OwnerIssueSection({ publicKey, storeId = null, number, summary, 
       setError({ message: errorOf(data), field });
       setFocusNext(field);
       // The issue moved on (the shopper answered or withdrew): show where it stands now, keeping the typed text.
-      if (res.status === 409) {
+      // Not when the session is another account's now: that read would be refused too.
+      if (res.status === 409 && !isAccountChanged(data)) {
         await read(false);
         setFocusNext(field);
       }
@@ -232,7 +239,7 @@ export function OwnerIssueSection({ publicKey, storeId = null, number, summary, 
         {open && load === 'loading' && <p className="mt-3 text-sm text-slate-600">Loading conversation…</p>}
         {open && load === 'error' && (
           <div role="alert" className="mt-3 flex flex-wrap items-center gap-2 text-sm font-medium text-red-700">
-            <span>Couldn&apos;t load this conversation.</span>
+            <span>{refused ? ACCOUNT_CHANGED_MESSAGE : "Couldn't load this conversation."}</span>
             <Button type="button" size="sm" variant="outline" className="border-red-300 bg-white text-red-700 hover:bg-red-50 hover:text-red-700"
               onClick={() => { setLoad('loading'); void read(false); }}>
               Try again
@@ -305,6 +312,7 @@ export function OwnerIssueSection({ publicKey, storeId = null, number, summary, 
             )}
             {/* Outside the composer, so a 409 stays explained even when the re-read shows the issue closed. */}
             {error && <p id={errorId} role="alert" className="mt-2 text-sm font-medium text-red-700 [overflow-wrap:anywhere]">{error.message}</p>}
+            {refused && !error && <p role="alert" className="mt-2 text-sm font-medium text-red-700">{ACCOUNT_CHANGED_MESSAGE}</p>}
             {earlier.length > 0 && (
               <div className="mt-4 flex flex-col gap-2">
                 {earlier.map((issue) => (

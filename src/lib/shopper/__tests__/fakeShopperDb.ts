@@ -1,5 +1,7 @@
 // A small in-memory stand-in for the Prisma calls the shopper sign-in code makes.
 // Test-only: it lives in __tests__ and is never imported by app code.
+import { PLAN_SEED } from '@/lib/plans/catalog';
+
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 // Owner wallets in Stellar account format: a wallet value resolves to that owner's first store.
@@ -36,13 +38,13 @@ export function createFakeShopperDb() {
 
   // Every field the store lookups read, whatever they select.
   const storeRow = (s: Row | undefined) => (s ? {
-    id: s.id, handle: s.handle, name: null, createdAt: new Date(0), user: { publicKey: s.publicKey },
+    id: s.id, handle: s.handle, name: null, createdAt: new Date(0), user: { publicKey: s.publicKey }, userId: `owner-${s.publicKey}`,
     publishedAt: s.publishedAt, googleSignIn: s.googleSignIn,
   } : null);
 
   const transactionOptions: (Row | undefined)[] = [];
-  // The billing mode in effect (no policy row by default); tests that need REQUIRED set it and mock loadStoreBilling.
-  const billing: { mode: string | null; policyReads: number } = { mode: null, policyReads: 0 };
+  // The billing mode in effect (no policy row by default), and the orders a month the Free plan allows under REQUIRED.
+  const billing: { mode: string | null; freeOrders: number } = { mode: null, freeOrders: 30 };
   const prisma = {
     // Rolls the data back if the callback throws, like a real transaction.
     $transaction: async (fn: (tx: unknown) => unknown, options?: Row) => {
@@ -72,7 +74,16 @@ export function createFakeShopperDb() {
       return [{ ...row }];
     },
     platformBillingPolicy: {
-      findFirst: async () => { billing.policyReads += 1; return billing.mode ? { mode: billing.mode } : null; },
+      findFirst: async () => (billing.mode ? { mode: billing.mode } : null),
+    },
+    $executeRaw: async () => 1,
+    accountSubscription: { findUnique: async () => null },
+    platformBillingSettings: { findUnique: async () => ({ storeLimit: 1, trialDays: 14, graceDays: 7, billingAddress: null }) },
+    accountPlan: {
+      findMany: async () => PLAN_SEED.map((p) => ({
+        key: p.key, name: p.name, priceCents: p.priceCents, storeLimit: p.limits.stores, productLimit: p.limits.products,
+        orderLimit: p.key === 'FREE' ? billing.freeOrders : p.limits.ordersPerMonth, storageMb: p.limits.storageMb,
+      })),
     },
     discountCode: {
       findUnique: async ({ where }: Row) => discountCodes.find((d) => d.storeId === where.storeId_code.storeId && d.code === where.storeId_code.code) ?? null,
@@ -100,6 +111,11 @@ export function createFakeShopperDb() {
         return row ? { ...row, items: include?.items ? orderItems.filter((i) => i.orderId === row.id) : undefined } : null;
       },
       count: async ({ where }: Row) => {
+        // The account's orders this month, across its stores.
+        if (where.store) {
+          const own = stores.filter((s) => `owner-${s.publicKey}` === where.store.userId).map((s) => s.id);
+          return orders.filter((o) => own.includes(o.storeId) && o.createdAt >= where.createdAt.gte).length;
+        }
         calls.push('order-count');
         return orders.filter((o) => o.discountCodeId === where.discountCodeId && o.accountId === where.accountId
           && (where.status?.not === undefined || o.status !== where.status.not)).length;
@@ -136,6 +152,7 @@ export function createFakeShopperDb() {
           && (!where.publishedAt || s.publishedAt !== null));
         return storeRow(hit);
       },
+      findUniqueOrThrow: async ({ where }: Row) => storeRow(stores.find((s) => s.id === where.id)!),
       findUnique: async ({ where }: Row) => storeRow(stores.find((s) => (where.id !== undefined ? s.id === where.id : s.handle === where.handle))),
       update: async ({ where, data }: Row) => {
         const hit = stores.find((s) => s.id === where.id)!;

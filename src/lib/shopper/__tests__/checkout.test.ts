@@ -71,6 +71,20 @@ describe('placeOrder', () => {
     expect((await placeOrder('acc-1', 'st-a', contact)).number).toBe(2);
     expect(db.stores.find((s) => s.id === 'st-b')!.orderCounter).toBe(0);
   });
+  test("at the owner's monthly order limit a checkout in any of their stores is a 409 that keeps the cart and stock", async () => {
+    db.billing.mode = 'REQUIRED';
+    db.billing.freeOrders = 1;
+    await addToCart(acct(), 'st-a', 'p1', 1);
+    await placeOrder('acc-1', 'st-a', contact);
+    db.products.push(product('p3', { storeId: 'st-a2' }));
+    await addToCart(acct(), 'st-a2', 'p3', 1);
+    await expect(placeOrder('acc-1', 'st-a2', contact)).rejects.toMatchObject({
+      status: 409, message: "This store isn't taking new orders right now. Please try again later.",
+    });
+    expect(db.orders).toHaveLength(1);
+    expect(stock('p3')).toBe(5);
+    expect(db.carts).toHaveLength(1);
+  });
   test('an empty cart is a 400 and creates nothing', async () => {
     await expect(placeOrder('acc-1', 'st-a', contact)).rejects.toMatchObject({ status: 400 });
     expect(db.orders).toHaveLength(0);

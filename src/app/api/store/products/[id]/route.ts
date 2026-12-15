@@ -2,15 +2,15 @@ import { NextResponse } from 'next/server';
 import { toProductDTO } from '@/lib/productDto';
 import { prisma } from '@/lib/db/prisma';
 import { apiRoute, ApiError, readJson, readOptionalJson } from '@/lib/auth/http';
-import { bodyStoreId, requireOwnerSession, resolveOwnedStore } from '@/lib/auth/session';
+import { bodyStoreId, requireOwner, resolveOwnedStore } from '@/lib/auth/session';
 import { assertCompareAtPair, productInput } from '@/lib/productInput';
 
 type Context = { params: Promise<{ id: string }> };
 export const PATCH = apiRoute(async (request: Request, { params }: Context) => {
   const { id } = await params;
-  const wallet = await requireOwnerSession(request);
+  const owner = await requireOwner(request);
   const body = await readJson(request, 16384);
-  const { storeId } = await resolveOwnedStore(wallet, bodyStoreId(request, body));
+  const { storeId } = await resolveOwnedStore(owner, bodyStoreId(request, body));
   const data = productInput(body);
   const where = { id, storeId };
   const touchesPricePair = data.priceAmount !== undefined || data.compareAtPrice !== undefined;
@@ -36,8 +36,8 @@ export const PATCH = apiRoute(async (request: Request, { params }: Context) => {
 
 export const DELETE = apiRoute(async (request: Request, { params }: Context) => {
   const { id } = await params;
-  const wallet = await requireOwnerSession(request);
-  const { storeId } = await resolveOwnedStore(wallet, bodyStoreId(request, await readOptionalJson(request)));
+  const owner = await requireOwner(request);
+  const { storeId } = await resolveOwnedStore(owner, bodyStoreId(request, await readOptionalJson(request)));
   const result = await prisma.product.deleteMany({ where: { id, storeId } });
   if (result.count !== 1) throw new ApiError(404, 'Product not found');
   return NextResponse.json({ success: true });

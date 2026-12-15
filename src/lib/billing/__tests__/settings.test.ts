@@ -11,13 +11,13 @@ jest.mock('@/lib/db/prisma', () => ({
 }));
 
 const db = jest.mocked(prisma, { shallow: false });
-type Row = { id: string; storeLimit: number; firstStore: 'FREE' | 'TRIAL'; trialDays: number; graceDays: number; billingAddress: string | null };
+type Row = { id: string; storeLimit: number; trialDays: number; graceDays: number; billingAddress: string | null };
 type CreateArgs = { data: Array<{ id: string; storeLimit: number }>; skipDuplicates?: boolean };
 let stored: Row | null;
 
 // An in-memory single row that applies the schema defaults, like the database.
 const pick = (row: Row | null) => (row ? {
-  storeLimit: row.storeLimit, firstStore: row.firstStore, trialDays: row.trialDays, graceDays: row.graceDays, billingAddress: row.billingAddress,
+  storeLimit: row.storeLimit, trialDays: row.trialDays, graceDays: row.graceDays, billingAddress: row.billingAddress,
 } : null);
 
 beforeEach(() => {
@@ -35,12 +35,12 @@ beforeEach(() => {
       return Promise.reject(new Prisma.PrismaClientKnownRequestError('Unique constraint failed', { code: 'P2002', clientVersion: 'test' }));
     }
     const [data] = args.data;
-    stored = { firstStore: 'FREE', trialDays: 14, graceDays: 7, billingAddress: null, ...data };
+    stored = { trialDays: 14, graceDays: 7, billingAddress: null, ...data };
     return Promise.resolve({ count: 1 });
   }) as never);
 });
 
-const DEFAULTS = { firstStore: 'FREE', trialDays: 14, graceDays: 7, billingAddress: null };
+const DEFAULTS = { trialDays: 14, graceDays: 7, billingAddress: null };
 
 describe('readBillingSettings', () => {
   test('creates the single row on first read, seeding the store limit from MAX_STORES_PER_OWNER', async () => {
@@ -67,9 +67,9 @@ describe('readBillingSettings', () => {
   });
 
   test('returns saved admin values as they are', async () => {
-    stored = { id: 'default', storeLimit: 4, firstStore: 'TRIAL', trialDays: 30, graceDays: 3, billingAddress: 'GADDRESS' };
+    stored = { id: 'default', storeLimit: 4, trialDays: 30, graceDays: 3, billingAddress: 'GADDRESS' };
     await expect(readBillingSettings()).resolves.toEqual({
-      storeLimit: 4, firstStore: 'TRIAL', trialDays: 30, graceDays: 3, billingAddress: 'GADDRESS',
+      storeLimit: 4, trialDays: 30, graceDays: 3, billingAddress: 'GADDRESS',
     });
     expect(db.platformBillingSettings.createMany).not.toHaveBeenCalled();
   });

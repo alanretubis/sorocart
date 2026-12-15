@@ -1,5 +1,6 @@
-import { apiRoute, readJson } from '@/lib/auth/http';
-import { bodyStoreId, ownedStoreIfAny, queryStoreId, requireOwnerSession, resolveStoreIfAny } from '@/lib/auth/session';
+import { ApiError, apiRoute, readJson } from '@/lib/auth/http';
+import { requireWallet } from '@/lib/auth/requireWallet';
+import { bodyStoreId, ownedStoreIfAny, queryStoreId, requireOwner, resolveStoreIfAny } from '@/lib/auth/session';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { Prisma } from '@prisma/client';
@@ -8,11 +9,10 @@ import { resolvePublicStore } from '@/lib/stores/queries';
 import { PUBLISHED_STOREFRONT_HEADER, STORE_UNAVAILABLE_HEADER } from '@/pwa/storefront';
 import { storeAvailable } from '@/lib/billing/availability';
 import { canPublish, loadStoreBilling, nowForRequest } from '@/lib/billing/status';
-import { readBillingSettings } from '@/lib/billing/settings';
 
 const EMPTY_DRAFT_MESSAGE = 'Add at least one block before publishing.';
-const PAY_TO_PUBLISH_MESSAGE = 'Pay for this store to publish it.';
-const DAY_MS = 86_400_000;
+const PAY_TO_PUBLISH_MESSAGE = 'Your plan is unpaid. Pay for it, or move to Free, to publish.';
+const SUSPENDED_MESSAGE = 'Your account is suspended, so you cannot publish.';
 const NOTHING_PUBLISHED = { layout: [], theme: {}, pages: [], navigation: null, publishedAt: null };
 
 // The owner's read of one of their stores' published snapshot (`?storeId=`): the builder's publish status.
@@ -70,10 +70,10 @@ async function get(request: Request) {
 }
 
 async function post(request: Request) {
-  const wallet = await requireOwnerSession(request);
+  const owner = await requireOwner(request);
   const body = await readJson(request, 8192);
-  const storeId = await resolveStoreIfAny(wallet, bodyStoreId(request, body));
-  // A wallet with no store yet gets the same answer as before stores were explicit.
+  const storeId = await resolveStoreIfAny(owner, bodyStoreId(request, body));
+  // An account with no store yet gets the same answer as before stores were explicit.
   if (storeId === null) return NextResponse.json({ error: EMPTY_DRAFT_MESSAGE }, { status: 404 });
 
   try {
@@ -89,18 +89,16 @@ async function post(request: Request) {
       return NextResponse.json({ error: EMPTY_DRAFT_MESSAGE }, { status: 400 });
     }
 
+    // Payments to the store go to the account's wallet unless it has its own address, so a published
+    // store always has a wallet behind it (409 wallet_required otherwise).
+    requireWallet(owner, 'Connect a wallet to publish.');
+
     const navigation = normalizeNavigation(store.navigation);
     const publishedAt = nowForRequest(request);
     // Billing is read and the snapshot written in one transaction, so the status checked is the one published under.
     const blocked = await prisma.$transaction(async (tx) => {
-      // One publish of a store at a time, so its first publish and trial start are recorded once.
-      await tx.$queryRaw`SELECT "id" FROM "Store" WHERE "id" = ${store.id} FOR UPDATE`;
       const billing = await loadStoreBilling(store.id, publishedAt, tx);
       if (!canPublish(billing.status)) return billing.status;
-      // TRIAL with no end is a first store whose trial has not started (status.ts): it starts at this publish and
-      // its end is stored once. A trial counted from the switch, or one already stored, is never restarted.
-      const startsTrial = billing.status === 'TRIAL' && billing.until === null;
-      const trialDays = startsTrial ? (await readBillingSettings(tx)).trialDays : 0;
       await tx.store.update({
         where: { id: store.id },
         data: {
@@ -109,17 +107,15 @@ async function post(request: Request) {
           publishedPages: normalizePages(store.pages) as unknown as Prisma.InputJsonValue,
           publishedNavigation: navigation ? (navigation as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
           publishedAt,
-          // Set on the first publish only, never overwritten.
-          ...(billing.facts.firstPublishedAt === null ? { firstPublishedAt: publishedAt } : {}),
-          ...(startsTrial ? { trialEndsAt: new Date(publishedAt.getTime() + trialDays * DAY_MS) } : {}),
         },
       });
       return null;
     });
-    if (blocked) return NextResponse.json({ error: PAY_TO_PUBLISH_MESSAGE, billing: { status: blocked } }, { status: 402 });
+    if (blocked) return NextResponse.json({ error: blocked === 'SUSPENDED' ? SUSPENDED_MESSAGE : PAY_TO_PUBLISH_MESSAGE, billing: { status: blocked } }, { status: 402 });
 
     return NextResponse.json({ success: true, publishedAt: publishedAt.toISOString() });
   } catch (error) {
+    if (error instanceof ApiError) throw error;
     console.error('Persistence error:', error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }

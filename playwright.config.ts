@@ -1,12 +1,11 @@
 import { defineConfig } from '@playwright/test';
-import { Keypair } from '@stellar/stellar-sdk';
+import { randomUUID } from 'node:crypto';
 import { resolveTestDatabaseUrl } from './tests/e2e/helpers/test-db-url';
 import { TEST_USDC_ISSUER } from './tests/e2e/helpers/test-stellar';
 
 const PORT = 3100;
-// Share a disposable signing key with this Playwright run's workers. The app gets only its address.
-const admin = process.env.E2E_PLATFORM_ADMIN_KEY ? Keypair.fromSecret(process.env.E2E_PLATFORM_ADMIN_KEY) : Keypair.random();
-process.env.E2E_PLATFORM_ADMIN_KEY = admin.secret();
+// One platform admin email per run, shared with the workers; tests/e2e/global-setup.ts seeds and signs it in.
+process.env.E2E_PLATFORM_ADMIN_EMAIL ??= `e2e-admin-${randomUUID()}@example.com`;
 // Throws at load time unless the URL targets exactly `sorocart_test`.
 const TEST_DATABASE_URL = resolveTestDatabaseUrl();
 

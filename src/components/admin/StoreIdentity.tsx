@@ -1,9 +1,9 @@
 import { storefrontPath } from '@/lib/stores/paths';
 import type { BillingStore } from '@/lib/platformAdmin/view';
 
-// How admin billing lists name a store: its name (or handle when unnamed), its handle and its owner's wallet.
-// One wallet can own several stores, so the handle is what tells them apart. `link` makes the handle a link to
-// the storefront; pass it only for a published store.
+// How admin billing lists name a store: its name (or handle when unnamed), its handle and its owner's wallet
+// (the owner's email while the account has no wallet). One owner can have several stores, so the handle is
+// what tells them apart. `link` makes the handle a link to the storefront; pass it only for a published store.
 export function StoreIdentity({ store, link = false }: {
   store: Pick<BillingStore, 'name' | 'handle' | 'user'>;
   link?: boolean;
@@ -20,7 +20,7 @@ export function StoreIdentity({ store, link = false }: {
           ) : <span className="font-mono">{handle}</span>}
         </p>
       )}
-      <p className="break-all font-mono text-xs text-muted-foreground">{store.user.publicKey}</p>
+      <p className="break-all font-mono text-xs text-muted-foreground">{store.user.publicKey ?? store.user.email}</p>
     </div>
   );
 }

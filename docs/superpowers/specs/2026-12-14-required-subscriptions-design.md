@@ -1,6 +1,6 @@
 # Required subscriptions: store limits, trials, wallet payments and store availability (Project 2)
 
-Status: approved by the owner (2026-12-14).
+Status: approved by the owner (2026-12-14). Its per-store plan, first-store and trial rules were replaced by [account plans](2026-12-15-account-plans-design.md).
 
 ## Intent
 

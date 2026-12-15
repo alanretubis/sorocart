@@ -11,6 +11,8 @@ import { StoreAddressField } from './StoreAddressField';
 import type { StoreSummary } from '@/hooks/useSelectedStore';
 
 interface Props {
+  // The account the store belongs to.
+  accountId: string;
   theme: StoreTheme;
   legacyBrand?: string;
   onChange: (theme: StoreTheme) => void;
@@ -19,7 +21,7 @@ interface Props {
   onHandleRenamed?: (handle: string) => void;
 }
 
-export function IdentityEditor({ theme, legacyBrand, onChange, store, onHandleRenamed }: Props) {
+export function IdentityEditor({ accountId, theme, legacyBrand, onChange, store, onHandleRenamed }: Props) {
   const nameId = useId();
 
   return (
@@ -34,7 +36,7 @@ export function IdentityEditor({ theme, legacyBrand, onChange, store, onHandleRe
           className="mt-2"
         />
       </Card>
-      {store !== undefined && <StoreAddressField store={store} onRenamed={(handle) => onHandleRenamed?.(handle)} />}
+      {store !== undefined && <StoreAddressField accountId={accountId} store={store} onRenamed={(handle) => onHandleRenamed?.(handle)} />}
       <ThemeEditor theme={theme} onChange={onChange} />
     </div>
   );

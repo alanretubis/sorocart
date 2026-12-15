@@ -13,14 +13,14 @@ Planned work includes Soroban escrow and loyalty, store subdomains, and custom d
 ## 🛠 Tech Stack
 - **Frontend:** Next.js, TypeScript, Zustand, `dnd-kit`, Tailwind CSS, Shadcn UI.
 - **Blockchain:** Stellar SDK and Horizon, with Varial (formerly Freighter), Hana, and xBull wallet choices.
-- **Backend:** PostgreSQL, Prisma ORM, and server-managed sessions for wallets and shoppers.
+- **Backend:** PostgreSQL, Prisma ORM, and server-managed sessions for owners (Google, emailed code or wallet) and shoppers.
 - **Infrastructure:** Docker & Docker Compose, Vercel, AWS S3/Cloudinary.
 
 ## 🚀 Getting Started (Local Development)
 
 ### Prerequisites
 - [Docker](https://www.docker.com/) & Docker Compose
-- A supported Stellar wallet for store ownership and checkout, such as [Varial](https://www.varialwallet.com/) (formerly Freighter)
+- A supported Stellar wallet for publishing a store and for checkout, such as [Varial](https://www.varialwallet.com/) (formerly Freighter)
 
 ### Installation
 1. **Clone the repository** with a GitHub account that has access.
@@ -30,7 +30,7 @@ Planned work includes Soroban escrow and loyalty, store subdomains, and custom d
    ```
 
 2. **Environment setup**
-   Copy the Testnet defaults. Set `NEXTAUTH_URL` to the exact URL you will use in the browser. The default is `http://localhost:3000`. To exercise shopper checkout, configure [Google or email sign-in](docs/shopper-authentication.md).
+   Copy the Testnet defaults. Set `NEXTAUTH_URL` to the exact URL you will use in the browser. The default is `http://localhost:3000`. To exercise shopper checkout, configure [Google or email sign-in](docs/shopper-authentication.md). Owners can sign in with Google, an emailed code or a wallet, using the same settings ([wallet authentication](docs/wallet-authentication.md)).
    ```bash
    cp .env.example .env
    ```

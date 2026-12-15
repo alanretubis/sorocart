@@ -1,8 +1,10 @@
 import { apiRoute, readJson } from '@/lib/auth/http';
-import { bodyStoreId, ownedStoreIfAny, queryStoreId, requireOwnerSession, resolveStoreOrFirst } from '@/lib/auth/session';
+import { bodyStoreId, ownedStoreIfAny, queryStoreId, requireOwner, resolveStoreOrFirst } from '@/lib/auth/session';
 import { productInput } from '@/lib/productInput';
 import { NextResponse } from 'next/server';
+import { lockKey } from '@/lib/db/lockKey';
 import { prisma } from '@/lib/db/prisma';
+import { assertPlanRoom } from '@/lib/plans/limits';
 import { toProductDTO } from '@/lib/productDto';
 import { resolvePublicStore } from '@/lib/stores/queries';
 import { PUBLISHED_STOREFRONT_HEADER, STORE_UNAVAILABLE_HEADER } from '@/pwa/storefront';
@@ -60,11 +62,15 @@ async function get(request: Request) {
 export const GET = apiRoute(get);
 
 export const POST = apiRoute(async (request: Request) => {
-  const wallet = await requireOwnerSession(request);
+  const owner = await requireOwner(request);
   const body = await readJson(request, 16384);
   const data = productInput(body, true);
   // Checked after the input so an invalid product never creates the owner's first store.
-  const { storeId } = await resolveStoreOrFirst(wallet, bodyStoreId(request, body));
-  const product = await prisma.product.create({ data: { ...data, name: data.name!, priceAmount: data.priceAmount!, storeId } });
+  const { storeId } = await resolveStoreOrFirst(owner, bodyStoreId(request, body));
+  const product = await prisma.$transaction(async (tx) => {
+    await lockKey(tx, owner.userId);
+    await assertPlanRoom(tx, owner.userId, 'products', nowForRequest(request));
+    return tx.product.create({ data: { ...data, name: data.name!, priceAmount: data.priceAmount!, storeId } });
+  });
   return NextResponse.json({ product: toProductDTO(product) }, { status: 201 });
 });

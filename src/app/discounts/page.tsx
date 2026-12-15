@@ -11,6 +11,7 @@ import { useAuthHydrated } from '@/hooks/useAuthHydrated';
 import { ownerHref, useSelectedStore } from '@/hooks/useSelectedStore';
 import { StoreSwitcher } from '@/components/builder/StoreSwitcher';
 import { StoreNotFound } from '@/components/builder/StoreNotFound';
+import { LoadFailed } from '@/components/builder/LoadFailed';
 import { OwnerPageFallback } from '@/components/site/OwnerPageFallback';
 import { SiteHeader } from '@/components/site/SiteHeader';
 import type { WalletState } from '@/components/site/WalletButton';
@@ -32,7 +33,9 @@ export default function DiscountsPage() {
 
 function DiscountsPageContent() {
   const router = useRouter();
-  const { publicKey, isConnected } = useAuthStore();
+  const { account, publicKey, isConnected } = useAuthStore();
+  // Owner data is keyed by the signed-in account, with or without a wallet.
+  const ownerKey = account?.id ?? null;
   const [darkMode, setDarkMode] = useState(false);
 
   useEffect(() => {
@@ -41,17 +44,19 @@ function DiscountsPageContent() {
   }, [darkMode]);
 
   const storageReady = useAuthHydrated();
-  const { connectFreighter, connectWallet, wallets, verifyWallet, handleDisconnect, isLoading, error, sessionReady, needsVerification } = useStellarWallet(storageReady);
+  const { connectFreighter, connectWallet, wallets, verifyWallet, handleDisconnect, refreshSession, isLoading, error, sessionReady, needsVerification } = useStellarWallet(storageReady);
   const hydrated = storageReady && sessionReady;
   // Product currencies feed the currency choices; XLM and USDC are offered while they load.
   // The store this page shows: ?store= in the URL, else the owner's first store.
-  const selected = useSelectedStore(hydrated && isConnected ? publicKey : null);
+  const selected = useSelectedStore(hydrated && isConnected ? ownerKey : null);
   const storeId = selected.storeId;
-  const owner = hydrated && isConnected && selected.ready && !selected.notFound ? publicKey : null;
+  const owner = hydrated && isConnected && selected.ready && !selected.notFound && !selected.loadFailed ? ownerKey : null;
   const { products } = useProducts(owner, false, storeId);
   const wallet: WalletState = {
     isConnected,
     publicKey,
+    account,
+    onSignedIn: refreshSession,
     isLoading,
     error,
     onConnect: connectFreighter,
@@ -75,14 +80,14 @@ function DiscountsPageContent() {
     );
   }
 
-  if (!isConnected) {
+  if (!isConnected || ownerKey === null) {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-900">
         {header}
         <main id="main" tabIndex={-1} className="px-4 py-12 focus:outline-none">
           <div className="mx-auto max-w-xl text-center">
             <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Discounts</h1>
-            <p className="mt-2 text-slate-600 dark:text-slate-400">Connect your wallet to manage your discount codes.</p>
+            <p className="mt-2 text-slate-600 dark:text-slate-400">Sign in to manage your discount codes.</p>
             <Link href="/" className={buttonVariants({ className: 'mt-6' })}>Go to the builder</Link>
           </div>
         </main>
@@ -102,13 +107,13 @@ function DiscountsPageContent() {
               <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Create codes your shoppers can enter at checkout.</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <StoreSwitcher stores={selected.stores} storeId={storeId} limit={selected.limit} onSelect={selected.select}
+              <StoreSwitcher accountId={ownerKey} stores={selected.stores} storeId={storeId} limit={selected.limit} limitMessage={selected.limitMessage} onSelect={selected.select}
                 onCreated={(store) => router.push(ownerHref('/', store.id))} />
               <Link href={ownerHref('/', selected.requestedId)} className={buttonVariants({ variant: 'outline' })}>Back to builder</Link>
             </div>
           </div>
-          {selected.notFound ? <StoreNotFound href="/discounts" /> : <Card className="p-4 sm:p-6">
-            <DiscountsPanel key={storeId ?? ''} products={products} storeId={storeId} />
+          {selected.notFound ? <StoreNotFound href="/discounts" /> : selected.loadFailed ? <LoadFailed what="stores" message={selected.loadMessage} onRetry={selected.refresh} /> : <Card className="p-4 sm:p-6">
+            <DiscountsPanel key={storeId ?? ''} accountId={ownerKey} products={products} storeId={storeId} />
           </Card>}
         </div>
       </main>
