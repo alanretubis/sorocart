@@ -141,6 +141,7 @@ test('the privacy and terms pages are linked from the landing page, readable and
   await page.goto('/');
   await page.getByRole('contentinfo').getByRole('link', { name: 'Privacy' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Privacy' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Signing in with Google' })).toBeVisible();
   for (const scheme of ['light', 'dark'] as const) { await setColorScheme(page, scheme); await expectAccessible(page, 'body'); }
   expect(await noHorizontalOverflow(page)).toBe(true);
 
@@ -151,4 +152,11 @@ test('the privacy and terms pages are linked from the landing page, readable and
   await expect(page.getByRole('row', { name: /^Premium \$29 10 1,000 3,000 2 GB$/ })).toBeVisible();
   await expectAccessible(page, 'body');
   expect(await noHorizontalOverflow(page)).toBe(true);
+});
+
+// Google Search Console reads this file to confirm who owns the site. Removing it ends the verification.
+test('the Google site verification file is served unchanged', async ({ request }) => {
+  const response = await request.get('/google5199222a76ca52a3.html', { maxRedirects: 0 });
+  expect(response.status()).toBe(200);
+  expect((await response.text()).trim()).toBe('google-site-verification: google5199222a76ca52a3.html');
 });
