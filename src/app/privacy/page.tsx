@@ -20,6 +20,17 @@ export default function PrivacyPage() {
         <p>Order details, contact messages and newsletter sign-ups go to the owner of that store, who is responsible for how they use them.</p>
       </LegalSection>
 
+      <LegalSection title="Signing in with Google">
+        <p>Signing in with Google is optional. If you choose it, Google sends us your basic profile. We ask for nothing else, such as your contacts, files or Gmail messages.</p>
+        <ul>
+          <li><strong>What we keep:</strong> your email address and Google account ID and, for shoppers, your name. We do not keep your profile picture or any key that would let us open your Google account later.</li>
+          <li><strong>What we use it for:</strong> creating your account, recognising you when you sign in again, and filling in your details at checkout. We do not use it for advertising or to train AI models.</li>
+          <li><strong>Who receives it:</strong> the hosting and database providers that run SoroCart. A store owner receives the name and email on an order you place. We do not sell it or pass it to anyone else.</li>
+          <li><strong>How long we keep it:</strong> until you delete your account, as described below. You can also remove SoroCart&apos;s access in your Google account settings.</li>
+        </ul>
+        <p>SoroCart&apos;s use of information received from Google APIs follows the <a className="font-medium text-blue-700 underline underline-offset-2 dark:text-blue-300" href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including its Limited Use requirements.</p>
+      </LegalSection>
+
       <LegalSection title="Cookies and browser storage">
         <p>We use cookies only to keep you signed in, to complete a sign-in and to remember your cart. Your browser also keeps builder preferences, such as auto-save, on your device. There are no advertising or tracking cookies.</p>
       </LegalSection>
