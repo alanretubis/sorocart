@@ -68,9 +68,10 @@ test('refuses an address that could not receive it', async () => {
   await expect(ask({ assetCode: 'XLM' })).rejects.toMatchObject({ status: 400, message: 'This address is not active on Stellar Testnet yet.' });
 });
 
-test('USDC can go back to its issuer, which never lists it as a balance', async () => {
+test('USDC is not sent to its issuer, which the wallet service refuses', async () => {
   destination.usdc = false;
-  expect(await ask({ destination: ISSUER })).toMatchObject({ state: 'pending' });
+  await expect(ask({ destination: ISSUER })).rejects.toMatchObject({ status: 400 });
+  expect(requestWithdrawal).not.toHaveBeenCalled();
 });
 
 test('the same request sent twice is one withdrawal', async () => {

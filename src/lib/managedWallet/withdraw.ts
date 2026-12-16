@@ -3,7 +3,6 @@ import { StrKey } from '@stellar/stellar-sdk';
 import { ApiError } from '@/lib/auth/http';
 import { prisma } from '@/lib/db/prisma';
 import { logError } from '@/lib/log';
-import { usdcIssuer } from '@/lib/stellar/paymentConfig';
 import { holdsUsdc, readAccount } from './account';
 import { FystackError, readBalances, readWithdrawal, requestWithdrawal, type FystackConfig, type ManagedAsset, type ProviderWithdrawal } from './fystack';
 import { WALLET_NOT_EMPTY, type ManagedWalletView, type WithdrawalState, type WithdrawalView } from './view';
@@ -95,7 +94,7 @@ export async function startWithdrawal(config: FystackConfig, userId: string, inp
     throw new ApiError(400, `You can withdraw up to ${most} ${assetCode}.${assetCode === 'XLM' ? ` ${KEEP_XLM} XLM stay in the wallet to keep it open and pay fees.` : ''}`);
   }
   if (!account) throw new ApiError(400, 'This address is not active on Stellar Testnet yet.');
-  if (assetCode === 'USDC' && destination !== usdcIssuer() && !holdsUsdc(account)) {
+  if (assetCode === 'USDC' && !holdsUsdc(account)) {
     throw new ApiError(400, 'This address cannot receive USDC yet. Its owner needs to add USDC to their wallet first.');
   }
 
