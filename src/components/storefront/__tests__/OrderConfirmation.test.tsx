@@ -4,6 +4,9 @@ import userEvent from '@testing-library/user-event';
 import { OrderConfirmation } from '@/components/storefront/OrderConfirmation';
 import { useShopper } from '@/hooks/useShopper';
 
+// Asks the server for exchange rates; ApproximatePrice.test.tsx covers it.
+jest.mock('@/components/storefront/ApproximatePrice', () => ({ ApproximatePrice: () => null }));
+
 jest.mock('@/hooks/useShopper');
 // The panel reports each payment view it gets; this stand-in reports a paid one on request.
 jest.mock('@/components/storefront/PaymentPanel', () => ({

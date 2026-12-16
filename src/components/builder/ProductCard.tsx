@@ -4,6 +4,7 @@ import React from 'react';
 import { ProductDTO } from '@/types/product';
 import { validSalePrice } from '@/lib/productCollections';
 import { useCart } from '@/hooks/useCart';
+import { ApproximatePrice } from '@/components/storefront/ApproximatePrice';
 import { Button } from '@/components/ui/button';
 
 const amount = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 7, useGrouping: false });
@@ -42,6 +43,7 @@ export const ProductCard = ({ product }: { product: ProductDTO }) => {
           </>
         )}
       </p>
+      {cart && <ApproximatePrice amount={product.priceAmount} assetCode={product.priceAssetCode} className="text-xs text-slate-600" />}
       {product.inventory === 0 ? (
         <span className="mt-1 text-sm text-[#b12704]">Currently unavailable</span>
       ) : product.inventory <= product.lowStockThreshold ? (
