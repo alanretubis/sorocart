@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
-import { apiRoute } from '@/lib/auth/http';
+import { ApiError, apiRoute } from '@/lib/auth/http';
+import { setLogError } from '@/lib/log';
 import { startOwnerGoogle } from '@/lib/auth/ownerGoogle';
 import { appOrigin, getOwner, setAuthCookie } from '@/lib/auth/session';
 import { OAUTH_STATE_SECONDS } from '@/lib/shopper/googleOAuth';
+import { enforceLimit } from '@/lib/rateLimit';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,6 +18,7 @@ export const GET = apiRoute(async (request: Request) => {
   const purpose = params.get('purpose');
   try {
     if (purpose !== 'sign-in' && purpose !== 'link') throw new Error('unknown purpose');
+    await enforceLimit(request, 'signIn');
     let userId: string | undefined;
     if (purpose === 'link') {
       // Only an owner session can link; a shopper session is a different cookie and never counts.
@@ -28,7 +31,8 @@ export const GET = apiRoute(async (request: Request) => {
     const response = NextResponse.redirect(authorizeUrl, 302);
     setAuthCookie(response, 'oauth', browserToken, OAUTH_STATE_SECONDS, 'lax');
     return response;
-  } catch {
+  } catch (error) {
+    if (!(error instanceof ApiError)) setLogError(error);
     return NextResponse.redirect(new URL('/?signin=failed', origin), 302);
   }
 });

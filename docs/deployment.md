@@ -23,22 +23,7 @@ Every option uses the same [staging variables and database check](#staging-varia
 
 ### Production Dockerfile for staging
 
-For Railway or Render, save this example as `Dockerfile.staging` in the source revision selected for deployment. For a Docker host, use the file from the approved revision or save the example to a temporary file outside the checkout. The repository's default development Dockerfile starts Next.js in development mode and runs Prisma schema synchronization at startup.
-
-```dockerfile
-FROM node:22-alpine
-RUN apk add --no-cache openssl python3 make g++
-WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci
-COPY . .
-RUN node_modules/.bin/prisma generate
-ENV NEXT_PUBLIC_STELLAR_NETWORK=testnet
-ENV NEXT_PUBLIC_STELLAR_HORIZON_URL=https://horizon-testnet.stellar.org
-RUN npm run build
-EXPOSE 3000
-CMD ["npm", "run", "start", "--", "--hostname", "0.0.0.0", "--port", "3000"]
-```
+Use `Dockerfile.production`: it builds and runs the production app and never changes the database. The default `Dockerfile` is for development only (it starts Next.js in development mode and updates the schema at startup). Build arguments, the health check and the proxy rule: [operations](operations.md#production-image).
 
 ### Staging variables and database check
 
@@ -70,7 +55,7 @@ node_modules/.bin/prisma migrate diff \
 ```bash
 STAGING_SHA=$(git rev-parse --verify HEAD)
 STAGING_IMAGE="sorocart-staging:${STAGING_SHA}"
-docker build --tag "$STAGING_IMAGE" --file "${STAGING_DOCKERFILE:-Dockerfile.staging}" .
+docker build --tag "$STAGING_IMAGE" --file "${STAGING_DOCKERFILE:-Dockerfile.production}" .
 
 docker run --rm --env-file "${STAGING_ENV_FILE:?Set the staging env file path}" \
   "$STAGING_IMAGE" node_modules/.bin/prisma migrate diff \
@@ -85,7 +70,7 @@ docker run --rm --env-file "${STAGING_ENV_FILE:?Set the staging env file path}" 
 ### Option B. Railway
 
 1. Create a staging project and add **PostgreSQL**. In the app service's Variables, set `DATABASE_URL=${{Postgres.DATABASE_URL}}`, substituting the exact database service name. Keep PostgreSQL on the private network. [Railway PostgreSQL](https://docs.railway.com/databases/postgresql)
-2. Connect the approved GitHub branch to the app service. Set `RAILWAY_DOCKERFILE_PATH=Dockerfile.staging` and add the shared staging variables. Point the HTTPS domain to port `3000`. Set `NEXTAUTH_URL` to that same exact origin. [Custom Dockerfile path](https://docs.railway.com/builds/dockerfiles), [Domain target ports](https://docs.railway.com/networking/domains/working-with-domains)
+2. Connect the approved GitHub branch to the app service. Set `RAILWAY_DOCKERFILE_PATH=Dockerfile.production` and add the shared staging variables. Point the HTTPS domain to port `3000`. Set `NEXTAUTH_URL` to that same exact origin. [Custom Dockerfile path](https://docs.railway.com/builds/dockerfiles), [Domain target ports](https://docs.railway.com/networking/domains/working-with-domains)
 3. Paste the read-only Prisma command into **Pre-deploy Command**. It runs inside Railway's private network with the app variables and stops deployment on failure. If the database is empty and first-time provisioning is authorized, run the one-time setup from a runtime in the same private network, then use the read-only pre-deploy check for ongoing deployments. [Railway pre-deploy command](https://docs.railway.com/deployments/pre-deploy-command)
 4. Verify that a tester can open the endpoint and an unauthenticated visitor outside the test group is denied before sharing the URL. A generated Railway domain is public. If the available access controls cannot restrict it, use the Docker host option for private acceptance. Record the deployed SHA and check usage after the first test session. [Railway domains](https://docs.railway.com/networking/domains/working-with-domains), [Railway edge rules](https://docs.railway.com/networking/edge-rules)
 
@@ -99,7 +84,7 @@ docker run --rm --env-file "${STAGING_ENV_FILE:?Set the staging env file path}" 
 ### Option D. Render
 
 1. Create a **Postgres** instance and **Web Service** in the same region. For the app's `DATABASE_URL`, use the database's **Internal Database URL**. Run the read-only schema check before deployment. On Free, use the external database URL from an operator container with the operator IP temporarily allowed on the database. Remove that allowance after checking. Paid web services can run the same check as a pre-deploy command. [Render private networking](https://render.com/docs/private-network), [Database inbound IP rules](https://render.com/docs/inbound-ip-rules), [Render pre-deploy commands](https://render.com/docs/deploys)
-2. Connect the approved GitHub branch. Select **Docker** and set **Dockerfile Path** to `./Dockerfile.staging`. Keep its `CMD` and set `PORT=3000` so the service and container agree. Set the remaining staging variables, including `NEXTAUTH_URL` for the exact HTTPS hostname. [Docker on Render](https://render.com/docs/docker), [Render Web Services](https://render.com/docs/web-services)
+2. Connect the approved GitHub branch. Select **Docker** and set **Dockerfile Path** to `./Dockerfile.production`. Keep its `CMD` and set `PORT=3000` so the service and container agree. Set the remaining staging variables, including `NEXTAUTH_URL` for the exact HTTPS hostname. [Docker on Render](https://render.com/docs/docker), [Render Web Services](https://render.com/docs/web-services)
 3. Configure and confirm tester-only access before sharing the URL. Render's built-in web service IP restrictions require Scale or Enterprise. Use the Docker host option if your Render plan or approved gateway cannot enforce the restriction. Run the shared checks after the first cold start. [Render inbound IP rules](https://render.com/docs/inbound-ip-rules)
 4. For Free PostgreSQL, record the expiry date and export any test data you need before day 30. Use a database whose lifetime covers the testing window if testing will continue beyond that date. [Render Free PostgreSQL limits](https://render.com/docs/free#free-postgres)
 
@@ -181,6 +166,10 @@ SELECT count(*) FROM "Store" WHERE handle IS NULL;
 ### Release B (later)
 
 A separate branch, built only after Release A is deployed and the check above returns `0` in every environment. It makes `Store.handle` required. No app behavior changes. It needs its own backup, reviewed diff and owner approval.
+
+## Operations rollout
+
+Status: built on `feature/operations`. Not released. It adds one table, `RateLimit`; apply it with the release. Without it the limits are off (each limited request logs `rate limit unavailable`), and nothing else is affected. [Operations](operations.md)
 
 ## Picture uploads rollout
 

@@ -1,3 +1,4 @@
+import { setLogStore } from '@/lib/log';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import { readBillingSettings } from '@/lib/billing/settings';
@@ -88,8 +89,9 @@ export async function storesOf(userId: string): Promise<StoreRef[]> {
 // handle, and an old handle follows its redirect. Anything else, or nothing found, is null.
 export async function resolveStoreKey(value: unknown): Promise<StoreRef | null> {
   if (typeof value !== 'string' || value === '' || value.length > MAX_STORE_KEY_LENGTH) return null;
-  if (WALLET_PATTERN.test(value)) return firstStoreOfWallet(value);
-  return (await lookupHandle(value))?.store ?? null;
+  const store = WALLET_PATTERN.test(value) ? await firstStoreOfWallet(value) : (await lookupHandle(value))?.store ?? null;
+  setLogStore(store?.id);
+  return store;
 }
 
 // Public APIs take `store=`; for one release the old `publicKey=` is read the same way. Shopper clients sent

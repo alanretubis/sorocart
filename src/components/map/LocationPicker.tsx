@@ -95,7 +95,7 @@ export function LocationPicker({ value, onChange, autoFocus = false }: { value: 
         aria-describedby="location-picker-help"
         tabIndex={0}
         onKeyDown={onKeyDown}
-        className="h-[220px] w-full overflow-hidden rounded-lg border border-slate-300 bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900"
+        className="h-[220px] w-full overflow-hidden rounded-lg border border-slate-300 bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 [&_.leaflet-control-attribution_a]:underline"
       />
       <p id="location-picker-help" className="text-xs text-slate-600">Tap the map to move the pin. With a keyboard: arrow keys pan, Enter drops the pin.</p>
       <div className="flex flex-wrap items-center gap-2">

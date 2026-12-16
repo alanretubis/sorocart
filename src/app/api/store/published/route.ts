@@ -9,6 +9,7 @@ import { resolvePublicStore } from '@/lib/stores/queries';
 import { PUBLISHED_STOREFRONT_HEADER, STORE_UNAVAILABLE_HEADER } from '@/pwa/storefront';
 import { storeAvailable } from '@/lib/billing/availability';
 import { canPublish, loadStoreBilling, nowForRequest } from '@/lib/billing/status';
+import { setLogError } from '@/lib/log';
 
 const EMPTY_DRAFT_MESSAGE = 'Add at least one block before publishing.';
 const PAY_TO_PUBLISH_MESSAGE = 'Your plan is unpaid. Pay for it, or move to Free, to publish.';
@@ -64,7 +65,8 @@ async function get(request: Request) {
       publishedAt: store.publishedAt?.toISOString() ?? null,
       available: true,
     }, { headers: { [PUBLISHED_STOREFRONT_HEADER]: '1' } });
-  } catch {
+  } catch (error) {
+    setLogError(error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }
@@ -116,7 +118,7 @@ async function post(request: Request) {
     return NextResponse.json({ success: true, publishedAt: publishedAt.toISOString() });
   } catch (error) {
     if (error instanceof ApiError) throw error;
-    console.error('Persistence error:', error);
+    setLogError(error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }

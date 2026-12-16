@@ -10,6 +10,7 @@ import { resolvePublicStore } from '@/lib/stores/queries';
 import { PUBLISHED_STOREFRONT_HEADER, STORE_UNAVAILABLE_HEADER } from '@/pwa/storefront';
 import { storeAvailable } from '@/lib/billing/availability';
 import { nowForRequest } from '@/lib/billing/status';
+import { setLogError } from '@/lib/log';
 
 // The owner's read of one of their stores (`?storeId=`): signed in, that store only, never cached.
 async function ownerGet(request: Request, rawStoreId: string) {
@@ -53,7 +54,8 @@ async function get(request: Request) {
 
     const headers = store.publishedLayout != null ? { [PUBLISHED_STOREFRONT_HEADER]: '1' } : undefined;
     return NextResponse.json({ products: products.map(toProductDTO) }, { headers });
-  } catch {
+  } catch (error) {
+    setLogError(error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }

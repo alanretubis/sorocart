@@ -734,6 +734,16 @@ model PlatformAdmin {
   note      String?
 }
 
+// How many requests one caller made to a limited route in the current ten minutes (src/lib/rateLimit.ts). The key is a
+// keyed hash, so a row does not show who called. Rows are removed once expired.
+model RateLimit {
+  key       String   @id
+  count     Int
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
 model PlatformAdminAudit {
   id         String   @id @default(cuid())
   actor      String

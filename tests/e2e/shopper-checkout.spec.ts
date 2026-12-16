@@ -201,7 +201,8 @@ test('cart, checkout and confirmation pages have no axe violations in light and 
   await expect(page.getByLabel('Delivery address')).toBeVisible();
   await scan('checkout form');
   await page.getByRole('button', { name: 'Add a map pin (optional)' }).click();
-  await expect(page.getByRole('application', { name: 'Map: tap to place your delivery pin' })).toBeVisible();
+  // Once map tiles load behind the credit link, axe can no longer judge its contrast, so check the underline itself.
+  await expect(page.getByRole('application', { name: 'Map: tap to place your delivery pin' }).getByRole('link', { name: 'Leaflet' })).toHaveCSS('text-decoration-line', 'underline');
   await scan('checkout with the map open');
   await page.getByRole('button', { name: 'Cancel' }).click();
   await fillDetails(page);

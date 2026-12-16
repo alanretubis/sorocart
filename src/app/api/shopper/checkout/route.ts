@@ -8,6 +8,7 @@ import { nowForRequest } from '@/lib/billing/status';
 import { parseLocation } from '@/lib/shopper/location';
 import { getShopperSession } from '@/lib/shopper/shopperSession';
 import { orderableStoreId } from '@/lib/shopper/store';
+import { enforceLimit } from '@/lib/rateLimit';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,6 +24,7 @@ function readDiscountCode(value: unknown): string | null {
 // in it is read, so a price, subtotal, discount or status sent by the browser has no effect.
 export const POST = apiRoute(async (request: Request) => {
   requireOrigin(request);
+  await enforceLimit(request, 'checkout');
   const body = await readJson(request, 4096);
   // No new order while the store is unavailable (403).
   const storeId = await orderableStoreId(body.store, request);

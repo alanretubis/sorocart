@@ -3,9 +3,12 @@ import { prisma } from '@/lib/db/prisma';
 import { apiRoute, ApiError, readJson } from '@/lib/auth/http';
 import { ownedStoreIfAny, queryStoreId, requireOrigin } from '@/lib/auth/session';
 import { resolveStoreKey } from '@/lib/stores/queries';
+import { enforceLimit } from '@/lib/rateLimit';
+import { setLogError } from '@/lib/log';
 
 export const POST = apiRoute(async (request: Request) => {
   requireOrigin(request);
+  await enforceLimit(request, 'contact');
   const { store: storeKey, publicKey, name, email, message } = await readJson(request, 16384);
   // `store` is the storefront's handle; the old `publicKey` (a wallet: its first store) still works.
   const key = storeKey ?? publicKey;
@@ -27,7 +30,8 @@ async function get(request: Request) {
   try {
     const count = await prisma.contactSubmission.count({ where: { storeId } });
     return NextResponse.json({ count });
-  } catch {
+  } catch (error) {
+    setLogError(error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }

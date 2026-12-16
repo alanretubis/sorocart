@@ -9,14 +9,15 @@ export function backfillRetryDelayMs(failures: number): number {
 // Runs the backfill; on failure logs it and tries again later in the background, until one run succeeds.
 // Never rejects. Until then, owner reads and first saves heal the stores they touch (src/lib/stores/create.ts).
 async function backfillUntilDone(failures: number): Promise<void> {
+  const { log, logError } = await import('@/lib/log');
   try {
     // Imported here so the Edge bundle never pulls in Prisma.
     const { backfillStoreHandles } = await import('@/lib/stores/backfill');
     const { assigned } = await backfillStoreHandles();
-    console.log(`store handles assigned: ${assigned}`);
+    log('info', 'store handles assigned', { assigned });
   } catch (error) {
     const delay = backfillRetryDelayMs(failures + 1);
-    console.error(`store handle backfill failed; retrying in ${delay / 1000} s:`, error);
+    logError('store handle backfill failed', error, { retryInSeconds: delay / 1000 });
     setTimeout(() => { void backfillUntilDone(failures + 1); }, delay);
   }
 }
@@ -26,4 +27,12 @@ async function backfillUntilDone(failures: number): Promise<void> {
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return;
   await backfillUntilDone(0);
+}
+
+// Failures while rendering a page. API routes catch and log their own.
+export async function onRequestError(error: unknown, request: { method: string }, context: { routePath: string }): Promise<void> {
+  if (process.env.NEXT_RUNTIME !== 'nodejs') return;
+  const { logError } = await import('@/lib/log');
+  // The route's pattern, not its address: that can hold a wallet.
+  logError('page failed', error, { method: request.method, route: context.routePath });
 }
