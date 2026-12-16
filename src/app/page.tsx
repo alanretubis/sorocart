@@ -9,6 +9,7 @@ import { useAuthHydrated } from '@/hooks/useAuthHydrated';
 import { SiteHeader } from '@/components/site/SiteHeader';
 import { LandingPage } from '@/components/site/LandingPage';
 import { LegalLinks } from '@/components/site/LegalPage';
+import { PricingLink } from '@/components/site/PricingLink';
 import type { WalletState } from '@/components/site/WalletButton';
 import { UploadsProvider } from '@/components/builder/uploads/UploadsProvider';
 import { Canvas } from '@/components/builder/Canvas';
@@ -414,6 +415,7 @@ function Builder() {
         </main>
         <footer className="border-t border-slate-200 px-4 py-8 text-center text-sm text-slate-600 dark:border-slate-800 dark:text-slate-400">
           <p>SoroCart: a store builder on the Stellar network.</p>
+          <PricingLink className="mt-2 inline-block underline underline-offset-2">Pricing</PricingLink>
           <LegalLinks className="mt-2" />
         </footer>
         <Toaster />

@@ -4,6 +4,9 @@ import { LandingPage } from '@/components/site/LandingPage';
 import type { WalletState } from '@/components/site/WalletButton';
 import { STORE_TEMPLATES } from '@/lib/templates';
 
+// It asks the server whether plans are on; PricingLink.test.tsx covers it.
+jest.mock('@/components/site/PricingLink', () => ({ PricingLink: () => null }));
+
 function makeWallet(overrides: Partial<WalletState> = {}): WalletState {
   return {
     isConnected: false,

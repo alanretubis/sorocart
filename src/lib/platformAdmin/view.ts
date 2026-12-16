@@ -1,3 +1,4 @@
+import type { Plan } from '@/lib/plans/catalog';
 import type { AccountStatus } from '@/lib/plans/status';
 
 export const billingModes = {
@@ -10,6 +11,8 @@ export const billingModes = {
 export const cadences = { MONTHLY: 'Monthly', YEARLY: 'Yearly' } as const;
 export const subscriptionStatuses = { ACTIVE: 'Active', PAUSED: 'Paused', CANCELED: 'Canceled' } as const;
 export const ADMIN_PAGE_SIZE = 20;
+// The `code` of a 403 that an emailed code solves: the browser is not confirmed, or the change needs a recent code.
+export const ADMIN_CODE_REQUIRED = 'admin_code_required';
 export const formatMoney = (cents: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100);
 export const formatDate = (date: string) => new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(date));
 
@@ -129,6 +132,8 @@ export interface AdminDashboardView {
   scheduledPolicy: BillingPolicy | null;
   stores: DashboardPage<BillingStore & { account: { plan: string | null; status: AccountStatus; until: string | null } }>;
   settings: { trialDays: number; graceDays: number; billingAddress: string | null };
+  // The plans of the REQUIRED mode; `plans` are those of the SUBSCRIPTIONS mode.
+  accountPlans: Plan[];
   plans: DashboardPage<MerchantPlan>;
   subscriptions: DashboardPage<SubscriptionRecord>;
   invoices: DashboardPage<MerchantInvoiceView & { subscription: { store: BillingStore } }>;

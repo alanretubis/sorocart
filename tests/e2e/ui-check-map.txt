@@ -93,6 +93,7 @@ src/app/store/*	storefront-handles.spec.ts
 src/instrumentation.ts	smoke.spec.ts
 
 # --- Components: platform admin, billing, map, site --------------------------------------
+src/components/admin/AccountPlans.tsx	account-plans.spec.ts platform-admin.spec.ts
 src/components/admin/*	platform-admin.spec.ts commission-statements.spec.ts owner-accounts.spec.ts
 src/components/billing/*	commission-statements.spec.ts platform-admin.spec.ts
 src/components/map/*	map-tiles.spec.ts order-page.spec.ts shopper-checkout.spec.ts
@@ -106,11 +107,14 @@ src/components/site/DownloadData.tsx	account-data.spec.ts
 src/components/site/LegalPage.tsx	account-data.spec.ts landing.spec.ts
 src/app/privacy/*	account-data.spec.ts
 src/app/terms/*	account-data.spec.ts
+src/app/pricing/*	account-plans.spec.ts
+src/app/api/pricing/*	account-plans.spec.ts
 src/lib/account/*	account-data.spec.ts uploads.spec.ts
 src/lib/uploads/*	uploads.spec.ts account-data.spec.ts
 src/components/builder/uploads/*	uploads.spec.ts
 src/app/api/store/uploads/*	uploads.spec.ts
 src/components/site/WalletLinkButtons.tsx	owner-accounts.spec.ts
+src/components/site/PricingLink.tsx	account-plans.spec.ts landing.spec.ts
 src/components/site/LandingPage.tsx	landing.spec.ts owner-accounts.spec.ts wallet-ownership.spec.ts
 src/components/site/WalletChooser.tsx	landing.spec.ts wallet-ownership.spec.ts stellar-freighter-pay.spec.ts
 src/components/site/*	landing.spec.ts wallet-ownership.spec.ts products-page.spec.ts

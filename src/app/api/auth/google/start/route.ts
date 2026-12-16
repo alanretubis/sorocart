@@ -8,16 +8,17 @@ import { enforceLimit } from '@/lib/rateLimit';
 
 export const dynamic = 'force-dynamic';
 
-// An owner's browser navigates here to sign in with Google (?purpose=sign-in) or to add Google to the
+// An owner's browser navigates here to sign in with Google (?purpose=sign-in, or ?purpose=admin from /admin) or to add Google to the
 // signed-in account (?purpose=link&account=<id>). A navigation cannot send the account header owner requests use, so the
 // link names the account its page works as; it is only compared with the session's, and a missing or different one
-// links nothing (another tab may have signed in to another account). Success is a redirect to Google; any other failure a redirect to /?signin=failed.
+// links nothing (another tab may have signed in to another account). Success is a redirect to Google; any other failure a redirect to
+// /?signin=failed, or /admin?signin=failed from /admin.
 export const GET = apiRoute(async (request: Request) => {
   const origin = appOrigin();
   const params = new URL(request.url).searchParams;
   const purpose = params.get('purpose');
   try {
-    if (purpose !== 'sign-in' && purpose !== 'link') throw new Error('unknown purpose');
+    if (purpose !== 'sign-in' && purpose !== 'link' && purpose !== 'admin') throw new Error('unknown purpose');
     await enforceLimit(request, 'signIn');
     let userId: string | undefined;
     if (purpose === 'link') {
@@ -33,6 +34,6 @@ export const GET = apiRoute(async (request: Request) => {
     return response;
   } catch (error) {
     if (!(error instanceof ApiError)) setLogError(error);
-    return NextResponse.redirect(new URL('/?signin=failed', origin), 302);
+    return NextResponse.redirect(new URL(purpose === 'admin' ? '/admin?signin=failed' : '/?signin=failed', origin), 302);
   }
 });

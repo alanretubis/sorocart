@@ -54,6 +54,13 @@ describe('GET /api/auth/google/start', () => {
     expect(line).toMatch(/Max-Age=600/);
     expect(res.headers.get('Cache-Control')).toBe('private, no-store');
   });
+  test('a sign-in from the admin page starts as one, and a failed start returns there', async () => {
+    const res = await start(get('/api/auth/google/start?purpose=admin'));
+    expect(res.headers.get('location')).toBe('https://accounts.google.com/o/oauth2/v2/auth?x=1');
+    expect(startOwnerGoogle).toHaveBeenCalledWith('admin', undefined);
+    m(startOwnerGoogle).mockRejectedValue(new Error('boom'));
+    expect((await start(get('/api/auth/google/start?purpose=admin'))).headers.get('location')).toBe(`${ORIGIN}/admin?signin=failed`);
+  });
   test('link passes the signed-in account', async () => {
     ownerSessions.set(tokenHash(SESSION), { userId: 'user-1' });
     const res = await start(get('/api/auth/google/start?purpose=link&account=user-1', { session: SESSION }));

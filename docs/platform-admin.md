@@ -1,8 +1,20 @@
 # Platform admin and merchant billing
 
-The platform dashboard is at `/admin`. Platform admins are owner accounts listed by email in the `PlatformAdmin` table. They sign in with an **emailed code** only: the page asks for the admin's email address and then the 8-digit code. A Google or wallet session is refused on admin pages with 403 "This account does not have platform admin access.", even on an admin account. Store ownership alone grants no admin access, and an admin account can own stores like any other account. Admin actions sign nothing on Stellar, so an admin needs no wallet. Each admin request checks the session and the table.
+The platform dashboard is at `/admin`. Platform admins are owner accounts listed by email in the `PlatformAdmin` table. They sign in with Google or an emailed 8-digit code; see [signing in](#signing-in). A wallet session is refused on admin pages with 403 "This account does not have platform admin access.", even on an admin account. Store ownership alone grants no admin access, and an admin account can own stores like any other account. Admin actions sign nothing on Stellar, so an admin needs no wallet. Each admin request checks the session, the table and the browser.
 
 Emailed codes need `RESEND_API_KEY` and `SHOPPER_EMAIL_FROM`. Without them no admin can sign in. One code is sent per address a minute.
+
+## Signing in
+
+- **First time on a browser:** an emailed code is required. It confirms that browser for 30 days (the `AdminBrowser` table and a `sorocart-admin-browser` cookie). Starting with Google works too; the page then asks for the code.
+- **After that:** Google or a code, until the 30 days end. Signing out keeps the browser confirmed, but opening the admin area still needs a sign-in. Clearing cookies, or a new device, needs a code again.
+- **High-impact changes** need a code from the last 15 minutes: changing or canceling the billing mode, the plan settings (including the address that receives payments), and suspending or restoring an account. The page asks for it and then saves the change. The list is in `src/lib/platformAdmin/recentCode.ts`.
+- **Which Google account:** one connected to the admin account. A Gmail or Google Workspace address connects by itself the first time. For any other address, sign in on the home page and connect Google in the account settings.
+- **Lost device:** `admin:remove` and then `admin:add` for that email ends every confirmed browser (with a single admin, add a second one first), or delete its rows: `DELETE FROM "AdminBrowser" WHERE "userId" = (SELECT id FROM "User" WHERE email = '<admin email>');`.
+
+If the admin's email is also their Google account, whoever controls that account can read the codes too, so turn on 2-Step Verification for it.
+
+**Rollout.** The release adds the `AdminBrowser` table and changes nothing else. Update the database with `prisma db push` **before** the new version goes live: without the table, admin pages and every sign-in by an admin's code fail. Admins already signed in enter one code again.
 
 ## Managing admins
 
@@ -23,7 +35,8 @@ Grant access with `npm run --silent admin:add -- <email> [--note "…"]`, remove
 - **Billing settings** offers billing off, optional subscriptions, and commissions. Changes can apply immediately or at midnight UTC on a selected future date. Admins can cancel a scheduled change before it takes effect. Set a commission as a percentage with up to two decimal places. The commission switch requires closed merchant subscriptions. A scheduled switch prevents new enrollments.
 - **Plans with limits** is a fourth billing mode. Each owner account is on Free, Standard or Premium, which limits its stores, products, monthly orders and file storage. Owners start the trial, pay in Testnet USDC, move down or cancel under **Merchant billing**. The trial length, the grace period, the receiving address and the store limit used by the other modes are in Billing settings. Numbers and rules: [account plans](superpowers/specs/2026-12-15-account-plans-design.md).
 - **Suspend this account**, on a store's row, closes all of that owner's stores to shoppers and stops publishing, in every billing mode. Existing orders stay readable. It needs a reason, which the owner sees, and is in the audit log. **Restore** undoes it. A platform admin account cannot be suspended until its admin access is removed.
-- **Plans** manages monthly and yearly USD plans. Admins can create, edit, and archive plans. Existing records keep their original plan terms and price.
+- **Pricing page.** `/pricing` shows the three plans, their limits and the trial to everyone, only while **Plans with limits** is the billing mode in effect; the home page links to it then. In any other mode it is a 404 and nothing links to it.
+- **Plans** first lists the Free, Standard and Premium plans with their limits (to read only), and says whether they are on. Below, it manages the monthly and yearly USD plans of the optional subscriptions mode. Admins can create, edit, and archive plans. Existing records keep their original plan terms and price.
 - **Subscriptions** shows current and historical records. Admins can pause, resume, end, or correct an enrolled merchant's renewal date. Ended records remain in history. Platform policy and subscription actions require a reason.
 - **Audit log** records the signed-in admin's email, time, reason, and relevant before-and-after values in the same transaction as each change.
 

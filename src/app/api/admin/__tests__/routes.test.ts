@@ -35,7 +35,27 @@ test.each([
   for (const fn of work) expect(fn).not.toHaveBeenCalled();
 });
 
-const ADMIN = { userId: 'admin', wallet: null, email: 'admin@example.com', method: 'EMAIL' };
+const ADMIN = { userId: 'admin', wallet: null, email: 'admin@example.com', method: 'GOOGLE', codeAt: new Date() };
+const codeMinutesAgo = (minutes: number) => ({ ...ADMIN, codeAt: new Date(Date.now() - minutes * 60_000) });
+
+test.each(['savePolicy', 'cancelPolicy', 'saveBillingSettings', 'setSuspension'])('%s needs a code from the last 15 minutes', async (action) => {
+  (changeBilling as jest.Mock).mockResolvedValue({ id: 'x' });
+  access.mockResolvedValue(codeMinutesAgo(16));
+  const refused = await billing(post('/api/admin', { action, reason: 'r' }));
+  expect(refused.status).toBe(403);
+  expect((await refused.json()).code).toBe('admin_code_required');
+  expect(changeBilling).not.toHaveBeenCalled();
+  access.mockResolvedValue(codeMinutesAgo(14));
+  expect((await billing(post('/api/admin', { action, reason: 'r' }))).status).toBe(200);
+});
+
+test('reading the dashboard and everyday changes work with an older code', async () => {
+  access.mockResolvedValue(codeMinutesAgo(60 * 24 * 20));
+  (changeBilling as jest.Mock).mockResolvedValue({ id: 'x' });
+  (readDashboard as jest.Mock).mockResolvedValue({});
+  expect((await dashboard(new Request('http://localhost/api/admin'))).status).toBe(200);
+  expect((await billing(post('/api/admin', { action: 'savePlan', reason: 'r' }))).status).toBe(200);
+});
 
 test("an admin store action passes the storeId it was sent through unchanged, with the admin's email as actor", async () => {
   access.mockResolvedValue(ADMIN);
