@@ -1,3 +1,4 @@
+import type { Plan } from '@/lib/plans/catalog';
 import type { AccountStatus } from '@/lib/plans/status';
 
 export const billingModes = {
@@ -131,6 +132,8 @@ export interface AdminDashboardView {
   scheduledPolicy: BillingPolicy | null;
   stores: DashboardPage<BillingStore & { account: { plan: string | null; status: AccountStatus; until: string | null } }>;
   settings: { trialDays: number; graceDays: number; billingAddress: string | null };
+  // The plans of the REQUIRED mode; `plans` are those of the SUBSCRIPTIONS mode.
+  accountPlans: Plan[];
   plans: DashboardPage<MerchantPlan>;
   subscriptions: DashboardPage<SubscriptionRecord>;
   invoices: DashboardPage<MerchantInvoiceView & { subscription: { store: BillingStore } }>;

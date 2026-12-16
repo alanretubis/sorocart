@@ -61,7 +61,7 @@ function parseInstant(value: string): Date | null {
 
 // The request's notion of now. Browser tests set E2E_CLOCK=1 and send `x-sorocart-test-now` (an ISO instant)
 // to move the clock; anywhere else, or with a missing or invalid header, it is the real time.
-export function nowForRequest(request?: Request): Date {
+export function nowForRequest(request?: { headers: Pick<Headers, 'get'> }): Date {
   if (process.env.E2E_CLOCK === '1' && request) {
     const value = request.headers.get('x-sorocart-test-now');
     const date = value ? parseInstant(value) : null;

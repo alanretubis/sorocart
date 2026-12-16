@@ -13,6 +13,9 @@ import type { SampleProduct } from '@/lib/templates';
 import { ProductDTO } from '@/types/product';
 
 // What useSelectedStore returns (no store in the URL by default), and the wallet it was asked about.
+// It asks the server whether plans are on; PricingLink.test.tsx covers it.
+jest.mock('@/components/site/PricingLink', () => ({ PricingLink: () => null }));
+
 const mockUseSelectedStore = jest.fn();
 type MockSelected = { storeId: string | null; requestedId: string | null; stores: { id: string; handle: string; name: string }[]; limit: number; ready: boolean; notFound: boolean; loadFailed: boolean; loadMessage: string | null; select: jest.Mock; refresh: jest.Mock };
 const noStore = (): MockSelected => ({ storeId: null, requestedId: null, stores: [], limit: 1, ready: true, notFound: false, loadFailed: false, loadMessage: null, select: jest.fn(), refresh: jest.fn() });

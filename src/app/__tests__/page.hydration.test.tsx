@@ -4,6 +4,9 @@ import Home from '@/app/page';
 import { DEFAULT_THEME } from '@/lib/themePresets';
 
 // The selected store: none chosen in the URL, the first store (null here: the hooks are mocked).
+// It asks the server whether plans are on; PricingLink.test.tsx covers it.
+jest.mock('@/components/site/PricingLink', () => ({ PricingLink: () => null }));
+
 jest.mock('@/hooks/useSelectedStore', () => ({
   ...jest.requireActual('@/hooks/useSelectedStore'),
   useSelectedStore: () => ({ storeId: null, requestedId: null, stores: [], limit: 1, ready: true, notFound: false, select: jest.fn(), refresh: jest.fn() }),

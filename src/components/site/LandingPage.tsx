@@ -13,6 +13,7 @@ import {
   WalletIcon,
 } from '@heroicons/react/24/outline';
 
+import { PricingLink } from '@/components/site/PricingLink';
 import type { WalletState } from '@/components/site/WalletButton';
 import { emailSignInOffered } from '@/lib/emailSignIn';
 import { SignInChoices } from '@/components/site/SignInChoices';
@@ -327,6 +328,7 @@ export function LandingPage({ wallet }: { wallet: WalletState }) {
               Get started
               <ArrowRightIcon className="h-4 w-4" aria-hidden="true" />
             </a>
+            <PricingLink className="mt-4 rounded-sm font-medium text-white underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">See plans and pricing</PricingLink>
           </div>
         </div>
       </section>

@@ -21,6 +21,7 @@ jest.mock('@/lib/db/prisma', () => {
     merchantBillingPlan: model('findUnique', 'findMany', 'count'),
     platformBillingPolicy: model('findFirst'),
     accountSubscription: model('findUnique'),
+    accountPlan: model('findMany', 'createMany'),
     platformBillingSettings: model('findUnique'),
     platformAdminAudit: model('create', 'findMany', 'count'),
   };
@@ -62,6 +63,7 @@ beforeEach(() => {
   db.commissionRefundCredit.findMany.mockResolvedValue([]);
   db.platformBillingPolicy.findFirst.mockResolvedValue(null);
   db.accountSubscription.findUnique.mockResolvedValue(null);
+  db.accountPlan.findMany.mockResolvedValue([]);
   db.platformBillingSettings.findUnique.mockResolvedValue({ storeLimit: 1, trialDays: 14, graceDays: 7, billingAddress: null });
   db.platformAdminAudit.create.mockResolvedValue({ id: 'audit' });
 });

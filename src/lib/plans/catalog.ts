@@ -19,3 +19,10 @@ export const isPlanKey = (value: unknown): value is PlanKey => PLAN_KEYS.include
 export const planRank = (key: PlanKey): number => PLAN_KEYS.indexOf(key);
 
 export const formatStorage = (mb: number): string => (mb >= 1024 ? `${mb / 1024} GB` : `${mb} MB`);
+
+const count = (value: number) => value.toLocaleString('en-US');
+
+// What a plan includes, one line per limit: "3 stores", "100 products", "300 orders a month", "1 GB of files".
+export const planIncludes = ({ stores, products, ordersPerMonth, storageMb }: PlanLimits): string[] => [
+  `${count(stores)} ${stores === 1 ? 'store' : 'stores'}`, `${count(products)} products`, `${count(ordersPerMonth)} orders a month`, `${formatStorage(storageMb)} of files`,
+];

@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import { readBillingSettings } from '@/lib/billing/settings';
 import { loadAccountBilling } from '@/lib/billing/status';
+import { readPlans } from '@/lib/plans/limits';
 import { ADMIN_PAGE_SIZE } from './view';
 import { commissionFilter, readCommissionRows, readCommissionTotals } from './commissionLedger';
 
@@ -83,11 +84,11 @@ export async function readDashboard(query: URLSearchParams) {
   // Plan and status of the accounts behind the stores on this page; one account can own several of them.
   const owners = Array.from(new Set(stores.items.map((item) => item.userId)));
   const billing = new Map(await Promise.all(owners.map(async (id) => [id, await loadAccountBilling(id, now)] as const)));
-  const { trialDays, graceDays, billingAddress } = await readBillingSettings();
+  const [{ trialDays, graceDays, billingAddress }, accountPlans] = await Promise.all([readBillingSettings(), readPlans()]);
   const storeRows = { ...stores, items: stores.items.map(({ userId, ...item }) => {
     const { plan, status, until } = billing.get(userId)!;
     return { ...item, account: { plan, status, until } };
   }) };
 
-  return { settings: { trialDays, graceDays, billingAddress }, counts: { stores: storeCount, published, activeSubscriptions }, policy, scheduledPolicy, stores: storeRows, plans, subscriptions, invoices, commissions, commissionTotals, audit };
+  return { settings: { trialDays, graceDays, billingAddress }, counts: { stores: storeCount, published, activeSubscriptions }, policy, scheduledPolicy, stores: storeRows, accountPlans, plans, subscriptions, invoices, commissions, commissionTotals, audit };
 }

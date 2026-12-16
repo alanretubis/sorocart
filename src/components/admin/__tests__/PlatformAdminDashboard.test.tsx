@@ -9,7 +9,7 @@ const view = {
     page: 1, total: 1,
     items: [{ id: 's1', name: 'Cafe', handle: 'cafe', publishedAt: null, user: { publicKey: null, email: 'o@example.com' }, account: { plan: null, status: 'FREE', until: null } }],
   },
-  settings: { trialDays: 14, graceDays: 7, billingAddress: null },
+  settings: { trialDays: 14, graceDays: 7, billingAddress: null }, accountPlans: [],
   plans: none, subscriptions: none, invoices: none, commissions: none, commissionTotals: [], audit: none,
 };
 
