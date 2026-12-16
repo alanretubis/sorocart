@@ -98,9 +98,10 @@ export function createFakeIssueDb() {
     order: {
       findFirst: async ({ where }: Row) => {
         calls.push('order-find');
+        // The owner key is { number, storeId }; the shopper key adds accountId.
         const row = orders.find((o) => o.number === where.number && (where.store
           ? stores.find((s) => s.id === o.storeId)?.publicKey === where.store.user.publicKey
-          : o.storeId === where.storeId && o.accountId === where.accountId));
+          : o.storeId === where.storeId && (!('accountId' in where) || o.accountId === where.accountId)));
         return row ? { ...row } : null;
       },
     },

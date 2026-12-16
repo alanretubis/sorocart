@@ -1,13 +1,23 @@
 // A small in-memory stand-in for the Prisma calls the shopper sign-in code makes.
 // Test-only: it lives in __tests__ and is never imported by app code.
+import { PLAN_SEED } from '@/lib/plans/catalog';
+
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
+// Owner wallets in Stellar account format: a wallet value resolves to that owner's first store.
+export const WALLET_A = `G${'A'.repeat(55)}`;
+export const WALLET_B = `G${'B'.repeat(55)}`;
+export const WALLET_D = `G${'D'.repeat(55)}`;
+
 export function createFakeShopperDb() {
+  // Stores in creation order. WALLET_A owns two (store-a first, store-a-two second); store-a was once old-store-a.
   const stores: Row[] = [
-    { id: 'st-a', publicKey: 'GA', publishedAt: new Date(), orderCounter: 0 },
-    { id: 'st-b', publicKey: 'GB', publishedAt: new Date(), orderCounter: 0 },
-    { id: 'st-draft', publicKey: 'GD', publishedAt: null, orderCounter: 0 },
+    { id: 'st-a', handle: 'store-a', publicKey: WALLET_A, publishedAt: new Date(), orderCounter: 0 },
+    { id: 'st-b', handle: 'store-b', publicKey: WALLET_B, publishedAt: new Date(), orderCounter: 0 },
+    { id: 'st-draft', handle: 'store-draft', publicKey: WALLET_D, publishedAt: null, orderCounter: 0 },
+    { id: 'st-a2', handle: 'store-a-two', publicKey: WALLET_A, publishedAt: new Date(), orderCounter: 0 },
   ];
+  const handleRedirects: Row[] = [{ handle: 'old-store-a', storeId: 'st-a' }];
   const states = new Map<string, Row>();
   const accounts: Row[] = [];
   const sessions = new Map<string, Row>();
@@ -26,7 +36,15 @@ export function createFakeShopperDb() {
   const matches = (c: Row, where: Row) =>
     (where.accountId === undefined || c.accountId === where.accountId) && (where.guestHash === undefined || c.guestHash === where.guestHash);
 
+  // Every field the store lookups read, whatever they select.
+  const storeRow = (s: Row | undefined) => (s ? {
+    id: s.id, handle: s.handle, name: null, createdAt: new Date(0), user: { publicKey: s.publicKey }, userId: `owner-${s.publicKey}`,
+    publishedAt: s.publishedAt, googleSignIn: s.googleSignIn,
+  } : null);
+
   const transactionOptions: (Row | undefined)[] = [];
+  // The billing mode in effect (no policy row by default), and the orders a month the Free plan allows under REQUIRED.
+  const billing: { mode: string | null; freeOrders: number } = { mode: null, freeOrders: 30 };
   const prisma = {
     // Rolls the data back if the callback throws, like a real transaction.
     $transaction: async (fn: (tx: unknown) => unknown, options?: Row) => {
@@ -55,6 +73,18 @@ export function createFakeShopperDb() {
       row.usedCount += 1;
       return [{ ...row }];
     },
+    platformBillingPolicy: {
+      findFirst: async () => (billing.mode ? { mode: billing.mode } : null),
+    },
+    $executeRaw: async () => 1,
+    accountSubscription: { findUnique: async () => null },
+    platformBillingSettings: { findUnique: async () => ({ storeLimit: 1, trialDays: 14, graceDays: 7, billingAddress: null }) },
+    accountPlan: {
+      findMany: async () => PLAN_SEED.map((p) => ({
+        key: p.key, name: p.name, priceCents: p.priceCents, storeLimit: p.limits.stores, productLimit: p.limits.products,
+        orderLimit: p.key === 'FREE' ? billing.freeOrders : p.limits.ordersPerMonth, storageMb: p.limits.storageMb,
+      })),
+    },
     discountCode: {
       findUnique: async ({ where }: Row) => discountCodes.find((d) => d.storeId === where.storeId_code.storeId && d.code === where.storeId_code.code) ?? null,
     },
@@ -81,6 +111,11 @@ export function createFakeShopperDb() {
         return row ? { ...row, items: include?.items ? orderItems.filter((i) => i.orderId === row.id) : undefined } : null;
       },
       count: async ({ where }: Row) => {
+        // The account's orders this month, across its stores.
+        if (where.store) {
+          const own = stores.filter((s) => `owner-${s.publicKey}` === where.store.userId).map((s) => s.id);
+          return orders.filter((o) => own.includes(o.storeId) && o.createdAt >= where.createdAt.gte).length;
+        }
         calls.push('order-count');
         return orders.filter((o) => o.discountCodeId === where.discountCodeId && o.accountId === where.accountId
           && (where.status?.not === undefined || o.status !== where.status.not)).length;
@@ -112,17 +147,23 @@ export function createFakeShopperDb() {
     },
     store: {
       findFirst: async ({ where }: Row) => {
-        const hit = stores.find((s) => s.publicKey === where.user.publicKey && (!where.publishedAt || s.publishedAt !== null));
-        return hit ? { id: hit.id, googleSignIn: hit.googleSignIn } : null;
+        const hit = stores.find((s) => (where.id === undefined || s.id === where.id)
+          && (where.user?.publicKey === undefined || s.publicKey === where.user.publicKey)
+          && (!where.publishedAt || s.publishedAt !== null));
+        return storeRow(hit);
       },
-      findUnique: async ({ where }: Row) => {
-        const hit = stores.find((s) => s.id === where.id);
-        return hit ? { publishedAt: hit.publishedAt, googleSignIn: hit.googleSignIn, user: { publicKey: hit.publicKey } } : null;
-      },
+      findUniqueOrThrow: async ({ where }: Row) => storeRow(stores.find((s) => s.id === where.id)!),
+      findUnique: async ({ where }: Row) => storeRow(stores.find((s) => (where.id !== undefined ? s.id === where.id : s.handle === where.handle))),
       update: async ({ where, data }: Row) => {
         const hit = stores.find((s) => s.id === where.id)!;
         hit.orderCounter += data.orderCounter.increment;
         return { orderCounter: hit.orderCounter };
+      },
+    },
+    storeHandleRedirect: {
+      findUnique: async ({ where }: Row) => {
+        const hit = handleRedirects.find((r) => r.handle === where.handle);
+        return hit ? { handle: hit.handle, store: storeRow(stores.find((s) => s.id === hit.storeId)) } : null;
       },
     },
     oAuthState: {
@@ -161,7 +202,7 @@ export function createFakeShopperDb() {
       deleteMany: async ({ where }: Row) => ({ count: sessions.delete(where.tokenHash) ? 1 : 0 }),
     },
   };
-  return { prisma, stores, states, accounts, sessions, products, carts, cartItems, orders, orderItems, discountCodes, calls, transactionOptions };
+  return { prisma, billing, stores, states, accounts, sessions, products, carts, cartItems, orders, orderItems, discountCodes, calls, transactionOptions };
 }
 
 export type FakeShopperDb = ReturnType<typeof createFakeShopperDb>;

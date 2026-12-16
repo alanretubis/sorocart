@@ -1,11 +1,12 @@
-import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
-import { Prisma } from '@prisma/client';
+import { randomInt, timingSafeEqual } from 'node:crypto';
+import { digestCode, serializable } from '@/lib/auth/emailCode';
 import { ApiError } from '@/lib/auth/http';
 import { randomToken, tokenHash } from '@/lib/auth/session';
 import { prisma } from '@/lib/db/prisma';
 import { sendShopperCode, shopperEmailEnabled } from './emailDelivery';
 import { normalizeShopperEmail } from './shopperEmail';
 import { createShopperSession } from './shopperSession';
+import { publishedStoreId } from './store';
 
 export const EMAIL_CODE_SECONDS = 600;
 const MAX_ATTEMPTS = 5;
@@ -13,26 +14,17 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const invalid = () => new ApiError(400, 'That code is invalid or expired. Request a new code if needed.');
 const limited = () => new ApiError(429, 'Too many code requests. Please wait before trying again.');
 
-const validStoreKey = (key: unknown): key is string => typeof key === 'string' && /^G[A-Z2-7]{55}$/.test(key);
-const digestCode = (token: string, code: string) => createHmac('sha256', token).update(code).digest();
+// A missing store reads as `replacement`; any other failure (the database) is thrown as it is.
+const rethrowAs = (replacement: ApiError) => (error: unknown): never => {
+  throw error instanceof ApiError && error.status === 404 ? replacement : error;
+};
 
-async function serializable<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await prisma.$transaction(work, { isolationLevel: 'Serializable' });
-    } catch (error) {
-      if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2034' || attempt >= 2) throw error;
-    }
-  }
-}
-
-export async function requestShopperEmailCode(publicKey: unknown, inputEmail: unknown): Promise<string> {
+// `storeKey` is the store's handle (or, from older clients, the owner's wallet: the first store).
+export async function requestShopperEmailCode(storeKey: unknown, inputEmail: unknown): Promise<string> {
   if (!shopperEmailEnabled()) throw new ApiError(503, 'Email sign-in is unavailable.');
   const email = normalizeShopperEmail(inputEmail);
   if (!email) throw new ApiError(400, 'Enter a valid email address.');
-  if (!validStoreKey(publicKey)) throw new ApiError(404, 'Store not found.');
-  const store = await prisma.store.findFirst({ where: { user: { publicKey }, publishedAt: { not: null } }, select: { id: true } });
-  if (!store) throw new ApiError(404, 'Store not found.');
+  const store = { id: await publishedStoreId(storeKey).catch(rethrowAs(new ApiError(404, 'Store not found.'))) };
 
   const now = new Date();
   const dayAgo = new Date(now.getTime() - DAY_MS);
@@ -58,12 +50,13 @@ export async function requestShopperEmailCode(publicKey: unknown, inputEmail: un
   return browserToken;
 }
 
-export async function verifyShopperEmailCode(publicKey: unknown, inputCode: unknown, browserToken: string | null): Promise<string> {
-  if (!validStoreKey(publicKey) || typeof inputCode !== 'string' || !/^\d{8}$/.test(inputCode) || !browserToken) throw invalid();
+export async function verifyShopperEmailCode(storeKey: unknown, inputCode: unknown, browserToken: string | null): Promise<string> {
+  if (typeof inputCode !== 'string' || !/^\d{8}$/.test(inputCode) || !browserToken) throw invalid();
+  const storeId = await publishedStoreId(storeKey).catch(rethrowAs(invalid()));
   const browserHash = tokenHash(browserToken);
   const session = await serializable(async (tx) => {
     const now = new Date();
-    const eligible = { browserHash, consumedAt: null, expiresAt: { gt: now }, attempts: { lt: MAX_ATTEMPTS }, store: { publishedAt: { not: null }, user: { publicKey } } };
+    const eligible = { browserHash, consumedAt: null, expiresAt: { gt: now }, attempts: { lt: MAX_ATTEMPTS }, storeId, store: { publishedAt: { not: null } } };
     const challenge = await tx.shopperEmailCode.findFirst({ where: eligible });
     if (!challenge) return null;
     const matches = timingSafeEqual(Buffer.from(challenge.codeHash, 'hex'), digestCode(browserToken, inputCode));

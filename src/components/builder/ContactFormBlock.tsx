@@ -17,7 +17,8 @@ const FIELD = `inline-block h-auto w-full p-2 text-sm md:text-sm text-slate-800 
 const LABEL = 'block mb-1 text-xs leading-4 font-medium text-slate-500';
 
 interface Props {
-  publicKey: string;
+  // The store's handle: where a submission goes.
+  handle: string;
   heading: string;
   intro: string;
   layout?: BlockLayout;
@@ -27,7 +28,7 @@ type SubmissionStatus = 'idle' | 'submitting' | 'success' | 'error';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export const ContactFormBlock = ({ publicKey, heading, intro, layout }: Props) => {
+export const ContactFormBlock = ({ handle, heading, intro, layout }: Props) => {
   const background = layout ? backgroundOf(layout) : null;
   const textStyle = background ? { color: readableTextOn(background) } : undefined;
   const fieldId = useId();
@@ -65,7 +66,7 @@ export const ContactFormBlock = ({ publicKey, heading, intro, layout }: Props) =
       const response = await fetch('/api/store/contact', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ publicKey, name, email, message }),
+        body: JSON.stringify({ store: handle, name, email, message }),
       });
 
       if (!response.ok) {

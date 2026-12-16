@@ -2,9 +2,10 @@
 
 import React from 'react';
 import { StarterImagePicker } from '../StarterImagePicker';
-import { StoreComponent, StorePage } from '@/types/store';
-import { MAX_SUBTITLE, MAX_TITLE, MAX_LABEL, resolveLink } from '@/lib/storeContent';
+import { HeroSlide, StoreComponent, StorePage } from '@/types/store';
+import { MAX_SUBTITLE, MAX_TITLE, MAX_LABEL, MAX_HERO_SLIDES, newDraftId, resolveLink } from '@/lib/storeContent';
 import { LinkPicker } from '../LinkPicker';
+import { ItemListEditor } from './ItemListEditor';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { AddressField, TextField, fieldClass, labelClass } from './fields';
@@ -50,6 +51,28 @@ export const HeroSettings = ({ component, pages, onChange }: Props) => {
           </SelectContent>
         </Select>
       </div>
+      <ItemListEditor<HeroSlide>
+        label="Additional hero slides"
+        items={props.slides ?? []}
+        max={MAX_HERO_SLIDES}
+        addLabel="Add slide"
+        createItem={() => ({ id: newDraftId(), title: '', subtitle: '', buttonLabel: '', buttonLink: null })}
+        itemName={(_slide, index) => `slide ${index + 2}`}
+        onChange={(slides) => set({ slides })}
+        renderItem={(slide, update) => (
+          <>
+            <TextField id={`${slide.id}-title`} label="Slide title" value={slide.title} max={MAX_TITLE}
+              onChange={(title) => update({ title })} />
+            <TextField id={`${slide.id}-subtitle`} label="Slide subtitle" value={slide.subtitle} max={MAX_SUBTITLE}
+              onChange={(subtitle) => update({ subtitle })} />
+            <AddressField id={`${slide.id}-image`} label="Slide image address" value={slide.imageUrl ?? ''}
+              onChange={(imageUrl) => update({ imageUrl: imageUrl.trim() || undefined })} />
+            <TextField id={`${slide.id}-button`} label="Slide button label" value={slide.buttonLabel} max={MAX_LABEL}
+              onChange={(buttonLabel) => update({ buttonLabel })} />
+            <LinkPicker value={slide.buttonLink} pages={pages} onChange={(buttonLink) => update({ buttonLink })} />
+          </>
+        )}
+      />
     </>
   );
 };

@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { Keypair } from '@stellar/stellar-sdk';
 import { expect, requireBaseUrl, test } from './fixtures';
-import { authenticate } from './helpers/auth';
+import { adminCookies, adminEmail } from './helpers/admin';
 import { hero, openBuilder } from './helpers/blocks';
 import { openStoreSettings } from './helpers/builder';
 import { cleanupAdminBilling, seedStatementCredit, seedStatementFee } from './helpers/db';
@@ -17,9 +16,6 @@ function postingMonth(monthsBack: number) {
 
 test('issues fixed statements, carries late credits and reconciles owner-visible balances', async ({ owner, request, browser, baseURL }, testInfo) => {
   test.setTimeout(150_000);
-  const secret = process.env.E2E_PLATFORM_ADMIN_KEY;
-  if (!secret) throw new Error('The Playwright admin fixture was not initialized.');
-  const admin = Keypair.fromSecret(secret);
   const origin = requireBaseUrl(baseURL);
   const headers = { Origin: origin };
   const tag = `Statement QA ${randomUUID()}`;
@@ -28,12 +24,12 @@ test('issues fixed statements, carries late credits and reconciles owner-visible
   try {
     expect((await request.get(merchantUrl)).status()).toBe(401);
     expect((await owner.api.request.get(adminUrl)).status()).toBe(403);
-    await context.addCookies(await authenticate(request, admin, origin));
-    await owner.api.saveDraft({ components: [hero('statement-merchant', 'Statement merchant')] });
+    await context.addCookies(adminCookies());
+    const storeId = await owner.api.saveDraft({ components: [hero('statement-merchant', 'Statement merchant')] });
     const firstDate = postingMonth(3);
     const source = await seedStatementFee(owner.publicKey, firstDate, '0.25');
     const firstMonth = firstDate.toISOString().slice(0, 7);
-    const base = { wallet: owner.publicKey, asset: 'XLM' };
+    const base = { storeId, asset: 'XLM' };
     const post = (data: Record<string, string>) => context.request.post(adminUrl, { headers, data });
     const issueLastMonth = async (monthDate: Date) => {
       const month = monthDate.toISOString().slice(0, 7);
@@ -50,9 +46,10 @@ test('issues fixed statements, carries late credits and reconciles owner-visible
     page.setDefaultTimeout(15_000);
     owner.page.setDefaultTimeout(15_000);
     await page.goto('/admin');
-    await page.getByRole('tab', { name: 'Statements' }).click();
+    await page.getByLabel('Search by store name, handle, wallet address or email').fill(owner.publicKey);
+    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    await page.getByRole('listitem').filter({ hasText: owner.publicKey }).getByRole('button', { name: 'Prepare statement' }).click();
     const statements = page.getByRole('region', { name: 'Commission statements' });
-    await statements.getByLabel('Merchant wallet').fill(owner.publicKey);
     await statements.getByLabel('Billing month (UTC)').fill(firstMonth);
     await statements.getByRole('button', { name: 'Preview statement', exact: true }).click();
     const issue = statements.getByRole('group', { name: 'Issue this statement' });
@@ -85,7 +82,7 @@ test('issues fixed statements, carries late credits and reconciles owner-visible
     await payment.getByRole('button', { name: 'Record payment' }).click();
     const partial = statements.getByRole('listitem').filter({ has: page.getByRole('heading', { name: `${firstMonth} · XLM · Partially paid`, exact: true }) });
     await expect(partial.getByText('Recorded payments 0.1 XLM · Balance due 0.16 XLM')).toBeVisible();
-    const record = { action: 'recordPayment', id, receivedOn, reason: `${tag} rejected payment` };
+    const record = { action: 'recordPayment', id, storeId, receivedOn, reason: `${tag} rejected payment` };
     expect((await post({ ...record, amount: '0.01', reference: `${tag} receipt` })).status()).toBe(409);
     expect((await post({ ...record, amount: '0.17', reference: `${tag} overpayment` })).status()).toBe(409);
     await partial.getByText('Payment history', { exact: true }).click();
@@ -116,6 +113,6 @@ test('issues fixed statements, carries late credits and reconciles owner-visible
     expect(await noHorizontalOverflow(owner.page)).toBe(true);
   } finally {
     await context.close();
-    await cleanupAdminBilling(admin.publicKey(), owner.publicKey, tag);
+    await cleanupAdminBilling(adminEmail(), owner.publicKey, tag);
   }
 });

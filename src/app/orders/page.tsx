@@ -2,11 +2,16 @@
 
 import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 
 import { useAuthStore } from '@/store/authStore';
 import { useStellarWallet } from '@/hooks/useStellarWallet';
 import { useAuthHydrated } from '@/hooks/useAuthHydrated';
+import { ownerHref, useSelectedStore } from '@/hooks/useSelectedStore';
+import { StoreSwitcher } from '@/components/builder/StoreSwitcher';
+import { StoreNotFound } from '@/components/builder/StoreNotFound';
+import { LoadFailed } from '@/components/builder/LoadFailed';
+import { OwnerPageFallback } from '@/components/site/OwnerPageFallback';
 import { useOrders } from '@/hooks/useOrders';
 import { usePaymentSettings } from '@/hooks/usePaymentSettings';
 import { PaymentSettingsCard } from '@/components/builder/PaymentSettingsCard';
@@ -26,8 +31,20 @@ function OrdersList(props: Omit<React.ComponentProps<typeof OrdersPanel>, 'initi
 
 // The owner's orders. Owner-only, like the builder and the products page: the API enforces
 // ownership, and this page shows nothing without a verified wallet session.
+// The page reads the selected store from the URL (?store=), which needs a Suspense boundary.
 export default function OrdersPage() {
-  const { publicKey, isConnected } = useAuthStore();
+  return (
+    <Suspense fallback={<OwnerPageFallback />}>
+      <OrdersPageContent />
+    </Suspense>
+  );
+}
+
+function OrdersPageContent() {
+  const router = useRouter();
+  const { account, publicKey, isConnected } = useAuthStore();
+  // Owner data is keyed by the signed-in account, with or without a wallet.
+  const ownerKey = account?.id ?? null;
   const [darkMode, setDarkMode] = useState(false);
   const [showPaymentSettings, setShowPaymentSettings] = useState(false);
 
@@ -37,10 +54,10 @@ export default function OrdersPage() {
   }, [darkMode]);
 
   const storageReady = useAuthHydrated();
-  const { connectFreighter, connectWallet, wallets, verifyWallet, handleDisconnect, isLoading, error, sessionReady, needsVerification } = useStellarWallet(storageReady);
+  const { connectFreighter, connectWallet, wallets, verifyWallet, handleDisconnect, refreshSession, isLoading, error, sessionReady, needsVerification } = useStellarWallet(storageReady);
   const hydrated = storageReady && sessionReady;
   const wallet: WalletState = {
-    isConnected, publicKey, isLoading, error,
+    isConnected, publicKey, account, onSignedIn: refreshSession, isLoading, error,
     onConnect: connectFreighter,
     choices: wallets?.map((name) => ({ name, select: () => { void connectWallet(name); } })),
     onVerify: verifyWallet,
@@ -48,13 +65,22 @@ export default function OrdersPage() {
     needsVerification,
   };
 
-  const orders = useOrders(hydrated && isConnected ? publicKey : null);
-  const paymentSettings = usePaymentSettings(hydrated && isConnected ? publicKey : null);
+  // The store this page shows: ?store= in the URL, else the owner's first store.
+  const selected = useSelectedStore(hydrated && isConnected ? ownerKey : null);
+  const storeId = selected.storeId;
+  const owner = hydrated && isConnected && selected.ready && !selected.notFound && !selected.loadFailed ? ownerKey : null;
+  const orders = useOrders(owner, storeId);
+  const paymentSettings = usePaymentSettings(owner, storeId, publicKey);
+  // Offered beside an expired refund action, to wallet sessions only: others sign in again from the account menu.
+  // Resolves to the account verified, which is the key the orders panel holds.
+  const verifyAccount = async () => ((await (verifyWallet ?? connectFreighter)()) ? useAuthStore.getState().account?.id ?? null : null);
+
   const header = (
     <SiteHeader wallet={wallet} ready={hydrated} darkMode={darkMode} onToggleDarkMode={() => setDarkMode((d) => !d)} />
   );
 
-  if (!hydrated) {
+  // Also while the owner's stores load: the store is not known yet.
+  if (!hydrated || (isConnected && !selected.ready)) {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-900">
         {header}
@@ -63,14 +89,14 @@ export default function OrdersPage() {
     );
   }
 
-  if (!isConnected) {
+  if (!isConnected || ownerKey === null) {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-900">
         {header}
         <main id="main" tabIndex={-1} className="px-4 py-12 focus:outline-none">
           <div className="mx-auto max-w-xl text-center">
             <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Orders</h1>
-            <p className="mt-2 text-slate-600 dark:text-slate-400">Connect your wallet to see your orders.</p>
+            <p className="mt-2 text-slate-600 dark:text-slate-400">Sign in to see your orders.</p>
             <Link href="/" className={buttonVariants({ className: 'mt-6' })}>Go to the builder</Link>
           </div>
         </main>
@@ -89,23 +115,27 @@ export default function OrdersPage() {
               <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Orders</h1>
               <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Orders placed in your store.</p>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <Link href="/" className={buttonVariants({ variant: 'outline' })}>Back to builder</Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <StoreSwitcher accountId={ownerKey} stores={selected.stores} storeId={storeId} limit={selected.limit} limitMessage={selected.limitMessage} onSelect={selected.select}
+                onCreated={(store) => router.push(ownerHref('/', store.id))} />
+              <Link href={ownerHref('/', selected.requestedId)} className={buttonVariants({ variant: 'outline' })}>Back to builder</Link>
               <Button type="button" variant="outline" aria-expanded={showPaymentSettings} aria-controls="orders-payment-settings" onClick={() => setShowPaymentSettings(!showPaymentSettings)}>
                 Payment settings
               </Button>
             </div>
           </div>
+          {selected.notFound ? <StoreNotFound href="/orders" /> : selected.loadFailed ? <LoadFailed what="stores" message={selected.loadMessage} onRetry={selected.refresh} /> : <>
           <div id="orders-payment-settings" hidden={!showPaymentSettings}>
-            <PaymentSettingsCard settings={paymentSettings.settings} isLoading={paymentSettings.isLoading} error={paymentSettings.error} onSave={paymentSettings.save} />
+            <PaymentSettingsCard settings={paymentSettings.settings} isLoading={paymentSettings.isLoading} error={paymentSettings.error} hasWallet={publicKey !== null} onSave={paymentSettings.save} />
           </div>
           {orders.error && <p role="alert" className="mb-4 text-sm font-medium text-red-700 dark:text-red-400">{orders.error}</p>}
           <Suspense fallback={<div role="status" className="text-sm text-slate-600 dark:text-slate-400">Loading orders...</div>}>
             <OrdersList
               orders={orders.orders} isLoading={orders.isLoading} truncated={orders.truncated} onFulfill={orders.fulfill} onCancel={orders.cancel}
-              publicKey={publicKey} onIssueRead={orders.markIssueRead} onVerifyWallet={verifyWallet ?? connectFreighter}
+              publicKey={ownerKey} storeId={storeId} onIssueRead={orders.markIssueRead} onVerifyWallet={account?.method === 'WALLET' ? verifyAccount : undefined}
             />
           </Suspense>
+          </>}
         </div>
       </main>
       <Toaster />

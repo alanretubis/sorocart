@@ -11,6 +11,7 @@ import { noHorizontalOverflow } from './helpers/layout';
 import { newIdentity, newShopperContext, placeShopperOrderKeepingSession, publishShop, signInShopper } from './helpers/shopper';
 import type { Page } from '@playwright/test';
 import type { PlacedOrder } from './helpers/shopper';
+import { storefrontUrl, storeHandle } from './helpers/store';
 
 const XLM_MUG = { name: 'Mug', priceAmount: 2.5, inventory: 20 }; // 2 mugs = 5.00 XLM
 const USDC_HAT = { name: 'Hat', priceAmount: 4, priceAssetCode: 'USDC', inventory: 20 }; // 1 hat = 4.00 USDC
@@ -32,7 +33,7 @@ test('the owner sets a receiving address, sees warnings, and can go back to the 
   await page.getByRole('button', { name: 'Payment settings' }).click();
   const input = page.getByLabel('Receiving address');
   await expect(input).toHaveValue(publicKey);
-  await expect(page.getByText('This is the wallet you sign in with.')).toBeVisible();
+  await expect(page.getByText("This is your account's wallet.")).toBeVisible();
   await input.fill(custom);
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Payment address saved')).toBeVisible();
@@ -44,7 +45,7 @@ test('the owner sets a receiving address, sees warnings, and can go back to the 
   await page.reload();
   await page.getByRole('button', { name: 'Payment settings' }).click();
   await expect(page.getByText('This account has no USDC trustline, so it cannot receive USDC.')).toBeVisible();
-  await page.getByRole('button', { name: 'Use my sign-in wallet' }).click();
+  await page.getByRole('button', { name: "Use my account's wallet" }).click();
   await expect(page.getByText('Payment address reset')).toBeVisible();
   await expect(page.getByLabel('Receiving address')).toHaveValue(publicKey);
 });
@@ -67,9 +68,9 @@ test('an invalid or secret-key-shaped address is refused and never echoed by the
 test('an XLM order shows the payment panel with the amount, address, memo, QR code and a SEP-7 link', async ({ owner, browser, baseURL }, testInfo) => {
   const { api, publicKey } = owner;
   const [mug] = await publishShop(api, [XLM_MUG]);
-  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 2);
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 2);
   try {
-    await placed.page.goto(`/store/${publicKey}/order/${placed.number}`);
+    await placed.page.goto(`${await storefrontUrl(api)}/order/${placed.number}`);
     await expect(card(placed.page)).toBeVisible();
     await expect(card(placed.page).getByText('5.00 XLM')).toBeVisible();
     await expect(card(placed.page).getByText(publicKey)).toBeVisible();
@@ -88,13 +89,13 @@ test('a USDC order includes the configured issuer in the link', async ({ owner, 
   const { api, publicKey } = owner;
   await fakeHorizon.setAccount(request, publicKey, { exists: true, usdcIssuer: TEST_USDC_ISSUER });
   const [hat] = await publishShop(api, [USDC_HAT]);
-  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, hat.id, 1);
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), hat.id, 1);
   try {
     const p = await payment(placed, publicKey);
     const uri = new URL(p.uri.replace('web+stellar:', 'https://x/'));
     expect(uri.searchParams.get('asset_code')).toBe('USDC');
     expect(uri.searchParams.get('asset_issuer')).toBe(TEST_USDC_ISSUER);
-    await placed.page.goto(`/store/${publicKey}/order/${placed.number}`);
+    await placed.page.goto(`${await storefrontUrl(api)}/order/${placed.number}`);
     await expect(card(placed.page).getByText('4.00 USDC')).toBeVisible();
     await expect(card(placed.page).getByText(`Issuer ${TEST_USDC_ISSUER}`)).toBeVisible();
   } finally { await placed.close(); }
@@ -105,9 +106,9 @@ test('the Stellar QR is offered after the store receiving wallet is activated', 
   const { api, publicKey } = owner;
   await fakeHorizon.setAccount(request, publicKey, { exists: false });
   const [mug] = await publishShop(api, [XLM_MUG]);
-  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1);
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 1);
   try {
-    await placed.page.goto(`/store/${publicKey}/order/${placed.number}`);
+    await placed.page.goto(`${await storefrontUrl(api)}/order/${placed.number}`);
     await expect(placed.page.getByText(/receiving wallet needs to be activated/)).toBeVisible();
     const qr = placed.page.getByAltText(`QR code to pay order #${placed.number}`);
     await expect(qr).toHaveCount(0);
@@ -125,9 +126,9 @@ test('a USDC order can be paid after the store adds the configured issuer trustl
   const { api, publicKey } = owner;
   await fakeHorizon.setAccount(request, publicKey, { exists: true, usdcIssuer: OTHER_ISSUER });
   const [hat] = await publishShop(api, [USDC_HAT]);
-  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, hat.id, 1);
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), hat.id, 1);
   try {
-    await placed.page.goto(`/store/${publicKey}/order/${placed.number}`);
+    await placed.page.goto(`${await storefrontUrl(api)}/order/${placed.number}`);
     const panel = card(placed.page);
     const blockedPanel = placed.page.getByRole('region', { name: 'Payment', exact: true });
     const qr = panel.getByAltText(`QR code to pay order #${placed.number}`);
@@ -155,10 +156,10 @@ test('a matching XLM payment marks the order Paid for the shopper (no reload) an
   test.setTimeout(90_000);
   const { page, api, publicKey } = owner;
   const [mug] = await publishShop(api, [XLM_MUG]);
-  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 2);
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 2);
   try {
     const { memo } = await payment(placed, publicKey);
-    await placed.page.goto(`/store/${publicKey}/order/${placed.number}`);
+    await placed.page.goto(`${await storefrontUrl(api)}/order/${placed.number}`);
     await expect(card(placed.page).getByRole('status')).toBeVisible();
     await fakeHorizon.addPayment(request, { to: publicKey, amount: '5.0000000', memo, hash: 'a'.repeat(64) });
     await expect(placed.page.getByRole('region', { name: 'Payment and refunds' }).getByText('Payment received. Thank you!')).toBeVisible({ timeout: 30_000 });
@@ -176,7 +177,7 @@ test('a matching USDC payment marks the order Paid, and a wrong issuer or a look
   const { api, publicKey } = owner;
   await fakeHorizon.setAccount(request, publicKey, { exists: true, usdcIssuer: TEST_USDC_ISSUER });
   const [hat] = await publishShop(api, [USDC_HAT]);
-  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, hat.id, 1);
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), hat.id, 1);
   try {
     const { memo } = await payment(placed, publicKey);
     await fakeHorizon.addPayment(request, { to: publicKey, amount: '4', memo, asset: { code: 'USDC', issuer: OTHER_ISSUER } });
@@ -192,7 +193,7 @@ test('underpaying, a wrong memo, a credit asset named XLM, a failed transaction 
   test.setTimeout(90_000);
   const { api, publicKey } = owner;
   const [mug] = await publishShop(api, [XLM_MUG]);
-  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 2);
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 2);
   try {
     const { memo } = await payment(placed, publicKey);
     await fakeHorizon.addPayment(request, { to: publicKey, amount: '4.9999999', memo });
@@ -212,8 +213,8 @@ test('overpaying settles, and one transaction cannot settle two orders', async (
   test.setTimeout(90_000);
   const { api, publicKey } = owner;
   const [mug] = await publishShop(api, [XLM_MUG]);
-  const first = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 2);
-  const second = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 2);
+  const first = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 2);
+  const second = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 2);
   try {
     const m1 = (await payment(first, publicKey)).memo;
     const m2 = (await payment(second, publicKey)).memo;
@@ -232,11 +233,11 @@ test('a cancelled order that is then paid shows the owner a refund warning', asy
   test.setTimeout(90_000);
   const { page, api, publicKey } = owner;
   const [mug] = await publishShop(api, [XLM_MUG]);
-  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 2);
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 2);
   try {
     const { memo } = await payment(placed, publicKey);
     expect((await api.request.patch(`/api/store/orders/${placed.number}`, { data: { action: 'cancel' } })).ok()).toBe(true);
-    await placed.page.goto(`/store/${publicKey}/order/${placed.number}`);
+    await placed.page.goto(`${await storefrontUrl(api)}/order/${placed.number}`);
     await expect(placed.page.getByText('This order was cancelled. Please do not send a payment.')).toBeVisible();
     await fakeHorizon.addPayment(request, { to: publicKey, amount: '5', memo });
     await expect.poll(async () => (await (await api.request.get('/api/store/orders')).json()).orders[0].paymentStatus, { timeout: 30_000, intervals: [1000] }).toBe('PAID');
@@ -252,10 +253,10 @@ test('a cancelled order that is then paid shows the owner a refund warning', asy
 test('Horizon failing leaves the order unpaid and every page still loads', async ({ owner, browser, baseURL, request }, testInfo) => {
   const { page, api, publicKey } = owner;
   const [mug] = await publishShop(api, [XLM_MUG]);
-  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 2);
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 2);
   try {
     await fakeHorizon.fail(request, publicKey, true);
-    await placed.page.goto(`/store/${publicKey}/order/${placed.number}`);
+    await placed.page.goto(`${await storefrontUrl(api)}/order/${placed.number}`);
     await expect(card(placed.page).getByRole('status')).toHaveText('Watching for your payment…');
     expect(await status(placed, publicKey)).toBe('UNPAID');
     await page.goto('/orders');
@@ -268,11 +269,11 @@ test('Horizon failing leaves the order unpaid and every page still loads', async
 test('another shopper, another store and a signed-out caller cannot read payment details', async ({ owner, browser, baseURL, playwright, request }, testInfo) => {
   const { api, publicKey } = owner;
   const [mug] = await publishShop(api, [XLM_MUG]);
-  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 2);
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 2);
   const bobCtx = await newShopperContext(browser, baseURL!, testInfo.project.use);
   try {
     const bob = await bobCtx.newPage();
-    await bob.goto(`/store/${publicKey}`);
+    await bob.goto(await storefrontUrl(api));
     await signInShopper(bob, newIdentity('Bob'));
     expect((await bob.request.get(`/api/shopper/orders/${placed.number}/payment?store=${publicKey}`)).status()).toBe(404);
     expect((await request.get(`/api/shopper/orders/${placed.number}/payment?store=${publicKey}`)).status()).toBe(404);
@@ -286,12 +287,12 @@ test('another shopper, another store and a signed-out caller cannot read payment
 test('an order priced in another asset, and an order with no memo, say the store will arrange payment', async ({ owner, browser, baseURL }, testInfo) => {
   const { page, api, publicKey } = owner;
   const [pen, mug] = await publishShop(api, [EURC_PEN, XLM_MUG]);
-  const eurc = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, pen.id, 1);
-  const old = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1);
+  const eurc = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), pen.id, 1);
+  const old = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 1);
   try {
     await clearPaymentMemos(publicKey); // as for an order placed before Stellar payments existed
     for (const placed of [eurc, old]) {
-      await placed.page.goto(`/store/${publicKey}/order/${placed.number}`);
+      await placed.page.goto(`${await storefrontUrl(api)}/order/${placed.number}`);
       await expect(placed.page.getByText('The store will contact you to arrange payment.')).toBeVisible();
       await expect(placed.page.getByAltText(/QR code/)).toHaveCount(0);
       expect((await payment(placed, publicKey)).payable).toBe(false);
@@ -305,8 +306,8 @@ test('the shopper panel and the owner settings and badges have no axe violations
   test.setTimeout(90_000);
   const { page, api, publicKey } = owner;
   const [mug] = await publishShop(api, [XLM_MUG]);
-  const unpaid = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 2);
-  const paid = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 2);
+  const unpaid = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 2);
+  const paid = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 2);
   try {
     await fakeHorizon.addPayment(request, { to: publicKey, amount: '5', memo: (await payment(paid, publicKey)).memo });
     await expect.poll(() => status(paid, publicKey), { timeout: 30_000, intervals: [1000] }).toBe('PAID');
@@ -318,10 +319,10 @@ test('the shopper panel and the owner settings and badges have no axe violations
         expect(await noHorizontalOverflow(target), `${label} overflow`).toBe(true);
       }
     };
-    await unpaid.page.goto(`/store/${publicKey}/order/${unpaid.number}`);
+    await unpaid.page.goto(`${await storefrontUrl(api)}/order/${unpaid.number}`);
     await expect(unpaid.page.getByAltText(/QR code/)).toBeVisible();
     await scan(unpaid.page, 'section', 'unpaid panel');
-    await paid.page.goto(`/store/${publicKey}/order/${paid.number}`);
+    await paid.page.goto(`${await storefrontUrl(api)}/order/${paid.number}`);
     await expect(paid.page.getByText('Payment received. Thank you!')).toBeVisible();
     await scan(paid.page, 'section', 'paid panel');
     await page.goto('/orders');
@@ -333,7 +334,7 @@ test('the shopper panel and the owner settings and badges have no axe violations
 test('the payment settings and payment APIs are never served from a service-worker cache', async ({ owner, browser, baseURL, request }, testInfo) => {
   const { api, publicKey } = owner;
   const [mug] = await publishShop(api, [XLM_MUG]);
-  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 2);
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 2);
   const context = await browser.newContext({ baseURL, serviceWorkers: 'allow' });
   try {
     const memo = (await payment(placed, publicKey)).memo;

@@ -4,6 +4,7 @@ import { canvasCell, canvasTitles, hero, openBuilder, ordered } from './helpers/
 import { closeStoreSettings, navbar, navigationPanel, openBuilderStoreMenu, openStoreSettings, pageLink, pagesPanel, pageTitles, storeNav } from './helpers/builder';
 import { noHorizontalOverflow } from './helpers/layout';
 import type { StoreApi } from './helpers/store';
+import { storefrontUrl } from './helpers/store';
 
 // The Marketplace template's Home hero (src/lib/templates.ts), stated here rather than imported.
 const MARKETPLACE_HERO = 'Everything you need, delivered';
@@ -62,12 +63,12 @@ async function expectMarketplace(page: Page, api: StoreApi, publicKey: string): 
     .toEqual({ blocks: 7, pages: ['Deals', 'Contact'], nav: { style: 'header', links: ['Home', 'Deals', 'Contact'] } });
 
   // The header is a storefront element, so it is checked on the draft preview.
-  await page.goto(`/store/${publicKey}/preview`);
+  await page.goto(`${await storefrontUrl(api)}/preview`);
   await expect(page.getByRole('heading', { name: MARKETPLACE_HERO })).toBeVisible();
   await expect(storeNav(page)).toContainText('My Store');
   await expect(storeNav(page).getByRole('listitem').getByRole('link')).toHaveText(['Home', 'Deals', 'Contact']);
   await storeNav(page).getByRole('link', { name: 'Contact' }).click();
-  await expect(page).toHaveURL(`/store/${publicKey}/preview/contact`);
+  await expect(page).toHaveURL(`${await storefrontUrl(api)}/preview/contact`);
   await expect(page.getByRole('heading', { name: 'Contact us' })).toBeVisible();
 }
 

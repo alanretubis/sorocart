@@ -18,11 +18,11 @@ const renderBlock = (component: StoreComponent, interactive = true) =>
     <ComponentRenderer
       component={component}
       theme={theme}
-      publicKey="GABC"
+      store={{ handle: 'gabc', ownerWallet: 'GABC' }}
       products={[]}
       productsLoading={false}
       pages={[]}
-      basePath="/store/GABC"
+      basePath="/s/gabc"
       interactive={interactive}
     />,
   );

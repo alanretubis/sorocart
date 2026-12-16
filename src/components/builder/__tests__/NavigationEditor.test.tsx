@@ -41,10 +41,10 @@ test('editing a label calls onChange with the new label', () => {
   expect(onChange).toHaveBeenCalledWith(makeNav([link('a', 'First'), link('b', 'Two')]));
 });
 
-test('editing the brand calls onChange', () => {
-  const onChange = setup(makeNav());
-  fireEvent.change(screen.getByLabelText('Brand'), { target: { value: 'Shop' } });
-  expect(onChange).toHaveBeenCalledWith({ ...makeNav(), brand: 'Shop' });
+test('the Navigation editor keeps branding controls out of the link settings', () => {
+  setup(makeNav());
+  expect(screen.queryByLabelText('Brand')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Store name')).not.toBeInTheDocument();
 });
 
 test('changing a link target calls onChange', async () => {
@@ -149,9 +149,8 @@ test('Add link is disabled at the 12-link limit, with a message', () => {
   expect(onChange).not.toHaveBeenCalled();
 });
 
-test('label and brand fields are limited in length', () => {
+test('link labels are limited in length', () => {
   setup(makeNav([link('a', 'A')]));
-  expect(screen.getByLabelText('Brand')).toHaveAttribute('maxLength', String(MAX_LABEL));
   expect(screen.getByLabelText('Label for link 1')).toHaveAttribute('maxLength', String(MAX_LABEL));
 });
 

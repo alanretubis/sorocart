@@ -5,6 +5,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { ownerFetch } from '@/lib/ownerFetch';
 
 interface Settings {
   configured: boolean;
@@ -16,10 +17,15 @@ interface Settings {
 
 const path = '/api/store/google-sign-in';
 
-async function requestSettings(method: 'GET' | 'PUT' | 'DELETE', signal?: AbortSignal, credentials?: { clientId: string; clientSecret: string }): Promise<Settings> {
-  const response = await fetch(path, {
+// storeId names the store (null: the owner's first store): in the query for GET, in the body otherwise.
+async function requestSettings(accountId: string, method: 'GET' | 'PUT' | 'DELETE', storeId: string | null, signal?: AbortSignal, credentials?: { clientId: string; clientSecret: string }): Promise<Settings> {
+  const store = storeId ? { storeId } : {};
+  const payload = method === 'GET' ? null : { ...(credentials ?? {}), ...store };
+  const hasBody = payload !== null && Object.keys(payload).length > 0;
+  const url = method === 'GET' && storeId ? `${path}?storeId=${encodeURIComponent(storeId)}` : path;
+  const response = await ownerFetch(accountId, url, {
     method, signal, cache: 'no-store',
-    ...(credentials && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(credentials) }),
+    ...(hasBody && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }),
   });
   if (response.status === 401) window.dispatchEvent(new Event('sorocart-session-expired'));
   const data = await response.json();
@@ -27,7 +33,8 @@ async function requestSettings(method: 'GET' | 'PUT' | 'DELETE', signal?: AbortS
   return data as Settings;
 }
 
-export function StoreGoogleSignIn() {
+// accountId: the account the store belongs to.
+export function StoreGoogleSignIn({ accountId, storeId = null }: { accountId: string; storeId?: string | null }) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [clientId, setClientId] = useState('');
   const [clientSecret, setClientSecret] = useState('');
@@ -39,7 +46,7 @@ export function StoreGoogleSignIn() {
 
   useEffect(() => {
     const controller = new AbortController();
-    void requestSettings('GET', controller.signal).then((result) => {
+    void requestSettings(accountId, 'GET', storeId, controller.signal).then((result) => {
       if (controller.signal.aborted) return;
       setSettings(result);
       setClientId(result.clientId ?? '');
@@ -47,14 +54,14 @@ export function StoreGoogleSignIn() {
       if (!controller.signal.aborted) setError(err.message);
     });
     return () => controller.abort();
-  }, [attempt]);
+  }, [accountId, attempt, storeId]);
 
   async function update(method: 'PUT' | 'DELETE') {
     setBusy(true);
     setError('');
     setNotice('');
     try {
-      const result = await requestSettings(method, undefined, method === 'PUT' ? { clientId, clientSecret } : undefined);
+      const result = await requestSettings(accountId, method, storeId, undefined, method === 'PUT' ? { clientId, clientSecret } : undefined);
       setSettings(result);
       setClientId(result.clientId ?? '');
       setClientSecret('');

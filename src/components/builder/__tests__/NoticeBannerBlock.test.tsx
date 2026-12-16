@@ -18,16 +18,16 @@ const banner = (props: Partial<Banner['props']> = {}, id = 'n1'): Banner => {
   return { ...base, props: { ...base.props, ...props } };
 };
 
-const renderBlock = (component: StoreComponent, interactive = true, publicKey = 'GABC') =>
+const renderBlock = (component: StoreComponent, interactive = true, ownerWallet = 'GABC') =>
   render(
     <ComponentRenderer
       component={component}
       theme={theme}
-      publicKey={publicKey}
+      store={{ handle: 'gabc', ownerWallet }}
       products={[]}
       productsLoading={false}
       pages={pages}
-      basePath="/store/GABC"
+      basePath="/s/gabc"
       interactive={interactive}
     />,
   );
@@ -49,7 +49,7 @@ describe('NoticeBannerBlock', () => {
   test('shows the text and, when it has a label and a safe link, a link', () => {
     renderBlock(banner({ link: { kind: 'page', pageId: 'p1' }, linkLabel: 'See more' }));
     expect(screen.getByText('Free delivery on orders over 50 XLM')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'See more' })).toHaveAttribute('href', '/store/GABC/about');
+    expect(screen.getByRole('link', { name: 'See more' })).toHaveAttribute('href', '/s/gabc/about');
   });
 
   test('an outside address opens with rel="noopener noreferrer"', () => {
@@ -124,8 +124,8 @@ describe('NoticeBannerBlock', () => {
   test('dismissing one of two banners leaves the other', () => {
     render(
       <>
-        <ComponentRenderer component={banner({ text: 'First' }, 'n1')} theme={theme} publicKey="GABC" products={[]} productsLoading={false} pages={pages} basePath="/store/GABC" />
-        <ComponentRenderer component={banner({ text: 'Second' }, 'n2')} theme={theme} publicKey="GABC" products={[]} productsLoading={false} pages={pages} basePath="/store/GABC" />
+        <ComponentRenderer component={banner({ text: 'First' }, 'n1')} theme={theme} store={{ handle: 'gabc', ownerWallet: 'GABC' }} products={[]} productsLoading={false} pages={pages} basePath="/s/gabc" />
+        <ComponentRenderer component={banner({ text: 'Second' }, 'n2')} theme={theme} store={{ handle: 'gabc', ownerWallet: 'GABC' }} products={[]} productsLoading={false} pages={pages} basePath="/s/gabc" />
       </>,
     );
     fireEvent.click(screen.getAllByRole('button', { name: 'Dismiss notice' })[0]);
@@ -176,7 +176,7 @@ describe('NoticeBannerBlock', () => {
       render(
         <>
           {before}
-          <ComponentRenderer component={banner()} theme={theme} publicKey="GABC" products={[]} productsLoading={false} pages={pages} basePath="/store/GABC" />
+          <ComponentRenderer component={banner()} theme={theme} store={{ handle: 'gabc', ownerWallet: 'GABC' }} products={[]} productsLoading={false} pages={pages} basePath="/s/gabc" />
           {after}
         </>,
       );

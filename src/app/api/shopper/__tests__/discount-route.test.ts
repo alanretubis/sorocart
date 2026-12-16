@@ -33,7 +33,7 @@ beforeEach(async () => {
 
 test('a code that applies answers only the amounts, privately, and takes no use', async () => {
   db.discountCodes.push(code({ minTotal: dec('10'), assetCode: 'XLM', oncePerShopper: true, expiresAt: new Date(Date.now() + 1e9) }));
-  const res = await check(post({ store: 'GA', code: 'summer10' }, cookie));
+  const res = await check(post({ store: 'store-a', code: 'summer10' }, cookie));
   expect(res.status).toBe(200);
   expect(res.headers.get('Cache-Control')).toBe('private, no-store');
   expect(await res.json()).toEqual({ code: 'SUMMER10', subtotal: '36.50', discount: '3.65', total: '32.85', assetCode: 'XLM' });
@@ -55,7 +55,7 @@ test.each([
   ['as large as the order', 'SUMMER10', [{ kind: 'FIXED', percent: null, amount: dec('36.5'), assetCode: 'XLM' }], "That code can't be used on this order."],
 ])('a code that is %s is a 400: %s', async (_label, input, rows, message) => {
   for (const over of rows) db.discountCodes.push(code(over));
-  const res = await check(post({ store: 'GA', code: input }, cookie));
+  const res = await check(post({ store: 'store-a', code: input }, cookie));
   expect(res.status).toBe(400);
   expect(await res.json()).toEqual({ error: message });
 });
@@ -63,7 +63,7 @@ test.each([
 test("a code the shopper has already used is a 400: You've already used that code.", async () => {
   db.discountCodes.push(code({ oncePerShopper: true }));
   db.orders.push({ id: 'o1', storeId: 'st-a', accountId: 'acc-1', number: 1, discountCodeId: 'dc-1', status: 'PENDING' });
-  const res = await check(post({ store: 'GA', code: 'SUMMER10' }, cookie));
+  const res = await check(post({ store: 'store-a', code: 'SUMMER10' }, cookie));
   expect(res.status).toBe(400);
   expect(await res.json()).toEqual({ error: "You've already used that code." });
 });
@@ -71,19 +71,19 @@ test("a code the shopper has already used is a 400: You've already used that cod
 test('an empty cart is a 400', async () => {
   db.discountCodes.push(code());
   db.carts.length = 0; db.cartItems.length = 0;
-  const res = await check(post({ store: 'GA', code: 'SUMMER10' }, cookie));
+  const res = await check(post({ store: 'store-a', code: 'SUMMER10' }, cookie));
   expect(res.status).toBe(400);
   expect(await res.json()).toEqual({ error: 'Your cart is empty.' });
 });
 
 test('signed out, or signed in to another store, is a 401', async () => {
   db.discountCodes.push(code());
-  expect((await check(post({ store: 'GA', code: 'SUMMER10' }))).status).toBe(401);
+  expect((await check(post({ store: 'store-a', code: 'SUMMER10' }))).status).toBe(401);
   const other = signIn('acc-b', 'st-b', 'b'.repeat(64));
-  expect((await check(post({ store: 'GA', code: 'SUMMER10' }, other))).status).toBe(401);
+  expect((await check(post({ store: 'store-a', code: 'SUMMER10' }, other))).status).toBe(401);
 });
 
 test('a foreign Origin is a 403', async () => {
   db.discountCodes.push(code());
-  expect((await check(post({ store: 'GA', code: 'SUMMER10' }, cookie, 'https://evil.example'))).status).toBe(403);
+  expect((await check(post({ store: 'store-a', code: 'SUMMER10' }, cookie, 'https://evil.example'))).status).toBe(403);
 });

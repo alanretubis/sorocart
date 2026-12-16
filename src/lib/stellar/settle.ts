@@ -26,6 +26,8 @@ export async function settleStoreOrders(storeId: string): Promise<void> {
     const store = await prisma.store.findUnique({ where: { id: storeId }, select: { paymentAddress: true, user: { select: { publicKey: true } } } });
     if (!store) return;
     const destination = store.paymentAddress ?? store.user.publicKey;
+    // No saved address and an account without a wallet: the store has nowhere to be paid, so nothing to check.
+    if (!destination) return;
     const orders = await prisma.order.findMany({
       where: { storeId, paymentStatus: 'UNPAID', paymentMemo: { not: null } },
       orderBy: { createdAt: 'desc' },

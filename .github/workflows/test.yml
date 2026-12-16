@@ -11,7 +11,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: '^22.18.0' # 22.18+ runs the .ts import in tests/scripts/platform-admin.test.mjs
           cache: npm
       - run: npm ci
       - run: npx prisma generate
@@ -45,7 +45,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: '^22.18.0' # 22.18+ runs the .ts import in tests/scripts/platform-admin.test.mjs
           cache: npm
       - run: npm ci
       - run: npx prisma generate

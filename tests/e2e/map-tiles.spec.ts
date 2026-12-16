@@ -1,5 +1,6 @@
 import { expect, test } from './fixtures';
 import { hero, ordered } from './helpers/blocks';
+import { storefrontUrl } from './helpers/store';
 
 // Map pictures show where a shopper lives, and the tile provider's terms forbid keeping them, so the
 // service worker must leave these requests out of its caches.
@@ -10,7 +11,7 @@ test('map tiles are never cached by the service worker', async ({ owner, browser
   const context = await browser.newContext({ baseURL, serviceWorkers: 'allow' });
   try {
     const page = await context.newPage();
-    await page.goto(`/store/${publicKey}`);
+    await page.goto(await storefrontUrl(api));
     await page.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; });
     await page.reload();
     await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);

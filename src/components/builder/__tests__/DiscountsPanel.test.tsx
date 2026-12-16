@@ -23,7 +23,7 @@ test('lists the existing codes with their status and use counts', async () => {
     view({ id: 'd2', code: 'CAPPED50', maxUses: 50, usedCount: 2 }),
     view({ id: 'd3', code: 'OLDCODE', active: false, usedCount: 4 }),
   ] }));
-  render(<DiscountsPanel />);
+  render(<DiscountsPanel accountId="acct-1" />);
   const capped = (await screen.findByText('CAPPED50')).closest('li')!;
   expect(within(capped).getByText('Active')).toBeInTheDocument();
   expect(within(capped).getByText('Used 2 of 50')).toBeInTheDocument();
@@ -35,7 +35,7 @@ test('lists the existing codes with their status and use counts', async () => {
 
 test('creating a percent code adds it first in the list as Active and Used 0', async () => {
   fetchMock.mockResolvedValueOnce(reply(200, { discounts: [view({ id: 'd0', code: 'OLDER5', percent: 5 })] }));
-  render(<DiscountsPanel />);
+  render(<DiscountsPanel accountId="acct-1" />);
   await screen.findByText('OLDER5');
   fetchMock.mockResolvedValueOnce(reply(201, { discount: view() }));
   await userEvent.type(screen.getByLabelText('Code'), 'summer10');
@@ -55,7 +55,7 @@ test('creating a percent code adds it first in the list as Active and Used 0', a
 
 test('a fixed code asks for an amount and a currency, and sends the limits', async () => {
   fetchMock.mockResolvedValueOnce(reply(200, { discounts: [] }));
-  render(<DiscountsPanel />);
+  render(<DiscountsPanel accountId="acct-1" />);
   await waitFor(() => expect(fetchMock).toHaveBeenCalled());
   expect(screen.queryByLabelText('Amount off')).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('combobox', { name: 'Type' }));
@@ -81,7 +81,7 @@ test('a fixed code asks for an amount and a currency, and sends the limits', asy
 
 test('Deactivate sends PATCH active false, then shows Inactive with Reactivate', async () => {
   fetchMock.mockResolvedValueOnce(reply(200, { discounts: [view()] }));
-  render(<DiscountsPanel />);
+  render(<DiscountsPanel accountId="acct-1" />);
   const button = await screen.findByRole('button', { name: 'Deactivate' });
   fetchMock.mockResolvedValueOnce(reply(200, { discount: view({ active: false }) }));
   await userEvent.click(button);
@@ -95,7 +95,7 @@ test('Deactivate sends PATCH active false, then shows Inactive with Reactivate',
 
 test('a server error on create shows in an alert and keeps what was typed', async () => {
   fetchMock.mockResolvedValueOnce(reply(200, { discounts: [] }));
-  render(<DiscountsPanel />);
+  render(<DiscountsPanel accountId="acct-1" />);
   await waitFor(() => expect(fetchMock).toHaveBeenCalled());
   fetchMock.mockResolvedValueOnce(reply(409, { error: 'A code with that name already exists.' }));
   await userEvent.type(screen.getByLabelText('Code'), 'SUMMER10');
@@ -107,7 +107,7 @@ test('a server error on create shows in an alert and keeps what was typed', asyn
 
 test("a failed list load is shown in an alert", async () => {
   fetchMock.mockResolvedValueOnce(reply(500, { error: 'Internal Server Error' }));
-  render(<DiscountsPanel />);
+  render(<DiscountsPanel accountId="acct-1" />);
   expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load your discount codes.");
 });
 
@@ -121,7 +121,7 @@ async function openCurrency() {
 
 test('currency options add the owner\'s product currencies, upper-cased, without duplicates', async () => {
   fetchMock.mockResolvedValueOnce(reply(200, { discounts: [] }));
-  render(<DiscountsPanel products={[product('php'), product('XLM'), product('PHP'), product('eur')]} />);
+  render(<DiscountsPanel accountId="acct-1" products={[product('php'), product('XLM'), product('PHP'), product('eur')]} />);
   await waitFor(() => expect(fetchMock).toHaveBeenCalled());
   await openCurrency();
   const names = (await screen.findAllByRole('option')).map((o) => o.textContent);
@@ -130,7 +130,7 @@ test('currency options add the owner\'s product currencies, upper-cased, without
 
 test('a fixed code can be created in a product currency', async () => {
   fetchMock.mockResolvedValueOnce(reply(200, { discounts: [] }));
-  render(<DiscountsPanel products={[product('php')]} />);
+  render(<DiscountsPanel accountId="acct-1" products={[product('php')]} />);
   await waitFor(() => expect(fetchMock).toHaveBeenCalled());
   await openCurrency();
   await userEvent.click(await screen.findByRole('option', { name: 'PHP' }));
@@ -144,7 +144,7 @@ test('a fixed code can be created in a product currency', async () => {
 
 test('without products only XLM and USDC are offered', async () => {
   fetchMock.mockResolvedValueOnce(reply(200, { discounts: [] }));
-  render(<DiscountsPanel />);
+  render(<DiscountsPanel accountId="acct-1" />);
   await waitFor(() => expect(fetchMock).toHaveBeenCalled());
   await openCurrency();
   expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['XLM', 'USDC']);
@@ -152,7 +152,7 @@ test('without products only XLM and USDC are offered', async () => {
 
 test('Reactivate sends PATCH active true, then shows Active with Deactivate', async () => {
   fetchMock.mockResolvedValueOnce(reply(200, { discounts: [view({ active: false })] }));
-  render(<DiscountsPanel />);
+  render(<DiscountsPanel accountId="acct-1" />);
   const row = (await screen.findByText('SUMMER10')).closest('li')!;
   fetchMock.mockResolvedValueOnce(reply(200, { discount: view({ active: true }) }));
   await userEvent.click(within(row).getByRole('button', { name: 'Reactivate' }));
@@ -165,7 +165,7 @@ test('Reactivate sends PATCH active true, then shows Active with Deactivate', as
 
 test('a failed Deactivate shows the server message in an alert and leaves the code Active', async () => {
   fetchMock.mockResolvedValueOnce(reply(200, { discounts: [view()] }));
-  render(<DiscountsPanel />);
+  render(<DiscountsPanel accountId="acct-1" />);
   const row = (await screen.findByText('SUMMER10')).closest('li')!;
   fetchMock.mockResolvedValueOnce(reply(404, { error: 'Discount code not found.' }));
   await userEvent.click(within(row).getByRole('button', { name: 'Deactivate' }));
@@ -176,7 +176,7 @@ test('a failed Deactivate shows the server message in an alert and leaves the co
 
 test('a failed Deactivate with no reachable server says it could not change the code', async () => {
   fetchMock.mockResolvedValueOnce(reply(200, { discounts: [view()] }));
-  render(<DiscountsPanel />);
+  render(<DiscountsPanel accountId="acct-1" />);
   const row = (await screen.findByText('SUMMER10')).closest('li')!;
   fetchMock.mockRejectedValueOnce(new Error('offline'));
   await userEvent.click(within(row).getByRole('button', { name: 'Deactivate' }));
@@ -188,14 +188,14 @@ test('an expired wallet session (401) tells the rest of the app, so it can ask t
   window.addEventListener('sorocart-session-expired', expired);
   try {
     fetchMock.mockResolvedValueOnce(reply(401, { error: 'Verify your wallet to continue.' }));
-    render(<DiscountsPanel />);
+    render(<DiscountsPanel accountId="acct-1" />);
     await waitFor(() => expect(expired).toHaveBeenCalledTimes(1));
   } finally { window.removeEventListener('sorocart-session-expired', expired); }
 });
 
 test('after creating a fixed code the form is cleared, including the currency', async () => {
   fetchMock.mockResolvedValueOnce(reply(200, { discounts: [] }));
-  render(<DiscountsPanel />);
+  render(<DiscountsPanel accountId="acct-1" />);
   await waitFor(() => expect(fetchMock).toHaveBeenCalled());
   await openCurrency();
   await userEvent.click(await screen.findByRole('option', { name: 'XLM' }));

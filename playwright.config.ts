@@ -1,12 +1,11 @@
 import { defineConfig } from '@playwright/test';
-import { Keypair } from '@stellar/stellar-sdk';
+import { randomUUID } from 'node:crypto';
 import { resolveTestDatabaseUrl } from './tests/e2e/helpers/test-db-url';
 import { TEST_USDC_ISSUER } from './tests/e2e/helpers/test-stellar';
 
 const PORT = 3100;
-// Share a disposable signing key with this Playwright run's workers. The app gets only its address.
-const admin = process.env.E2E_PLATFORM_ADMIN_KEY ? Keypair.fromSecret(process.env.E2E_PLATFORM_ADMIN_KEY) : Keypair.random();
-process.env.E2E_PLATFORM_ADMIN_KEY = admin.secret();
+// One platform admin email per run, shared with the workers; tests/e2e/global-setup.ts seeds and signs it in.
+process.env.E2E_PLATFORM_ADMIN_EMAIL ??= `e2e-admin-${randomUUID()}@example.com`;
 // Throws at load time unless the URL targets exactly `sorocart_test`.
 const TEST_DATABASE_URL = resolveTestDatabaseUrl();
 
@@ -15,6 +14,7 @@ const TEST_DATABASE_URL = resolveTestDatabaseUrl();
 
 export default defineConfig({
   testDir: 'tests/e2e',
+  globalSetup: './tests/e2e/global-setup.ts',
   testIgnore: '**/testnet-checkout.spec.ts',
   retries: process.env.CI ? 1 : 0,
   workers: Number(process.env.E2E_WORKERS ?? 2),
@@ -67,17 +67,31 @@ export default defineConfig({
       stdout: 'ignore',
     },
     {
-      command: `npm run build && node_modules/.bin/next start -p ${PORT}`,
+      // Stands in for Cloudflare R2 (picture uploads); never started outside the browser tests.
+      command: 'node tests/e2e/helpers/fakeR2Server.mjs',
+      url: 'http://localhost:3104/__health',
+      reuseExistingServer: false,
+      timeout: 30_000,
+      stdout: 'ignore',
+    },
+    {
+      // Keep idle keep-alive sockets open longer than the Playwright client reuses them, to avoid ECONNRESET.
+      command: `npm run build && node_modules/.bin/next start -p ${PORT} --keepAliveTimeout 75000`,
       env: {
         NEXT_DIST_DIR: '.next-e2e', DATABASE_URL: TEST_DATABASE_URL, NEXTAUTH_URL: `http://localhost:${PORT}`,
         GAIAN_QR_PREVIEW: process.env.E2E_GAIAN_QR_PREVIEW === '1' ? '1' : '0',
-        PLATFORM_ADMIN_WALLETS: admin.publicKey(),
         SHOPPER_GOOGLE_CREDENTIAL_KEY: Buffer.alloc(32, 1).toString('base64'),
         GOOGLE_CLIENT_ID: 'test-client', GOOGLE_CLIENT_SECRET: 'test-secret',
         GOOGLE_AUTH_URL: 'http://localhost:3101/authorize', GOOGLE_TOKEN_URL: 'http://localhost:3101/token', GOOGLE_ISSUER: 'http://localhost:3101',
         SHOPPER_EMAIL_FROM: 'SoroCart Test <test@example.com>', RESEND_API_KEY: 'test-email-key', SHOPPER_EMAIL_TEST_URL: 'http://localhost:3101/email',
         STELLAR_HORIZON_URL: 'http://localhost:3102', STELLAR_USDC_ISSUER: TEST_USDC_ISSUER,
         NEXT_PUBLIC_MAP_TILE_URL: 'http://localhost:3103/{z}/{x}/{y}.png',
+        R2_ACCOUNT_ID: 'test', R2_ACCESS_KEY_ID: 'test-r2-id', R2_SECRET_ACCESS_KEY: 'test-r2-secret', R2_BUCKET: 'pictures',
+        R2_PUBLIC_URL: 'http://localhost:3104/pictures', R2_TEST_ENDPOINT: 'http://localhost:3104',
+        // Two stores per owner, so the browser tests can switch between stores and reach the limit.
+        MAX_STORES_PER_OWNER: '2',
+        // Billing status honours the x-sorocart-test-now header, so store-availability.spec.ts can move the clock.
+        E2E_CLOCK: '1',
       },
       url: `http://localhost:${PORT}`,
       // Opt-in: a server already on this port may have been built against another database.

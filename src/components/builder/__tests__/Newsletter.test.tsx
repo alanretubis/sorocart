@@ -32,11 +32,11 @@ const renderBlock = (component: StoreComponent, opts: { interactive?: boolean; p
     <ComponentRenderer
       component={component}
       theme={theme}
-      publicKey="GABC"
+      store={{ handle: 'gabc', ownerWallet: 'GABC' }}
       products={[]}
       productsLoading={false}
       pages={[]}
-      basePath="/store/GABC"
+      basePath="/s/gabc"
       interactive={opts.interactive}
       preview={opts.preview}
     />,
@@ -107,7 +107,7 @@ describe('NewsletterBlock', () => {
     expect(init.method).toBe('POST');
     expect(init.headers).toEqual({ 'Content-Type': 'application/json' });
     // Sent trimmed; the server lower-cases it.
-    expect(JSON.parse(String(init.body))).toEqual({ publicKey: 'GABC', email: 'Ada@Example.com' });
+    expect(JSON.parse(String(init.body))).toEqual({ store: 'gabc', email: 'Ada@Example.com' });
     // The form is replaced, and focus moves to the message instead of a removed button.
     expect(screen.queryByLabelText('Email address')).not.toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
@@ -187,8 +187,8 @@ describe('NewsletterBlock', () => {
   test('two blocks on one page use distinct ids for their fields and messages', async () => {
     render(
       <>
-        <ComponentRenderer component={newsletter({ heading: 'First' }, 'a')} theme={theme} publicKey="GABC" products={[]} productsLoading={false} pages={[]} basePath="/store/GABC" />
-        <ComponentRenderer component={newsletter({ heading: 'Second' }, 'b')} theme={theme} publicKey="GABC" products={[]} productsLoading={false} pages={[]} basePath="/store/GABC" />
+        <ComponentRenderer component={newsletter({ heading: 'First' }, 'a')} theme={theme} store={{ handle: 'gabc', ownerWallet: 'GABC' }} products={[]} productsLoading={false} pages={[]} basePath="/s/gabc" />
+        <ComponentRenderer component={newsletter({ heading: 'Second' }, 'b')} theme={theme} store={{ handle: 'gabc', ownerWallet: 'GABC' }} products={[]} productsLoading={false} pages={[]} basePath="/s/gabc" />
       </>,
     );
     const fields = screen.getAllByLabelText('Email address');
@@ -209,11 +209,11 @@ describe('the preview flag', () => {
         <StorefrontView
           components={[newsletter()]}
           theme={DEFAULT_THEME}
-          publicKey="GABC"
+          store={{ handle: 'gabc', ownerWallet: 'GABC' }}
           products={[]}
           productsLoading={false}
           pages={[]}
-          basePath="/store/GABC"
+          basePath="/s/gabc"
           pageNotFound={false}
           activeSlug={null}
           navigation={null}
@@ -234,7 +234,7 @@ describe('the preview flag', () => {
     mockLayout.mockReturnValue({
       components: [newsletter()], theme: DEFAULT_THEME, pages: [], navigation: null, isLoading: false, loadError: false, retryLoad: jest.fn(), refreshDraft: jest.fn(),
     });
-    render(<PreviewStorefront publicKey="GABC" />);
+    render(<PreviewStorefront accountId="acct-1" store={{ handle: 'gabc', ownerWallet: 'GABC' }} storeId="s1" />);
     expect(screen.getByText(PREVIEW_NOTE)).toBeInTheDocument();
     expect(emailField()).toBeDisabled();
     expect(fetchMock).not.toHaveBeenCalled();

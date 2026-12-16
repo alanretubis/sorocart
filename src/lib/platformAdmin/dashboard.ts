@@ -1,10 +1,12 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
+import { readBillingSettings } from '@/lib/billing/settings';
+import { loadAccountBilling } from '@/lib/billing/status';
 import { ADMIN_PAGE_SIZE } from './view';
 import { commissionFilter, readCommissionRows, readCommissionTotals } from './commissionLedger';
 
 const storeSelect = {
-  id: true, name: true, publishedAt: true, user: { select: { publicKey: true } },
+  id: true, name: true, handle: true, publishedAt: true, user: { select: { publicKey: true, email: true } },
 } as const;
 
 export const invoicePayments = {
@@ -40,22 +42,26 @@ export function scheduledBillingPolicy(db: Prisma.TransactionClient, now: Date) 
 export async function readDashboard(query: URLSearchParams) {
   const now = new Date();
   const search = query.get('q')?.trim().slice(0, 100);
-  const storesFilter: Prisma.StoreWhereInput = search ? { OR: [
+  // One row per store: a wallet or email search lists every store that owner account has.
+  const storesFilter: Prisma.StoreWhereInput = search ? { deletedAt: null, OR: [
     { name: { contains: search, mode: 'insensitive' } },
+    { handle: { contains: search.toLowerCase() } },
     { user: { publicKey: { contains: search.toUpperCase() } } },
-  ] } : {};
+    // Owner emails are stored lowercase (normalizeShopperEmail).
+    { user: { email: { contains: search.toLowerCase() } } },
+  ] } : { deletedAt: null };
   const planQuery = query.get('plan')?.trim().slice(0, 100);
   const planFilter: Prisma.MerchantBillingPlanWhereInput = planQuery ? { name: { contains: planQuery, mode: 'insensitive' } } : {};
   const commissionsFilter = commissionFilter(query);
 
   const [storeCount, published, activeSubscriptions, policy, scheduledPolicy, stores, plans, subscriptions, invoices, commissions, commissionTotals, audit] = await Promise.all([
-    prisma.store.count(),
+    prisma.store.count({ where: { deletedAt: null } }),
     prisma.store.count({ where: { publishedAt: { not: null } } }),
     prisma.merchantSubscription.count({ where: { status: 'ACTIVE' } }),
     currentBillingPolicy(prisma, now),
     scheduledBillingPolicy(prisma, now),
     pageOf(pageParam(query, 'stores'), prisma.store.count({ where: storesFilter }), (skip) =>
-      prisma.store.findMany({ where: storesFilter, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: storeSelect, skip, take: ADMIN_PAGE_SIZE })),
+      prisma.store.findMany({ where: storesFilter, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { ...storeSelect, userId: true }, skip, take: ADMIN_PAGE_SIZE })),
     pageOf(pageParam(query, 'plans'), prisma.merchantBillingPlan.count({ where: planFilter }), (skip) =>
       prisma.merchantBillingPlan.findMany({ where: planFilter, orderBy: [{ archivedAt: { sort: 'asc', nulls: 'first' } }, { name: 'asc' }, { id: 'asc' }], skip, take: ADMIN_PAGE_SIZE })),
     pageOf(pageParam(query, 'subscriptions'), prisma.merchantSubscription.count(), (skip) =>
@@ -74,5 +80,14 @@ export async function readDashboard(query: URLSearchParams) {
       prisma.platformAdminAudit.findMany({ orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip, take: ADMIN_PAGE_SIZE })),
   ]);
 
-  return { counts: { stores: storeCount, published, activeSubscriptions }, policy, scheduledPolicy, stores, plans, subscriptions, invoices, commissions, commissionTotals, audit };
+  // Plan and status of the accounts behind the stores on this page; one account can own several of them.
+  const owners = Array.from(new Set(stores.items.map((item) => item.userId)));
+  const billing = new Map(await Promise.all(owners.map(async (id) => [id, await loadAccountBilling(id, now)] as const)));
+  const { trialDays, graceDays, billingAddress } = await readBillingSettings();
+  const storeRows = { ...stores, items: stores.items.map(({ userId, ...item }) => {
+    const { plan, status, until } = billing.get(userId)!;
+    return { ...item, account: { plan, status, until } };
+  }) };
+
+  return { settings: { trialDays, graceDays, billingAddress }, counts: { stores: storeCount, published, activeSubscriptions }, policy, scheduledPolicy, stores: storeRows, plans, subscriptions, invoices, commissions, commissionTotals, audit };
 }

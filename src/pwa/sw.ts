@@ -1,9 +1,11 @@
 /// <reference lib="webworker" />
 import { CacheFirst, ExpirationPlugin, NetworkFirst, NetworkOnly, Serwist, type PrecacheEntry, type SerwistGlobalConfig, type SerwistPlugin } from 'serwist';
 import { tileUrlPattern } from '../lib/map/tileCacheRule.js';
+import { storefrontPath } from '../lib/stores/paths';
+import { storeBrand } from '../lib/themePresets';
 import {
-  isStorefrontData, OFFLINE_STOREFRONT_HEADER, publicStorefrontKey,
-  PUBLISHED_STOREFRONT_HEADER, storefrontDataPath,
+  isLegacyStorefrontEntry, isPrivatePath, isStorefrontData, OFFLINE_STOREFRONT_HEADER, publicStorefrontKey,
+  isUnavailablePage, PUBLISHED_STOREFRONT_HEADER, savedStoreKey, storefrontDataPath, unavailableStoreKey,
 } from './storefront';
 
 declare global {
@@ -13,22 +15,6 @@ declare global {
 }
 
 declare const self: ServiceWorkerGlobalScope;
-
-function isPrivatePath(pathname: string): boolean {
-  let path = pathname;
-  try { path = decodeURIComponent(path); } catch { /* use the URL as sent */ }
-  path = path.replace(/\/{2,}/g, '/').replace(/\/+$/, '') || '/';
-  return path === '/' || path === '/api/auth' || path.startsWith('/api/auth/') ||
-    path === '/api/shopper' || path.startsWith('/api/shopper/') ||
-    ['/api/store/layout', '/api/store/contact', '/api/store/newsletter'].includes(path) ||
-    path === '/api/store/orders' || path.startsWith('/api/store/orders/') ||
-    path === '/api/store/issues' ||
-    ['/api/store/payment-settings', '/api/store/google-sign-in', '/api/store/billing'].includes(path) ||
-    path.startsWith('/api/store/billing/') ||
-    path === '/admin' || path.startsWith('/admin/') || path === '/api/admin' || path.startsWith('/api/admin/') ||
-    path === '/discounts' || path === '/api/store/discounts' || path.startsWith('/api/store/discounts/') ||
-    /^\/store\/[^/]+\/(?:preview|cart|checkout|orders|order)(?:\/|$)/.test(path);
-}
 
 const mapTiles = tileUrlPattern(process.env.NEXT_PUBLIC_MAP_TILE_URL);
 const networkOnly = new NetworkOnly();
@@ -80,10 +66,11 @@ async function offlineHome(): Promise<Response> {
     const savedAt = Date.parse(saved?.headers.get('date') ?? '');
     if (!saved || !Number.isFinite(savedAt) || Date.now() - savedAt >= day * 1000) return '';
     const snapshot = await saved.json().catch(() => null);
-    const brand: unknown = snapshot?.navigation?.brand;
-    const name = typeof brand === 'string' && brand.trim() ? brand.trim().slice(0, 100) : `Store …${key.slice(-8)}`;
+    const name = storeBrand(snapshot?.theme, snapshot?.navigation).slice(0, 100);
     const slug = url.pathname.split('/')[3];
-    return `<li><a href="${url.pathname}">${escapeHtml(name)}${slug ? ` · ${slug}` : ''}</a></li>`;
+    // Each saved page of a store is listed: its name (when it has one) and handle, then the page.
+    const label = `${name ? `${name} · ` : ''}${key}${slug ? ` · ${slug}` : ''}`;
+    return `<li><a href="${storefrontPath(key, slug)}">${escapeHtml(label)}</a></li>`;
   }));
   const available = links.filter(Boolean).join('');
   const content = available
@@ -96,9 +83,41 @@ async function offlineHome(): Promise<Response> {
 
 const offlinePage = { handlerDidError: offlineHome };
 
+// Drops every saved page and data entry of one store.
+async function forgetStore(key: string): Promise<void> {
+  await Promise.all([pageCache, dataCache].map(async (name) => {
+    const cache = await caches.open(name);
+    await Promise.all((await cache.keys()).filter((saved) => savedStoreKey(new URL(saved.url)) === key)
+      .map((saved) => cache.delete(saved)));
+  }));
+}
+
+// A store the server says is temporarily unavailable (a data response's header): its saved pages and data are
+// dropped, so they are not shown later offline. Those answers are never saved (cachePublic keeps only 200s marked
+// published).
+const forgetUnavailableStore: SerwistPlugin = {
+  async fetchDidSucceed({ request, response }) {
+    const key = unavailableStoreKey(new URL(request.url), response);
+    if (key) await forgetStore(key);
+    return response;
+  },
+};
+
+// The unavailable page itself (a 200 marked by an attribute): never saved, and the store's saved copy is dropped.
+const forgetUnavailablePage: SerwistPlugin = {
+  async cacheWillUpdate({ request, response }) {
+    if (!isUnavailablePage(await response.clone().text())) return response;
+    const key = savedStoreKey(new URL(request.url));
+    if (key) await forgetStore(key);
+    return null;
+  },
+};
+
 const storefrontPages = new NetworkFirst({
   cacheName: pageCache,
-  plugins: [cachePublic('text/html', 512 * 1024), new ExpirationPlugin({ maxEntries: 24, maxAgeSeconds: day }), offlinePage],
+  plugins: [
+    cachePublic('text/html', 512 * 1024), forgetUnavailablePage, new ExpirationPlugin({ maxEntries: 24, maxAgeSeconds: day }), offlinePage,
+  ],
 });
 
 const storefrontData = new NetworkFirst({
@@ -107,6 +126,7 @@ const storefrontData = new NetworkFirst({
   plugins: [
     cachePublic('application/json', 256 * 1024, true),
     new ExpirationPlugin({ maxEntries: 24, maxAgeSeconds: day }),
+    forgetUnavailableStore,
     {
       cachedResponseWillBeUsed({ cachedResponse }) {
         if (!cachedResponse) return undefined;
@@ -130,6 +150,12 @@ self.addEventListener('activate', (event) => {
     await Promise.all(existing
       .filter((name) => name.startsWith(pageCachePrefix) && name !== pageCache)
       .map((name) => caches.delete(name)));
+    // Storefronts saved under a wallet address can never be read again: drop them from the page and data caches.
+    await Promise.all([pageCache, dataCache].filter((name) => existing.includes(name)).map(async (name) => {
+        const cache = await caches.open(name);
+        await Promise.all((await cache.keys()).filter((request) => isLegacyStorefrontEntry(new URL(request.url)))
+          .map((request) => cache.delete(request)));
+      }));
     await Promise.all(legacyRequestCaches.filter((name) => existing.includes(name)).map(async (name) => {
       const cache = await caches.open(name);
       const requests = await cache.keys();

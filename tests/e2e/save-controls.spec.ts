@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { clickEdit, hero, hideSidebar, openBuilder, ordered } from './helpers/blocks';
 import type { StoreApi } from './helpers/store';
+import { storefrontUrl } from './helpers/store';
 
 const heroTitle = async (api: StoreApi): Promise<string | undefined> => {
   const c = (await api.readDraft()).components[0];
@@ -53,7 +54,7 @@ test.describe('auto-save off (the default)', () => {
     await page.getByRole('button', { name: 'Save and publish', exact: true }).click();
     await expect(page.getByText('Store published')).toBeVisible();
     expect(await heroTitle(api)).toBe(after);
-    await page.goto(`/store/${publicKey}`);
+    await page.goto(await storefrontUrl(api));
     await expect(page.getByRole('heading', { name: after, exact: true })).toBeVisible();
   });
 

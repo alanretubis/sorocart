@@ -3,8 +3,8 @@ import { googleConfig } from '@/lib/shopper/googleConfig';
 import { safeReturnPath } from '@/lib/shopper/returnPath';
 import { pkceChallenge, validateGoogleClaims } from '@/lib/shopper/idToken';
 
-const KEY = 'GABC';
-const home = `/store/${KEY}`;
+const KEY = 'cedar-goods';
+const home = `/s/${KEY}`;
 
 describe('safeReturnPath', () => {
   test('keeps same-store paths', () => {
@@ -20,7 +20,8 @@ describe('safeReturnPath', () => {
     ['double slash', `${home}//x`],
     ['query', `${home}?a=1`],
     ['fragment', `${home}#x`],
-    ['other store', '/store/GOTHER'],
+    ['other store', '/s/pine-shop'],
+    ['the old wallet address', '/store/GABC'],
     ['prefix of another store', `${home}X`],
     ['over length', `${home}/${'a'.repeat(200)}`],
     ['not a string', 42],

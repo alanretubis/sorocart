@@ -6,6 +6,8 @@ Implementation: `feature/shopper-sign-in`. Design: [shopper sign-in, cart and or
 
 Shoppers on published stores can sign in with Google or verify their email with a one-time code. The first verified sign-in creates an account. The session lasts 30 days and supports checkout and order history. See [shopper cart and orders](shopper-cart-and-orders.md).
 
+Shopper accounts are separate from owner accounts, even with the same email. Owners sign in with Google, an emailed code or a wallet ([wallet authentication](wallet-authentication.md)). Owner codes use the same email settings (`RESEND_API_KEY`, `SHOPPER_EMAIL_FROM`) and the same Google client, with its own callback `/api/auth/google/callback`.
+
 - **One account per store.** An account is keyed by `(store, Google user)` and `(store, email)`. The same person on two stores has two accounts, and a session for one store reads as signed out on another.
 - **Email linking.** A verified email code can sign in to the existing store account for that address. Google can link to an existing email account when it is authoritative for that email, such as a Gmail address or a verified Google Workspace account, and the account is available for linking.
 - **Owners and shoppers are separate.** Different cookies, tables and routes. A shopper session never grants access to a draft, and a wallet session never signs a shopper in.
@@ -26,9 +28,9 @@ The app stores only a hash of the browser token and a keyed hash of the code. Th
 2. The server (published stores only) stores an `OAuthState` row holding hashes of a random `state` and a browser-binding token, a nonce, a PKCE verifier and the validated return path, valid for 10 minutes. It sets an HttpOnly `oauth` cookie holding the browser token and returns Google's authorize URL (authorization code flow with PKCE, scope `openid email profile`).
 3. Google returns the shopper to the one fixed callback, `/api/shopper/auth/google/callback`. It must be a single address because Google only redirects to pre-registered URLs, so store handles and subdomains (Phase 15) cannot be callbacks. The store and return path travel in `OAuthState`.
 4. The callback consumes the `OAuthState` row before any network call (a replay finds nothing) and only for the browser that started the sign-in. It exchanges the code at Google's token endpoint over TLS and checks the ID token claims: issuer, audience, expiry, nonce and a verified email. The signature is not checked, because the token arrives directly from the token endpoint over TLS (OpenID Connect Core 3.1.3.7). No JWT library is used.
-5. The account is found or created, a session is created, and the shopper is redirected to the return path. Any failure, including a denied consent, redirects to `/store/{publicKey}?signin=failed`; the page shows a message and removes the parameter. No failure detail reaches the address bar.
+5. The account is found or created, a session is created, and the shopper is redirected to the return path. Any failure, including a denied consent, redirects to `/s/{handle}?signin=failed`; the page shows a message and removes the parameter. No failure detail reaches the address bar.
 
-The return path is kept only if it is the store's own home or a path inside it (`/store/{publicKey}/...` with plain segments); anything else, such as another host, `//`, a backslash, `..`, a query or another store, falls back to the store home.
+The return path is kept only if it is the store's own home or a path inside it (`/s/{handle}/...` with plain segments); anything else, such as another host, `//`, a backslash, `..`, a query or another store, falls back to the store home.
 
 ## Cookies and data
 

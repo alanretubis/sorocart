@@ -10,7 +10,7 @@ jest.mock('@/lib/db/prisma', () => ({ prisma: {
 } }));
 jest.mock('@/lib/stellar/refundEvidence', () => ({ originalRefundTransfer: jest.fn(), verifyRefundTransfer: jest.fn() }));
 const ORIGINAL = 'ab'.repeat(32); const HASH = 'cd'.repeat(32);
-const key = { publicKey: 'owner', number: 1 };
+const key = { storeId: 'st', wallet: 'owner', number: 1 };
 const input = { originalPaymentTxHash: ORIGINAL, amount: '5', txHash: HASH };
 const original = { hash: ORIGINAL, operationId: '1001', ledger: 1, from: 'buyer', to: 'merchant', assetCode: 'XLM', assetIssuer: null, amount: new Prisma.Decimal(20), memo: 'SC-MEMO', at: new Date('2026-11-23') };
 const refund = { ...original, hash: HASH, operationId: '2001', ledger: 2, from: 'merchant', to: 'buyer', amount: new Prisma.Decimal(5) };
@@ -33,7 +33,7 @@ test('authorization precedes ledger access', async () => {
   (prisma.order.findFirst as jest.Mock).mockResolvedValue(null);
   await expect(recordOwnerRefund(key, input)).rejects.toMatchObject({ status: 404 });
   expect(originalRefundTransfer).not.toHaveBeenCalled();
-  expect(prisma.order.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { number: 1, store: { user: { publicKey: 'owner' } } } }));
+  expect(prisma.order.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { number: 1, storeId: 'st' } }));
 });
 test('prepare derives the reverse addresses and remaining amount from evidence', async () => {
   expect(await prepareOwnerRefund(key, ORIGINAL)).toMatchObject({ fromAddress: 'merchant', toAddress: 'buyer', remaining: '20.00', memo: original.memo });

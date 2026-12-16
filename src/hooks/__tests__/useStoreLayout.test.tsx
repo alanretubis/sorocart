@@ -74,6 +74,15 @@ afterEach(() => {
 });
 
 describe('loading', () => {
+  test('restores a legacy brand in the draft identity so it survives removing navigation', async () => {
+    const { result } = await renderLoaded('K1', {
+      K1: loaded({ navigation: { style: 'navbar', brand: 'Acme', links: [] } }),
+    });
+    expect(result.current.theme.brandName).toBe('Acme');
+    act(() => result.current.updateDraft({ navigation: null }));
+    expect(result.current.theme.brandName).toBe('Acme');
+  });
+
   test('isLoading is true on the first render for a new key and clears after a failed load', async () => {
     mockFetch({ K1: { ok: false } });
     const { result } = renderHook(() => useStoreLayout('K1'));

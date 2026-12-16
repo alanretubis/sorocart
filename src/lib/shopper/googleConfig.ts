@@ -24,10 +24,15 @@ export function platformGoogleCredentials() {
   return clientId && clientSecret ? { clientId, clientSecret } : undefined;
 }
 
-export const googleRedirectUri = () => `${appOrigin()}/api/shopper/auth/google/callback`;
+// Shoppers and owners return to different callbacks, so a state started for one is never completed by the other.
+export type GoogleFlow = 'shopper' | 'owner';
+export const googleRedirectUri = (kind: GoogleFlow) =>
+  `${appOrigin()}${kind === 'owner' ? '/api/auth/google/callback' : '/api/shopper/auth/google/callback'}`;
 
-export function googleConfig(credentials: Pick<GoogleConfig, 'clientId' | 'clientSecret'> | null | undefined = platformGoogleCredentials()): GoogleConfig {
-  if (!credentials) throw new ApiError(503, "Shopper sign-in isn't set up for this site.");
+export function googleConfig(
+  credentials: Pick<GoogleConfig, 'clientId' | 'clientSecret'> | null | undefined = platformGoogleCredentials(), kind: GoogleFlow = 'shopper',
+): GoogleConfig {
+  if (!credentials) throw new ApiError(503, kind === 'owner' ? "Google sign-in isn't set up for this site." : "Shopper sign-in isn't set up for this site.");
   const origin = appOrigin();
   const overrides = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(origin).hostname);
   return {
@@ -35,6 +40,6 @@ export function googleConfig(credentials: Pick<GoogleConfig, 'clientId' | 'clien
     authUrl: (overrides && process.env.GOOGLE_AUTH_URL) || GOOGLE_AUTH_URL,
     tokenUrl: (overrides && process.env.GOOGLE_TOKEN_URL) || GOOGLE_TOKEN_URL,
     issuers: overrides && process.env.GOOGLE_ISSUER ? [process.env.GOOGLE_ISSUER] : GOOGLE_ISSUERS,
-    redirectUri: googleRedirectUri(),
+    redirectUri: googleRedirectUri(kind),
   };
 }

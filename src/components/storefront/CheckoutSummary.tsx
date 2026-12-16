@@ -5,8 +5,8 @@ import { Button } from '@/components/ui/button';
 import { DiscountField, type Applied } from '@/components/storefront/DiscountField';
 import type { CartView } from '@/lib/shopper/cart';
 
-export function CheckoutSummary({ publicKey, cart, applied, notice, onDiscountChange }: {
-  publicKey: string;
+export function CheckoutSummary({ handle, cart, applied, notice, onDiscountChange }: {
+  handle: string;
   cart: CartView;
   applied: Applied | null;
   notice: string | null;
@@ -27,7 +27,7 @@ export function CheckoutSummary({ publicKey, cart, applied, notice, onDiscountCh
         {cart.lines.map((line) => <li key={line.productId} className="break-words py-2">{`${line.quantity} × ${line.name} — ${line.lineTotal} ${line.assetCode}`}</li>)}
       </ul>
       {applied && <p className="mt-2 break-words text-sm">{`Subtotal ${applied.subtotal} ${applied.assetCode}`}</p>}
-      <DiscountField publicKey={publicKey} applied={applied} onChange={onDiscountChange} />
+      <DiscountField handle={handle} applied={applied} onChange={onDiscountChange} />
       {notice && <p role="status" className="mt-2 break-words text-sm font-medium text-amber-800">{notice}</p>}
       <p className="mt-3 text-xs text-slate-600">Problems with an order? You can raise them from your order page.</p>
     </aside>

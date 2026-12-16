@@ -1,23 +1,42 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 
 import { useAuthStore } from '@/store/authStore';
 import { useStellarWallet } from '@/hooks/useStellarWallet';
 import { useAuthHydrated } from '@/hooks/useAuthHydrated';
+import { ownerHref, useSelectedStore } from '@/hooks/useSelectedStore';
+import { StoreSwitcher } from '@/components/builder/StoreSwitcher';
+import { StoreNotFound } from '@/components/builder/StoreNotFound';
+import { LoadFailed } from '@/components/builder/LoadFailed';
+import { OwnerPageFallback } from '@/components/site/OwnerPageFallback';
 import { useProducts } from '@/hooks/useProducts';
 import { SiteHeader } from '@/components/site/SiteHeader';
 import type { WalletState } from '@/components/site/WalletButton';
 import { ProductManagerPanel } from '@/components/builder/ProductManager';
+import { UploadsProvider } from '@/components/builder/uploads/UploadsProvider';
 import { Card } from '@/components/ui/card';
 import { Toaster } from '@/components/ui/sonner';
 import { buttonVariants } from '@/components/ui/button';
 
 // The owner's product list, search, filters and add/edit form. Owner-only, like the builder:
 // the API enforces ownership, and this page shows nothing without a verified wallet session.
+// The page reads the selected store from the URL (?store=), which needs a Suspense boundary.
 export default function ProductsPage() {
-  const { publicKey, isConnected } = useAuthStore();
+  return (
+    <Suspense fallback={<OwnerPageFallback />}>
+      <ProductsPageContent />
+    </Suspense>
+  );
+}
+
+function ProductsPageContent() {
+  const router = useRouter();
+  const { account, publicKey, isConnected } = useAuthStore();
+  // Owner data is keyed by the signed-in account, with or without a wallet.
+  const ownerKey = account?.id ?? null;
   const [darkMode, setDarkMode] = useState(false);
 
   useEffect(() => {
@@ -26,11 +45,13 @@ export default function ProductsPage() {
   }, [darkMode]);
 
   const storageReady = useAuthHydrated();
-  const { connectFreighter, connectWallet, wallets, verifyWallet, handleDisconnect, isLoading, error, sessionReady, needsVerification } = useStellarWallet(storageReady);
+  const { connectFreighter, connectWallet, wallets, verifyWallet, handleDisconnect, refreshSession, isLoading, error, sessionReady, needsVerification } = useStellarWallet(storageReady);
   const hydrated = storageReady && sessionReady;
   const wallet: WalletState = {
     isConnected,
     publicKey,
+    account,
+    onSignedIn: refreshSession,
     isLoading,
     error,
     onConnect: connectFreighter,
@@ -40,13 +61,18 @@ export default function ProductsPage() {
     needsVerification,
   };
 
-  const productsHook = useProducts(hydrated && isConnected ? publicKey : null);
+  // The store this page shows: ?store= in the URL, else the owner's first store.
+  const selected = useSelectedStore(hydrated && isConnected ? ownerKey : null);
+  const storeId = selected.storeId;
+  const owner = hydrated && isConnected && selected.ready && !selected.notFound && !selected.loadFailed ? ownerKey : null;
+  const productsHook = useProducts(owner, false, storeId);
 
   const header = (
     <SiteHeader wallet={wallet} ready={hydrated} darkMode={darkMode} onToggleDarkMode={() => setDarkMode((d) => !d)} />
   );
 
-  if (!hydrated) {
+  // Also while the owner's stores load: the store is not known yet.
+  if (!hydrated || (isConnected && !selected.ready)) {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-900">
         {header}
@@ -55,14 +81,14 @@ export default function ProductsPage() {
     );
   }
 
-  if (!isConnected) {
+  if (!isConnected || ownerKey === null) {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-slate-900">
         {header}
         <main id="main" tabIndex={-1} className="px-4 py-12 focus:outline-none">
           <div className="mx-auto max-w-xl text-center">
             <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Products</h1>
-            <p className="mt-2 text-slate-600 dark:text-slate-400">Connect your wallet to manage your products.</p>
+            <p className="mt-2 text-slate-600 dark:text-slate-400">Sign in to manage your products.</p>
             <Link href="/" className={buttonVariants({ className: 'mt-6' })}>Go to the builder</Link>
           </div>
         </main>
@@ -81,17 +107,22 @@ export default function ProductsPage() {
               <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Products</h1>
               <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Add, edit, search and filter the products in your store.</p>
             </div>
-            <Link href="/" className={buttonVariants({ variant: 'outline' })}>Back to builder</Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <StoreSwitcher accountId={ownerKey} stores={selected.stores} storeId={storeId} limit={selected.limit} limitMessage={selected.limitMessage} onSelect={selected.select}
+                onCreated={(store) => router.push(ownerHref('/', store.id))} />
+              <Link href={ownerHref('/', selected.requestedId)} className={buttonVariants({ variant: 'outline' })}>Back to builder</Link>
+            </div>
           </div>
-          <Card className="p-4 sm:p-6">
-            <ProductManagerPanel
+          {selected.notFound ? <StoreNotFound href="/products" /> : selected.loadFailed ? <LoadFailed what="stores" message={selected.loadMessage} onRetry={selected.refresh} />
+            : productsHook.loadFailed ? <LoadFailed what="products" message={productsHook.loadMessage} onRetry={productsHook.retryLoad} /> : <Card className="p-4 sm:p-6">
+            <UploadsProvider accountId={ownerKey} storeId={storeId}><ProductManagerPanel
               products={productsHook.products}
               isLoading={productsHook.isLoading}
               addProduct={productsHook.addProduct}
               updateProduct={productsHook.updateProduct}
               removeProduct={productsHook.removeProduct}
-            />
-          </Card>
+            /></UploadsProvider>
+          </Card>}
         </div>
       </main>
       <Toaster />

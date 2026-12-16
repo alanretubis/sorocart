@@ -12,6 +12,18 @@ import { STORE_TEMPLATES } from '@/lib/templates';
 import type { SampleProduct } from '@/lib/templates';
 import { ProductDTO } from '@/types/product';
 
+// What useSelectedStore returns (no store in the URL by default), and the wallet it was asked about.
+const mockUseSelectedStore = jest.fn();
+type MockSelected = { storeId: string | null; requestedId: string | null; stores: { id: string; handle: string; name: string }[]; limit: number; ready: boolean; notFound: boolean; loadFailed: boolean; loadMessage: string | null; select: jest.Mock; refresh: jest.Mock };
+const noStore = (): MockSelected => ({ storeId: null, requestedId: null, stores: [], limit: 1, ready: true, notFound: false, loadFailed: false, loadMessage: null, select: jest.fn(), refresh: jest.fn() });
+let mockSelected: MockSelected = noStore();
+// The selected store: none chosen in the URL, the first store (null here: the hooks are mocked).
+jest.mock('@/hooks/useSelectedStore', () => ({
+  ...jest.requireActual('@/hooks/useSelectedStore'),
+  useSelectedStore: (key: string | null) => { mockUseSelectedStore(key); return mockSelected; },
+}));
+jest.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), usePathname: () => '/', useRouter: () => ({ replace: jest.fn(), push: jest.fn() }) }));
+
 const KEY = 'GPAGETEST' + 'A'.repeat(47);
 
 // Each test renders the whole builder and clicks through it with userEvent,
@@ -22,19 +34,21 @@ jest.mock('sonner', () => ({ ...jest.requireActual('sonner'), toast: jest.fn() }
 // The connected wallet; a test may switch it mid-flow.
 let mockPublicKey: string | null = 'GPAGETEST' + 'A'.repeat(47);
 jest.mock('@/store/authStore', () => {
-  const state = () => ({ publicKey: mockPublicKey, isConnected: mockPublicKey !== null });
+  // A wallet account whose id is its address, so the hooks' account key reads as the wallet.
+  const state = () => ({ publicKey: mockPublicKey, isConnected: mockPublicKey !== null, account: mockPublicKey === null ? null : { id: mockPublicKey, email: null, wallet: mockPublicKey, method: 'WALLET', google: false } });
   return { useAuthStore: Object.assign(state, { persist: { rehydrate: () => undefined } }) };
 });
 const mockConnectFreighter = jest.fn();
 const mockHandleDisconnect = jest.fn();
 jest.mock('@/hooks/useStellarWallet', () => ({
+  useWalletLink: () => ({ link: jest.fn(), wallets: ['Varial'], isLinking: false, error: null, clearError: jest.fn() }),
   useStellarWallet: () => ({ connectFreighter: mockConnectFreighter, handleDisconnect: mockHandleDisconnect, isLoading: false, error: null, sessionReady: true, needsVerification: false }),
 }));
 // Whether the stored session has been read; most tests start after it has.
 let mockHydrated = true;
 jest.mock('@/hooks/useAuthHydrated', () => ({ useAuthHydrated: () => mockHydrated }));
 // What useProducts returns; a test replaces it to control products and creates.
-let mockProducts: UseProductsResult = { products: [], isLoading: false, isOffline: false, addProduct: jest.fn(), updateProduct: jest.fn(), removeProduct: jest.fn() };
+let mockProducts: UseProductsResult = { products: [], isLoading: false, isOffline: false, loadFailed: false, loadMessage: null, retryLoad: jest.fn(), addProduct: jest.fn(), updateProduct: jest.fn(), removeProduct: jest.fn() };
 jest.mock('@/hooks/useProducts', () => ({
   useProducts: () => mockProducts,
 }));
@@ -81,22 +95,27 @@ const layout = (over: { components?: StoreComponent[]; pages?: StorePage[]; isLo
     pages: over.pages ?? [],
     navigation: null,
     updateDraft: over.updateDraft ?? jest.fn(),
+    accountChanged: false,
     saveError: null,
     hasUnsavedChanges: false,
     isSaving: false,
     flushSaves: jest.fn(async () => true),
+    discard: jest.fn(),
     refreshDraft: jest.fn(async () => 'unchanged' as const),
     isLoading: over.isLoading ?? false,
     loadError: over.loadError ?? false,
     authError: false,
+    createdStoreId: null,
     retryLoad: jest.fn(),
   });
 };
 
 beforeEach(() => {
+  mockSelected = noStore();
+  mockUseSelectedStore.mockClear();
   mockLayout.mockReset();
   mockToast.mockClear();
-  mockProducts = { products: [], isLoading: false, isOffline: false, addProduct: jest.fn(), updateProduct: jest.fn(), removeProduct: jest.fn() };
+  mockProducts = { products: [], isLoading: false, isOffline: false, loadFailed: false, loadMessage: null, retryLoad: jest.fn(), addProduct: jest.fn(), updateProduct: jest.fn(), removeProduct: jest.fn() };
   mockOrders = noOrders;
   mockUseOrders.mockClear();
   mockPublicKey = KEY;
@@ -169,10 +188,10 @@ test('the builder starts with auto-save off, and the switch turns it on and reme
   const { unmount } = render(<Home />);
   const toggle = screen.getByRole('switch', { name: 'Auto-save' });
   expect(toggle).not.toBeChecked();
-  expect(mockLayout).toHaveBeenLastCalledWith(KEY, { autoSave: false });
+  expect(mockLayout).toHaveBeenLastCalledWith(KEY, expect.objectContaining({ autoSave: false, storeId: null }));
   await userEvent.click(toggle);
   expect(toggle).toBeChecked();
-  expect(mockLayout).toHaveBeenLastCalledWith(KEY, { autoSave: true });
+  expect(mockLayout).toHaveBeenLastCalledWith(KEY, expect.objectContaining({ autoSave: true, storeId: null }));
   unmount();
   layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)] });
   render(<Home />);
@@ -262,6 +281,7 @@ describe.each([['narrow', false], ['wide', true]])('%s layout', (_name, isWide) 
   });
 
   test('Preview and Publish are visible while Store groups owner tools', async () => {
+    mockSelected = { ...noStore(), storeId: 's-1', stores: [{ id: 's-1', handle: 'cedar-goods', name: 'Cedar' }] };
     layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)] });
     render(<Home />);
     await openStoreMenu();
@@ -269,7 +289,7 @@ describe.each([['narrow', false], ['wide', true]])('%s layout', (_name, isWide) 
     for (const name of ['Start from template', 'Store settings', 'Publish']) {
       expect(within(row).getByRole('button', { name })).toBeInTheDocument();
     }
-    expect(within(row).getByRole('link', { name: 'Preview' })).toHaveAttribute('href', `/store/${KEY}/preview`);
+    expect(within(row).getByRole('link', { name: 'Preview' })).toHaveAttribute('href', '/s/cedar-goods/preview');
     expect(within(row).getByRole('link', { name: /^Products/ })).toHaveAttribute('href', '/products');
     expect(within(row).getByText(/Not published yet/)).toBeInTheDocument();
   });
@@ -346,10 +366,11 @@ describe('the Discounts link in the toolbar', () => {
 
 test('Preview follows the page being edited', async () => {
   const about: StorePage = { id: 'p-about', title: 'About', slug: 'about', components: [] };
+  mockSelected = { ...noStore(), storeId: 's-1', stores: [{ id: 's-1', handle: 'cedar-goods', name: 'Cedar' }] };
   layout({ components: [createComponent('TEXT_BLOCK', 't1', 0)], pages: [about] });
   render(<Home />);
   await userEvent.selectOptions(await screen.findByLabelText('Editing page'), 'p-about');
-  expect(screen.getByRole('link', { name: 'Preview' })).toHaveAttribute('href', `/store/${KEY}/preview/about`);
+  expect(screen.getByRole('link', { name: 'Preview' })).toHaveAttribute('href', '/s/cedar-goods/preview/about');
 });
 
 test('Store settings opens the editor and sign-in tabs', async () => {
@@ -358,11 +379,12 @@ test('Store settings opens the editor and sign-in tabs', async () => {
   await openStoreMenu();
   await userEvent.click(await screen.findByRole('button', { name: 'Store settings' }));
   const dialog = await screen.findByRole('dialog', { name: 'Store settings' });
-  expect(within(dialog).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Pages', 'Navigation', 'Theme', 'Sign-in', 'Dashboard']);
-  expect(within(dialog).getByRole('tab', { name: 'Theme' })).toHaveAttribute('aria-selected', 'true');
+  expect(within(dialog).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Pages', 'Navigation', 'Identity', 'Storefront', 'Sign-in', 'Dashboard']);
+  expect(within(dialog).getByRole('tab', { name: 'Identity' })).toHaveAttribute('aria-selected', 'true');
   await userEvent.click(within(dialog).getByRole('tab', { name: 'Pages' }));
   expect(within(dialog).getByLabelText('New page title')).toBeInTheDocument();
-  await userEvent.click(within(dialog).getByRole('tab', { name: 'Theme' }));
+  await userEvent.click(within(dialog).getByRole('tab', { name: 'Identity' }));
+  expect(within(dialog).getByLabelText('Store name')).toBeInTheDocument();
   expect(within(dialog).getByRole('heading', { name: 'Store Theme' })).toBeInTheDocument();
   await userEvent.click(within(dialog).getByRole('tab', { name: 'Dashboard' }));
   expect(within(dialog).getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
@@ -451,8 +473,11 @@ const SAMPLES = withSamples.sampleProducts;
 const existing: ProductDTO = { id: 'p1', name: 'Mug', description: null, priceAmount: 5, priceAssetCode: 'XLM', imageUrl: null, inventory: 3, lowStockThreshold: 1 };
 
 const fetchMock = jest.fn();
-const serverHas = (products: ProductDTO[]) =>
-  fetchMock.mockResolvedValue({ ok: true, json: async () => ({ products }) });
+// The owner's store list and that store's products, as the server has them now.
+const answers = (products: unknown) => async (url: string) => ({
+  ok: true, json: async () => (url === '/api/stores' ? { stores: [{ id: 's-1', handle: 'shop', name: 'Shop' }], limit: 1 } : { products }),
+});
+const serverHas = (products: ProductDTO[]) => fetchMock.mockImplementation(answers(products));
 
 const realFetch = globalThis.fetch;
 beforeEach(() => {
@@ -481,7 +506,7 @@ test('with samples ticked and no products on the server, addProduct is called on
   await applyWithSamples();
   await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Added 8 sample products'));
   expect(updateDraft).toHaveBeenCalledTimes(1);
-  expect(fetchMock).toHaveBeenCalledWith(`/api/store/products?publicKey=${KEY}`);
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/stores', '/api/store/products?storeId=s-1']);
   expect(addProduct.mock.calls.map((c) => c[0])).toEqual(SAMPLES);
   expect(mockToast).toHaveBeenCalledWith('Template applied');
 });
@@ -534,7 +559,9 @@ test('samples are not added when the server check finds products, and the owner 
 test.each([
   ['the request rejects', () => fetchMock.mockRejectedValue(new Error('offline'))],
   ['the server answers an error', () => fetchMock.mockResolvedValue({ ok: false, json: async () => ({ error: 'Internal Server Error' }) })],
-  ['the answer has no product list', () => fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) })],
+  ['the answer has no product list', () => fetchMock.mockImplementation(answers(undefined))],
+  ['the store list is missing', () => fetchMock.mockResolvedValue({ ok: true, json: async () => ({}) })],
+  ["the store's products cannot be read", () => fetchMock.mockImplementation(async (url: string) => (url === '/api/stores' ? answers([])(url) : { ok: false, json: async () => ({}) }))],
 ])('samples are not added when the server check fails (%s), and the owner is told', async (_name, fail) => {
   const updateDraft = jest.fn();
   const addProduct = jest.fn().mockResolvedValue(undefined);
@@ -546,6 +573,29 @@ test.each([
   await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Template applied, but sample products could not be added.'));
   expect(updateDraft).toHaveBeenCalledTimes(1);
   expect(addProduct).not.toHaveBeenCalled();
+});
+
+test('an owner whose store does not exist yet has no products to mix with: samples are added', async () => {
+  const addProduct = jest.fn().mockResolvedValue(undefined);
+  mockProducts = { ...mockProducts, addProduct };
+  fetchMock.mockResolvedValue({ ok: true, json: async () => ({ stores: [], limit: 1 }) });
+  layout({});
+  render(<Home />);
+  await applyWithSamples();
+  await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Added 8 sample products'));
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/stores']);
+});
+
+test('when the stores cannot be loaded the builder says so with a retry and loads nothing', async () => {
+  mockSelected = { ...noStore(), loadFailed: true };
+  layout({});
+  render(<Home />);
+  expect(screen.getByRole('alert')).toHaveTextContent("We couldn't load your stores.");
+  expect(screen.queryByRole('group', { name: 'Publish' })).not.toBeInTheDocument();
+  noStartingPoint();
+  expect(mockUseOrders).toHaveBeenLastCalledWith(null);
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(mockSelected.refresh).toHaveBeenCalled();
 });
 
 test('a rejecting addProduct still applies the template, tries the rest and shows the failure toast', async () => {
@@ -582,7 +632,7 @@ test('a second Apply while the samples are being created adds nothing more', asy
   });
   await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Added 8 sample products'));
   expect(addProduct).toHaveBeenCalledTimes(SAMPLES.length);
-  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
   // The skipped Apply says why no samples came from it.
   expect(mockToast).toHaveBeenCalledWith('Sample products are still being added. Try again in a moment.');
 });
@@ -603,7 +653,7 @@ test('one sample product is announced in the singular', async () => {
   }
 });
 
-test('switching wallets while samples are being added stops adding them, and the owner is told', async () => {
+test('switching accounts while samples are being added stops adding them, and the owner is told', async () => {
   let release: () => void = () => undefined;
   const first = new Promise<void>((resolve) => {
     release = resolve;
@@ -621,12 +671,12 @@ test('switching wallets while samples are being added stops adding them, and the
     release();
   });
   // Only the one already under way went to the first wallet; none went to the second.
-  await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Added 1 of 8 sample products before you switched wallets. The rest were not added.'));
+  await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Added 1 of 8 sample products before you switched accounts. The rest were not added.'));
   expect(addProduct).toHaveBeenCalledTimes(1);
   expect(mockToast).not.toHaveBeenCalledWith(expect.stringMatching(/^Added \d+ sample/));
 });
 
-test('switching wallets while the server is being checked adds no samples, and the owner is told', async () => {
+test('switching accounts while the server is being checked adds no samples, and the owner is told', async () => {
   let answer: (v: unknown) => void = () => undefined;
   fetchMock.mockReturnValue(new Promise((resolve) => {
     answer = resolve;
@@ -640,9 +690,9 @@ test('switching wallets while the server is being checked adds no samples, and t
   mockPublicKey = 'GOTHER' + 'B'.repeat(50);
   rerender(<Home />);
   await act(async () => {
-    answer({ ok: true, json: async () => ({ products: [] }) });
+    answer({ ok: true, json: async () => ({ stores: [], limit: 1 }) });
   });
-  await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Sample products were not added because you switched wallets.'));
+  await waitFor(() => expect(mockToast).toHaveBeenCalledWith('Sample products were not added because you switched accounts.'));
   expect(addProduct).not.toHaveBeenCalled();
 });
 
@@ -671,13 +721,13 @@ describe('the site header and landing page', () => {
     expect(screen.queryByRole('heading', { name: /^Editing:/ })).not.toBeInTheDocument();
   });
 
-  test("disconnected and hydrated shows the landing page and the header's Connect wallet", () => {
+  test("disconnected and hydrated shows the landing page and the header's Sign in", () => {
     mockPublicKey = null;
     layout({});
     const { container } = render(<Home />);
     expect(landing(container)).not.toBeNull();
     expect(screen.getByRole('main')).not.toHaveAttribute('aria-busy');
-    expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Connect wallet' })).toBeInTheDocument();
+    expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
     expect(screen.getByRole('contentinfo')).toHaveTextContent('SoroCart: a store builder on the Stellar network.');
     expect(screen.queryByRole('heading', { name: /^Editing:/ })).not.toBeInTheDocument();
     // The old in-body title, button and hint are gone.
@@ -685,17 +735,15 @@ describe('the site header and landing page', () => {
     expect(screen.queryByText('Please connect your wallet to start building your store.')).not.toBeInTheDocument();
   });
 
-  test('either Connect wallet calls connectFreighter once', async () => {
+  test("Connect a wallet, in the hero or the header's sign-in dialog, calls connectFreighter once", async () => {
     mockPublicKey = null;
     layout({});
     render(<Home />);
-    const buttons = screen.getAllByRole('button', { name: 'Connect wallet' });
-    // The header's, the hero's and the closing band's.
-    expect(buttons.length).toBeGreaterThanOrEqual(2);
-    await userEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Connect wallet' }));
+    await userEvent.click(within(screen.getByRole('main')).getByRole('button', { name: 'Connect a wallet' }));
     expect(mockConnectFreighter).toHaveBeenCalledTimes(1);
     mockConnectFreighter.mockClear();
-    await userEvent.click(within(screen.getByRole('main')).getAllByRole('button', { name: 'Connect wallet' })[0]);
+    await userEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Sign in' }));
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Sign in to SoroCart' })).getByRole('button', { name: 'Connect a wallet' }));
     expect(mockConnectFreighter).toHaveBeenCalledTimes(1);
   });
 
@@ -710,11 +758,11 @@ describe('the site header and landing page', () => {
     expect(screen.queryByText('Connected:')).not.toBeInTheDocument();
   });
 
-  test('Disconnect from the header menu calls handleDisconnect', async () => {
+  test('Sign out from the header menu calls handleDisconnect', async () => {
     layout({});
     render(<Home />);
     await userEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: /GPAGET…AAAAAA/ }));
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Disconnect' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
     expect(mockHandleDisconnect).toHaveBeenCalledTimes(1);
   });
 
@@ -733,14 +781,14 @@ describe('the site header and landing page', () => {
     expect(landingH1s[0]).not.toHaveClass('sr-only');
   });
 
-  test('after Disconnect focus lands on main', async () => {
+  test('after Sign out focus lands on main', async () => {
     layout({});
     mockHandleDisconnect.mockImplementation(() => {
       mockPublicKey = null;
     });
     const { rerender } = render(<Home />);
     await userEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: /GPAGET…AAAAAA/ }));
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Disconnect' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }));
     rerender(<Home />);
     const main = screen.getByRole('main');
     expect(main).toHaveAttribute('id', 'main');
@@ -753,4 +801,211 @@ describe('the site header and landing page', () => {
     render(<Home />);
     expect(screen.getByRole('main')).not.toHaveFocus();
   });
+});
+
+describe('the selected store', () => {
+  const STORES = [{ id: 's-1', handle: 'my-store', name: '' }, { id: 's-2', handle: 'second', name: 'Second shop' }];
+
+  test('the layout and every owner hook get the selected store; links keep the store from the URL', async () => {
+    mockSelected = { ...noStore(), storeId: 's-2', requestedId: 's-2', stores: STORES, limit: 2 };
+    layout({ components: [] });
+    render(<Home />);
+    expect(mockUseSelectedStore).toHaveBeenLastCalledWith(KEY);
+    expect(mockLayout).toHaveBeenLastCalledWith(KEY, expect.objectContaining({ storeId: 's-2' }));
+    await openStoreMenu();
+    expect(screen.getByRole('link', { name: /^Products/ })).toHaveAttribute('href', '/products?store=s-2');
+    expect(screen.getByRole('link', { name: /^Orders/ })).toHaveAttribute('href', '/orders?store=s-2');
+    expect(screen.getByRole('link', { name: 'Discounts' })).toHaveAttribute('href', '/discounts?store=s-2');
+  });
+
+  test('the switcher sits in the builder controls and switching selects the store', async () => {
+    mockSelected = { ...noStore(), storeId: 's-1', requestedId: null, stores: STORES, limit: 2 };
+    layout({ components: [] });
+    const { container } = render(<Home />);
+    const switcher = container.querySelector('[data-store-switcher]') as HTMLDetailsElement;
+    expect(within(screen.getByRole('region', { name: 'Builder controls' })).getByText('my-store', { selector: 'summary span' })).toBeInTheDocument();
+    switcher.open = true;
+    await userEvent.click(within(switcher).getByRole('button', { name: /^Second shop/ }));
+    await waitFor(() => expect(mockSelected.select).toHaveBeenCalledWith('s-2'));
+  });
+
+  // A builder whose draft has unsaved edits, with flushSaves resolving `saved`; returns the switcher and the mock.
+  const withUnsavedEdits = (saved: boolean) => {
+    mockSelected = { ...noStore(), storeId: 's-1', stores: STORES, limit: 3 };
+    layout({ components: [] });
+    const flushSaves = jest.fn(async () => saved);
+    const base = mockLayout(null);
+    mockLayout.mockReturnValue({ ...base, hasUnsavedChanges: true, flushSaves });
+    const { container } = render(<Home />);
+    const switcher = container.querySelector('[data-store-switcher]') as HTMLDetailsElement;
+    return { switcher, flushSaves };
+  };
+  const chooseSecondStore = async (switcher: HTMLDetailsElement) => {
+    switcher.open = true;
+    await userEvent.click(within(switcher).getByRole('button', { name: /^Second shop/ }));
+  };
+
+  test('with auto-save on, unsaved changes are saved before switching, and a failed save keeps the store', async () => {
+    window.localStorage.setItem('sorocart-autosave', 'true');
+    try {
+      const { switcher, flushSaves } = withUnsavedEdits(false);
+      await waitFor(() => expect(screen.getByRole('switch', { name: 'Auto-save' })).toBeChecked());
+      await chooseSecondStore(switcher);
+      await waitFor(() => expect(flushSaves).toHaveBeenCalled());
+      expect(screen.queryByRole('alertdialog', { name: 'Unsaved changes' })).not.toBeInTheDocument();
+      expect(mockSelected.select).not.toHaveBeenCalled();
+      expect(mockToast).toHaveBeenCalledWith("Your changes couldn't be saved, so the store wasn't switched. Try again.");
+    } finally {
+      window.localStorage.clear();
+    }
+  });
+
+  // A save that failed leaves nothing marked unsaved (the edit was queued), but the store's saved draft is behind.
+  const withFailedSave = (saved: boolean) => {
+    mockSelected = { ...noStore(), storeId: 's-1', stores: STORES, limit: 3 };
+    layout({ components: [] });
+    const flushSaves = jest.fn(async () => saved);
+    const base = mockLayout(null);
+    mockLayout.mockReturnValue({ ...base, hasUnsavedChanges: false, isSaving: false, saveError: 'Your latest changes couldn\'t be saved.', flushSaves });
+    const { container } = render(<Home />);
+    const switcher = container.querySelector('[data-store-switcher]') as HTMLDetailsElement;
+    return { switcher, flushSaves };
+  };
+
+  test('with auto-save on, a save that already failed is retried before switching, and a second failure keeps the store', async () => {
+    window.localStorage.setItem('sorocart-autosave', 'true');
+    try {
+      const { switcher, flushSaves } = withFailedSave(false);
+      await waitFor(() => expect(screen.getByRole('switch', { name: 'Auto-save' })).toBeChecked());
+      await chooseSecondStore(switcher);
+      await waitFor(() => expect(flushSaves).toHaveBeenCalled());
+      expect(mockSelected.select).not.toHaveBeenCalled();
+      expect(mockToast).toHaveBeenCalledWith("Your changes couldn't be saved, so the store wasn't switched. Try again.");
+    } finally {
+      window.localStorage.clear();
+    }
+  });
+
+  test('with auto-save off, a save that already failed asks first instead of switching', async () => {
+    const { switcher, flushSaves } = withFailedSave(false);
+    await chooseSecondStore(switcher);
+    expect(await screen.findByRole('alertdialog', { name: 'Unsaved changes' })).toBeInTheDocument();
+    expect(mockSelected.select).not.toHaveBeenCalled();
+    expect(flushSaves).not.toHaveBeenCalled();
+  });
+
+  describe('with auto-save off and unsaved changes, switching asks first', () => {
+    test('Save and switch saves, then switches', async () => {
+      const { switcher, flushSaves } = withUnsavedEdits(true);
+      await chooseSecondStore(switcher);
+      const dialog = await screen.findByRole('alertdialog', { name: 'Unsaved changes' });
+      expect(flushSaves).not.toHaveBeenCalled();
+      expect(mockSelected.select).not.toHaveBeenCalled();
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Save and switch' }));
+      await waitFor(() => expect(mockSelected.select).toHaveBeenCalledWith('s-2'));
+      expect(flushSaves).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    });
+
+    test('a failed Save and switch stays on the store and shows the error', async () => {
+      const { switcher, flushSaves } = withUnsavedEdits(false);
+      await chooseSecondStore(switcher);
+      const dialog = await screen.findByRole('alertdialog', { name: 'Unsaved changes' });
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Save and switch' }));
+      await waitFor(() => expect(flushSaves).toHaveBeenCalled());
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent("Your changes couldn't be saved");
+      expect(mockSelected.select).not.toHaveBeenCalled();
+    });
+
+    test('Discard changes switches without saving', async () => {
+      const { switcher, flushSaves } = withUnsavedEdits(true);
+      await chooseSecondStore(switcher);
+      const dialog = await screen.findByRole('alertdialog', { name: 'Unsaved changes' });
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Discard changes' }));
+      expect(mockSelected.select).toHaveBeenCalledWith('s-2');
+      expect(flushSaves).not.toHaveBeenCalled();
+      expect(mockLayout.mock.results.at(-1)?.value.discard).toHaveBeenCalled();
+    });
+
+    test('Discard changes before Create store puts back the saved draft, even if Create store is then cancelled', async () => {
+      const { switcher, flushSaves } = withUnsavedEdits(true);
+      const { discard } = mockLayout.mock.results.at(-1)?.value as { discard: jest.Mock };
+      switcher.open = true;
+      await userEvent.click(within(switcher).getByRole('button', { name: 'Create store' }));
+      const dialog = await screen.findByRole('alertdialog', { name: 'Unsaved changes' });
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Discard changes' }));
+      expect(discard).toHaveBeenCalledTimes(1);
+      const create = await screen.findByRole('dialog', { name: 'Create store' });
+      await userEvent.click(within(create).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Create store' })).not.toBeInTheDocument());
+      expect(flushSaves).not.toHaveBeenCalled();
+      expect(mockSelected.select).not.toHaveBeenCalled();
+    });
+
+    test('Cancel stays on the store and saves nothing', async () => {
+      const { switcher, flushSaves } = withUnsavedEdits(true);
+      await chooseSecondStore(switcher);
+      const dialog = await screen.findByRole('alertdialog', { name: 'Unsaved changes' });
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+      expect(mockSelected.select).not.toHaveBeenCalled();
+      expect(flushSaves).not.toHaveBeenCalled();
+    });
+
+    test('Create store asks first too, and opens the create dialog after the choice', async () => {
+      const { switcher, flushSaves } = withUnsavedEdits(true);
+      switcher.open = true;
+      await userEvent.click(within(switcher).getByRole('button', { name: 'Create store' }));
+      const dialog = await screen.findByRole('alertdialog', { name: 'Unsaved changes' });
+      expect(screen.queryByRole('dialog', { name: 'Create store' })).not.toBeInTheDocument();
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Save and switch' }));
+      expect(await screen.findByRole('dialog', { name: 'Create store' })).toBeInTheDocument();
+      expect(flushSaves).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  test('an unknown store in the URL says so, offers the first store and loads nothing', () => {
+    mockSelected = { ...noStore(), requestedId: 's-x', stores: STORES, notFound: true };
+    layout({ components: [] });
+    render(<Home />);
+    expect(screen.getByText("We couldn't find that store.")).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open your first store' })).toHaveAttribute('href', '/');
+    expect(mockLayout).toHaveBeenLastCalledWith(null, expect.anything());
+    expect(screen.queryByRole('heading', { name: /^Editing:/ })).not.toBeInTheDocument();
+  });
+
+  test('while the store list loads, the builder waits and loads nothing', () => {
+    mockSelected = { ...noStore(), ready: false };
+    layout({ components: [] });
+    render(<Home />);
+    expect(screen.getByRole('main')).toHaveAttribute('aria-busy', 'true');
+    expect(mockLayout).toHaveBeenLastCalledWith(null, expect.anything());
+  });
+
+  test('a first save that creates the store puts it in the URL', () => {
+    layout({ components: [] });
+    render(<Home />);
+    const options = mockLayout.mock.calls.at(-1)![1]!;
+    options.onStoreCreated!('s-new');
+    expect(mockSelected.select).toHaveBeenCalledWith('s-new');
+    expect(mockSelected.refresh).toHaveBeenCalled();
+  });
+});
+
+test('products that could not be loaded are a load error with a retry: no samples, and no count of none', async () => {
+  layout({ components: [createComponent('TEXT_BLOCK', 'h1', 0)] });
+  const retryLoad = jest.fn();
+  mockProducts = { ...mockProducts, loadFailed: true, retryLoad };
+  render(<Home />);
+  expect(screen.getByRole('alert')).toHaveTextContent("We couldn't load your products.");
+  expect(screen.queryByText('Products (0)')).not.toBeInTheDocument();
+  await userEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Try again' }));
+  expect(retryLoad).toHaveBeenCalledTimes(1);
+});
+
+test('a draft refused because another account is signed in says to reload', () => {
+  layout({ loadError: true });
+  mockLayout.mockReturnValue({ ...mockLayout({} as never), accountChanged: true });
+  render(<Home />);
+  expect(screen.getByRole('alert')).toHaveTextContent('You are now signed in to a different account. Reload this page to continue.');
 });

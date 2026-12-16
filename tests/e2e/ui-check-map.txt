@@ -1,0 +1,271 @@
+# Which browser tests the pre-commit UI check runs for a staged path (scripts/ui-check.sh).
+#
+# Each rule line is: <bash case-glob> <spec file names separated by spaces, or the word ALL>
+# - Comment lines start with #. The glob and the specs are separated by spaces or a tab.
+# - A glob is matched against the staged path from the repo root. `*` also matches `/`.
+#   Use `*` where a path has [brackets] (src/app/s/[handle]/... is src/app/s/*/...).
+# - ALL rules mean a full suite run and win over every other rule. Use them for code that
+#   most specs depend on.
+# - Other rules are tried in order and the first match wins, so put specific rules before
+#   general ones. smoke.spec.ts always runs in a focused run; a staged spec runs itself.
+# - A staged src/ path that no rule matches makes the hook run the full suite and say so.
+#   Add a rule here for new files (name the specs that exercise them).
+
+# --- Wide reach: a change here can affect any spec, so run everything -----------------
+src/lib/auth/*	ALL
+src/lib/db/*	ALL
+src/lib/ownerFetch.ts	ALL
+prisma/*	ALL
+src/app/layout.tsx	ALL
+src/proxy.ts	ALL
+src/middleware.ts	ALL
+src/pwa/*	ALL
+next.config.*	ALL
+playwright.config.ts	ALL
+tests/e2e/helpers/*	ALL
+tests/e2e/global-setup.ts	ALL
+tests/e2e/fixtures.ts	ALL
+package.json	ALL
+package-lock.json	ALL
+
+# --- This file ---------------------------------------------------------------------------
+tests/e2e/ui-check-map.txt	smoke.spec.ts
+
+# --- API routes: owner (platform admin, billing) -----------------------------------------
+src/app/api/admin/*	platform-admin.spec.ts commission-statements.spec.ts
+src/app/api/store/billing/*	platform-admin.spec.ts commission-statements.spec.ts
+src/app/api/auth/*	wallet-ownership.spec.ts landing.spec.ts owner-accounts.spec.ts
+src/app/api/account/plan/*	account-plans.spec.ts
+src/lib/plans/*	account-plans.spec.ts store-availability.spec.ts multi-store.spec.ts products-page.spec.ts shopper-checkout.spec.ts
+src/components/builder/PlanPanel.tsx	account-plans.spec.ts
+src/app/api/account/export/*	account-data.spec.ts
+src/app/api/account/route.ts	account-data.spec.ts
+src/app/api/shopper/account/*	account-data.spec.ts
+src/app/api/account/*	owner-accounts.spec.ts wallet-ownership.spec.ts
+
+# --- API routes: shopper -----------------------------------------------------------------
+src/app/api/shopper/auth/google/*	shopper-sign-in.spec.ts store-google-sign-in.spec.ts shopper-fake-google.spec.ts shopper-cart.spec.ts
+src/app/api/shopper/auth/email/*	shopper-email.spec.ts shopper-checkout.spec.ts
+src/app/api/shopper/cart/*	shopper-cart.spec.ts shopper-checkout.spec.ts shopper-recovery.spec.ts shopper-caching.spec.ts
+src/app/api/shopper/checkout/*	shopper-checkout.spec.ts discount-codes.spec.ts shopper-recovery.spec.ts owner-orders.spec.ts stellar-freighter-pay.spec.ts
+src/app/api/shopper/discount/*	discount-codes.spec.ts shopper-caching.spec.ts
+src/app/api/shopper/issues/*	order-issues.spec.ts shopper-caching.spec.ts
+src/app/api/shopper/orders/*/issue/*	order-issues.spec.ts shopper-caching.spec.ts
+src/app/api/shopper/orders/*/payment/*	stellar-payment.spec.ts stellar-freighter-pay.spec.ts
+src/app/api/shopper/orders/*	shopper-order-history.spec.ts order-page.spec.ts shopper-checkout.spec.ts refund-records.spec.ts shopper-caching.spec.ts
+src/app/api/shopper/session/*	shopper-sign-in.spec.ts shopper-caching.spec.ts
+src/app/api/shopper/logout/*	shopper-sign-in.spec.ts shopper-recovery.spec.ts
+src/app/api/shopper/*	shopper-checkout.spec.ts shopper-sign-in.spec.ts shopper-cart.spec.ts
+
+# --- API routes: store owner -------------------------------------------------------------
+src/app/api/health/*	operations.spec.ts
+src/lib/rateLimit.ts	operations.spec.ts newsletter.spec.ts shopper-checkout.spec.ts owner-accounts.spec.ts
+src/lib/log.ts	ALL
+src/app/api/store/contact/*	wallet-ownership.spec.ts builder-layout.spec.ts
+src/app/api/store/discounts/*	discount-codes.spec.ts
+src/app/api/store/google-sign-in/*	store-google-sign-in.spec.ts
+src/app/api/store/issues/*	order-issues.spec.ts shopper-caching.spec.ts
+src/app/api/store/layout/*	builder-blocks.spec.ts layout-grid.spec.ts fixtures.spec.ts template-samples.spec.ts wallet-ownership.spec.ts pwa-storefront.spec.ts
+src/app/api/store/newsletter/*	newsletter.spec.ts a11y.spec.ts fixtures.spec.ts wallet-ownership.spec.ts
+src/app/api/store/orders/*/refunds/*	refund-records.spec.ts
+src/app/api/store/orders/*/issue/*	order-issues.spec.ts shopper-caching.spec.ts
+src/app/api/store/orders/*	owner-orders.spec.ts refund-records.spec.ts order-issues.spec.ts stellar-payment.spec.ts multi-store.spec.ts
+src/app/api/store/payment-settings/*	stellar-payment.spec.ts
+src/app/api/store/products/*	products-page.spec.ts merchandising.spec.ts rows.spec.ts template-collection.spec.ts template-samples.spec.ts fixtures.spec.ts shopper-cart.spec.ts owner-orders.spec.ts
+src/app/api/store/published/*	publish.spec.ts pwa-storefront.spec.ts storefront-handles.spec.ts wallet-ownership.spec.ts
+src/app/api/stores/*	multi-store.spec.ts storefront-handles.spec.ts
+src/app/api/store/*	wallet-ownership.spec.ts fixtures.spec.ts
+
+# --- Pages -------------------------------------------------------------------------------
+src/app/admin/*	platform-admin.spec.ts commission-statements.spec.ts
+src/app/discounts/*	discount-codes.spec.ts owner-accounts.spec.ts
+src/app/orders/*	owner-orders.spec.ts multi-store.spec.ts refund-records.spec.ts order-issues.spec.ts owner-accounts.spec.ts
+src/app/products/*	products-page.spec.ts merchandising.spec.ts owner-accounts.spec.ts
+src/app/globals.css	a11y.spec.ts landing.spec.ts builder-layout.spec.ts order-page.spec.ts store-header.spec.ts
+src/app/page.tsx	landing.spec.ts wallet-ownership.spec.ts multi-store.spec.ts builder-layout.spec.ts owner-accounts.spec.ts
+src/app/s/*/cart/*	shopper-cart.spec.ts shopper-recovery.spec.ts
+src/app/s/*/checkout/*	shopper-checkout.spec.ts shopper-recovery.spec.ts shopper-email.spec.ts discount-codes.spec.ts
+src/app/s/*/order/*	order-page.spec.ts shopper-recovery.spec.ts stellar-payment.spec.ts stellar-freighter-pay.spec.ts
+src/app/s/*/orders/*	shopper-order-history.spec.ts
+src/app/s/*/preview/*	publish.spec.ts store-header.spec.ts newsletter.spec.ts wallet-ownership.spec.ts storefront-handles.spec.ts
+src/app/s/*	publish.spec.ts pages-and-nav.spec.ts storefront-handles.spec.ts storefront-settings.spec.ts store-header.spec.ts pwa-storefront.spec.ts
+src/app/store/*	storefront-handles.spec.ts
+src/instrumentation.ts	smoke.spec.ts
+
+# --- Components: platform admin, billing, map, site --------------------------------------
+src/components/admin/*	platform-admin.spec.ts commission-statements.spec.ts owner-accounts.spec.ts
+src/components/billing/*	commission-statements.spec.ts platform-admin.spec.ts
+src/components/map/*	map-tiles.spec.ts order-page.spec.ts shopper-checkout.spec.ts
+src/components/site/WalletButton.tsx	landing.spec.ts wallet-ownership.spec.ts owner-accounts.spec.ts builder-layout.spec.ts a11y.spec.ts
+src/components/site/SignInChoices.tsx	owner-accounts.spec.ts landing.spec.ts wallet-ownership.spec.ts
+src/components/site/EmailCodeForm.tsx	owner-accounts.spec.ts platform-admin.spec.ts
+src/components/site/AccountNotice.tsx	owner-accounts.spec.ts
+src/components/site/AccountSettings.tsx	owner-accounts.spec.ts account-data.spec.ts
+src/components/site/DeleteAccount.tsx	account-data.spec.ts
+src/components/site/DownloadData.tsx	account-data.spec.ts
+src/components/site/LegalPage.tsx	account-data.spec.ts landing.spec.ts
+src/app/privacy/*	account-data.spec.ts
+src/app/terms/*	account-data.spec.ts
+src/lib/account/*	account-data.spec.ts uploads.spec.ts
+src/lib/uploads/*	uploads.spec.ts account-data.spec.ts
+src/components/builder/uploads/*	uploads.spec.ts
+src/app/api/store/uploads/*	uploads.spec.ts
+src/components/site/WalletLinkButtons.tsx	owner-accounts.spec.ts
+src/components/site/LandingPage.tsx	landing.spec.ts owner-accounts.spec.ts wallet-ownership.spec.ts
+src/components/site/WalletChooser.tsx	landing.spec.ts wallet-ownership.spec.ts stellar-freighter-pay.spec.ts
+src/components/site/*	landing.spec.ts wallet-ownership.spec.ts products-page.spec.ts
+src/components/ui/*	a11y.spec.ts builder-layout.spec.ts landing.spec.ts
+
+# --- Components: storefront --------------------------------------------------------------
+src/components/storefront/CartPanel.tsx	shopper-cart.spec.ts shopper-recovery.spec.ts
+src/components/storefront/CheckoutForm.tsx	shopper-checkout.spec.ts shopper-recovery.spec.ts shopper-email.spec.ts discount-codes.spec.ts
+src/components/storefront/CheckoutSummary.tsx	shopper-checkout.spec.ts shopper-recovery.spec.ts discount-codes.spec.ts
+src/components/storefront/DiscountField.tsx	discount-codes.spec.ts
+src/components/storefront/GaianQrPreview.tsx	gaian-qr-preview.spec.ts stellar-payment.spec.ts
+src/components/storefront/GoogleSignInButton.tsx	shopper-sign-in.spec.ts shopper-fake-google.spec.ts store-google-sign-in.spec.ts
+src/components/storefront/ShopperSignIn*.tsx	shopper-sign-in.spec.ts shopper-recovery.spec.ts shopper-email.spec.ts
+src/components/storefront/ShopperHeaderControls.tsx	shopper-sign-in.spec.ts shopper-recovery.spec.ts order-issues.spec.ts
+src/components/storefront/ShopperPage.tsx	shopper-order-history.spec.ts shopper-recovery.spec.ts order-page.spec.ts
+src/components/storefront/IssueConversation.tsx	order-issues.spec.ts
+src/components/storefront/OrderIssuePanel.tsx	order-issues.spec.ts
+src/components/storefront/OrderConfirmation.tsx	order-page.spec.ts shopper-checkout.spec.ts stellar-payment.spec.ts
+src/components/storefront/OrderProgress.tsx	order-page.spec.ts shopper-recovery.spec.ts
+src/components/storefront/PaymentPanel.tsx	stellar-payment.spec.ts stellar-freighter-pay.spec.ts order-page.spec.ts
+src/components/storefront/OrderHistory.tsx	shopper-order-history.spec.ts account-data.spec.ts
+src/components/storefront/RefundRecords.tsx	refund-records.spec.ts
+src/components/storefront/PreviewStorefront.tsx	publish.spec.ts store-header.spec.ts newsletter.spec.ts owner-accounts.spec.ts
+src/components/storefront/PublishedStorefront.tsx	publish.spec.ts pwa-storefront.spec.ts storefront-handles.spec.ts
+src/components/storefront/ProductListing.tsx	store-header.spec.ts storefront-settings.spec.ts merchandising.spec.ts rows.spec.ts
+src/components/storefront/*	store-header.spec.ts storefront-settings.spec.ts pages-and-nav.spec.ts publish.spec.ts merchandising.spec.ts
+
+# --- Components: builder, block by block -------------------------------------------------
+src/components/builder/settings/HeroSettings.tsx	images.spec.ts image-picker.spec.ts builder-blocks.spec.ts storefront-settings.spec.ts
+src/components/builder/settings/ImageSettings.tsx	images.spec.ts image-picker.spec.ts
+src/components/builder/settings/GallerySettings.tsx	display-blocks.spec.ts image-picker.spec.ts a11y.spec.ts
+src/components/builder/settings/Product*Settings.tsx	rows.spec.ts merchandising.spec.ts
+src/components/builder/settings/PromoRailSettings.tsx	rows.spec.ts display-blocks.spec.ts
+src/components/builder/settings/NewsletterSettings.tsx	newsletter.spec.ts a11y.spec.ts
+src/components/builder/settings/FooterSettings.tsx	storefront-settings.spec.ts
+src/components/builder/settings/LayoutSettings.tsx	builder-blocks.spec.ts layout-grid.spec.ts
+src/components/builder/settings/ItemListEditor.tsx	display-blocks.spec.ts
+src/components/builder/settings/fields.tsx	display-blocks.spec.ts builder-blocks.spec.ts images.spec.ts
+src/components/builder/settings/*	display-blocks.spec.ts builder-blocks.spec.ts a11y.spec.ts
+src/components/builder/ButtonBlock.tsx	display-blocks.spec.ts a11y.spec.ts
+src/components/builder/DividerBlock.tsx	display-blocks.spec.ts a11y.spec.ts
+src/components/builder/FaqBlock.tsx	display-blocks.spec.ts a11y.spec.ts
+src/components/builder/FeatureStripBlock.tsx	display-blocks.spec.ts a11y.spec.ts
+src/components/builder/TestimonialsBlock.tsx	display-blocks.spec.ts a11y.spec.ts
+src/components/builder/NoticeBannerBlock.tsx	display-blocks.spec.ts a11y.spec.ts
+src/components/builder/FooterBlock.tsx	storefront-settings.spec.ts display-blocks.spec.ts
+src/components/builder/GalleryBlock.tsx	display-blocks.spec.ts image-picker.spec.ts a11y.spec.ts
+src/components/builder/ImageBlock.tsx	images.spec.ts image-picker.spec.ts
+src/components/builder/HeroBlock.tsx	images.spec.ts image-picker.spec.ts builder-blocks.spec.ts storefront-settings.spec.ts
+src/components/builder/ContactFormBlock.tsx	wallet-ownership.spec.ts display-blocks.spec.ts a11y.spec.ts
+src/components/builder/NewsletterBlock.tsx	newsletter.spec.ts a11y.spec.ts
+src/components/builder/Product*Block.tsx	rows.spec.ts merchandising.spec.ts
+src/components/builder/PromoRailBlock.tsx	rows.spec.ts display-blocks.spec.ts
+src/components/builder/ProductCard.tsx	rows.spec.ts merchandising.spec.ts
+src/components/builder/ScrollRow.tsx	rows.spec.ts
+src/components/builder/StarterImagePicker.tsx	image-picker.spec.ts a11y.spec.ts
+
+# --- Components: builder, panels and chrome ----------------------------------------------
+src/components/builder/DiscountsPanel.tsx	discount-codes.spec.ts
+src/components/builder/OrdersPanel.tsx	owner-orders.spec.ts multi-store.spec.ts order-issues.spec.ts
+src/components/builder/OrderDetails.tsx	owner-orders.spec.ts refund-records.spec.ts order-issues.spec.ts
+src/components/builder/OwnerIssueSection.tsx	order-issues.spec.ts
+src/components/builder/RefundRecordForm.tsx	refund-records.spec.ts
+src/components/builder/MerchantBilling.tsx	platform-admin.spec.ts commission-statements.spec.ts
+src/components/builder/PaymentSettingsCard.tsx	stellar-payment.spec.ts owner-accounts.spec.ts
+src/components/builder/ProductManager.tsx	products-page.spec.ts merchandising.spec.ts
+src/components/builder/PageManager.tsx	pages-and-nav.spec.ts
+src/components/builder/PageSwitcher.tsx	pages-and-nav.spec.ts builder-layout.spec.ts
+src/components/builder/NavigationEditor.tsx	pages-and-nav.spec.ts templates.spec.ts
+src/components/builder/LinkPicker.tsx	pages-and-nav.spec.ts templates.spec.ts
+src/components/builder/IdentityEditor.tsx	multi-store.spec.ts publish.spec.ts storefront-settings.spec.ts
+src/components/builder/StoreAddressField.tsx	multi-store.spec.ts storefront-handles.spec.ts
+src/components/builder/StoreSettingsDialog.tsx	publish.spec.ts multi-store.spec.ts storefront-settings.spec.ts
+src/components/builder/StorefrontSettings.tsx	storefront-settings.spec.ts publish.spec.ts templates.spec.ts
+src/components/builder/ThemeEditor.tsx	storefront-settings.spec.ts publish.spec.ts a11y.spec.ts
+src/components/builder/StoreGoogleSignIn.tsx	store-google-sign-in.spec.ts
+src/components/builder/PublishPanel.tsx	publish.spec.ts owner-accounts.spec.ts
+src/components/builder/Save*.tsx	save-controls.spec.ts publish.spec.ts
+src/components/builder/UnsavedChangesDialog.tsx	save-controls.spec.ts publish.spec.ts multi-store.spec.ts
+src/components/builder/SidebarToggle.tsx	sidebar.spec.ts builder-layout.spec.ts
+src/components/builder/PaneToggle.tsx	sidebar.spec.ts builder-layout.spec.ts
+src/components/builder/ComponentPalette.tsx	sidebar.spec.ts builder-layout.spec.ts display-blocks.spec.ts
+src/components/builder/ResizeHandle.tsx	dragging.spec.ts layout-grid.spec.ts
+src/components/builder/SortableList.tsx	dragging.spec.ts pages-and-nav.spec.ts display-blocks.spec.ts
+src/components/builder/ReorderActions.tsx	dragging.spec.ts pages-and-nav.spec.ts
+src/components/builder/CreateStoreDialog.tsx	multi-store.spec.ts
+src/components/builder/LoadFailed.tsx	owner-accounts.spec.ts products-page.spec.ts
+src/components/builder/Store*.tsx	multi-store.spec.ts publish.spec.ts storefront-handles.spec.ts
+src/components/builder/DashboardSummary.tsx	builder-layout.spec.ts a11y.spec.ts
+src/components/builder/StartingPoint.tsx	templates.spec.ts template-collection.spec.ts template-samples.spec.ts
+src/components/builder/TemplatePicker.tsx	templates.spec.ts template-collection.spec.ts template-samples.spec.ts
+src/components/builder/*	builder-blocks.spec.ts builder-layout.spec.ts dragging.spec.ts layout-grid.spec.ts sidebar.spec.ts save-controls.spec.ts
+
+# --- Hooks -------------------------------------------------------------------------------
+src/hooks/useAuthHydrated.ts	wallet-ownership.spec.ts landing.spec.ts
+src/hooks/useAvailableWallets.ts	wallet-ownership.spec.ts landing.spec.ts stellar-freighter-pay.spec.ts
+src/hooks/useStellarWallet.ts	wallet-ownership.spec.ts landing.spec.ts stellar-freighter-pay.spec.ts owner-accounts.spec.ts
+src/hooks/useAutoSavePreference.ts	save-controls.spec.ts
+src/hooks/useCart.tsx	shopper-cart.spec.ts shopper-recovery.spec.ts shopper-checkout.spec.ts
+src/hooks/use*Collapsed*Preference.ts	sidebar.spec.ts builder-layout.spec.ts
+src/hooks/useContactSubmissionCount.ts	builder-layout.spec.ts wallet-ownership.spec.ts
+src/hooks/useNewsletterSubscriberCount.ts	newsletter.spec.ts builder-layout.spec.ts
+src/hooks/useIssueCount.ts	order-issues.spec.ts builder-layout.spec.ts
+src/hooks/useHandleAvailability.ts	multi-store.spec.ts
+src/hooks/useKeyboardReorder.ts	dragging.spec.ts pages-and-nav.spec.ts display-blocks.spec.ts
+src/hooks/useOrders.ts	owner-orders.spec.ts multi-store.spec.ts
+src/hooks/usePaymentSettings.ts	stellar-payment.spec.ts owner-accounts.spec.ts
+src/hooks/useProducts.ts	products-page.spec.ts merchandising.spec.ts rows.spec.ts owner-accounts.spec.ts
+src/hooks/usePublishedStore.ts	publish.spec.ts pwa-storefront.spec.ts storefront-handles.spec.ts
+src/hooks/useStorePublish.ts	publish.spec.ts owner-accounts.spec.ts
+src/hooks/useSelectedStore.ts	multi-store.spec.ts owner-accounts.spec.ts
+src/hooks/useShopper.ts	shopper-sign-in.spec.ts shopper-recovery.spec.ts
+src/hooks/useShopperIssueAlert.ts	order-issues.spec.ts shopper-recovery.spec.ts
+src/hooks/useStoreLayout.ts	builder-blocks.spec.ts fixtures.spec.ts save-controls.spec.ts layout-grid.spec.ts owner-accounts.spec.ts
+src/hooks/useVisiblePoll.ts	order-issues.spec.ts owner-orders.spec.ts shopper-recovery.spec.ts
+src/hooks/useWideLayout.ts	builder-layout.spec.ts sidebar.spec.ts
+src/hooks/*	builder-layout.spec.ts shopper-cart.spec.ts wallet-ownership.spec.ts
+
+# --- Library code (src/lib/auth and src/lib/db are wide-reach, above) --------------------
+src/lib/discounts/*	discount-codes.spec.ts
+src/lib/gaian/*	gaian-qr-preview.spec.ts stellar-payment.spec.ts
+src/lib/issues/*	order-issues.spec.ts
+src/lib/map/*	map-tiles.spec.ts order-page.spec.ts
+src/lib/platformAdmin/*	platform-admin.spec.ts commission-statements.spec.ts
+src/lib/refunds/*	refund-records.spec.ts
+src/lib/emailSignIn.ts	owner-accounts.spec.ts shopper-email.spec.ts
+src/lib/shopper/google*	shopper-sign-in.spec.ts store-google-sign-in.spec.ts shopper-fake-google.spec.ts
+src/lib/shopper/idToken.ts	shopper-sign-in.spec.ts shopper-fake-google.spec.ts
+src/lib/shopper/storeGoogleSettings.ts	store-google-sign-in.spec.ts shopper-sign-in.spec.ts
+src/lib/shopper/email*	shopper-email.spec.ts
+src/lib/shopper/shopperEmail.ts	shopper-email.spec.ts shopper-checkout.spec.ts
+src/lib/shopper/cart*	shopper-cart.spec.ts shopper-recovery.spec.ts shopper-checkout.spec.ts
+src/lib/shopper/orderHistory.ts	shopper-order-history.spec.ts
+src/lib/shopper/order*	order-page.spec.ts shopper-order-history.spec.ts shopper-checkout.spec.ts stellar-payment.spec.ts
+src/lib/shopper/checkout.ts	shopper-checkout.spec.ts discount-codes.spec.ts
+src/lib/shopper/*	shopper-checkout.spec.ts shopper-sign-in.spec.ts shopper-cart.spec.ts
+src/lib/stellar/*	stellar-payment.spec.ts stellar-freighter-pay.spec.ts stellar-fake-horizon.spec.ts refund-records.spec.ts wallet-ownership.spec.ts
+src/lib/stellar.ts	stellar-payment.spec.ts stellar-freighter-pay.spec.ts wallet-ownership.spec.ts
+src/lib/stores/*	multi-store.spec.ts storefront-handles.spec.ts publish.spec.ts
+src/lib/walletSignature.ts	wallet-ownership.spec.ts
+src/lib/blockLayout.ts	builder-blocks.spec.ts layout-grid.spec.ts display-blocks.spec.ts
+src/lib/componentLibrary.ts	builder-blocks.spec.ts display-blocks.spec.ts sidebar.spec.ts a11y.spec.ts
+src/lib/money.ts	shopper-checkout.spec.ts owner-orders.spec.ts stellar-payment.spec.ts discount-codes.spec.ts
+src/lib/shortAddress.ts	stellar-payment.spec.ts landing.spec.ts owner-orders.spec.ts
+src/lib/navigate.ts	shopper-sign-in.spec.ts shopper-recovery.spec.ts
+src/lib/ownerOrders.ts	owner-orders.spec.ts
+src/lib/paymentSettings.ts	stellar-payment.spec.ts
+src/lib/product*.ts	products-page.spec.ts merchandising.spec.ts rows.spec.ts
+src/lib/starterMedia*.ts	image-picker.spec.ts images.spec.ts a11y.spec.ts
+src/lib/storeContent.ts	templates.spec.ts template-collection.spec.ts publish.spec.ts storefront-settings.spec.ts
+src/lib/templates.ts	templates.spec.ts template-collection.spec.ts template-samples.spec.ts
+src/lib/themePresets.ts	storefront-settings.spec.ts a11y.spec.ts publish.spec.ts
+src/lib/utils.ts	a11y.spec.ts builder-layout.spec.ts landing.spec.ts
+
+# --- State and types ---------------------------------------------------------------------
+src/store/*	wallet-ownership.spec.ts landing.spec.ts multi-store.spec.ts owner-accounts.spec.ts
+src/types/product.ts	products-page.spec.ts merchandising.spec.ts rows.spec.ts
+src/types/store.ts	builder-blocks.spec.ts fixtures.spec.ts publish.spec.ts

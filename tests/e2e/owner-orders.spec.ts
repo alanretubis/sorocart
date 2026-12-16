@@ -8,6 +8,7 @@ import { noHorizontalOverflow, setColorScheme } from './helpers/layout';
 import { openBuilder } from './helpers/blocks';
 import { placeShopperOrder, placeShopperOrderKeepingSession, publishShop } from './helpers/shopper';
 import type { Page } from '@playwright/test';
+import { storefrontUrl, storeHandle } from './helpers/store';
 
 const MUG = { name: 'Mug', priceAmount: 2.5, inventory: 10 };
 const card = (page: Page, number: number) => page.getByRole('article', { name: `Order #${number}` });
@@ -15,8 +16,8 @@ const card = (page: Page, number: number) => page.getByRole('article', { name: `
 test('the owner sees orders placed by shoppers, newest first, with contact details', async ({ owner, browser, baseURL }, testInfo) => {
   const { page, api, publicKey } = owner;
   const [mug] = await publishShop(api, [MUG]);
-  await placeShopperOrder(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 2, { name: 'First Buyer' });
-  await placeShopperOrder(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1, { name: 'Second Buyer' });
+  await placeShopperOrder(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 2, { name: 'First Buyer' });
+  await placeShopperOrder(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 1, { name: 'Second Buyer' });
   await page.goto('/orders');
   await expect(page.getByRole('heading', { level: 1, name: 'Orders' })).toBeVisible();
   await expect(page.getByRole('article')).toHaveCount(2);
@@ -38,7 +39,7 @@ test('the owner sees orders placed by shoppers, newest first, with contact detai
 test('Mark fulfilled changes the status, survives a reload and removes the actions', async ({ owner, browser, baseURL }, testInfo) => {
   const { page, api, publicKey } = owner;
   const [mug] = await publishShop(api, [MUG]);
-  await placeShopperOrder(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1);
+  await placeShopperOrder(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 1);
   await page.goto('/orders');
   await openOrderDetails(page, 1);
   await page.getByRole('button', { name: 'Mark fulfilled: order #1' }).click();
@@ -54,7 +55,7 @@ test('Mark fulfilled changes the status, survives a reload and removes the actio
 test('Cancel asks first, then cancels and returns the stock; keeping the order changes nothing', async ({ owner, browser, baseURL }, testInfo) => {
   const { page, api, publicKey } = owner;
   const [mug] = await publishShop(api, [MUG]);
-  await placeShopperOrder(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 3);
+  await placeShopperOrder(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 3);
   expect(await productInventory(mug.id)).toBe(7);
   await page.goto('/orders');
   await openOrderDetails(page, 1);
@@ -75,7 +76,7 @@ test('Cancel asks first, then cancels and returns the stock; keeping the order c
 test('two cancels at once: one succeeds, one gets 409, and the stock is returned once', async ({ owner, browser, baseURL }, testInfo) => {
   const { api, publicKey } = owner;
   const [mug] = await publishShop(api, [MUG]);
-  await placeShopperOrder(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 4);
+  await placeShopperOrder(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 4);
   expect(await productInventory(mug.id)).toBe(6);
   const results = await Promise.all([0, 1].map(() => api.request.patch('/api/store/orders/1', { data: { action: 'cancel' } })));
   expect(results.map((r) => r.status()).sort()).toEqual([200, 409]);
@@ -88,7 +89,7 @@ test('two cancels at once: one succeeds, one gets 409, and the stock is returned
 test('a fulfil and a cancel at once: exactly one wins', async ({ owner, browser, baseURL }, testInfo) => {
   const { api, publicKey } = owner;
   const [mug] = await publishShop(api, [MUG]);
-  await placeShopperOrder(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 2);
+  await placeShopperOrder(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 2);
   const [a, b] = await Promise.all([
     api.request.patch('/api/store/orders/1', { data: { action: 'fulfill' } }),
     api.request.patch('/api/store/orders/1', { data: { action: 'cancel' } }),
@@ -101,7 +102,7 @@ test('a fulfil and a cancel at once: exactly one wins', async ({ owner, browser,
 test('cancelling an order whose product was deleted still works and returns the other stock', async ({ owner, browser, baseURL }, testInfo) => {
   const { api, publicKey } = owner;
   const [mug, pen] = await publishShop(api, [MUG, { name: 'Pen', priceAmount: 1, inventory: 5 }]);
-  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1);
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 1);
   try {
     const headers = { Origin: new URL(baseURL!).origin };
     await placed.page.request.post('/api/shopper/cart/items', { headers, data: { store: publicKey, productId: pen.id, quantity: 2 } });
@@ -119,7 +120,7 @@ test('cancelling an order whose product was deleted still works and returns the 
 test("another owner sees no orders and cannot fulfil or cancel this store's orders", async ({ owner, browser, baseURL, playwright }, testInfo) => {
   const { api, publicKey } = owner;
   const [mug] = await publishShop(api, [MUG]);
-  await placeShopperOrder(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 2);
+  await placeShopperOrder(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 2);
   await withOwner({ playwright, baseURL: requireBaseUrl(baseURL) }, async (other) => {
     const list = await other.api.request.get('/api/store/orders');
     expect(list.status()).toBe(200);
@@ -134,7 +135,7 @@ test("another owner sees no orders and cannot fulfil or cancel this store's orde
 test('a shopper without a wallet session, and an anonymous caller, get 401 from the owner routes', async ({ owner, browser, baseURL, request }, testInfo) => {
   const { api, publicKey } = owner;
   const [mug] = await publishShop(api, [MUG]);
-  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1);
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 1);
   try {
     const headers = { Origin: new URL(baseURL!).origin };
     expect((await placed.page.request.get('/api/store/orders')).status()).toBe(401);
@@ -147,7 +148,7 @@ test('a shopper without a wallet session, and an anonymous caller, get 401 from 
 test('unknown actions, extra fields and bad numbers are rejected or ignored', async ({ owner, browser, baseURL }, testInfo) => {
   const { api, publicKey } = owner;
   const [mug] = await publishShop(api, [MUG]);
-  await placeShopperOrder(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1);
+  await placeShopperOrder(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 1);
   const patch = (n: string, data: unknown) => api.request.patch(`/api/store/orders/${n}`, { data: data as Record<string, unknown> });
   expect((await patch('1', { action: 'reopen' })).status()).toBe(400);
   expect((await patch('1', {})).status()).toBe(400);
@@ -162,9 +163,9 @@ test('unknown actions, extra fields and bad numbers are rejected or ignored', as
 test("the shopper's confirmation page shows the new status after the owner changes it", async ({ owner, browser, baseURL }, testInfo) => {
   const { api, publicKey } = owner;
   const [mug] = await publishShop(api, [MUG]);
-  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1);
+  const placed = await placeShopperOrderKeepingSession(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 1);
   try {
-    await placed.page.goto(`/store/${publicKey}/order/${placed.number}`);
+    await placed.page.goto(`${await storefrontUrl(api)}/order/${placed.number}`);
     const steps = placed.page.getByRole('list', { name: 'Order progress' }).getByRole('listitem');
     await expect(steps).toHaveText(['✓Placed (done)', 'Pay (current step)', 'Fulfilled (not yet)']);
     expect((await api.request.patch(`/api/store/orders/${placed.number}`, { data: { action: 'fulfill' } })).status()).toBe(200);
@@ -177,7 +178,7 @@ test("the shopper's confirmation page shows the new status after the owner chang
 test('contact details with markup render as text and the list never overflows', async ({ owner, browser, baseURL }, testInfo) => {
   const { page, api, publicKey } = owner;
   const [mug] = await publishShop(api, [MUG]);
-  await placeShopperOrder(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1, {
+  await placeShopperOrder(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 1, {
     name: '<img src=x onerror=alert(1)>', address: `<b>${'Very long street name '.repeat(20)}</b>`.slice(0, 480),
   });
   await page.goto('/orders');
@@ -188,9 +189,10 @@ test('contact details with markup render as text and the list never overflows', 
 });
 
 test('the page has no axe violations in light and dark with pending, fulfilled and cancelled orders', async ({ owner, browser, baseURL }, testInfo) => {
+  test.setTimeout(60_000);
   const { page, api, publicKey } = owner;
   const [mug] = await publishShop(api, [MUG]);
-  for (let i = 0; i < 3; i++) await placeShopperOrder(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1);
+  for (let i = 0; i < 3; i++) await placeShopperOrder(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 1);
   expect((await api.request.patch('/api/store/orders/1', { data: { action: 'fulfill' } })).ok()).toBe(true);
   expect((await api.request.patch('/api/store/orders/2', { data: { action: 'cancel' } })).ok()).toBe(true);
   await page.goto('/orders');
@@ -206,8 +208,8 @@ test('the page has no axe violations in light and dark with pending, fulfilled a
 test('the builder toolbar shows Orders with the pending count', async ({ owner, browser, baseURL }, testInfo) => {
   const { page, api, publicKey } = owner;
   const [mug] = await publishShop(api, [MUG]);
-  await placeShopperOrder(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1);
-  await placeShopperOrder(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1);
+  await placeShopperOrder(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 1);
+  await placeShopperOrder(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 1);
   await openBuilder(page, 1);
   await openBuilderStoreMenu(page);
   await expect(page.getByRole('link', { name: 'Orders (2)' })).toHaveAttribute('href', '/orders');
@@ -225,7 +227,7 @@ test('the builder toolbar shows Orders with the pending count', async ({ owner, 
 test('the filter narrows the list by status', async ({ owner, browser, baseURL }, testInfo) => {
   const { page, api, publicKey } = owner;
   const [mug] = await publishShop(api, [MUG]);
-  for (let i = 0; i < 2; i++) await placeShopperOrder(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1);
+  for (let i = 0; i < 2; i++) await placeShopperOrder(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 1);
   expect((await api.request.patch('/api/store/orders/1', { data: { action: 'fulfill' } })).ok()).toBe(true);
   await page.goto('/orders');
   await page.getByRole('button', { name: 'Pending (1)' }).click();
@@ -235,9 +237,9 @@ test('the filter narrows the list by status', async ({ owner, browser, baseURL }
   await expect(page.getByText('No cancelled orders.')).toBeVisible();
 });
 
-test('the signed-out page asks to connect a wallet and shows no orders', async ({ page }) => {
+test('the signed-out page asks to sign in and shows no orders', async ({ page }) => {
   await page.goto('/orders');
-  await expect(page.getByText('Connect your wallet to see your orders.')).toBeVisible();
+  await expect(page.getByText('Sign in to see your orders.')).toBeVisible();
   await expect(page.getByRole('article')).toHaveCount(0);
 });
 
@@ -245,7 +247,7 @@ test('the signed-out page asks to connect a wallet and shows no orders', async (
 test('the orders API is never served from a service-worker cache', async ({ owner, browser, baseURL }, testInfo) => {
   const { api, publicKey } = owner;
   const [mug] = await publishShop(api, [MUG]);
-  await placeShopperOrder(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1, { address: '9 Secret Cache Lane, Cebu' });
+  await placeShopperOrder(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 1, { address: '9 Secret Cache Lane, Cebu' });
   const context = await browser.newContext({ baseURL, serviceWorkers: 'allow' });
   try {
     await context.addCookies((await api.request.storageState()).cookies);
@@ -278,8 +280,8 @@ test('the orders API is never served from a service-worker cache', async ({ owne
 test('a pinned order: the owner gets a directions link, and the map (and its tiles) load only on Show map', async ({ owner, browser, baseURL }, testInfo) => {
   const { page, api, publicKey } = owner;
   const [mug] = await publishShop(api, [MUG]);
-  await placeShopperOrder(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1, { location: { lat: 10.3157, lng: 123.8854 } });
-  await placeShopperOrder(browser, baseURL!, testInfo.project.use, publicKey, mug.id, 1);
+  await placeShopperOrder(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 1, { location: { lat: 10.3157, lng: 123.8854 } });
+  await placeShopperOrder(browser, baseURL!, testInfo.project.use, await storeHandle(api), mug.id, 1);
   let tiles = 0;
   page.on('request', (r) => { if (new URL(r.url()).host === 'localhost:3103') tiles++; });
   await page.goto('/orders');

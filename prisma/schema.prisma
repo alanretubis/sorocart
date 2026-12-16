@@ -7,18 +7,33 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// The owner account. It always has at least one identity: a Stellar wallet, an email (stored lowercase)
+// or a Google subject.
 model User {
   id        String   @id @default(cuid())
-  publicKey String   @unique
+  publicKey String?  @unique
+  email     String?  @unique
+  googleSub String?  @unique
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
-  store     Store?
+  // Set when the owner deleted the account but its order or payment records stay. Such a row has no identity left,
+  // so nobody can sign in to it (src/lib/account/deleteOwner.ts).
+  deletedAt DateTime?
+  stores    Store[]
+  sessions  OwnerSession[]
+  platformAdmin PlatformAdmin?
+  subscription  AccountSubscription?
+  accountInvoices AccountInvoice[]
 }
 
 model Store {
   id          String   @id @default(cuid())
-  userId      String   @unique
+  userId      String
   user        User     @relation(fields: [userId], references: [id])
+  // Public address /s/{handle}, stored lowercase. Nullable until the backfill has given every store one.
+  handle      String?  @unique
+  // When the handle was changed; renameHandle keeps only the last 30 days and allows 3 changes in that window.
+  handleRenamedAt DateTime[] @default([])
   name        String?
   layout      Json     // Stores the StoreComponent[] array
   theme       Json     // Stores colors, fonts
@@ -49,6 +64,45 @@ model Store {
   paymentAddress     String?
   // Throttles payment checks against Horizon to one per few seconds per store.
   lastPaymentCheckAt DateTime?
+  handleRedirects    StoreHandleRedirect[]
+  uploads            StoreUpload[]
+  // Set when the owner deleted the account but this store's records stay. It has no handle, content or products left.
+  deletedAt          DateTime?
+
+  // An owner's first store is the earliest createdAt, ties by id.
+  @@index([userId, createdAt])
+}
+
+// A picture an owner uploaded to file storage (Cloudflare R2). It counts towards the plan's storage from the moment the
+// upload is allowed, so parallel uploads cannot pass the limit. The row outlives its store: it is removed only once the
+// file itself is gone (src/lib/uploads/store.ts).
+model StoreUpload {
+  id          String    @id @default(cuid())
+  storeId     String?
+  store       Store?    @relation(fields: [storeId], references: [id], onDelete: SetNull)
+  // The object's name in the bucket: stores/{storeId}/{random}.{ext}
+  key         String    @unique
+  name        String
+  contentType String
+  size        Int
+  createdAt   DateTime  @default(now())
+  // When the file was found in storage with the promised size. Null while the upload is under way.
+  storedAt    DateTime?
+  // Set when the file should go; a row with this set still has a file to delete.
+  deletedAt   DateTime?
+
+  @@index([storeId, createdAt])
+  @@index([deletedAt])
+}
+
+// An old handle keeps pointing at its store after a rename, and no other store can claim it.
+model StoreHandleRedirect {
+  handle    String   @id
+  storeId   String
+  store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@index([storeId, createdAt])
 }
 
 model Product {
@@ -103,13 +157,38 @@ model WalletChallenge {
   @@index([expiresAt])
 }
 
-model WalletSession {
-  tokenHash String   @id
-  publicKey String
+enum OwnerSignInMethod {
+  GOOGLE
+  EMAIL
+  WALLET
+}
+
+// An owner's signed-in browser, keyed by account. `method` records how the session started.
+model OwnerSession {
+  tokenHash String            @id
+  userId    String
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  method    OwnerSignInMethod
   expiresAt DateTime
-  createdAt DateTime @default(now())
+  createdAt DateTime          @default(now())
 
   @@index([expiresAt])
+}
+
+// An emailed owner sign-in code, bound to the browser that asked for it. `userId` is set when the code
+// links the email to that signed-in account instead of signing in.
+model OwnerEmailCode {
+  browserHash String    @id
+  email       String
+  userId      String?
+  codeHash    String
+  sentAt      DateTime
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  attempts    Int       @default(0)
+
+  @@index([email, sentAt])
+  @@index([sentAt])
 }
 
 // A shopper's sign-in identity on one store. The same Google user on two stores has two accounts.
@@ -165,10 +244,20 @@ model StoreGoogleSignIn {
   secretCiphertext String?
 }
 
-// One in-flight Google sign-in; consumed (deleted) when the callback arrives.
+// Who a Google sign-in is for: a store's shopper, an owner signing in, or a signed-in owner linking Google.
+enum OAuthKind {
+  SHOPPER
+  OWNER_SIGN_IN
+  OWNER_LINK
+}
+
+// One in-flight Google sign-in; consumed (deleted) when the callback arrives. SHOPPER rows carry the
+// store; OWNER_LINK rows carry the account to link.
 model OAuthState {
-  id           String   @id @default(cuid())
-  storeId      String
+  id           String    @id @default(cuid())
+  kind         OAuthKind @default(SHOPPER)
+  storeId      String?
+  userId       String?
   stateHash    String   @unique
   nonce        String
   codeVerifier String
@@ -496,6 +585,63 @@ enum PlatformBillingMode {
   OFF
   SUBSCRIPTIONS
   COMMISSION
+  REQUIRED
+}
+
+// One row, id 'default', created on first read (src/lib/billing/settings.ts); the admin owns it afterwards.
+model PlatformBillingSettings {
+  id             String         @id @default("default")
+  storeLimit     Int
+  trialDays      Int            @default(14)
+  graceDays      Int            @default(7)
+  // Stellar public key that receives subscription payments.
+  billingAddress String?
+  updatedAt      DateTime       @updatedAt
+}
+
+// What an owner account's plan costs and allows, across all of its stores. Seeded from src/lib/plans/catalog.ts.
+model AccountPlan {
+  key          String @id
+  name         String
+  priceCents   Int
+  storeLimit   Int
+  productLimit Int
+  // New orders per calendar month (UTC).
+  orderLimit   Int
+  storageMb    Int
+}
+
+// An owner account's plan dates; no row means Free. The status is calculated from these (src/lib/plans/status.ts).
+model AccountSubscription {
+  userId          String    @id
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trialEndsAt     DateTime?
+  paidPlan        String?
+  paidThrough     DateTime?
+  // A downgrade (or FREE, a cancellation) chosen for the end of the paid period.
+  nextPlan        String?
+  suspendedAt     DateTime?
+  suspendedReason String?
+  updatedAt       DateTime  @updatedAt
+}
+
+// One month of a plan, paid from the owner's wallet. The period is set when the payment is verified.
+model AccountInvoice {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planKey     String
+  planName    String
+  priceCents  Int
+  memo        String    @unique
+  issuedAt    DateTime  @default(now())
+  periodStart DateTime?
+  periodEnd   DateTime?
+  paidAt      DateTime?
+  // One transaction pays at most one invoice.
+  txHash      String?   @unique
+
+  @@index([userId, issuedAt])
 }
 
 enum PlatformBillingCadence {
@@ -577,6 +723,25 @@ model MerchantInvoicePayment {
   reversedAt  DateTime?
 
   @@index([invoiceId, recordedAt])
+}
+
+// Platform admins are accounts, granted by email with `npm run admin:add -- <email>`. Admin routes accept
+// only a session started by an emailed code on one of these accounts.
+model PlatformAdmin {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  note      String?
+}
+
+// How many requests one caller made to a limited route in the current ten minutes (src/lib/rateLimit.ts). The key is a
+// keyed hash, so a row does not show who called. Rows are removed once expired.
+model RateLimit {
+  key       String   @id
+  count     Int
+  expiresAt DateTime
+
+  @@index([expiresAt])
 }
 
 model PlatformAdminAudit {

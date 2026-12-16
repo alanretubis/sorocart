@@ -25,7 +25,7 @@ export const navbar = (links: NavLink[], brand = 'Test brand'): StoreNavigation 
 
 // ---- Store settings dialog: each tab holds one card under its h3 ----
 
-type SettingsTab = 'Pages' | 'Navigation' | 'Theme' | 'Sign-in' | 'Dashboard';
+type SettingsTab = 'Pages' | 'Navigation' | 'Identity' | 'Storefront' | 'Sign-in' | 'Dashboard';
 
 export async function openBuilderStoreMenu(page: Page): Promise<void> {
   const menu = page.locator('[data-builder-store-menu]');
@@ -108,7 +108,56 @@ export async function openProductManager(page: Page): Promise<Locator> {
   const link = page.getByRole('link', { name: /^Products/ });
   await link.scrollIntoViewIfNeeded();
   await link.click();
-  await expect(page).toHaveURL(/\/products$/);
+  await expect(page).toHaveURL(/\/products(\?store=[^&]+)?$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Products' })).toBeVisible();
   return page.getByRole('main');
+}
+
+// ---- Store switcher: a disclosure from sm up, a Select on phones ----
+
+/** True below Tailwind's sm breakpoint, where the store switcher is a Select. */
+export const isPhone = (page: Page): boolean => (page.viewportSize()?.width ?? 1280) < 640;
+
+/** Opens the store switcher's list of stores (the disclosure, or the Select on phones). */
+export async function openStoreSwitcher(page: Page): Promise<void> {
+  if (isPhone(page)) {
+    await page.getByRole('combobox', { name: 'Store', exact: true }).click();
+    await expect(page.getByRole('listbox')).toBeVisible();
+    return;
+  }
+  const switcher = page.locator('[data-store-switcher]');
+  await expect(switcher).toBeVisible();
+  if (await switcher.getAttribute('open') === null) await switcher.locator('summary').click();
+}
+
+/** The store's entry in the open switcher (an option on phones, a button otherwise), by its label. */
+export function storeChoice(page: Page, label: string): Locator {
+  const name = new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`);
+  return isPhone(page) ? page.getByRole('option', { name }) : page.locator('[data-store-switcher]').getByRole('button', { name });
+}
+
+/** The Create store control in the open switcher. */
+export function createStoreChoice(page: Page): Locator {
+  return isPhone(page)
+    ? page.getByRole('option', { name: 'Create store', exact: true })
+    : page.locator('[data-store-switcher]').getByRole('button', { name: 'Create store', exact: true });
+}
+
+/** Switches the builder (or an owner page) to the store with this label. */
+export async function switchStore(page: Page, label: string): Promise<void> {
+  await openStoreSwitcher(page);
+  await storeChoice(page, label).click();
+}
+
+/** Creates a store through the switcher's dialog and waits for the dialog to close. */
+export async function createStoreInUi(page: Page, name: string, handle?: string): Promise<void> {
+  await openStoreSwitcher(page);
+  await createStoreChoice(page).click();
+  const dialog = page.getByRole('dialog', { name: 'Create store' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel('Store name').fill(name);
+  if (handle !== undefined) await dialog.getByLabel('Store address').fill(handle);
+  await expect(dialog.getByText(/is available\.$/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Create store', exact: true }).click();
+  await expect(dialog).toBeHidden();
 }

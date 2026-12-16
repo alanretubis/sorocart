@@ -22,12 +22,12 @@ test('choosing a font calls onChange with the full new theme', async () => {
   expect(onChange).toHaveBeenCalledWith({ ...theme, fontFamily: 'Roboto' });
 });
 
-test('clicking a preset calls onChange with that preset theme', () => {
+test('clicking a preset applies its theme and retains the store name', () => {
   const onChange = jest.fn();
-  render(<ThemeEditor theme={theme} onChange={onChange} />);
+  render(<ThemeEditor theme={{ ...theme, brandName: 'Acme' }} onChange={onChange} />);
   const preset = THEME_PRESETS[THEME_PRESETS.length - 1];
   fireEvent.click(screen.getByRole('button', { name: preset.name }));
-  expect(onChange).toHaveBeenCalledWith(preset.theme);
+  expect(onChange).toHaveBeenCalledWith({ ...preset.theme, brandName: 'Acme' });
 });
 
 test('renders a button per preset', () => {

@@ -17,7 +17,7 @@ test('loads orders for the wallet and clears them when the wallet changes', asyn
   const { result, rerender } = renderHook(() => useOrders(key));
   expect(result.current.isLoading).toBe(true);
   await waitFor(() => expect(result.current.orders).toHaveLength(2));
-  expect(fetchMock).toHaveBeenCalledWith('/api/store/orders');
+  expect(fetchMock).toHaveBeenCalledWith('/api/store/orders', expect.anything());
   expect(result.current).toMatchObject({ pendingCount: 2, truncated: false, isLoading: false, error: null });
   key = null;
   rerender();

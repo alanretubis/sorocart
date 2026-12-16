@@ -149,3 +149,10 @@ describe('confirmOrderPayment', () => {
     expect(settleOrderWithTransaction).not.toHaveBeenCalled();
   });
 });
+
+test('a store with no saved address whose account has no wallet is not payable and gives no payment details', async () => {
+  (prisma.store.findUnique as jest.Mock).mockResolvedValue({ paymentAddress: null, user: { publicKey: null } });
+  const p = await getOrderPayment('acc', 'st', 3);
+  expect(p).toMatchObject({ payable: false, destination: null, memo: null, uri: null, horizonUrl: null });
+  expect(fetchAccountStatus).not.toHaveBeenCalled();
+});

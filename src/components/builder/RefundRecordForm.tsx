@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { RefundRecords } from '@/components/storefront/RefundRecords';
+import { ownerFetch } from '@/lib/ownerFetch';
 import { isTransactionHash, refundAmountProblem } from '@/lib/refunds/amount';
 import { paymentLabel, type RefundDetails, type RefundSummary } from '@/lib/refunds/types';
 
@@ -32,17 +33,19 @@ function CopyDetail({ label, value }: { label: string; value: string }) {
 
 // Records a refund the owner sends themselves, in this order: choose the payment, enter and check the amount,
 // follow the wallet checklist, then paste the transaction hash. The amount is checked before money can move.
-export function RefundRecordForm({ publicKey, number, initial, onRecorded, drafts, onVerifyWallet }: {
-  publicKey: string | null; number: number; initial?: RefundSummary; onRecorded: (summary: RefundSummary) => void;
-  /** Held by the page, so a draft survives this card being filtered out. Keys include the wallet. */
+export function RefundRecordForm({ publicKey, storeId = null, number, initial, onRecorded, drafts, onVerifyWallet }: {
+  // publicKey: the signed-in account (its id), the key of everything held here.
+  // storeId: the order's store (null: the owner's first store). Order numbers repeat across stores.
+  publicKey: string | null; storeId?: string | null; number: number; initial?: RefundSummary; onRecorded: (summary: RefundSummary) => void;
+  /** Held by the page, so a draft survives this card being filtered out. Keys include the account. */
   drafts?: Map<string, RefundDraft>;
-  /** Signs the owner in again after their session expired. Resolves to the verified wallet, or null. */
+  /** Signs the owner in again after their session expired. Resolves to the verified account, or null. */
   onVerifyWallet?: () => Promise<string | null>;
 }) {
   const id = useId();
   const own = useRef(new Map<string, RefundDraft>());
   const store = drafts ?? own.current;
-  const draftKey = (payment: string) => `${publicKey}:${number}:${payment}`;
+  const draftKey = (payment: string) => `${publicKey}:${storeId ? `${storeId}:` : ''}${number}:${payment}`;
   const [open, setOpen] = useState(false);
   const [hash, setHash] = useState(due(initial)[0]?.hash ?? '');
   const [details, setDetails] = useState<RefundDetails | null>(null);
@@ -99,9 +102,12 @@ export function RefundRecordForm({ publicKey, number, initial, onRecorded, draft
     const current = () => key === active.current && seq === generation.current;
     let done = '';
     try {
-      const response = await fetch(`/api/store/orders/${number}/refunds${kind === 'prepare' ? '/prepare' : ''}`, {
+      const response = await ownerFetch(key, `/api/store/orders/${number}/refunds${kind === 'prepare' ? '/prepare' : ''}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(kind === 'prepare' ? { originalPaymentTxHash: hash } : { originalPaymentTxHash: hash, amount: draft.amount.trim(), txHash: draft.txHash.trim() }),
+        body: JSON.stringify({
+          ...(kind === 'prepare' ? { originalPaymentTxHash: hash } : { originalPaymentTxHash: hash, amount: draft.amount.trim(), txHash: draft.txHash.trim() }),
+          ...(storeId ? { storeId } : {}),
+        }),
       });
       if (!current()) return;
       if (response.status === 401) window.dispatchEvent(new Event('sorocart-session-expired'));
@@ -132,7 +138,7 @@ export function RefundRecordForm({ publicKey, number, initial, onRecorded, draft
     inFlight.current = true; setBusy('verify'); setMessage('Waiting for your wallet…');
     const key = publicKey; const seq = generation.current;
     const verified = await onVerifyWallet().catch(() => null);
-    // Another wallet starts this form over, so only the same one may carry on.
+    // Another account starts this form over, so only the same one may carry on.
     if (key !== active.current || seq !== generation.current) return;
     inFlight.current = false; setBusy(null);
     if (verified === null) { setMessage(''); fail({ message: 'Your wallet was not verified. Nothing you entered was lost. Try again.', verify: true }); return; }

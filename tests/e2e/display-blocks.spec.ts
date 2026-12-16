@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { clickEdit, openBuilder, ordered, publicGrid, textBlock } from './helpers/blocks';
 import { storePage } from './helpers/builder';
+import { storefrontUrl } from './helpers/store';
 
 const ABOUT = storePage('about-id', 'About us', 'about-us');
 
@@ -38,10 +39,10 @@ test('a button and a divider can be added, edited, published and seen', async ({
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
   await expect(page.getByText('Store published')).toBeVisible();
 
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   const link = page.getByRole('link', { name: 'Read about us' });
   await expect(link).toBeVisible();
-  await expect(link).toHaveAttribute('href', `/store/${publicKey}/about-us`);
+  await expect(link).toHaveAttribute('href', `${await storefrontUrl(api)}/about-us`);
   const rule = page.locator('hr[aria-hidden="true"]');
   await expect(rule).toHaveCount(1);
   // The rule is decorative: screen readers do not meet it.
@@ -101,7 +102,7 @@ test('a feature strip, an FAQ and testimonials can be added, edited, published a
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
   await expect(page.getByText('Store published')).toBeVisible();
 
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await expect(page.getByRole('heading', { name: 'Free shipping' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Frequently asked questions' })).toBeVisible();
   const details = page.locator('details');
@@ -121,7 +122,7 @@ test('FAQ answers open and close with the keyboard (Enter and Space on the summa
   const { page, api, publicKey } = owner;
   await api.saveDraft({ components: [{ id: 'f', position: 0, type: 'FAQ', props: { heading: 'Help', items: faqItems(2) } }] });
   await api.publish();
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   const first = page.locator('details').first();
   const summary = first.locator('summary');
   await expect(summary).toBeVisible();
@@ -175,7 +176,7 @@ test('reordering FAQ items changes the order on the public page', async ({ owner
     .toEqual(['q1', 'q0', 'q2']);
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
   await expect(page.getByText('Store published')).toBeVisible();
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await expect(page.locator('details summary')).toHaveText(['Question 2?', 'Question 1?', 'Question 3?']);
 });
 
@@ -210,11 +211,11 @@ test('a notice banner can be added, edited, published and dismissed; it returns 
   await api.saveDraft({ components: ordered([...(await api.readDraft()).components, textBlock('t', 'Welcome')]) });
   await api.publish();
 
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   const region = page.locator('[data-notice]');
   await expect(region).toContainText('Sale ends <b>Friday</b>');
   await expect(region.locator('b')).toHaveCount(0);
-  await expect(region.getByRole('link', { name: 'See the sale' })).toHaveAttribute('href', `/store/${publicKey}/about-us`);
+  await expect(region.getByRole('link', { name: 'See the sale' })).toHaveAttribute('href', `${await storefrontUrl(api)}/about-us`);
 
   await page.getByRole('button', { name: 'Dismiss notice' }).click();
   await expect(region).toHaveCount(0);
@@ -227,7 +228,7 @@ test('a notice banner can be added, edited, published and dismissed; it returns 
   const fresh = await browser.newContext({ baseURL });
   try {
     const other = await fresh.newPage();
-    await other.goto(`/store/${publicKey}`);
+    await other.goto(await storefrontUrl(api));
     await expect(other.locator('[data-notice][data-dismissal-checked="true"]')).toBeVisible();
   } finally {
     await fresh.close();
@@ -238,7 +239,7 @@ test('the dismissal is scoped by store and by block', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   await api.saveDraft({ components: [{ ...notice('n1', 'Scoped notice'), position: 0 }] });
   await api.publish();
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await expect(page.getByText('Scoped notice')).toBeVisible();
   await page.evaluate((k) => {
     window.sessionStorage.setItem('sorocart-notice-dismissed:GOTHERSTORE:n1', '1');
@@ -256,7 +257,7 @@ test('two banners on one page dismiss independently', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   await api.saveDraft({ components: [{ ...notice('n1', 'First notice', 'info'), position: 0 }, { ...notice('n2', 'Second notice', 'alert'), position: 1 }] });
   await api.publish();
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await expect(page.getByText('First notice')).toBeVisible();
   await expect(page.getByText('Second notice')).toBeVisible();
   await page.locator('[data-notice]').filter({ hasText: 'First notice' }).getByRole('button', { name: 'Dismiss notice' }).click();
@@ -271,7 +272,7 @@ test('dismissing a banner with the keyboard moves focus to the next focusable el
   const { page, api, publicKey } = owner;
   await api.saveDraft({ components: [{ ...notice('n1', 'First notice', 'info'), position: 0 }, { ...notice('n2', 'Second notice', 'alert'), position: 1 }] });
   await api.publish();
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   const first = page.locator('[data-notice]').filter({ hasText: 'First notice' });
   await expect(first.locator('xpath=self::*[@data-dismissal-checked="true"]')).toBeVisible();
   const dismiss = first.getByRole('button', { name: 'Dismiss notice' });
@@ -297,7 +298,7 @@ test('dismissing a banner with a pointer does not focus the search box or scroll
     ]),
   });
   await api.publish();
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   const banner = page.locator('[data-notice][data-dismissal-checked="true"]');
   await expect(banner).toBeVisible();
   await expect(page.getByLabel('Search products')).toBeVisible();
@@ -314,7 +315,7 @@ test('a block that renders nothing leaves no cell and no row gap', async ({ owne
   const noLink = { id: 'bt', position: 0, type: 'BUTTON' as const, props: { label: 'Unusable', link: null, style: 'solid' as const, size: 'md' as const, align: 'center' as const } };
   await api.saveDraft({ components: ordered([notice('n1', 'Vanishing notice'), noLink, textBlock('t', 'Visible block')]) });
   await api.publish();
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   const cells = publicGrid(page).locator('> div:visible');
   await expect(page.locator('[data-notice][data-dismissal-checked="true"]')).toBeVisible();
   await expect(cells).toHaveCount(2);
@@ -351,7 +352,7 @@ test('a gallery shows its images, skips a broken one\'s image and shows its alt 
     ]),
   });
   await api.publish();
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await expect(page.getByRole('heading', { name: 'Lookbook' })).toBeVisible();
   const good = page.getByRole('img', { name: 'A good photo' });
   await expect(good).toBeVisible();
@@ -382,7 +383,7 @@ test('a gallery can be added and edited in the builder, then published and seen'
     .toEqual(['Our work', [[GOOD_IMAGE, '<b>Studio</b>']]]);
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
   await expect(page.getByText('Store published')).toBeVisible();
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await expect(page.getByRole('heading', { name: 'Our work' })).toBeVisible();
   await expect(page.getByRole('img', { name: '<b>Studio</b>' })).toBeVisible();
 });
@@ -433,7 +434,7 @@ test("a footer's links navigate and Back to top scrolls to the top", async ({ ow
     ]),
   });
   await api.publish();
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await expect(page.getByRole('heading', { name: 'Section 1', exact: true })).toBeVisible();
   await expect(page.getByText('(c) <i>Shop</i>')).toBeAttached();
   const outside = page.getByRole('link', { name: 'Elsewhere' });
@@ -455,7 +456,7 @@ test("a footer's links navigate and Back to top scrolls to the top", async ({ ow
   await expect(page.getByText('Powered by SoroCart')).toBeAttached();
 
   await page.getByRole('link', { name: 'About us' }).click();
-  await expect(page).toHaveURL(`/store/${publicKey}/about-us`);
+  await expect(page).toHaveURL(`${await storefrontUrl(api)}/about-us`);
 });
 
 test('a footer can be added, edited with a nested links list, published and seen', async ({ owner }) => {
@@ -479,12 +480,12 @@ test('a footer can be added, edited with a nested links list, published and seen
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
   await expect(page.getByText('Store published')).toBeVisible();
 
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await expect(page.getByText('(c) My shop')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Shop', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Help', exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Home', exact: true })).toHaveAttribute('href', `/store/${publicKey}`);
-  await expect(page.getByRole('link', { name: 'About', exact: true })).toHaveAttribute('href', `/store/${publicKey}/about-us`);
+  await expect(page.getByRole('link', { name: 'Home', exact: true })).toHaveAttribute('href', await storefrontUrl(api));
+  await expect(page.getByRole('link', { name: 'About', exact: true })).toHaveAttribute('href', `${await storefrontUrl(api)}/about-us`);
   const copyright = await page.getByText('(c) My shop').boundingBox();
   const powered = await page.getByText('Powered by SoroCart').boundingBox();
   expect(copyright && powered && powered.y > copyright.y).toBe(true);

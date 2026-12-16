@@ -1,5 +1,6 @@
 'use client';
 
+import { PicturePicker } from '../uploads/PicturePicker';
 import React, { useEffect, useRef, useState } from 'react';
 import { BlockLayout, BlockSpan, ImageAspect } from '@/types/store';
 import { MAX_URL, safeImageSrc } from '@/lib/storeContent';
@@ -50,7 +51,7 @@ export const AddressField = ({ id, label, value, onChange }: { id: string; label
   const showMessage = invalid && left;
   return (
     <div>
-      <Label htmlFor={id} className={labelClass}>{label}</Label>
+      <Label id={`${id}-label`} htmlFor={id} className={labelClass}>{label}</Label>
       <Input
         id={id}
         type="text"
@@ -68,6 +69,7 @@ export const AddressField = ({ id, label, value, onChange }: { id: string; label
           Use an address that starts with https://
         </p>
       )}
+      <PicturePicker describedBy={`${id}-label`} onSelect={onChange} />
     </div>
   );
 };

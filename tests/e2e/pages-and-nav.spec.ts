@@ -21,6 +21,7 @@ import {
   storePage,
 } from './helpers/builder';
 import type { StoreApi } from './helpers/store';
+import { storefrontUrl } from './helpers/store';
 
 const MOBILE_DRAG =
   'Pointer drags of the sidebar grips are a desktop interaction: the mobile project emulates touch, not a mouse. The keyboard reorder tests below cover reordering on the mobile project.';
@@ -39,7 +40,7 @@ const draftLinkLabels = async (api: StoreApi) => (await api.readDraft()).navigat
 /** Publishes the draft and returns the live store's navigation link texts, in order. */
 async function publishedNavLinks(page: Page, api: StoreApi, publicKey: string): Promise<Locator> {
   await api.publish();
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(api));
   await expect(page.getByRole('heading', { name: 'Home hero' })).toBeVisible();
   // The owner's links are list items; the shopper's Cart and account controls share the bar but are not.
   return storeNav(page).getByRole('listitem').getByRole('link');
@@ -70,12 +71,17 @@ test('an added page and nav link show in the builder and on the published store'
   await closeStoreSettings(page);
   await expect(page.getByRole('heading', { name: 'Editing: About us' })).toBeVisible();
 
+  const settings = await openStoreSettings(page, 'Identity');
+  const name = settings.getByLabel('Store name', { exact: true });
+  await name.fill('Test brand');
+  await settings.getByRole('button', { name: 'Forest', exact: true }).click();
+  await expect(name).toHaveValue('Test brand');
   await openStoreSettings(page, 'Navigation');
   const nav = navigationPanel(page);
   // The radio input is visually hidden; people click its visible label.
   await nav.getByText('Navbar', { exact: true }).click();
   await expect(nav.getByRole('radio', { name: 'Navbar' })).toBeChecked();
-  await nav.getByLabel('Brand', { exact: true }).fill('Test brand');
+  await expect(nav.getByLabel('Store name', { exact: true })).toHaveCount(0);
   await nav.getByRole('button', { name: 'Add link' }).click();
   await nav.getByLabel('Label for link 1', { exact: true }).fill('About link');
   await nav.getByLabel('Link', { exact: true }).click();
@@ -88,18 +94,19 @@ test('an added page and nav link show in the builder and on the published store'
       const d = await api.readDraft();
       const about = d.pages[0];
       return {
+        name: d.theme.brandName,
         pages: d.pages.map((p) => [p.title, p.slug]),
         links: d.navigation?.links.map((l) => [l.label, l.target.kind === 'page' && l.target.pageId === about?.id]),
       };
     })
-    .toEqual({ pages: [['About us', 'about-us']], links: [['About link', true]] });
+    .toEqual({ name: 'Test brand', pages: [['About us', 'about-us']], links: [['About link', true]] });
 
   const links = await publishedNavLinks(page, api, publicKey);
   await expect(storeNav(page)).toContainText('Test brand');
   await expect(links).toHaveText(['About link']);
-  await expect(links.first()).toHaveAttribute('href', `/store/${publicKey}/about-us`);
+  await expect(links.first()).toHaveAttribute('href', `${await storefrontUrl(api)}/about-us`);
   await links.first().click();
-  await expect(page).toHaveURL(`/store/${publicKey}/about-us`);
+  await expect(page).toHaveURL(`${await storefrontUrl(api)}/about-us`);
   await expect(page.getByText("This page doesn't have any content yet.")).toBeVisible();
   await expect(storeNav(page).getByRole('link', { name: 'About link' })).toHaveAttribute('aria-current', 'page');
 });
@@ -240,6 +247,6 @@ test('deleting a page asks first: Cancel and Escape keep it, Confirm removes it 
     .toEqual({ pages: ['FAQ'], links: ['Home link', 'FAQ link'] });
 
   await expect(await publishedNavLinks(page, api, publicKey)).toHaveText(['Home link', 'FAQ link']);
-  await page.goto(`/store/${publicKey}/about`);
+  await page.goto(`${await storefrontUrl(api)}/about`);
   await expect(page.getByText("We couldn't find that page.")).toBeVisible();
 });

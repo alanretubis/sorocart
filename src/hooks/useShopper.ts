@@ -20,17 +20,19 @@ export interface UseShopperResult {
   recheck: () => Promise<'signedIn' | 'signedOut' | 'unknown'>;
   signIn: () => Promise<void>;
   signOut: () => Promise<void>;
+  // The account was deleted: every part of the page shows the shopper as signed out.
+  ended: () => void;
 }
 
 const FAILED_MESSAGE = "Google sign-in didn't work. Please try again.";
 
 // The header and the page each use this hook, so a session that ends is announced to all of them.
 const SESSION_ENDED = 'sorocart:shopper-session-ended';
-interface SessionEnded { publicKey: string; expired: boolean }
+interface SessionEnded { handle: string; expired: boolean }
 const announceEnd = (detail: SessionEnded) => window.dispatchEvent(new CustomEvent<SessionEnded>(SESSION_ENDED, { detail }));
 
 // The signed-in shopper for one store. A shopper session is separate from the owner's wallet session.
-export function useShopper(publicKey: string): UseShopperResult {
+export function useShopper(handle: string): UseShopperResult {
   const [status, setStatus] = useState<UseShopperResult['status']>('loading');
   const [account, setAccount] = useState<ShopperAccount | null>(null);
   const [googleSignInEnabled, setGoogleSignInEnabled] = useState(false);
@@ -47,7 +49,7 @@ export function useShopper(publicKey: string): UseShopperResult {
   useEffect(() => {
     const onEnd = (e: Event) => {
       const { detail } = e as CustomEvent<SessionEnded>;
-      if (detail.publicKey !== publicKey) return;
+      if (detail.handle !== handle) return;
       sessionVersion.current += 1;
       if (!detail.expired || statusRef.current !== 'signedOut') setExpired(detail.expired);
       statusRef.current = 'signedOut';
@@ -56,12 +58,12 @@ export function useShopper(publicKey: string): UseShopperResult {
     };
     window.addEventListener(SESSION_ENDED, onEnd);
     return () => window.removeEventListener(SESSION_ENDED, onEnd);
-  }, [publicKey]);
+  }, [handle]);
 
   const recheck = useCallback(async () => {
     const version = sessionVersion.current;
     try {
-      const res = await fetch(`/api/shopper/session?store=${encodeURIComponent(publicKey)}`);
+      const res = await fetch(`/api/shopper/session?store=${encodeURIComponent(handle)}`);
       const data = await res.json();
       if (!res.ok) return 'unknown' as const;
       if (version !== sessionVersion.current) return 'signedOut' as const;
@@ -69,12 +71,12 @@ export function useShopper(publicKey: string): UseShopperResult {
       setEmailSignInEnabled(data?.emailSignInEnabled === true);
       if (data?.account) return 'signedIn' as const;
       if (data?.account !== null) return 'unknown' as const;
-      announceEnd({ publicKey, expired: true });
+      announceEnd({ handle, expired: true });
       return 'signedOut' as const;
     } catch {
       return 'unknown' as const;
     }
-  }, [publicKey]);
+  }, [handle]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -89,7 +91,7 @@ export function useShopper(publicKey: string): UseShopperResult {
     const version = sessionVersion.current;
     (async () => {
       try {
-        const res = await fetch(`/api/shopper/session?store=${encodeURIComponent(publicKey)}`);
+        const res = await fetch(`/api/shopper/session?store=${encodeURIComponent(handle)}`);
         const data = await res.json();
         if (cancelled || version !== sessionVersion.current) return;
         setGoogleSignInEnabled(res.ok && data?.googleSignInEnabled !== false);
@@ -106,7 +108,7 @@ export function useShopper(publicKey: string): UseShopperResult {
       }
     })();
     return () => { cancelled = true; };
-  }, [publicKey]);
+  }, [handle]);
 
   const signIn = useCallback(async () => {
     setError(null);
@@ -116,7 +118,7 @@ export function useShopper(publicKey: string): UseShopperResult {
       const res = await fetch('/api/shopper/auth/google/start', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ store: publicKey, returnPath: window.location.pathname }),
+        body: JSON.stringify({ store: handle, returnPath: window.location.pathname }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || typeof data.authorizeUrl !== 'string') {
@@ -132,7 +134,7 @@ export function useShopper(publicKey: string): UseShopperResult {
       setErrorAction('signIn');
       setIsSigningIn(false);
     }
-  }, [publicKey]);
+  }, [handle]);
 
   const signOut = useCallback(async () => {
     setError(null);
@@ -141,14 +143,16 @@ export function useShopper(publicKey: string): UseShopperResult {
     try {
       const res = await fetch('/api/shopper/logout', { method: 'POST' });
       if (!res.ok) throw new Error('logout failed');
-      announceEnd({ publicKey, expired: false });
+      announceEnd({ handle, expired: false });
     } catch {
       setError("Couldn't sign you out. Please try again.");
       setErrorAction('signOut');
     } finally {
       setIsSigningOut(false);
     }
-  }, [publicKey]);
+  }, [handle]);
 
-  return { status, account, emailSignInEnabled, googleSignInEnabled, expired, recheck, error, errorAction, isSigningIn, isSigningOut, signIn, signOut };
+  const ended = useCallback(() => announceEnd({ handle, expired: false }), [handle]);
+
+  return { ended, status, account, emailSignInEnabled, googleSignInEnabled, expired, recheck, error, errorAction, isSigningIn, isSigningOut, signIn, signOut };
 }

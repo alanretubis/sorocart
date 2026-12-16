@@ -12,6 +12,7 @@ import type { StoreApi } from './helpers/store';
 import type { StoreComponent, StoreTheme } from '../../src/types/store';
 // The app's own list (pure data; its only import is a type), so every preset the app offers is scanned.
 import { THEME_PRESETS } from '../../src/lib/themePresets';
+import { storefrontUrl } from './helpers/store';
 
 const PNG_1X1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const IMAGE_URL = 'https://images.test/photo.png';
@@ -19,6 +20,8 @@ const IMAGE_URL = 'https://images.test/photo.png';
 for (const scheme of ['light', 'dark'] as const) {
   for (const type of ['IMAGE', 'HERO'] as const) {
     test(`open ${type} starter image picker is accessible in ${scheme}`, async ({ owner }) => {
+      // Two full accessibility scans over the image grid take about half the default 30 s on an idle machine.
+      test.setTimeout(60_000);
       const { page, api } = owner;
       const block: StoreComponent = type === 'IMAGE'
         ? { id: 'picker-image', position: 0, type: 'IMAGE', props: { imageUrl: '', alt: 'Authored description', caption: '', aspect: 'auto' } }
@@ -223,7 +226,7 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
       const { page, api, publicKey } = owner;
       await seedMixedStore(api, theme);
       await api.publish();
-      await page.goto(`/store/${publicKey}`);
+      await page.goto(await storefrontUrl(api));
       await waitForStorefront(page, HERO_TITLE, PRODUCT_NAME);
       await expectThemeApplied(page, theme);
       await expectNoViolations(page, 'storefront');
@@ -254,7 +257,7 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
       });
       await api.publish();
       await page.emulateMedia({ colorScheme: scheme });
-      await page.goto(`/store/${publicKey}`);
+      await page.goto(await storefrontUrl(api));
       await page.evaluate((s) => document.documentElement.classList.toggle('dark', s === 'dark'), scheme);
       await waitForStorefront(page, HERO_TITLE);
       await expect(page.getByRole('heading', { name: 'Kind words' })).toBeVisible();
@@ -277,7 +280,7 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
       });
       await api.publish();
       await page.emulateMedia({ colorScheme: scheme });
-      await page.goto(`/store/${publicKey}`);
+      await page.goto(await storefrontUrl(api));
       await page.evaluate((s) => document.documentElement.classList.toggle('dark', s === 'dark'), scheme);
       await waitForStorefront(page, HERO_TITLE);
       await expect(page.getByRole('region', { name: 'Featured products' })).toBeVisible();
@@ -319,7 +322,7 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
     await api.publish();
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme });
-      await page.goto(`/store/${publicKey}`);
+      await page.goto(await storefrontUrl(api));
       await page.evaluate((s) => document.documentElement.classList.toggle('dark', s === 'dark'), scheme);
       await waitForStorefront(page, HERO_TITLE);
       await expect(page.getByRole('region', { name: 'Weekend deals' })).toBeVisible();
@@ -369,7 +372,7 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
     await api.publish();
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme });
-      await page.goto(`/store/${publicKey}`);
+      await page.goto(await storefrontUrl(api));
       await page.evaluate((s) => document.documentElement.classList.toggle('dark', s === 'dark'), scheme);
       await waitForStorefront(page, HERO_TITLE);
       await expect(page.getByRole('heading', { name: 'Lookbook' })).toBeVisible();
@@ -401,7 +404,7 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
     const first = page.locator('form').filter({ has: page.getByLabel('Email address') }).first();
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme });
-      await page.goto(`/store/${publicKey}`);
+      await page.goto(await storefrontUrl(api));
       await page.evaluate((s) => document.documentElement.classList.toggle('dark', s === 'dark'), scheme);
       await waitForStorefront(page, HERO_TITLE);
       await expect(page.getByRole('heading', { name: 'Dark sign-up' })).toBeVisible();
@@ -416,7 +419,7 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
       await expect(page.getByRole('status').filter({ hasText: 'Thanks for subscribing!' })).toBeFocused();
       await expectNoViolations(page, 'storefront');
       // The preview shows the form turned off, with its note.
-      await page.goto(`/store/${publicKey}/preview`);
+      await page.goto(`${await storefrontUrl(api)}/preview`);
       await page.evaluate((s) => document.documentElement.classList.toggle('dark', s === 'dark'), scheme);
       await waitForStorefront(page, HERO_TITLE);
       await expect(page.getByText('Sign-ups are turned off in the preview.')).toHaveCount(2);
@@ -439,7 +442,7 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
     await api.publish();
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme });
-      await page.goto(`/store/${publicKey}`);
+      await page.goto(await storefrontUrl(api));
       await page.evaluate((s) => document.documentElement.classList.toggle('dark', s === 'dark'), scheme);
       await waitForStorefront(page, HERO_TITLE);
       await expect(page.getByRole('link', { name: 'Solid button' })).toBeVisible();
@@ -464,7 +467,7 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
     await api.publish();
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme });
-      await page.goto(`/store/${publicKey}`);
+      await page.goto(await storefrontUrl(api));
       await page.evaluate((s) => document.documentElement.classList.toggle('dark', s === 'dark'), scheme);
       await waitForStorefront(page, HERO_TITLE);
       await expect(page.locator('[data-notice][data-dismissal-checked="true"]')).toHaveCount(3);
@@ -476,7 +479,7 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
   test('the draft preview', async ({ owner }) => {
     const { page, api, publicKey } = owner;
     await seedMixedStore(api);
-    await page.goto(`/store/${publicKey}/preview`);
+    await page.goto(`${await storefrontUrl(api)}/preview`);
     await waitForStorefront(page, HERO_TITLE, PRODUCT_NAME);
     await expectNoViolations(page, 'preview');
   });
@@ -487,7 +490,7 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
     await page.getByRole('region', { name: 'Choose a starting point' }).getByRole('button', { name: 'Apply' }).click();
     await expect.poll(async () => (await api.readDraft()).components.length).toBe(7);
     await api.publish();
-    await page.goto(`/store/${publicKey}`);
+    await page.goto(await storefrontUrl(api));
     await waitForStorefront(page, MARKETPLACE_HERO);
     await reviewShot(page, 'marketplace-storefront');
     await expectNoViolations(page, 'storefront');
@@ -499,7 +502,7 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
     await page.getByRole('region', { name: 'Choose a starting point' }).getByRole('button', { name: 'Apply' }).click();
     await expect.poll(async () => (await api.readDraft()).navigation?.style).toBe('header');
     await api.publish();
-    await page.goto(`/store/${publicKey}`);
+    await page.goto(await storefrontUrl(api));
     await waitForStorefront(page, MARKETPLACE_HERO);
     await expect(page.getByRole('search').getByRole('searchbox', { name: 'Search products' })).toBeVisible();
     await reviewShot(page, 'marketplace-header');
@@ -513,7 +516,7 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
     await api.addProduct({ name: 'Steel bottle', priceAmount: 5 });
     await api.saveDraft({ components: ordered([hero('h', HERO_TITLE)]), navigation: { style: 'header', brand: 'Test brand', links: [] } });
     await api.publish();
-    await page.goto(`/store/${publicKey}/products?q=mug`);
+    await page.goto(`${await storefrontUrl(api)}/products?q=mug`);
     await expect(page.getByText('Ceramic mug', { exact: true })).toBeVisible();
     await expect(page.getByText('Steel bottle')).toHaveCount(0);
     await expect(page.getByText(/^Loading (store|products)\.\.\.$/)).toHaveCount(0);
@@ -528,7 +531,7 @@ test.describe('axe scan (WCAG 2.1 A and AA)', () => {
     if (base.type !== 'HERO') throw new Error('expected a hero block');
     await api.saveDraft({ components: ordered([{ ...base, props: { ...base.props, imageUrl: IMAGE_URL } }, textBlock('t', 'Below the hero')]) });
     await api.publish();
-    await page.goto(`/store/${publicKey}`);
+    await page.goto(await storefrontUrl(api));
     await waitForStorefront(page, HERO_TITLE);
     await reviewShot(page, 'hero-image');
     await expectNoViolations(page, 'storefront');
@@ -564,7 +567,7 @@ test.describe('stale exceptions', () => {
     await expect(page.getByText('Drag a block here, or use the buttons above.')).toBeVisible();
     expect(await staleExceptions(page, byId('A11Y-010'))).toEqual([]);
     await api.saveDraft({ components: mixedLayout() });
-    await page.goto(`/store/${publicKey}/preview`);
+    await page.goto(`${await storefrontUrl(api)}/preview`);
     await waitForStorefront(page, HERO_TITLE);
     await expect(page.getByText('No products available yet.')).toBeVisible();
     expect(await staleExceptions(page, byId('A11Y-004'))).toEqual([]);
@@ -587,7 +590,7 @@ test.describe('contrast', () => {
       const { page, api, publicKey } = owner;
       await api.saveDraft({ components: mixedLayout(), theme });
       await api.publish();
-      await page.goto(`/store/${publicKey}`);
+      await page.goto(await storefrontUrl(api));
       const box = boxOf(page, HERO_TITLE, 1);
       await expect(box).toBeVisible();
       // The hero paints the theme's primary colour unless the block sets its own background.
@@ -604,7 +607,7 @@ test.describe('contrast', () => {
     const { page, api, publicKey } = owner;
     await api.saveDraft({ components: mixedLayout() });
     await api.publish();
-    await page.goto(`/store/${publicKey}`);
+    await page.goto(await storefrontUrl(api));
     const box = boxOf(page, 'Right half', 2);
     await expect(box).toBeVisible();
     await expect.poll(() => computedStyle(box, 'background-color')).toBe('rgb(30, 58, 138)');
@@ -628,9 +631,9 @@ for (const scheme of ['light', 'dark'] as const) {
   });
 }
 
-test('open wallet menu is accessible', async ({ owner }) => {
+test('open account menu is accessible', async ({ owner }) => {
   await owner.page.goto('/');
   await owner.page.getByRole('banner').getByRole('button', { name: /…/ }).click();
-  await expect(owner.page.getByRole('menu', { name: 'Wallet' })).toBeVisible();
+  await expect(owner.page.getByRole('menu', { name: 'Account' })).toBeVisible();
   await expectNoViolations(owner.page, 'builder');
 });

@@ -40,9 +40,11 @@ function cancelWarning(order: OwnerOrderView): string {
   return `${stock} The shopper has paid, and cancelling does not refund them. You will still owe ${owed} ${order.assetCode}: send it from your wallet, then record it under Refund records on this order.`;
 }
 
-export function OrderDetails({ order, publicKey, busy, error, drafts, onFulfill, onCancel, onIssueRead, onVerifyWallet, onRecorded }: {
+export function OrderDetails({ order, publicKey, storeId = null, busy, error, drafts, onFulfill, onCancel, onIssueRead, onVerifyWallet, onRecorded }: {
   order: OwnerOrderView;
   publicKey: string | null;
+  // The order's store (null: the owner's first store).
+  storeId?: string | null;
   busy: boolean;
   error?: string;
   drafts: Map<string, RefundDraft>;
@@ -106,9 +108,9 @@ export function OrderDetails({ order, publicKey, busy, error, drafts, onFulfill,
         </div>
       )}
       {error && <p role="alert" className="mt-2 text-sm font-medium text-red-700">{error}</p>}
-      {order.paymentStatus === 'PAID' && <RefundRecordForm key={`${publicKey}-${order.number}`} publicKey={publicKey} number={order.number} initial={order.refunds} drafts={drafts} onVerifyWallet={onVerifyWallet} onRecorded={onRecorded} />}
+      {order.paymentStatus === 'PAID' && <RefundRecordForm key={`refunds-${publicKey}-${storeId ?? ''}-${order.number}`} publicKey={publicKey} storeId={storeId} number={order.number} initial={order.refunds} drafts={drafts} onVerifyWallet={onVerifyWallet} onRecorded={onRecorded} />}
       {order.issue && order.paymentStatus === 'PAID' && <a href={`#refunds-${order.number}`} className="mt-3 inline-block text-sm font-medium underline">View refund records for this issue</a>}
-      {order.issue && <OwnerIssueSection publicKey={publicKey} number={order.number} summary={order.issue} hasVerifiedRefunds={!!order.refunds?.records.length} onRead={onIssueRead} />}
+      {order.issue && <OwnerIssueSection key={`issue-${publicKey}-${storeId ?? ''}-${order.number}`} publicKey={publicKey} storeId={storeId} number={order.number} summary={order.issue} hasVerifiedRefunds={!!order.refunds?.records.length} onRead={onIssueRead} />}
     </div>
   );
 }

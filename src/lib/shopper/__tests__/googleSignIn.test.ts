@@ -1,6 +1,6 @@
 /** @jest-environment node */
 import { tokenHash } from '@/lib/auth/session';
-import { startGoogleSignIn, completeGoogleSignIn } from '@/lib/shopper/googleSignIn';
+import { startGoogleSignIn, completeGoogleSignIn, SignInFailure } from '@/lib/shopper/googleSignIn';
 import { createFakeShopperDb, FakeShopperDb } from './fakeShopperDb';
 
 let db: FakeShopperDb;
@@ -29,8 +29,8 @@ beforeEach(() => {
 });
 
 // Starts a sign-in and returns what the callback would receive.
-async function begin(publicKey = 'GA', returnPath: unknown = '/store/GA/about') {
-  const { authorizeUrl, browserToken } = await startGoogleSignIn(publicKey, returnPath);
+async function begin(store = 'store-a', returnPath: unknown = '/s/store-a/about') {
+  const { authorizeUrl, browserToken } = await startGoogleSignIn(store, returnPath);
   const url = new URL(authorizeUrl);
   return { url, browserToken, state: url.searchParams.get('state')!, nonce: url.searchParams.get('nonce')! };
 }
@@ -38,11 +38,11 @@ const respondWith = (claims: unknown) => { tokenResponse = { ok: true, body: { i
 
 describe('startGoogleSignIn', () => {
   test('refuses an unpublished or unknown store', async () => {
-    await expect(startGoogleSignIn('GD', '/store/GD')).rejects.toThrow('Store not found');
+    await expect(startGoogleSignIn('store-draft', '/s/store-draft')).rejects.toThrow('Store not found');
     await expect(startGoogleSignIn('GZ', '/store/GZ')).rejects.toThrow('Store not found');
   });
   test('builds the Google URL with PKCE, state and nonce, and stores only hashes and a validated return path', async () => {
-    const { url, browserToken, state, nonce } = await begin('GA', '//evil.com');
+    const { url, browserToken, state, nonce } = await begin('store-a', '//evil.com');
     expect(url.origin + url.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth');
     expect(Object.fromEntries(url.searchParams)).toMatchObject({
       client_id: 'client-id', redirect_uri: 'http://localhost:3000/api/shopper/auth/google/callback',
@@ -50,7 +50,7 @@ describe('startGoogleSignIn', () => {
     });
     expect(url.searchParams.get('code_challenge')).toMatch(/^[A-Za-z0-9_-]{43}$/);
     const [row] = Array.from(db.states.values());
-    expect(row).toMatchObject({ storeId: 'st-a', stateHash: tokenHash(state), browserHash: tokenHash(browserToken), nonce, returnPath: '/store/GA' });
+    expect(row).toMatchObject({ storeId: 'st-a', stateHash: tokenHash(state), browserHash: tokenHash(browserToken), nonce, returnPath: '/s/store-a' });
     expect(JSON.stringify(row)).not.toContain(state);
     expect(JSON.stringify(row)).not.toContain(browserToken);
   });
@@ -61,12 +61,28 @@ describe('completeGoogleSignIn', () => {
     const s = await begin();
     respondWith(claimsFor(s.nonce));
     const result = await completeGoogleSignIn({ code: 'c', state: s.state, error: null }, s.browserToken);
-    expect(result).toMatchObject({ publicKey: 'GA', returnPath: '/store/GA/about' });
+    expect(result).toMatchObject({ handle: 'store-a', returnPath: '/s/store-a/about' });
     expect(db.accounts).toEqual([expect.objectContaining({ storeId: 'st-a', googleSub: 'g-1', email: 'ann@example.com', name: 'Ann' })]);
     expect(db.sessions.has(tokenHash(result.sessionToken))).toBe(true);
     expect(tokenCalls[0].get('code_verifier')).toBeTruthy();
     expect(tokenCalls[0].get('grant_type')).toBe('authorization_code');
     expect(db.states.size).toBe(0);
+  });
+  test.each(['OWNER_SIGN_IN', 'OWNER_LINK'])('an owner (%s) state, or one without a store, fails without a session or token request', async (kind) => {
+    const s = await begin();
+    respondWith(claimsFor(s.nonce));
+    const [row] = Array.from(db.states.values());
+    row.kind = kind;
+    await expect(completeGoogleSignIn({ code: 'c', state: s.state, error: null }, s.browserToken)).rejects.toBeInstanceOf(SignInFailure);
+    row.kind = 'SHOPPER'; row.storeId = null;
+    await expect(completeGoogleSignIn({ code: 'c', state: s.state, error: null }, s.browserToken)).rejects.toBeInstanceOf(SignInFailure);
+    expect(tokenCalls).toEqual([]);
+    expect(db.sessions.size).toBe(0);
+    expect(db.accounts).toEqual([]);
+  });
+  test('the start stores the state as a shopper sign-in', async () => {
+    await begin();
+    expect(Array.from(db.states.values())[0]).toMatchObject({ kind: 'SHOPPER' });
   });
   test('signs the same Google user in again without a second account', async () => {
     for (let i = 0; i < 2; i++) {
@@ -99,8 +115,8 @@ describe('completeGoogleSignIn', () => {
     expect(db.sessions.size).toBe(0);
   });
   test('the same Google user on two stores gets two accounts', async () => {
-    for (const key of ['GA', 'GB']) {
-      const s = await begin(key, `/store/${key}`); respondWith(claimsFor(s.nonce));
+    for (const key of ['store-a', 'store-b']) {
+      const s = await begin(key, `/s/${key}`); respondWith(claimsFor(s.nonce));
       await completeGoogleSignIn({ code: 'c', state: s.state, error: null }, s.browserToken);
     }
     expect(db.accounts.map((a) => a.storeId).sort()).toEqual(['st-a', 'st-b']);
@@ -133,7 +149,7 @@ describe('completeGoogleSignIn', () => {
   });
   test('a denied consent fails with the store known and stores nothing', async () => {
     const s = await begin();
-    await expect(completeGoogleSignIn({ code: null, state: s.state, error: 'access_denied' }, s.browserToken)).rejects.toMatchObject({ message: 'Google sign-in failed', publicKey: 'GA' });
+    await expect(completeGoogleSignIn({ code: null, state: s.state, error: 'access_denied' }, s.browserToken)).rejects.toMatchObject({ message: 'Google sign-in failed', handle: 'store-a' });
     expect(db.accounts).toHaveLength(0);
   });
   test('a token endpoint error or timeout fails cleanly', async () => {

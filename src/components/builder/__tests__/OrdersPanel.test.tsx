@@ -237,6 +237,24 @@ describe('issues', () => {
   });
 });
 
+test('a paid order with an issue keeps one refund section and one issue section when the order updates', () => {
+  // The refund form and the issue section are siblings; a shared React key would let an update duplicate one of them.
+  const errors = jest.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    const paidWithIssue = (unread: boolean) => order(1, 'PENDING', { payable: true, paymentStatus: 'PAID', paidTxHash: 'h1', issue: { status: 'CLOSED', closeReason: 'CONFIRMED', reason: 'REFUND', unread } });
+    const props = { orders: [paidWithIssue(true)], isLoading: false, truncated: false, onFulfill: jest.fn().mockResolvedValue(undefined), onCancel: jest.fn().mockResolvedValue(undefined) };
+    const { rerender } = render(<OrdersPanel {...props} />);
+    openDetails(1);
+    rerender(<OrdersPanel {...props} orders={[paidWithIssue(false)]} />);
+    const card = screen.getByRole('article', { name: 'Order #1' });
+    expect(within(card).getAllByRole('button', { name: 'Record a refund' })).toHaveLength(1);
+    expect(within(card).getAllByRole('heading', { level: 3, name: 'Issue' })).toHaveLength(1);
+    expect(errors.mock.calls.flat().join(' ')).not.toMatch(/same key/);
+  } finally {
+    errors.mockRestore();
+  }
+});
+
 test('a duplicate payment reported after a refund was recorded can be chosen', async () => {
   const user = userEvent.setup();
   const pay = (hash: string, kind: 'PRIMARY' | 'DUPLICATE') => ({ hash, kind, originalAmount: '5.00', refunded: '0.00', remaining: '5.00', state: 'NONE' as const });

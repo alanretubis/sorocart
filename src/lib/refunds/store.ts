@@ -13,12 +13,15 @@ import type { RefundDetails } from './types';
 
 const include = { refunds: { orderBy: [{ refundedAt: 'asc' }, { id: 'asc' }] } } satisfies Prisma.OrderInclude;
 type Row = Prisma.OrderGetPayload<{ include: typeof include }>;
-type Key = { publicKey: string; number: number };
+// `storeId` is a store the caller has verified the signed-in account owns.
+type Key = { storeId: string; number: number };
+// Recording also names the account's wallet, kept as who recorded the refund.
+type RecordKey = Key & { wallet: string };
 const conflict = () => new ApiError(409, 'The payment or refund record has changed. Reload the order and check the existing transaction.');
 
 async function owned(key: Key, db: Prisma.TransactionClient = prisma): Promise<Row> {
   ownerOrderNumber(String(key.number));
-  const order = await db.order.findFirst({ where: { number: key.number, store: { user: { publicKey: key.publicKey } } }, include });
+  const order = await db.order.findFirst({ where: { number: key.number, storeId: key.storeId }, include });
   if (!order) throw new ApiError(404, 'Order not found');
   return order;
 }
@@ -66,7 +69,7 @@ export async function prepareOwnerRefund(key: Key, input: unknown): Promise<Refu
   return details(fresh, original);
 }
 
-export async function recordOwnerRefund(key: Key, input: { originalPaymentTxHash: unknown; amount: unknown; txHash: unknown }) {
+export async function recordOwnerRefund(key: RecordKey, input: { originalPaymentTxHash: unknown; amount: unknown; txHash: unknown }) {
   const row = await owned(key);
   const originalHash = parseRefundHash(input.originalPaymentTxHash);
   const hash = parseRefundHash(input.txHash);
@@ -99,7 +102,7 @@ export async function recordOwnerRefund(key: Key, input: { originalPaymentTxHash
         orderId: fresh.id, originalPaymentTxHash: originalHash, originalPaymentOperationId: original.operationId,
         originalAmount: original.amount, refundTxHash: hash, refundOperationId: refund.operationId, amount,
         assetCode: original.assetCode, assetIssuer: original.assetIssuer, fromAddress: refund.from, toAddress: refund.to,
-        memo: refund.memo, refundedAt: refund.at, recordedByPublicKey: key.publicKey,
+        memo: refund.memo, refundedAt: refund.at, recordedByPublicKey: key.wallet,
       } });
       if (fresh.paidTxHash === originalHash) await recordCommissionCredit(tx, record, returned.plus(amount));
       return { created: true, refunds: refundSummary({ ...fresh, refunds: [...fresh.refunds, record] }) };

@@ -10,7 +10,7 @@ beforeEach(() => {
   fetchMock = jest.fn();
   global.fetch = fetchMock;
   (goTo as jest.Mock).mockReset();
-  window.history.replaceState(null, '', '/store/GABC');
+  window.history.replaceState(null, '', '/s/GABC');
 });
 
 test('reads the session on mount: signed in with an account', async () => {
@@ -35,11 +35,11 @@ test('signIn posts the store and the current path, then goes to Google', async (
   fetchMock.mockImplementationOnce(() => json(200, { account: null }));
   const { result } = renderHook(() => useShopper('GABC'));
   await waitFor(() => expect(result.current.status).toBe('signedOut'));
-  window.history.replaceState(null, '', '/store/GABC/about');
+  window.history.replaceState(null, '', '/s/GABC/about');
   fetchMock.mockImplementationOnce(() => json(200, { authorizeUrl: 'https://accounts.google.com/x' }));
   await act(() => result.current.signIn());
   expect(fetchMock).toHaveBeenLastCalledWith('/api/shopper/auth/google/start', expect.objectContaining({
-    method: 'POST', body: JSON.stringify({ store: 'GABC', returnPath: '/store/GABC/about' }),
+    method: 'POST', body: JSON.stringify({ store: 'GABC', returnPath: '/s/GABC/about' }),
   }));
   expect(goTo).toHaveBeenCalledWith('https://accounts.google.com/x');
 });
@@ -76,7 +76,7 @@ test('a failed sign-out keeps the shopper signed in and says so', async () => {
 });
 
 test('?signin=failed sets the error and removes the parameter from the address', async () => {
-  window.history.replaceState(null, '', '/store/GABC?signin=failed&keep=1');
+  window.history.replaceState(null, '', '/s/GABC?signin=failed&keep=1');
   fetchMock.mockImplementationOnce(() => json(200, { account: null }));
   const { result } = renderHook(() => useShopper('GABC'));
   await waitFor(() => expect(result.current.status).toBe('signedOut'));
@@ -113,7 +113,7 @@ test('isSigningIn goes back to false when sign-in cannot start, so the shopper c
 });
 
 test('trying again clears the earlier error', async () => {
-  window.history.replaceState(null, '', '/store/GABC?signin=failed');
+  window.history.replaceState(null, '', '/s/GABC?signin=failed');
   fetchMock.mockImplementationOnce(() => json(200, { account: null }));
   const { result } = renderHook(() => useShopper('GABC'));
   await waitFor(() => expect(result.current.error).not.toBeNull());

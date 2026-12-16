@@ -10,7 +10,7 @@ beforeEach(() => { fetchMock = jest.fn(); global.fetch = fetchMock; });
 
 test('an empty field says to enter a code and sends nothing', async () => {
   const onChange = jest.fn();
-  render(<DiscountField publicKey="GABC" applied={null} onChange={onChange} />);
+  render(<DiscountField handle="GABC" applied={null} onChange={onChange} />);
   await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
   expect(screen.getByRole('alert')).toHaveTextContent('Enter a discount code.');
   expect(screen.getByLabelText('Discount code')).toHaveAttribute('aria-describedby', screen.getByRole('alert').id);
@@ -21,7 +21,7 @@ test('an empty field says to enter a code and sends nothing', async () => {
 test('Apply posts the store and code and reports the applied discount', async () => {
   const onChange = jest.fn();
   fetchMock.mockImplementationOnce(() => json(200, { code: 'SUMMER10', subtotal: '36.50', discount: '3.65', total: '32.85', assetCode: 'XLM' }));
-  render(<DiscountField publicKey="GABC" applied={null} onChange={onChange} />);
+  render(<DiscountField handle="GABC" applied={null} onChange={onChange} />);
   await userEvent.type(screen.getByLabelText('Discount code'), 'summer10');
   await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
   await waitFor(() => expect(onChange).toHaveBeenCalledWith(applied));
@@ -33,7 +33,7 @@ test('pressing Enter in the field applies the code and does not submit an enclos
   const onSubmit = jest.fn((e: React.FormEvent) => e.preventDefault());
   fetchMock.mockImplementationOnce(() => json(200, { ...applied }));
   const onChange = jest.fn();
-  render(<form onSubmit={onSubmit}><DiscountField publicKey="GABC" applied={null} onChange={onChange} /></form>);
+  render(<form onSubmit={onSubmit}><DiscountField handle="GABC" applied={null} onChange={onChange} /></form>);
   await userEvent.type(screen.getByLabelText('Discount code'), 'SUMMER10{Enter}');
   await waitFor(() => expect(onChange).toHaveBeenCalledWith(applied));
   expect(onSubmit).not.toHaveBeenCalled();
@@ -41,7 +41,7 @@ test('pressing Enter in the field applies the code and does not submit an enclos
 
 test('a refused code shows its message linked to the field and keeps the typed text', async () => {
   fetchMock.mockImplementationOnce(() => json(400, { error: 'That code has expired.' }));
-  render(<DiscountField publicKey="GABC" applied={null} onChange={jest.fn()} />);
+  render(<DiscountField handle="GABC" applied={null} onChange={jest.fn()} />);
   await userEvent.type(screen.getByLabelText('Discount code'), 'OLD');
   await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
   const alert = await screen.findByRole('alert');
@@ -53,7 +53,7 @@ test('a refused code shows its message linked to the field and keeps the typed t
 test('while applying the button is busy and disabled', async () => {
   let release: (v: Response) => void = () => undefined;
   fetchMock.mockImplementationOnce(() => new Promise<Response>((r) => { release = r; }));
-  render(<DiscountField publicKey="GABC" applied={null} onChange={jest.fn()} />);
+  render(<DiscountField handle="GABC" applied={null} onChange={jest.fn()} />);
   await userEvent.type(screen.getByLabelText('Discount code'), 'X');
   await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
   const button = screen.getByRole('button', { name: 'Apply' });
@@ -66,7 +66,7 @@ test('while applying the button is busy and disabled', async () => {
 
 test('an applied code shows its discount and Remove clears it', async () => {
   const onChange = jest.fn();
-  render(<DiscountField publicKey="GABC" applied={applied} onChange={onChange} />);
+  render(<DiscountField handle="GABC" applied={applied} onChange={onChange} />);
   expect(screen.getByText('Discount (SUMMER10)')).toBeInTheDocument();
   expect(screen.getByText('−3.65 XLM')).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
@@ -77,7 +77,7 @@ test('focus follows the control that takes over: Remove after applying, the code
   fetchMock.mockImplementationOnce(() => json(200, { ...applied }));
   const Harness = () => {
     const [a, setA] = React.useState<Applied | null>(null);
-    return <DiscountField publicKey="GABC" applied={a} onChange={setA} />;
+    return <DiscountField handle="GABC" applied={a} onChange={setA} />;
   };
   render(<Harness />);
   await userEvent.type(screen.getByLabelText('Discount code'), 'SUMMER10');
@@ -91,7 +91,7 @@ test('a successful apply is announced once in a status region, and Remove clears
   fetchMock.mockImplementationOnce(() => json(200, { ...applied }));
   const Harness = () => {
     const [a, setA] = React.useState<Applied | null>(null);
-    return <DiscountField publicKey="GABC" applied={a} onChange={setA} />;
+    return <DiscountField handle="GABC" applied={a} onChange={setA} />;
   };
   render(<Harness />);
   const region = screen.getByRole('status');

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { BlockLayout, HeroProps, StorePage, StoreTheme } from '@/types/store';
 import { HEX_COLOR, backgroundOf, contrastRatio, cornersClass, paddingClass, readableTextOn } from '@/lib/blockLayout';
@@ -17,12 +17,16 @@ interface HeroBlockProps extends HeroProps {
 const DARK_BUTTON = '#0f172a';
 const WHITE = '#ffffff';
 
-export const HeroBlock = ({ title, subtitle, buttonLabel, buttonLink, align, imageUrl, layout, theme, pages, basePath, interactive }: HeroBlockProps) => {
-  const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [imageUrl]);
-
+export const HeroBlock = ({ align, layout, theme, pages, basePath, interactive, slides: additional = [], ...primary }: HeroBlockProps) => {
+  const [position, setPosition] = useState(0);
+  const [failedImage, setFailedImage] = useState<string | null>(null);
+  const ready = additional.filter((slide) => slide.title.trim() || slide.subtitle.trim() ||
+    safeImageSrc(slide.imageUrl ?? '') || (slide.buttonLabel.trim() && slide.buttonLink && resolveLink(slide.buttonLink, pages, basePath)));
+  const slides = [primary, ...ready];
+  const current = interactive ? Math.min(position, slides.length - 1) : 0;
+  const { title, subtitle, buttonLabel, buttonLink, imageUrl } = slides[current];
   const safe = imageUrl ? safeImageSrc(imageUrl) : null;
-  const showImage = safe !== null && !failed;
+  const showImage = safe !== null && safe !== failedImage;
   const resolved = buttonLabel.trim() && buttonLink ? resolveLink(buttonLink, pages, basePath) : null;
   const heroBackground = backgroundOf(layout) ?? theme.primaryColor;
   // The yellow button stays as it is unless it would not stand out from the hero.
@@ -39,7 +43,7 @@ export const HeroBlock = ({ title, subtitle, buttonLabel, buttonLink, align, ima
       {showImage && (
         <>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={safe} alt="" aria-hidden="true" onError={() => setFailed(true)} className="absolute inset-0 h-full w-full object-cover" />
+          <img src={safe} alt="" aria-hidden="true" onError={() => setFailedImage(safe)} className="absolute inset-0 h-full w-full object-cover" />
           {/* 60% black keeps white text at 4.5:1 or better even over a pure white image. */}
           <div className="absolute inset-0 bg-black/60" />
         </>
@@ -58,6 +62,21 @@ export const HeroBlock = ({ title, subtitle, buttonLabel, buttonLink, align, ima
             {buttonLabel}
           </Link>
         ))}
+      {interactive && slides.length > 1 && (
+        <div className="relative mt-6 flex flex-wrap items-center justify-center gap-3 text-sm">
+          <button type="button" aria-label="Previous slide"
+            onClick={() => setPosition((current + slides.length - 1) % slides.length)}
+            className="rounded-md border border-current px-3 py-2 font-medium focus-visible:outline-2 focus-visible:outline-offset-2">
+            Previous
+          </button>
+          <span aria-live="polite">Slide {current + 1} of {slides.length}</span>
+          <button type="button" aria-label="Next slide"
+            onClick={() => setPosition((current + 1) % slides.length)}
+            className="rounded-md border border-current px-3 py-2 font-medium focus-visible:outline-2 focus-visible:outline-offset-2">
+            Next
+          </button>
+        </div>
+      )}
     </div>
   );
 };

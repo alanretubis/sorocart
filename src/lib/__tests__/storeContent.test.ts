@@ -21,6 +21,7 @@ import {
   safeHref,
   slugify,
   validateContent,
+  validateStorefrontSettings,
 } from '@/lib/storeContent';
 import { StoreComponent, StoreDraft, StorePage } from '@/types/store';
 import { THEME_PRESETS } from '@/lib/themePresets';
@@ -1259,4 +1260,42 @@ describe('product grid collection settings', () => {
     expect(grid({ source: 'category', category: ' Mugs ', sort: 'newest', limit: 24 })).toEqual({ heading: '', showSearch: true, source: 'category', category: 'Mugs', sort: 'newest', limit: 24 });
     expect(grid({ source: 'x', sort: 'y', limit: 99, category: 5 })).toEqual({ heading: '', showSearch: true });
   });
+});
+
+
+test('validates an additional hero slide with the same image rules as the first slide', () => {
+  const block = createComponent('HERO', 'h', 0);
+  const layout = [{ ...block, props: { ...block.props, slides: [{ id: 's1', title: 'Spring', imageUrl: 'javascript:bad' }] } }];
+  expect(validateContent({ layout })).toEqual({ ok: false, error: 'layout: hero image address is unsafe' });
+});
+
+test('validates a shared footer before saving it outside a page block', () => {
+  expect(validateStorefrontSettings({ sharedFooter: { copyright: 'Cedar', columns: [] } })).toBeNull();
+  expect(validateStorefrontSettings({ sharedFooter: { columns: [{ id: 'c1', links: 'bad' }] } }))
+    .toBe('Shared footer links must be a list');
+});
+
+test('limits the store name like the navigation brand it replaces', () => {
+  expect(validateStorefrontSettings({ brandName: 'Cedar & Co' })).toBeNull();
+  expect(validateStorefrontSettings({ brandName: 'x'.repeat(MAX_LABEL) })).toBeNull();
+  expect(validateStorefrontSettings({ brandName: 'x'.repeat(MAX_LABEL + 1) })).toBe('Store name is invalid or too long.');
+  expect(validateStorefrontSettings({ brandName: 42 })).toBe('Store name is invalid or too long.');
+});
+
+test('removing a page clears links to it from the shared footer and hero slides', () => {
+  const block = createComponent('HERO', 'h', 0);
+  if (block.type !== 'HERO') throw new Error('Expected hero');
+  const target = { kind: 'page', pageId: 'about' } as const;
+  const draft: StoreDraft = {
+    components: [{ ...block, props: { ...block.props, slides: [{ id: 's1', title: 'About', subtitle: '', buttonLabel: 'Read more', buttonLink: target }] } }],
+    theme: {
+      ...THEME_PRESETS[0].theme,
+      sharedFooter: { columns: [{ id: 'c1', heading: 'Information', links: [{ id: 'l1', label: 'About', target }] }], copyright: '', backToTop: false },
+    },
+    pages: [{ id: 'about', title: 'About', slug: 'about', components: [] }],
+    navigation: null,
+  };
+  const next = removePage(draft, 'about');
+  expect(next.theme.sharedFooter?.columns[0].links).toEqual([]);
+  expect(next.components[0].props).toHaveProperty('slides.0.buttonLink', null);
 });

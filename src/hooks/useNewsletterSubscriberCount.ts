@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { ownerFetch } from '@/lib/ownerFetch';
 
 export interface UseNewsletterSubscriberCountResult {
   count: number;
@@ -6,7 +7,8 @@ export interface UseNewsletterSubscriberCountResult {
 }
 
 // Call this ONCE per page (src/app/page.tsx), mirroring useContactSubmissionCount's shape.
-export function useNewsletterSubscriberCount(publicKey: string | null): UseNewsletterSubscriberCountResult {
+// storeId: the store to count (null: the wallet's first store).
+export function useNewsletterSubscriberCount(publicKey: string | null, storeId: string | null = null): UseNewsletterSubscriberCountResult {
   const [count, setCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -22,7 +24,8 @@ export function useNewsletterSubscriberCount(publicKey: string | null): UseNewsl
     setIsLoading(true);
     async function loadCount(key: string) {
       try {
-        const res = await fetch(`/api/store/newsletter?publicKey=${encodeURIComponent(key)}`);
+        const store = storeId ? `&storeId=${encodeURIComponent(storeId)}` : '';
+        const res = await ownerFetch(key, `/api/store/newsletter?publicKey=${encodeURIComponent(key)}${store}`);
         const data: unknown = await res.json();
         if (
           !cancelled &&
@@ -44,7 +47,7 @@ export function useNewsletterSubscriberCount(publicKey: string | null): UseNewsl
     return () => {
       cancelled = true;
     };
-  }, [publicKey]);
+  }, [publicKey, storeId]);
 
   return { count, isLoading };
 }

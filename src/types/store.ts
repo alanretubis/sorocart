@@ -2,13 +2,19 @@ export type ComponentType = 'HERO' | 'PRODUCT_GRID' | 'TEXT_BLOCK' | 'CONTACT_FO
 
 export type LinkTarget = { kind: 'page'; pageId: string } | { kind: 'url'; href: string };
 
-export interface HeroProps {
+export interface HeroContent {
   title: string;
   subtitle: string;
   buttonLabel: string;
   buttonLink: LinkTarget | null;
-  align: 'left' | 'center';
   imageUrl?: string;
+}
+export interface HeroSlide extends HeroContent {
+  id: string;
+}
+export interface HeroProps extends HeroContent {
+  align: 'left' | 'center';
+  slides?: HeroSlide[];
 }
 export interface TextBlockProps {
   heading: string;
@@ -176,6 +182,9 @@ export type StoreComponent =
   | { id: string; position: number; type: 'NEWSLETTER'; props: NewsletterProps; layout?: BlockLayout };
 
 export interface StoreTheme {
+  brandName?: string;
+  sharedFooter?: FooterProps | null;
+  showCategoryLinks?: boolean;
   primaryColor: string;
   backgroundColor: string;
   textColor: string;

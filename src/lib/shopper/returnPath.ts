@@ -1,9 +1,11 @@
+import { storefrontPath } from '@/lib/stores/paths';
+
 const MAX_LENGTH = 200;
 
 // Where to send the shopper after sign-in. Only a path inside the same store is
 // kept, so the return value can never become an open redirect.
-export function safeReturnPath(input: unknown, publicKey: string): string {
-  const home = `/store/${publicKey}`;
+export function safeReturnPath(input: unknown, handle: string): string {
+  const home = storefrontPath(handle);
   if (typeof input !== 'string' || input.length > MAX_LENGTH) return home;
   if (input === home) return input;
   if (!input.startsWith(`${home}/`)) return home;

@@ -1,49 +1,56 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ACCOUNT_CHANGED_MESSAGE, isAccountChanged, ownerFetch } from '@/lib/ownerFetch';
 
-export interface PaymentSettings { address: string; isDefault: boolean; warnings: string[] }
+const LOAD_FAILED = "Couldn't load your payment settings.";
+
+// `address` is null while the account has no wallet and no address was saved.
+export interface PaymentSettings { address: string | null; isDefault: boolean; warnings: string[] }
 export interface UsePaymentSettingsResult {
   settings: PaymentSettings | null;
   isLoading: boolean;
   error: string | null;
-  // `null` goes back to the sign-in wallet. Rejects with the server's message when the address is refused.
+  // `null` goes back to the account's wallet. Rejects with the server's message when the address is refused.
   save: (address: string | null) => Promise<void>;
 }
 
-// The owner's receiving address. Call this once per page and pass the result down.
-export function usePaymentSettings(publicKey: string | null): UsePaymentSettingsResult {
-  const activeKey = useRef(publicKey);
-  activeKey.current = publicKey;
+// The receiving address of one of the owner's stores (storeId; null means the first store). Call this once per
+// page and pass the result down. `wallet` is the account's wallet (the default address), so linking one reloads.
+export function usePaymentSettings(publicKey: string | null, storeId: string | null = null, wallet: string | null = null): UsePaymentSettingsResult {
+  const scope = publicKey === null ? null : `${publicKey}|${storeId ?? ''}|${wallet ?? ''}`;
+  const activeKey = useRef(scope);
+  activeKey.current = scope;
   const [settings, setSettings] = useState<PaymentSettings | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async (owner: string) => {
-    const res = await fetch('/api/store/payment-settings');
+  const load = useCallback(async (account: string, owner: string) => {
+    const res = await ownerFetch(account, storeId ? `/api/store/payment-settings?storeId=${encodeURIComponent(storeId)}` : '/api/store/payment-settings');
     if (res.status === 401 && activeKey.current === owner) window.dispatchEvent(new Event('sorocart-session-expired'));
     const data = await res.json().catch(() => ({}));
-    if (!res.ok || typeof data.address !== 'string') throw new Error('load failed');
+    if (isAccountChanged(data)) throw new Error(ACCOUNT_CHANGED_MESSAGE);
+    if (!res.ok || (data.address !== null && typeof data.address !== 'string')) throw new Error(LOAD_FAILED);
     return { address: data.address, isDefault: data.isDefault === true, warnings: Array.isArray(data.warnings) ? data.warnings.filter((w: unknown) => typeof w === 'string') : [] } as PaymentSettings;
-  }, []);
+  }, [storeId]);
 
   useEffect(() => {
     setSettings(null); setError(null);
-    if (!publicKey) { setIsLoading(false); return; }
+    if (!scope || publicKey === null) { setIsLoading(false); return; }
     let cancelled = false;
     setIsLoading(true);
-    load(publicKey)
+    load(publicKey, scope)
       .then((s) => { if (!cancelled) setSettings(s); })
-      .catch(() => { if (!cancelled) setError("Couldn't load your payment settings."); })
+      .catch((e: unknown) => { if (!cancelled) setError(e instanceof Error && e.message === ACCOUNT_CHANGED_MESSAGE ? e.message : LOAD_FAILED); })
       .finally(() => { if (!cancelled) setIsLoading(false); });
     return () => { cancelled = true; };
-  }, [publicKey, load]);
+  }, [publicKey, scope, load]);
 
   const save = async (address: string | null) => {
-    if (!publicKey || activeKey.current !== publicKey) return;
-    const owner = publicKey;
-    const res = await fetch('/api/store/payment-settings', {
+    if (!scope || publicKey === null || activeKey.current !== scope) return;
+    const owner = scope;
+    const res = await ownerFetch(publicKey, '/api/store/payment-settings', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ address }),
+      body: JSON.stringify(storeId ? { address, storeId } : { address }),
     });
     if (!res.ok) {
       if (res.status === 401 && activeKey.current === owner) window.dispatchEvent(new Event('sorocart-session-expired'));
@@ -52,7 +59,7 @@ export function usePaymentSettings(publicKey: string | null): UsePaymentSettings
     }
     // The warnings depend on the network, so read the settings again rather than guess them.
     try {
-      const fresh = await load(owner);
+      const fresh = await load(publicKey, owner);
       if (activeKey.current === owner) setSettings(fresh);
     } catch {
       const data = await res.json().catch(() => null);

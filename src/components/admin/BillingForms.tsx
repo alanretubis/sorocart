@@ -7,17 +7,19 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
   billingModes, cadences, formatDate, formatMoney, subscriptionStatuses,
-  type AdminDashboardView, type BillingMode, type MerchantPlan, type SubscriptionRecord, type SubscriptionStatus,
+  type AdminDashboardView, type BillingMode, type BillingStore, type MerchantPlan, type SubscriptionRecord, type SubscriptionStatus,
 } from '@/lib/platformAdmin/view';
 
 export const panelClass = 'min-w-0 rounded-xl border bg-card p-4 text-card-foreground sm:p-6';
 const selectClass = 'h-12 w-full rounded-md border border-input bg-background px-3 text-base shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-9 sm:text-sm';
 export type SaveBilling = (data: Record<string, string>) => Promise<void>;
 
-export function AdminForm({ title, action, recordId, submit, save, children }: {
+// `storeId` is the store a store-scoped action is for; the server refuses those actions without it.
+export function AdminForm({ title, action, recordId, storeId, submit, save, children }: {
   title: string;
   action: string;
   recordId?: string;
+  storeId?: string;
   submit: string;
   save: SaveBilling;
   children?: ReactNode;
@@ -36,7 +38,7 @@ export function AdminForm({ title, action, recordId, submit, save, children }: {
     setMessage('');
     setFailed(false);
     try {
-      await save({ ...data, action, ...(recordId && { id: recordId }) });
+      await save({ ...data, action, ...(recordId && { id: recordId }), ...(storeId && { storeId }) });
       form.reset();
       setMessage('Saved.');
     } catch (error) {
@@ -65,7 +67,7 @@ export function IssueInvoiceForm({ record, save }: { record: SubscriptionRecord;
   const start = useId();
   return (
     <section className={panelClass}>
-      <AdminForm title="Record a subscription invoice" action="issueInvoice" recordId={record.id} submit="Issue invoice" save={save}>
+      <AdminForm title="Record a subscription invoice" action="issueInvoice" recordId={record.id} storeId={record.store.id} submit="Issue invoice" save={save}>
         <p className="text-sm">{formatMoney(record.priceCents)} · {cadences[record.cadence]}</p>
         <p className="text-sm text-muted-foreground">The invoice covers one billing interval. No automatic payment is collected.</p>
         <div className="grid gap-1.5">
@@ -77,24 +79,24 @@ export function IssueInvoiceForm({ record, save }: { record: SubscriptionRecord;
   );
 }
 
-export function VoidInvoiceForm({ id, save }: { id: string; save: SaveBilling }) {
+export function VoidInvoiceForm({ id, storeId, save }: { id: string; storeId: string; save: SaveBilling }) {
   return (
     <details className="mt-3 rounded-md border p-2">
       <summary className="cursor-pointer text-sm font-medium">Void this invoice</summary>
       <div className="mt-3">
-        <AdminForm title="Void invoice" action="voidInvoice" recordId={id} submit="Void invoice" save={save} />
+        <AdminForm title="Void invoice" action="voidInvoice" recordId={id} storeId={storeId} submit="Void invoice" save={save} />
       </div>
     </details>
   );
 }
 
-export function RecordInvoicePaymentForm({ id, balance, save }: { id: string; balance: number; save: SaveBilling }) {
+export function RecordInvoicePaymentForm({ id, storeId, balance, save }: { id: string; storeId: string; balance: number; save: SaveBilling }) {
   const field = useId();
   return (
     <details className="mt-3 rounded-md border p-2">
       <summary className="cursor-pointer text-sm font-medium">Record a received payment</summary>
       <div className="mt-3">
-        <AdminForm title="Record invoice payment" action="recordInvoicePayment" recordId={id} submit="Record payment" save={save}>
+        <AdminForm title="Record invoice payment" action="recordInvoicePayment" recordId={id} storeId={storeId} submit="Record payment" save={save}>
           <p className="text-sm text-muted-foreground">Record an amount already received outside SoroCart.</p>
           <Label htmlFor={`${field}-amount`}>Amount received in USD</Label>
           <Input id={`${field}-amount`} name="amount" type="number" step="0.01" min="0.01" max={balance / 100} required />
@@ -108,12 +110,12 @@ export function RecordInvoicePaymentForm({ id, balance, save }: { id: string; ba
   );
 }
 
-export function ReverseInvoicePaymentForm({ id, save }: { id: string; save: SaveBilling }) {
+export function ReverseInvoicePaymentForm({ id, storeId, save }: { id: string; storeId: string; save: SaveBilling }) {
   return (
     <details className="mt-2 rounded-md border p-2">
       <summary className="cursor-pointer text-sm font-medium">Reverse this payment record</summary>
       <div className="mt-3">
-        <AdminForm title="Reverse invoice payment" action="reverseInvoicePayment" recordId={id} submit="Reverse payment" save={save} />
+        <AdminForm title="Reverse invoice payment" action="reverseInvoicePayment" recordId={id} storeId={storeId} submit="Reverse payment" save={save} />
       </div>
     </details>
   );
@@ -166,6 +168,44 @@ export function BillingPolicyForm({ current, scheduled, save }: {
   );
 }
 
+// The settings of the 'Plans with limits' mode.
+export function BillingSettingsForm({ settings, save }: { settings: AdminDashboardView['settings']; save: SaveBilling }) {
+  return (
+    <section className={panelClass}>
+      <AdminForm title="Plan settings" action="saveBillingSettings" submit="Save plan settings" save={save}>
+        <div className="grid gap-1.5">
+          <Label htmlFor="billing-address">Stellar address that receives plan payments</Label>
+          <Input id="billing-address" name="billingAddress" maxLength={56} autoComplete="off" spellCheck={false} defaultValue={settings.billingAddress ?? ''} />
+          <p className="text-sm text-muted-foreground">{settings.billingAddress ? 'It needs a USDC trustline.' : 'Owners cannot pay for a plan until this is set. It needs a USDC trustline.'}</p>
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="trial-days">Free trial length in days</Label>
+          <Input id="trial-days" name="trialDays" type="number" min="1" max="90" required defaultValue={settings.trialDays} />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="grace-days">Days to pay after a plan ends</Label>
+          <Input id="grace-days" name="graceDays" type="number" min="0" max="60" required defaultValue={settings.graceDays} />
+        </div>
+      </AdminForm>
+    </section>
+  );
+}
+
+// Suspends or restores the account that owns a store. All of the account's stores follow.
+export function SuspensionForm({ storeId, suspended, save }: { storeId: string; suspended: boolean; save: SaveBilling }) {
+  return (
+    <details className="w-full rounded-md border p-2">
+      <summary className="cursor-pointer text-sm font-medium">{suspended ? 'Restore this account' : 'Suspend this account'}</summary>
+      <div className="mt-3">
+        <AdminForm title={suspended ? 'Restore account' : 'Suspend account'} action="setSuspension" storeId={storeId} submit={suspended ? 'Restore account' : 'Suspend account'} save={save}>
+          <input type="hidden" name="suspended" value={suspended ? 'false' : 'true'} />
+          <p className="text-sm text-muted-foreground">{suspended ? 'Reopens every store this account owns.' : 'Closes every store this account owns to shoppers. The owner sees the reason you enter.'}</p>
+        </AdminForm>
+      </div>
+    </details>
+  );
+}
+
 export function PlanForm({ plan, save }: { plan: MerchantPlan | null; save: SaveBilling }) {
   return (
     <section className={panelClass}>
@@ -197,15 +237,15 @@ export function PlanForm({ plan, save }: { plan: MerchantPlan | null; save: Save
 }
 
 export function SubscriptionForm({ store, plans, save }: {
-  store: AdminDashboardView['stores']['items'][number];
+  store: BillingStore;
   plans: MerchantPlan[];
   save: SaveBilling;
 }) {
   return (
     <section className={panelClass}>
-      <AdminForm title={`Add subscription for ${store.name || 'store'}`} action="saveSubscription" submit="Add subscription" save={save}>
+      <AdminForm title={`Add subscription for ${store.name || store.handle || 'store'}`} action="saveSubscription" storeId={store.id}
+        submit="Add subscription" save={save}>
         <p className="text-sm text-muted-foreground">Use this form after the merchant opts into a plan.</p>
-        <input type="hidden" name="storeId" value={store.id} />
         <div className="grid gap-1.5">
           <Label htmlFor="subscription-plan">Plan</Label>
           <select id="subscription-plan" name="planId" required className={selectClass} defaultValue="">
@@ -226,7 +266,7 @@ export function SubscriptionForm({ store, plans, save }: {
 export function UpdateSubscriptionForm({ record, save }: { record: SubscriptionRecord; save: SaveBilling }) {
   return (
     <section className={panelClass}>
-      <AdminForm title={`Manage ${record.planName} subscription`} action="updateSubscription" recordId={record.id}
+      <AdminForm title={`Manage ${record.planName} subscription`} action="updateSubscription" recordId={record.id} storeId={record.store.id}
         submit="Save subscription record" save={save}>
         <div className="grid gap-1.5">
           <Label htmlFor="subscription-status">Subscription status</Label>

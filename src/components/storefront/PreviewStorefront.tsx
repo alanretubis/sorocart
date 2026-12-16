@@ -4,13 +4,22 @@ import React, { useState } from 'react';
 import { useStoreLayout } from '@/hooks/useStoreLayout';
 import { useProducts } from '@/hooks/useProducts';
 import { useStorePublish } from '@/hooks/useStorePublish';
+import { LoadFailed } from '@/components/builder/LoadFailed';
 import { StorefrontView } from '@/components/storefront/StorefrontView';
 import { LISTING_SLUG, selectPage } from '@/lib/storeContent';
-import { parseListingParams } from '@/lib/productListing';
+import { parseListingParams, type ListingSearch, listingHref } from '@/lib/productListing';
+import { ACCOUNT_CHANGED_MESSAGE } from '@/lib/ownerFetch';
+import { storefrontPath, type StorefrontStore } from '@/lib/stores/paths';
+
+// Takes keyboard focus when a product retry worked: the preview has no main region of its own.
+const BANNER_ID = 'draft-preview-banner';
 
 type PublishFeedback = 'published' | 'draft-changed' | 'check-failed' | null;
 
-export function PreviewStorefront({ publicKey, slug, search }: { publicKey: string; slug?: string; search?: { q?: string | string[]; sort?: string | string[] } }) {
+// The owner's draft of one store. `storeId` names it in the owner APIs, which check the session owns it.
+// `accountId` is the store's account: the preview layout shows this page to that account only, so it is the one
+// the page works as, even if another tab signs in to a different one later.
+export function PreviewStorefront({ store, accountId, storeId, slug, search }: { store: StorefrontStore; accountId: string; storeId: string; slug?: string; search?: ListingSearch }) {
   const {
     components,
     theme,
@@ -19,11 +28,14 @@ export function PreviewStorefront({ publicKey, slug, search }: { publicKey: stri
     isLoading: layoutLoading,
     loadError,
     authError,
+    accountChanged,
     retryLoad,
     refreshDraft,
-  } = useStoreLayout(publicKey);
-  const { products, isLoading: productsLoading } = useProducts(publicKey);
-  const { error, publish } = useStorePublish(publicKey);
+  } = useStoreLayout(accountId, { storeId });
+  const { products, isLoading: productsLoading, loadFailed: productsFailed, loadMessage: productsMessage, retryLoad: retryProducts } = useProducts(accountId, false, storeId);
+  const { error: publishError, publish, walletRequired } = useStorePublish(accountId, undefined, storeId);
+  // Publishing from an account without a wallet is refused; the wallet is connected in the builder.
+  const error = publishError ?? (walletRequired ? 'Connect a wallet to publish. Open the builder to connect one.' : null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<PublishFeedback>(null);
 
@@ -62,7 +74,7 @@ export function PreviewStorefront({ publicKey, slug, search }: { publicKey: stri
   if (loadError || authError) {
     return (
       <div className="max-w-4xl mx-auto p-8 text-center" role="alert">
-        <p className="text-slate-700 mb-4">We couldn&apos;t load your private draft. Verify your wallet in the builder, then try again.</p>
+        <p className="text-slate-700 mb-4">{accountChanged ? ACCOUNT_CHANGED_MESSAGE : "We couldn't load your private draft. Sign in again in the builder, then try again."}</p>
         <button
           type="button"
           onClick={retryLoad}
@@ -80,19 +92,14 @@ export function PreviewStorefront({ publicKey, slug, search }: { publicKey: stri
   const showListing = slug === LISTING_SLUG && !pages.some((p) => p.slug === LISTING_SLUG);
   // Publishing copies the draft, so the live page exists exactly when this
   // draft still has it; otherwise send shoppers Home.
-  let liveHref = slug && !shown.pageNotFound ? `/store/${publicKey}/${slug}` : `/store/${publicKey}`;
-  if (showListing) {
-    const query = new URLSearchParams();
-    if (params.q) query.set('q', params.q);
-    if (params.sort !== 'default') query.set('sort', params.sort);
-    const qs = query.toString();
-    liveHref = `/store/${publicKey}/${LISTING_SLUG}${qs ? `?${qs}` : ''}`;
-  }
+  const live = storefrontPath(store.handle);
+  let liveHref = slug && !shown.pageNotFound ? storefrontPath(store.handle, slug) : live;
+  if (showListing) liveHref = listingHref(live, params);
 
   return (
     <div>
       <div className="sticky top-0 z-10 bg-amber-100 border-b border-amber-300 text-amber-900 text-sm px-4 py-3 flex items-center justify-between gap-4">
-        <span>Preview — this is your draft. Shoppers see your last published version.</span>
+        <span id={BANNER_ID} tabIndex={-1} className="focus:outline-none">Preview — this is your draft. Shoppers see your last published version.</span>
         <button
           type="button"
           onClick={handlePublish}
@@ -108,8 +115,8 @@ export function PreviewStorefront({ publicKey, slug, search }: { publicKey: stri
         </p>
       )}
       {feedback === 'check-failed' && (
-        <p className="text-xs text-red-500 px-4 py-2" role="alert">
-          Couldn&apos;t check your latest draft, so nothing was published. Please try again.
+        <p className="text-sm text-red-700 bg-red-50 px-4 py-2" role="alert">
+          {accountChanged ? ACCOUNT_CHANGED_MESSAGE : "Couldn't check your latest draft, so nothing was published. Please try again."}
         </p>
       )}
       {feedback === 'published' && (
@@ -123,20 +130,21 @@ export function PreviewStorefront({ publicKey, slug, search }: { publicKey: stri
       {/* The hook keeps its last error until the next publish attempt; only
           show it when it belongs to the attempt that just finished. */}
       {error && !isSubmitting && feedback === null && (
-        <p className="text-xs text-red-500 px-4 py-2" role="alert">{error}</p>
+        <p className="text-sm text-red-700 bg-red-50 px-4 py-2" role="alert">{error}</p>
       )}
+      {productsFailed && <div className="px-4 py-3"><LoadFailed what="products" message={productsMessage} onRetry={retryProducts} focusId={BANNER_ID} /></div>}
       <StorefrontView
         components={shown.components}
         theme={theme}
-        publicKey={publicKey}
+        store={store}
         products={products}
         productsLoading={productsLoading}
         pages={pages}
         navigation={navigation}
-        basePath={`/store/${publicKey}/preview`}
+        basePath={storefrontPath(store.handle, 'preview')}
         pageNotFound={shown.pageNotFound}
         activeSlug={slug ?? null}
-        listing={showListing ? { query: params.q, sort: params.sort } : undefined}
+        listing={showListing ? { query: params.q, sort: params.sort, filters: params } : undefined}
         preview
       />
     </div>

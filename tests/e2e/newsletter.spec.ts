@@ -6,6 +6,7 @@ import { deleteOwner, ownerRowCount, subscriberCount } from './helpers/db';
 import { noHorizontalOverflow } from './helpers/layout';
 import type { StoreApi } from './helpers/store';
 import type { StoreComponent } from '../../src/types/store';
+import { storefrontUrl } from './helpers/store';
 
 const HERO_TITLE = 'Newsletter store';
 const SUCCESS = 'Thanks for subscribing!';
@@ -37,7 +38,7 @@ async function subscribe(page: Page, email: string): Promise<void> {
 test('a visitor subscribes to a published store and sees the success message; one row is stored', async ({ owner }) => {
   const { page, api, publicKey } = owner;
   await publishNewsletterStore(api);
-  await openStore(page, `/store/${publicKey}`);
+  await openStore(page, await storefrontUrl(owner.api));
   await subscribe(page, 'ada@example.com');
   await expect(page.getByRole('status').filter({ hasText: SUCCESS })).toBeFocused();
   await expect(page.getByLabel('Email address')).toHaveCount(0);
@@ -47,13 +48,13 @@ test('a visitor subscribes to a published store and sees the success message; on
 test('subscribing again with the same email in another case stores no second row and shows success', async ({ owner, request, playwright, baseURL }) => {
   const { page, api, publicKey } = owner;
   await publishNewsletterStore(api);
-  await openStore(page, `/store/${publicKey}`);
+  await openStore(page, await storefrontUrl(owner.api));
   await subscribe(page, 'Ada@Example.com');
   await expect(page.getByRole('status').filter({ hasText: SUCCESS })).toBeVisible();
   expect(await subscriberCount(publicKey)).toBe(1);
 
   // Again in the browser, upper case with spaces: still a success, still one row.
-  await openStore(page, `/store/${publicKey}`);
+  await openStore(page, await storefrontUrl(owner.api));
   await subscribe(page, '  ADA@EXAMPLE.COM  ');
   await expect(page.getByRole('status').filter({ hasText: SUCCESS })).toBeVisible();
   expect(await subscriberCount(publicKey)).toBe(1);
@@ -77,7 +78,7 @@ test('subscribing again with the same email in another case stores no second row
 test('an invalid email shows the error and stores nothing', async ({ owner, request }) => {
   const { page, api, publicKey } = owner;
   await publishNewsletterStore(api);
-  await openStore(page, `/store/${publicKey}`);
+  await openStore(page, await storefrontUrl(owner.api));
   await subscribe(page, 'not-an-email');
   await expect(page.getByRole('alert').filter({ hasText: 'Enter a valid email address.' })).toBeVisible();
   await expect(page.getByLabel('Email address')).toHaveAttribute('aria-invalid', 'true');
@@ -96,7 +97,7 @@ test('the preview shows the form disabled and stores nothing', async ({ owner })
     sent.push(route.request().method());
     return route.fulfill({ status: 201, contentType: 'application/json', body: '{"success":true}' });
   });
-  await openStore(page, `/store/${publicKey}/preview`);
+  await openStore(page, `${await storefrontUrl(owner.api)}/preview`);
   await expect(page.getByText('Sign-ups are turned off in the preview.')).toBeVisible();
   await expect(page.getByLabel('Email address')).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Subscribe' })).toBeDisabled();
@@ -198,7 +199,7 @@ test('an owner adds the block in the builder, edits it, publishes it and a visit
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
   await expect(page.getByText('Store published')).toBeVisible();
 
-  await page.goto(`/store/${publicKey}`);
+  await page.goto(await storefrontUrl(owner.api));
   await expect(page.getByRole('heading', { name: 'Join our list' })).toBeVisible();
   if (!isDesktop(info)) expect(await noHorizontalOverflow(page)).toBe(true);
   await page.getByLabel('Email address').fill('ada@example.com');

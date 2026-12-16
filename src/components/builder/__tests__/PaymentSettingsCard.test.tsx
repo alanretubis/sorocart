@@ -4,15 +4,15 @@ import { toast } from 'sonner';
 import { PaymentSettingsCard } from '@/components/builder/PaymentSettingsCard';
 
 jest.mock('sonner', () => ({ toast: Object.assign(jest.fn(), { success: jest.fn(), error: jest.fn() }) }));
-const base = { settings: { address: 'GOWNERWALLET', isDefault: true, warnings: [] as string[] }, isLoading: false, error: null as string | null };
+const base = { settings: { address: 'GOWNERWALLET', isDefault: true, warnings: [] as string[] }, isLoading: false, error: null as string | null, hasWallet: true };
 beforeEach(() => jest.clearAllMocks());
 
-test('shows the address, says it is the sign-in wallet by default, and offers no reset', () => {
+test("shows the address, says it is the account's wallet by default, and offers no reset", () => {
   render(<PaymentSettingsCard {...base} onSave={jest.fn()} />);
   expect(screen.getByRole('heading', { name: 'Payment settings' })).toBeInTheDocument();
   expect(screen.getByLabelText('Receiving address')).toHaveValue('GOWNERWALLET');
-  expect(screen.getByText('This is the wallet you sign in with.')).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Use my sign-in wallet' })).not.toBeInTheDocument();
+  expect(screen.getByText("This is your account's wallet.")).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: "Use my account's wallet" })).not.toBeInTheDocument();
 });
 
 test('saving a new address calls onSave with it, trimmed, and toasts', async () => {
@@ -33,10 +33,10 @@ test('Save is disabled until the address changes', async () => {
   expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
 });
 
-test('a custom address can be reset to the sign-in wallet', async () => {
+test("a custom address can be reset to the account's wallet", async () => {
   const onSave = jest.fn().mockResolvedValue(undefined);
   render(<PaymentSettingsCard {...base} settings={{ address: 'GCUSTOM', isDefault: false, warnings: [] }} onSave={onSave} />);
-  await userEvent.click(screen.getByRole('button', { name: 'Use my sign-in wallet' }));
+  await userEvent.click(screen.getByRole('button', { name: "Use my account's wallet" }));
   expect(onSave).toHaveBeenCalledWith(null);
   expect(toast.success).toHaveBeenCalledWith('Payment address reset');
 });
@@ -55,9 +55,26 @@ test('shows the warnings as text and the errors in an alert, and a failed save k
 });
 
 test('loading and load-error states', () => {
-  const { unmount } = render(<PaymentSettingsCard settings={null} isLoading error={null} onSave={jest.fn()} />);
+  const { unmount } = render(<PaymentSettingsCard hasWallet settings={null} isLoading error={null} onSave={jest.fn()} />);
   expect(screen.getByRole('status')).toHaveTextContent('Loading payment settings');
   unmount();
-  render(<PaymentSettingsCard settings={null} isLoading={false} error="Couldn't load your payment settings." onSave={jest.fn()} />);
+  render(<PaymentSettingsCard hasWallet settings={null} isLoading={false} error="Couldn't load your payment settings." onSave={jest.fn()} />);
   expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load your payment settings.");
+});
+
+test('with no wallet and no address it says so, and the owner can enter one', async () => {
+  const onSave = jest.fn().mockResolvedValue(undefined);
+  render(<PaymentSettingsCard {...base} hasWallet={false} settings={{ address: null, isDefault: true, warnings: [] }} onSave={onSave} />);
+  expect(screen.getByLabelText('Receiving address')).toHaveValue('');
+  expect(screen.getByText('No receiving address is set yet. Enter one here, or connect a wallet to your account.')).toBeInTheDocument();
+  expect(screen.queryByText("This is your account's wallet.")).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  await userEvent.type(screen.getByLabelText('Receiving address'), 'GTYPED');
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(onSave).toHaveBeenCalledWith('GTYPED');
+});
+
+test('without a wallet a saved address offers no return to the account wallet', () => {
+  render(<PaymentSettingsCard {...base} hasWallet={false} settings={{ address: 'GCUSTOM', isDefault: false, warnings: [] }} onSave={jest.fn()} />);
+  expect(screen.queryByRole('button', { name: "Use my account's wallet" })).not.toBeInTheDocument();
 });

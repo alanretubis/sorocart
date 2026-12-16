@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { resolveTestDatabaseUrl } from './test-db-url';
 
 let client: PrismaClient | undefined;
@@ -20,41 +20,95 @@ export async function disconnectDb(): Promise<void> {
   }
 }
 
-/** Deletes every row belonging to the owner. Tolerates a missing owner. */
-export async function deleteOwner(publicKey: string): Promise<void> {
+// Deletes the accounts `user` matches with everything they own, including their stores. Tolerates none matching.
+async function deleteAccounts(user: Prisma.UserWhereInput): Promise<void> {
   const prisma = db();
-  const store = await prisma.store.findFirst({ where: { user: { publicKey } }, select: { id: true } });
+  // Every store the owner has (an owner can have several).
+  const storeIds = (await prisma.store.findMany({ where: { user }, select: { id: true } })).map((s) => s.id);
+  const inStores = { in: storeIds };
   await prisma.$transaction([
     // Shopper rows go first: the account's store relation restricts store deletes.
-    prisma.oAuthState.deleteMany({ where: { storeId: store?.id ?? '' } }),
-    prisma.commissionStatementPayment.deleteMany({ where: { statement: { storeId: store?.id ?? '' } } }),
-    prisma.commissionStatementLine.deleteMany({ where: { statement: { storeId: store?.id ?? '' } } }),
-    prisma.commissionStatement.deleteMany({ where: { storeId: store?.id ?? '' } }),
-    prisma.commissionRefundCredit.deleteMany({ where: { commission: { order: { store: { user: { publicKey } } } } } }),
-    prisma.merchantCommission.deleteMany({ where: { order: { store: { user: { publicKey } } } } }),
-    prisma.orderItem.deleteMany({ where: { order: { store: { user: { publicKey } } } } }),
+    prisma.oAuthState.deleteMany({ where: { storeId: inStores } }),
+    prisma.commissionStatementPayment.deleteMany({ where: { statement: { storeId: inStores } } }),
+    prisma.commissionStatementLine.deleteMany({ where: { statement: { storeId: inStores } } }),
+    prisma.commissionStatement.deleteMany({ where: { storeId: inStores } }),
+    prisma.commissionRefundCredit.deleteMany({ where: { commission: { order: { store: { user } } } } }),
+    prisma.merchantCommission.deleteMany({ where: { order: { store: { user } } } }),
+    prisma.orderItem.deleteMany({ where: { order: { store: { user } } } }),
     // Only these disposable test-owner records are removed, under the guarded sorocart_test URL.
-    prisma.orderRefund.deleteMany({ where: { order: { store: { user: { publicKey } } } } }),
-    prisma.order.deleteMany({ where: { store: { user: { publicKey } } } }),
-    prisma.cartItem.deleteMany({ where: { cart: { store: { user: { publicKey } } } } }),
-    prisma.cart.deleteMany({ where: { store: { user: { publicKey } } } }),
-    prisma.shopperSession.deleteMany({ where: { account: { store: { user: { publicKey } } } } }),
-    prisma.shopperAccount.deleteMany({ where: { store: { user: { publicKey } } } }),
-    prisma.walletChallenge.deleteMany({ where: { publicKey } }),
-    prisma.walletSession.deleteMany({ where: { publicKey } }),
-    prisma.contactSubmission.deleteMany({ where: { store: { user: { publicKey } } } }),
+    prisma.orderRefund.deleteMany({ where: { order: { store: { user } } } }),
+    prisma.order.deleteMany({ where: { store: { user } } }),
+    prisma.cartItem.deleteMany({ where: { cart: { store: { user } } } }),
+    prisma.cart.deleteMany({ where: { store: { user } } }),
+    prisma.shopperSession.deleteMany({ where: { account: { store: { user } } } }),
+    prisma.shopperAccount.deleteMany({ where: { store: { user } } }),
+    // The owner's sessions also go with the account (cascade); deleted here so none outlives the user row.
+    prisma.ownerSession.deleteMany({ where: { user } }),
+    prisma.contactSubmission.deleteMany({ where: { store: { user } } }),
     // The subscription's store relation restricts deletes, so these go before the store.
-    prisma.newsletterSubscription.deleteMany({ where: { store: { user: { publicKey } } } }),
+    prisma.newsletterSubscription.deleteMany({ where: { store: { user } } }),
     // Discount codes restrict store deletes too; their orders are already gone.
-    prisma.discountCode.deleteMany({ where: { store: { user: { publicKey } } } }),
-    prisma.product.deleteMany({ where: { store: { user: { publicKey } } } }),
-    prisma.merchantInvoicePayment.deleteMany({ where: { invoice: { subscription: { store: { user: { publicKey } } } } } }),
-    prisma.merchantInvoice.deleteMany({ where: { subscription: { store: { user: { publicKey } } } } }),
-    prisma.merchantSubscription.deleteMany({ where: { store: { user: { publicKey } } } }),
-    prisma.store.deleteMany({ where: { user: { publicKey } } }),
-    prisma.user.deleteMany({ where: { publicKey } }),
+    prisma.discountCode.deleteMany({ where: { store: { user } } }),
+    prisma.product.deleteMany({ where: { store: { user } } }),
+    prisma.merchantInvoicePayment.deleteMany({ where: { invoice: { subscription: { store: { user } } } } }),
+    prisma.merchantInvoice.deleteMany({ where: { subscription: { store: { user } } } }),
+    prisma.merchantSubscription.deleteMany({ where: { store: { user } } }),
+    prisma.storeUpload.deleteMany({ where: { storeId: inStores } }),
+    prisma.store.deleteMany({ where: { user } }),
+    prisma.user.deleteMany({ where: user }),
   ]);
 }
+
+/** Deletes every row belonging to the owner with this wallet. Tolerates a missing owner. */
+export async function deleteOwner(publicKey: string): Promise<void> {
+  await db().walletChallenge.deleteMany({ where: { publicKey } });
+  await deleteAccounts({ publicKey });
+}
+
+/**
+ * Deletes the account with this email, with its stores, sessions and emailed codes, at whatever point a test
+ * stopped: with or without a store or a wallet. Tolerates a missing account.
+ */
+export async function deleteAccountByEmail(email: string): Promise<void> {
+  const prisma = db();
+  const wallet = (await prisma.user.findUnique({ where: { email }, select: { publicKey: true } }))?.publicKey;
+  if (wallet) await prisma.walletChallenge.deleteMany({ where: { publicKey: wallet } });
+  await prisma.ownerEmailCode.deleteMany({ where: { email } });
+  await deleteAccounts({ email });
+}
+
+export interface AccountRecords { userId: string; storeIds: string[]; shopperIds: string[] }
+
+/** The ids behind the account with this wallet, to look at its rows after the account is deleted. */
+export async function accountRecords(publicKey: string): Promise<AccountRecords> {
+  const user = await db().user.findUniqueOrThrow({
+    where: { publicKey }, select: { id: true, stores: { select: { id: true, shopperAccounts: { select: { id: true } } } } },
+  });
+  return { userId: user.id, storeIds: user.stores.map((s) => s.id), shopperIds: user.stores.flatMap((s) => s.shopperAccounts.map((a) => a.id)) };
+}
+
+/** What is left of an account, read straight from the database. */
+export async function leftovers({ userId, storeIds, shopperIds }: AccountRecords) {
+  const prisma = db();
+  const storeId = { in: storeIds };
+  const [user, stores, shoppers, orders, issueMessages, products, carts, contacts, subscribers, ownerSessions, shopperSessions] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId } }),
+    prisma.store.findMany({ where: { id: storeId } }),
+    prisma.shopperAccount.findMany({ where: { id: { in: shopperIds } } }),
+    prisma.order.findMany({ where: { storeId }, include: { items: true }, orderBy: { number: 'asc' } }),
+    prisma.orderIssueMessage.findMany({ where: { issue: { storeId } } }),
+    prisma.product.count({ where: { storeId } }),
+    prisma.cart.count({ where: { storeId } }),
+    prisma.contactSubmission.count({ where: { storeId } }),
+    prisma.newsletterSubscription.count({ where: { storeId } }),
+    prisma.ownerSession.count({ where: { userId } }),
+    prisma.shopperSession.count({ where: { accountId: { in: shopperIds } } }),
+  ]);
+  return { user, stores, shoppers, orders, issueMessages, counts: { products, carts, contacts, subscribers, ownerSessions, shopperSessions } };
+}
+
+/** Removes the records a deleted account leaves behind. */
+export const deleteLeftovers = (userId: string): Promise<void> => deleteAccounts({ id: userId });
 
 /** Number of rows (user, store, products, submissions, subscriptions) that still belong to the owner. */
 export async function ownerRowCount(publicKey: string): Promise<number> {
@@ -70,6 +124,25 @@ export async function ownerRowCount(publicKey: string): Promise<number> {
     prisma.cart.count({ where: { store: { user: { publicKey } } } }),
   ]);
   return users + stores + products + submissions + subscriptions + shoppers + orders + carts;
+}
+
+/** Places an unpaid order straight in the database on one store (`storeId`), as shopper checkout would. Test database only. */
+export async function seedOrder(storeId: string, name: string): Promise<number> {
+  return db().$transaction(async (tx) => {
+    const store = await tx.store.update({ where: { id: storeId }, data: { orderCounter: { increment: 1 } } });
+    const email = `${randomBytes(6).toString('hex')}@example.test`;
+    const account = await tx.shopperAccount.create({ data: { storeId, email } });
+    await tx.order.create({ data: {
+      storeId, accountId: account.id, number: store.orderCounter, assetCode: 'XLM', total: '5', name, email,
+      phone: '+63 917 123 4567', address: '12 Mango St, Cebu City',
+    } });
+    return store.orderCounter;
+  });
+}
+
+/** The store an old handle redirects to, or null when the handle is not a redirect. */
+export async function handleRedirectStoreId(handle: string): Promise<string | null> {
+  return (await db().storeHandleRedirect.findUnique({ where: { handle }, select: { storeId: true } }))?.storeId ?? null;
 }
 
 /** Number of newsletter subscriptions stored for the owner's store. */
@@ -108,9 +181,19 @@ export async function clearPaymentMemos(publicKey: string): Promise<void> {
   await db().order.updateMany({ where: { store: { user: { publicKey } } }, data: { paymentMemo: null } });
 }
 
-/** Simulate expiry only in the guarded browser-test database. */
+/** Simulate expiry of the sessions of the account with this wallet, only in the guarded browser-test database. */
 export async function expireOwnerSessions(publicKey: string): Promise<void> {
-  await db().walletSession.updateMany({ where: { publicKey }, data: { expiresAt: new Date(0) } });
+  await db().ownerSession.updateMany({ where: { user: { publicKey } }, data: { expiresAt: new Date(0) } });
+}
+
+/**
+ * Simulate expiry of the sessions of the account with this email. Its earlier codes are forgotten too, so it can be
+ * emailed another at once (the app allows one per address a minute). Test database only.
+ */
+export async function expireSessionsByEmail(email: string): Promise<void> {
+  const prisma = db();
+  await prisma.ownerEmailCode.deleteMany({ where: { email } });
+  await prisma.ownerSession.updateMany({ where: { user: { email } }, data: { expiresAt: new Date(0) } });
 }
 
 /** Simulate a code that has run out of time (the API refuses to create one that is already expired). Test database only. */
@@ -173,12 +256,14 @@ export async function cleanupAdminBilling(actor: string, storeWallet: string, re
   ]);
 }
 
-export async function seedStatementFee(publicKey: string, paidAt: Date, fee: string) {
+/** A paid order with a commission fee on one of the owner's stores: `storeId`, or the owner's first store. */
+export async function seedStatementFee(publicKey: string, paidAt: Date, fee: string, storeId?: string) {
   return db().$transaction(async (tx) => {
-    const store = await tx.store.update({
-      where: { userId: (await tx.user.findUniqueOrThrow({ where: { publicKey }, select: { id: true } })).id },
-      data: { orderCounter: { increment: 1 } },
+    // The named store, else the owner's first store: earliest createdAt, ties by id.
+    const first = await tx.store.findFirstOrThrow({
+      where: { user: { publicKey }, ...(storeId && { id: storeId }) }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true },
     });
+    const store = await tx.store.update({ where: { id: first.id }, data: { orderCounter: { increment: 1 } } });
     const email = 'commission-statements@example.test';
     const account = await tx.shopperAccount.upsert({
       where: { storeId_email: { storeId: store.id, email } },
@@ -211,9 +296,55 @@ export async function seedStatementCredit(commissionId: string, postedAt: Date) 
         orderId: entry.orderId, originalPaymentTxHash: entry.paidTxHash, originalPaymentOperationId: entry.paidTxHash,
         originalAmount: '10', refundTxHash: hash, refundOperationId: hash, amount: '5',
         assetCode: 'XLM', fromAddress: 'merchant-fixture', toAddress: 'shopper-fixture', memo: 'SC-STATEMENT',
-        refundedAt: entry.paidAt, verifiedAt: postedAt, recordedByPublicKey: entry.order.store.user.publicKey,
+        refundedAt: entry.paidAt, verifiedAt: postedAt, recordedByPublicKey: entry.order.store.user.publicKey ?? 'merchant-fixture',
       } },
     } }),
     prisma.merchantCommission.update({ where: { id: entry.id }, data: { balance: { decrement: '0.125' } } }),
   ]);
+}
+
+/** Adds billing policies (test database only) and returns their ids, for removeBillingPolicies. */
+export async function addBillingPolicies(policies: Array<{ mode: 'OFF' | 'REQUIRED'; effectiveAt: Date }>): Promise<string[]> {
+  const rows = await db().$transaction(policies.map((data) => db().platformBillingPolicy.create({ data, select: { id: true } })));
+  return rows.map((row) => row.id);
+}
+
+export async function removeBillingPolicies(ids: string[]): Promise<void> {
+  await db().platformBillingPolicy.deleteMany({ where: { id: { in: ids } } });
+}
+
+/** Sets an account's plan dates (test database only). */
+export async function setAccountPlan(publicKey: string, data: { paidPlan?: string | null; paidThrough?: Date | null; trialEndsAt?: Date | null; nextPlan?: string | null; suspendedAt?: Date | null }): Promise<void> {
+  const { id: userId } = await db().user.findUniqueOrThrow({ where: { publicKey }, select: { id: true } });
+  await db().accountSubscription.upsert({ where: { userId }, update: data, create: { userId, ...data } });
+}
+
+/** Makes the account with this email (created when missing, with `publicKey` if given) a platform admin. */
+export async function seedPlatformAdmin(email: string, publicKey?: string): Promise<void> {
+  const prisma = db();
+  const user = await prisma.user.upsert({ where: { email }, update: publicKey ? { publicKey } : {}, create: { email, publicKey } });
+  await prisma.platformAdmin.upsert({ where: { userId: user.id }, update: {}, create: { userId: user.id, note: 'e2e' } });
+}
+
+/** Removes a test admin account made by seedPlatformAdmin, with its sessions and codes. Tolerates a missing one. */
+export async function deletePlatformAdminAccount(email: string): Promise<void> {
+  const prisma = db();
+  const wallets = (await prisma.user.findMany({ where: { email }, select: { publicKey: true } }))
+    .flatMap((user) => (user.publicKey ? [user.publicKey] : []));
+  // Sessions and the PlatformAdmin row go with the account (onDelete: Cascade).
+  await prisma.$transaction([
+    prisma.ownerEmailCode.deleteMany({ where: { email } }),
+    prisma.walletChallenge.deleteMany({ where: { publicKey: { in: wallets } } }),
+    prisma.user.deleteMany({ where: { email, stores: { none: {} } } }),
+  ]);
+}
+
+/** Storage names of a store's uploads, including ones marked for deletion. */
+export async function uploadKeys(storeId: string): Promise<string[]> {
+  return (await db().storeUpload.findMany({ where: { key: { startsWith: `stores/${storeId}/` } }, select: { key: true } })).map((u) => u.key);
+}
+
+/** Fills the store's storage with a record of this size (no file behind it). */
+export async function seedUpload(storeId: string, size: number): Promise<void> {
+  await db().storeUpload.create({ data: { storeId, key: `stores/${storeId}/seed-${randomBytes(8).toString('hex')}.png`, name: 'Seed', contentType: 'image/png', size, storedAt: new Date() } });
 }

@@ -14,11 +14,11 @@ const renderBlock = (component: StoreComponent) =>
     <ComponentRenderer
       component={component}
       theme={theme}
-      publicKey="GABC"
+      store={{ handle: 'gabc', ownerWallet: 'GABC' }}
       products={[]}
       productsLoading={false}
       pages={pages}
-      basePath="/store/GABC"
+      basePath="/s/gabc"
     />,
   );
 
@@ -34,12 +34,12 @@ test('hero renders title, subtitle and a button link to the resolved address', (
   renderBlock(hero({ title: 'Hello', subtitle: 'Sub', buttonLabel: 'Go', buttonLink: link({ kind: 'page', pageId: 'p1' }) }));
   expect(screen.getByRole('heading', { name: 'Hello' })).toBeInTheDocument();
   expect(screen.getByText('Sub')).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'Go' })).toHaveAttribute('href', '/store/GABC/about');
+  expect(screen.getByRole('link', { name: 'Go' })).toHaveAttribute('href', '/s/gabc/about');
 });
 
 test('hero button to Home resolves to the base path', () => {
   renderBlock(hero({ buttonLabel: 'Home', buttonLink: link({ kind: 'page', pageId: 'home' }) }));
-  expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/store/GABC');
+  expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/s/gabc');
 });
 
 test('hero with an empty title renders no invented text', () => {
@@ -101,7 +101,7 @@ test('product grid hides search when showSearch is false, and shows its heading'
   ];
   const grid = (showSearch: boolean) =>
     ({ ...createComponent('PRODUCT_GRID', 'g', 0), props: { heading: 'Shop all', showSearch } }) as StoreComponent;
-  const props = { theme, publicKey: 'GABC', productsLoading: false, pages, basePath: '/store/GABC' };
+  const props = { theme, store: { handle: 'gabc', ownerWallet: 'GABC' }, productsLoading: false, pages, basePath: '/s/gabc' };
   const { rerender } = render(
     <ComponentRenderer component={grid(false)} products={products as never} {...props} />,
   );
@@ -137,11 +137,11 @@ test('on the canvas (interactive=false) the hero button is not a link', () => {
     <ComponentRenderer
       component={hero({ buttonLabel: 'Go', buttonLink: link({ kind: 'page', pageId: 'p1' }) })}
       theme={theme}
-      publicKey="GABC"
+      store={{ handle: 'gabc', ownerWallet: 'GABC' }}
       products={[]}
       productsLoading={false}
       pages={pages}
-      basePath="/store/GABC"
+      basePath="/s/gabc"
       interactive={false}
     />,
   );
@@ -154,17 +154,17 @@ test('through StorefrontView the hero button is a real link', () => {
     <StorefrontView
       components={[hero({ buttonLabel: 'Go', buttonLink: link({ kind: 'page', pageId: 'p1' }) })]}
       theme={theme}
-      publicKey="GABC"
+      store={{ handle: 'gabc', ownerWallet: 'GABC' }}
       products={[]}
       productsLoading={false}
       pages={pages}
-      basePath="/store/GABC"
+      basePath="/s/gabc"
       pageNotFound={false}
       activeSlug={null}
       navigation={null}
     />,
   );
-  expect(screen.getByRole('link', { name: 'Go' })).toHaveAttribute('href', '/store/GABC/about');
+  expect(screen.getByRole('link', { name: 'Go' })).toHaveAttribute('href', '/s/gabc/about');
 });
 
 test('a legacy text block with only content renders it in italics', () => {
@@ -188,11 +188,11 @@ test('the grid search input keeps its bottom spacing', () => {
     <ComponentRenderer
       component={createComponent('PRODUCT_GRID', 'g', 0)}
       theme={theme}
-      publicKey="GABC"
+      store={{ handle: 'gabc', ownerWallet: 'GABC' }}
       products={products as never}
       productsLoading={false}
       pages={pages}
-      basePath="/store/GABC"
+      basePath="/s/gabc"
     />,
   );
   expect(screen.getByPlaceholderText('Search products...')).toHaveClass('mb-4');
@@ -246,11 +246,11 @@ describe('grid cell and appearance', () => {
 
   test('the hero text follows the theme primary: dark on Sunset orange, white on a dark primary', () => {
     const { container } = render(
-      <ComponentRenderer component={hero()} theme={{ ...theme, primaryColor: '#f97316' }} publicKey="G" products={[]} productsLoading={false} pages={pages} basePath="/s" />,
+      <ComponentRenderer component={hero()} theme={{ ...theme, primaryColor: '#f97316' }} store={{ handle: 'g', ownerWallet: 'G' }} products={[]} productsLoading={false} pages={pages} basePath="/s" />,
     );
     expect(box(container)).toHaveStyle({ color: '#0f172a' });
     const dark = render(
-      <ComponentRenderer component={hero()} theme={{ ...theme, primaryColor: '#1e293b' }} publicKey="G" products={[]} productsLoading={false} pages={pages} basePath="/s" />,
+      <ComponentRenderer component={hero()} theme={{ ...theme, primaryColor: '#1e293b' }} store={{ handle: 'g', ownerWallet: 'G' }} products={[]} productsLoading={false} pages={pages} basePath="/s" />,
     );
     expect(box(dark.container)).toHaveStyle({ color: '#ffffff' });
   });
