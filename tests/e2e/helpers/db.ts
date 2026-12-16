@@ -326,6 +326,16 @@ export async function seedPlatformAdmin(email: string, publicKey?: string): Prom
   await prisma.platformAdmin.upsert({ where: { userId: user.id }, update: {}, create: { userId: user.id, note: 'e2e' } });
 }
 
+/**
+ * Sets how long ago this admin last entered an emailed code, in every browser they confirmed, and lets the app send
+ * them another code at once. High-impact changes need a code from the last 15 minutes, and a full run is longer.
+ */
+export async function setAdminCodeAge(email: string, minutes: number): Promise<void> {
+  const prisma = db();
+  await prisma.adminBrowser.updateMany({ where: { admin: { user: { email } } }, data: { confirmedAt: new Date(Date.now() - minutes * 60_000) } });
+  await prisma.ownerEmailCode.deleteMany({ where: { email } });
+}
+
 /** Removes a test admin account made by seedPlatformAdmin, with its sessions and codes. Tolerates a missing one. */
 export async function deletePlatformAdminAccount(email: string): Promise<void> {
   const prisma = db();

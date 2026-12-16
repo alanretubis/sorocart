@@ -147,7 +147,7 @@ For either provider, verify that an authorized owner can upload an allowed image
 
 ## Platform admin accounts
 
-Platform admins are accounts listed in the `PlatformAdmin` table, by email, and sign in at `/admin` with an emailed code; see [platform admin](platform-admin.md#managing-admins). The owner accounts release changes this table, so follow [Owner accounts rollout](#owner-accounts-rollout) below. The admin access check fails closed: until the schema is applied, every admin request gets a 500.
+Platform admins are accounts listed in the `PlatformAdmin` table, by email, and sign in at `/admin` with Google or an emailed code, in a browser confirmed by a code; see [platform admin](platform-admin.md#signing-in), including the database update its release needs first. The owner accounts release changes this table, so follow [Owner accounts rollout](#owner-accounts-rollout) below. The admin access check fails closed: until the schema is applied, every admin request gets a 500.
 
 ## Multi-store rollout (store handles)
 
@@ -210,7 +210,7 @@ Status: built on `feature/required-subscriptions` (merges to `develop`). Not rel
 
 Status: built on `feature/owner-accounts` (merges to `develop`). Not released: nothing is deployed or applied to any shared database yet. Design: [owner accounts](superpowers/specs/2026-12-14-owner-accounts-design.md). How sign-in works: [wallet authentication](wallet-authentication.md).
 
-The release lets an owner sign in with Google, an emailed code or a wallet. Platform admins become accounts that sign in with an emailed code only. It builds on [Release A](#release-a-this-release): apply Release A first, or in the same window with the same backup (step 3 expects both lists of changes).
+The release lets an owner sign in with Google, an emailed code or a wallet. Platform admins become accounts too; see [how they sign in](platform-admin.md#signing-in). It builds on [Release A](#release-a-this-release): apply Release A first, or in the same window with the same backup (step 3 expects both lists of changes).
 
 **Before the release (a day ahead if you can):**
 
@@ -239,7 +239,7 @@ The release lets an owner sign in with Google, an emailed code or a wallet. Plat
 - An owner signs up with an emailed code, builds a store, is asked to connect a wallet at publish, and publishes.
 - "Continue with Google" returns to the builder signed in.
 - A wallet owner signs in with the wallet and sees their stores.
-- An admin signs in at `/admin` with a code. A wallet or Google session on the same account is refused.
+- An admin signs in at `/admin` with a code. A wallet session on the same account is refused, and so is a Google session in a browser not confirmed by a code.
 
 **Rolling back.** The old app cannot run on the new schema (it needs `WalletSession` and wallet-keyed admins). Restore the backup, then deploy the old revision. Restoring discards everything written since the backup, including new orders, payment records and accounts, so export those first and decide quickly whether to roll back.
 

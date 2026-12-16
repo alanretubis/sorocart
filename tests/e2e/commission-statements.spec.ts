@@ -3,7 +3,7 @@ import { expect, requireBaseUrl, test } from './fixtures';
 import { adminCookies, adminEmail } from './helpers/admin';
 import { hero, openBuilder } from './helpers/blocks';
 import { openStoreSettings } from './helpers/builder';
-import { cleanupAdminBilling, seedStatementCredit, seedStatementFee } from './helpers/db';
+import { cleanupAdminBilling, seedStatementCredit, seedStatementFee, setAdminCodeAge } from './helpers/db';
 import { noHorizontalOverflow } from './helpers/layout';
 
 const adminUrl = '/api/admin/statements';
@@ -24,6 +24,7 @@ test('issues fixed statements, carries late credits and reconciles owner-visible
   try {
     expect((await request.get(merchantUrl)).status()).toBe(401);
     expect((await owner.api.request.get(adminUrl)).status()).toBe(403);
+    await setAdminCodeAge(adminEmail(), 0);
     await context.addCookies(adminCookies());
     const storeId = await owner.api.saveDraft({ components: [hero('statement-merchant', 'Statement merchant')] });
     const firstDate = postingMonth(3);

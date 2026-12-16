@@ -23,9 +23,10 @@ function GoogleMark() {
   );
 }
 
-export function GoogleSignInLink() {
+// `href` is the owner sign-in by default; /admin passes its own, which returns there.
+export function GoogleSignInLink({ href = GOOGLE_SIGN_IN_PATH }: { href?: string }) {
   return (
-    <a href={GOOGLE_SIGN_IN_PATH} className={cn(buttonVariants({ variant: 'outline' }), 'h-11 w-full gap-2 bg-white text-base font-semibold dark:bg-slate-900')}>
+    <a href={href} className={cn(buttonVariants({ variant: 'outline' }), 'h-11 w-full gap-2 bg-white text-base font-semibold dark:bg-slate-900')}>
       <GoogleMark />
       Continue with Google
     </a>
