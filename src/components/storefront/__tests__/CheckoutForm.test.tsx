@@ -5,6 +5,9 @@ import { useCart } from '@/hooks/useCart';
 import { useShopper } from '@/hooks/useShopper';
 import { goTo } from '@/lib/navigate';
 
+// Asks the server for exchange rates; ApproximatePrice.test.tsx covers it.
+jest.mock('@/components/storefront/ApproximatePrice', () => ({ ApproximatePrice: () => null }));
+
 jest.mock('@/hooks/useCart');
 jest.mock('@/hooks/useShopper');
 jest.mock('@/lib/navigate', () => ({ goTo: jest.fn() }));

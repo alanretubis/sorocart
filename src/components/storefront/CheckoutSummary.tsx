@@ -1,5 +1,6 @@
 'use client';
 
+import { ApproximatePrice } from '@/components/storefront/ApproximatePrice';
 import { useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { DiscountField, type Applied } from '@/components/storefront/DiscountField';
@@ -20,6 +21,7 @@ export function CheckoutSummary({ handle, cart, applied, notice, onDiscountChang
         <h2 id="checkout-summary-heading" className="text-lg font-semibold">Your order</h2>
         {cart.total !== null && <p className="break-words text-lg font-semibold">{`Total: ${applied ? applied.total : cart.total} ${cart.assetCode}`}</p>}
       </div>
+      {cart.total !== null && cart.assetCode && <ApproximatePrice amount={applied ? applied.total : cart.total} assetCode={cart.assetCode} className="text-sm text-slate-600" />}
       <Button type="button" variant="outline" className="mt-2 h-12 md:hidden" aria-controls={itemsId} aria-expanded={showItems} onClick={() => setShowItems(!showItems)}>
         {showItems ? 'Hide order items' : `Show order items (${cart.itemCount})`}
       </Button>

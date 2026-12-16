@@ -88,6 +88,8 @@ export default defineConfig({
         NEXT_PUBLIC_MAP_TILE_URL: 'http://localhost:3103/{z}/{x}/{y}.png',
         R2_ACCOUNT_ID: 'test', R2_ACCESS_KEY_ID: 'test-r2-id', R2_SECRET_ACCESS_KEY: 'test-r2-secret', R2_BUCKET: 'pictures',
         R2_PUBLIC_URL: 'http://localhost:3104/pictures', R2_TEST_ENDPOINT: 'http://localhost:3104',
+        // Reflector is a real network service; approximate-prices.spec.ts answers /api/rates itself.
+        APPROXIMATE_PRICES: 'off',
         // Two stores per owner, so the browser tests can switch between stores and reach the limit.
         MAX_STORES_PER_OWNER: '2',
         // Billing status honours the x-sorocart-test-now header, so store-availability.spec.ts can move the clock.

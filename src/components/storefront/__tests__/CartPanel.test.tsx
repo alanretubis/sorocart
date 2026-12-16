@@ -3,6 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { CartPanel } from '@/components/storefront/CartPanel';
 import { useCart } from '@/hooks/useCart';
 
+// Asks the server for exchange rates; ApproximatePrice.test.tsx covers it.
+jest.mock('@/components/storefront/ApproximatePrice', () => ({ ApproximatePrice: () => null }));
+
 jest.mock('@/hooks/useCart');
 const line = (over = {}) => ({ productId: 'p1', name: 'Mug', imageUrl: null, unitPrice: '2.50', assetCode: 'XLM', quantity: 2, available: 5, lineTotal: '5.00', ...over });
 const cartOf = (over: Record<string, unknown> = {}) => ({ lines: [line()], total: '5.00', assetCode: 'XLM', itemCount: 2, issues: [], ...over });
