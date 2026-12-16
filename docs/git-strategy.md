@@ -21,15 +21,17 @@ SoroCart follows a **Feature-Branch Workflow** based on GitFlow principles but o
 
 ## Roadmap status
 
-"Merged" means merged into `develop` (checked against `origin/develop` on 2026-12-02), not released to `main`. Pending verification is listed where the roadmap records it.
+"Merged" means merged into `develop` (checked against `origin/develop` on 2026-12-16), not released to `main`. Pending verification is listed where the roadmap records it.
+
+Finish partly built features first, then the remaining billing and account work. Hold subdomain and custom-domain work until a production domain is available. [Delivery order](roadmap.md#current-delivery-order)
 
 | Phase | Status | Open items |
 | --- | --- | --- |
 | 1 Infrastructure & Foundation | Merged: `docker-scaffold`, `pwa-shell`, `stellar-auth` | — |
 | 2 Store Builder | Merged: `dnd-canvas`, `layout-persistence` | `feature/theme-engine` has 5 commits not in `develop`; status not recorded |
 | 3 Blockchain Commerce (Soroban) | Not started | Escrow and loyalty contracts; reconcile with Phase 8 first |
-| 4 Networking & Routing | Not started | Now ordered after the store handle (Phase 15) |
-| 5 Optimization & PWA | Merged: `collapsible-sidebar` | `offline-cache`, `mobile-ux-polish` status not recorded |
+| 4 Networking & Routing | On hold | Resume with the subdomain step of Phase 15 when a production domain is available |
+| 5 Optimization & PWA | Merged: `collapsible-sidebar`, `pwa-offline-storefront` (PR #83; production HTTPS install and offline shell checked 2026-12-09) | `mobile-ux-polish` status not recorded |
 | 6 Public Storefront & Shopping MVP | Merged: public storefront, publish/preview | **Deployment blocker** below |
 | 7 Catalog Depth | Not started | Variants, variant picker, reviews, bulk editing |
 | 8 Transactions | Merged: shopper sign-in, cart/checkout, owner orders, Stellar payment (QR and Freighter), checkout map, My orders, discount codes | Later payment methods unscheduled; Phase 3 reconciliation |
@@ -37,13 +39,13 @@ SoroCart follows a **Feature-Branch Workflow** based on GitFlow principles but o
 | 10 Store Customization | Merged | — |
 | 11 UI Framework, Layout Controls, Templates | Merged: `shadcn-ui`, `layout-controls`, `default-template` | — |
 | 12 Browser UI Testing | Done | — |
-| 13 Marketplace Components | Mostly merged | `product-merchandising` merged, QA pending; `products-page` status not recorded; `promo-cards`, `footer` proposals |
-| 14 Richer UI, Templates, Store Identity | Partly built | Image/Hero picker merged, QA pending; `rich-ui-polish`, `store-identity`, other media pickers are proposals |
-| 15 Store Handles, Short Links, Subdomains | `feature/multi-store-handles` (Release A): handles, redirects, `/s/{handle}`, several stores per owner; not yet merged | Release B (handle required) after deploy; then subdomains → custom domains; store limits and subscriptions are project 2 |
+| 13 Marketplace Components | Mostly merged: the shared footer came with `storefront-completion` (PR #88) | `product-merchandising` merged, QA pending; `products-page` status not recorded; `promo-cards` proposal |
+| 14 Richer UI, Templates, Store Identity | Mostly merged: Image/Hero starter picker; store identity, Hero slides and catalog controls (PR #88); picture uploads to Cloudflare R2 (PR #95) | Uploads not yet tested against the real R2 service; `rich-ui-polish` proposal. The older uncommitted `portable-media-library` work is replaced by PR #95 |
+| 15 Store Handles, Short Links, Subdomains | Release A merged (PR #89): handles, redirects, `/s/{handle}`, several stores per owner | Release B (handle required) after deploy. Subdomains and custom domains are **on hold** until a production domain is available |
 | 16 Order Issues and Appeals | `order-issues`, `issue-refund-record` merged (PR #65; Testnet acceptance passed 2026-12-03) | `issue-notifications` later |
-| 17 Platform Admin and Merchant Billing | Priority proposal | Platform admin dashboard, optional merchant subscriptions, commission billing mode |
-| Owner accounts (before project 2) | `feature/owner-accounts`: owner sign-in with Google, an emailed code or a wallet; one wallet per account, needed to publish; platform admins sign in by emailed code. Merges to `develop` by pull request; not released or deployed | Release steps: [deployment.md](deployment.md#owner-accounts-rollout). Subscriptions (project 2) wait for it |
-| Account plans (project 2) | `feature/required-subscriptions`: Free, Standard and Premium per account, limits, Testnet USDC payment, admin suspension. Merges to `develop` by pull request; not released | File uploads with storage limits (R2), data export, account deletion |
+| 17 Platform Admin and Merchant Billing | Merged: admin dashboard, billing modes, subscriptions, invoices, commission ledger and statements | Remaining tenant billing and account management work: [roadmap](roadmap.md#phase-17-platform-admin-and-merchant-billing-priority-in-progress) |
+| Owner accounts (before project 2) | Merged (PR #92): owner sign-in with Google, an emailed code or a wallet; one wallet per account, needed to publish; platform admins sign in by emailed code. Not released | Release steps: [deployment.md](deployment.md#owner-accounts-rollout) |
+| Account plans (project 2) | Merged: Free, Standard and Premium per account, limits, Testnet USDC payment, admin suspension (PR #93); data download and account deletion (PR #94); uploads counted towards plan storage (PR #95). Not released | Release steps: [deployment.md](deployment.md#account-plans-rollout) |
 | 18 Stellar Checkout Release Readiness | High-priority proposal | Public source release, reproducible setup, end-to-end Testnet checkout demo, payment provider evaluation, KYC via Gaian |
 
 **Deployment blocker (Phase 6):** do not publicly deploy or encourage sharing `/store/{publicKey}` links (they now redirect to `/s/{handle}`) until every `/api/store/*` write requires proof of wallet ownership. `feature/wallet-ownership` implements this (see below), but the blocker stays until its verification and review are complete. Testnet/internal use is unaffected. Full text: [roadmap.md](roadmap.md#phase-6-public-storefront--shopping-mvp).

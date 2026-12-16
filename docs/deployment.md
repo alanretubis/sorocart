@@ -2,7 +2,7 @@
 
 ## Internal Testnet deployment for storefront settings
 
-The Store Identity, shared footer, Hero slides, and catalog controls are ready for internal acceptance testing. The candidate was verified from the local `feature/store-identity-settings` worktree. TypeScript, lint, and 314 targeted Jest tests passed. The storefront, header, display-block, and PWA browser run passed 67 of 68 checks. After closing the builder's Store menu explicitly in the test, all four storefront checks passed on desktop and mobile. The production-mode local preview served the app, manifest, and service worker, and Prisma reported no schema difference against the local database.
+The Store Identity, shared footer, Hero slides, and catalog controls are merged into `develop` (`feature/storefront-completion`, PR #88). The full Docker UI check passed with 2,486 Jest tests and 748 Playwright tests passing, plus the suite's configured skips. They are ready for internal release acceptance.
 
 ### Choose the release revision
 
@@ -102,6 +102,8 @@ If wallet verification returns `Request origin is not allowed`, compare `NEXTAUT
 | Catalog controls | With **Header with search**, enable category links and publish. Open a category, combine **In stock only** and **On sale only**, and verify that **Newest** orders a result set with multiple matching products. |
 | Offline boundary | Visit a published storefront online, then go offline and revisit it. The previously visited public content is available. The owner preview and checkout stay unavailable offline. |
 
+On December 9, 2026, the production HTTPS origin served the manifest with both install icon sizes and `/sw.js`. A fresh Chromium profile was controlled by the worker and could open the offline shell. The owner confirmed successful wallet connection after the production database setup. Published-store cache and draft privacy were exercised separately with disposable local test data.
+
 ### Roll back the app
 
 | Host | Rollback action |
@@ -115,19 +117,31 @@ Keep PostgreSQL and its data in place. If testers published changes that need un
 
 ### Object storage for the Media phase
 
-The current storefront accepts image addresses. Complete and approve the Media upload flow before connecting a bucket to a deployed app. Store file bytes in object storage and store ownership, object keys, and metadata in PostgreSQL. Use a separate private bucket for staging.
+The app uploads pictures to Cloudflare R2 with the `R2_*` settings (PR #95). **To set that up, follow [uploads](uploads.md#setup), not this section.** The rest of this section is an earlier proposal for switchable storage providers. It is not merged, and the app does not read its settings.
+
+Store file bytes in object storage and store ownership, object keys, and metadata in PostgreSQL. Use a separate private bucket for staging.
+
+#### Provider selection and switching
+
+The proposed flow (`feature/portable-media-library`, not merged) uses server-side `MEDIA_STORAGE_LOCATIONS` and `MEDIA_STORAGE_DEFAULT` settings. The locations value is a JSON object keyed by a stable location name. Each entry has `endpoint`, `region`, `bucket`, `accessKeyId`, `secretAccessKey`, and optional `forcePathStyle`. The default value is the name of the location for new uploads. Keep credentials in the environment’s secret store. Railway Buckets and Cloudflare R2 use the same S3 adapter. The app resolves each asset by its stable ID, storage location, and object key. Store layouts save that asset URL so moving an object preserves draft and published image links.
+
+The Image and Hero editors send JPEG, PNG, or WebP files up to 2 MB to the SoroCart app for validation. The app writes the file to the selected bucket and serves previews and published images through short-lived signed GET URLs. Browser uploads use the app origin, so these uploads need no bucket CORS configuration. Configure and approve the `MediaAsset` database schema before enabling uploads on a deployed environment.
+
+1. Add the destination bucket under a new location name and validate upload and download there. Set `MEDIA_STORAGE_DEFAULT` to that name and apply the environment change while keeping the source configuration available.
+2. Copy existing objects under their original keys and retain their content type and cache metadata. Verify each copy against the source before updating its `MediaAsset.storageLocation` record. Test both owner-only and published asset URLs, including links stored in previously published layouts. Scope each update to the reviewed asset and its previous location.
+3. Keep the source available through verification and rollback. To roll back, set the previous location as the default for new uploads and point affected assets back to their verified source copies. Existing assets written only to the new location remain readable there.
 
 #### Storage option 1. Railway Bucket
 
 1. In the Railway staging project canvas, choose **Create → Bucket**, select a region, and choose a staging name. On Free, usage of up to 10 GB-month is billed at $0.015 per GB-month against the shared credit. S3 operations and bucket egress are included. Bucket access pauses if the Railway credit is used up. [Railway Bucket setup](https://docs.railway.com/storage-buckets), [Bucket billing](https://docs.railway.com/storage-buckets/billing)
 2. Open the bucket's **Credentials** tab. Give the Media service access to `BUCKET`, `ENDPOINT`, `REGION`, `ACCESS_KEY_ID`, and `SECRET_ACCESS_KEY` through Railway variable references. Use the actual S3 bucket name and URL style shown in Credentials. Map them to the server-side variables defined by the Media implementation. [Railway Bucket credentials](https://docs.railway.com/storage-buckets#connecting-to-your-bucket)
-3. For direct uploads, configure the bucket for the tester-facing HTTPS origin and the method used by the Media implementation. Verify the browser upload from that origin. Serve approved published files through the app's stable media route, which can redirect to a fresh presigned download when needed. [Railway upload and serving options](https://docs.railway.com/storage-buckets/uploading-serving)
+3. Verify uploads through the app and confirm that the stable media route redirects to the bucket's signed GET URL. Upload bytes forwarded by a Railway app count toward its service egress. [Railway upload and serving options](https://docs.railway.com/storage-buckets/uploading-serving)
 
 #### Storage option 2. Cloudflare R2 Standard
 
 1. In **Storage & databases → R2**, activate the R2 subscription and create a private staging bucket with the **Standard** storage class. Standard includes 10 GB-month, 1 million Class A requests and 10 million Class B requests per month, with free egress. Cloudflare bills usage above the allowances. [R2 setup](https://developers.cloudflare.com/r2/get-started/), [R2 pricing](https://developers.cloudflare.com/r2/pricing/)
 2. In **R2 → Overview → API Tokens**, create an **Object Read & Write** credential scoped to the staging bucket. Save the endpoint `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`, bucket name, region `auto`, access key ID, and secret in the hosting provider's server-side secret store. Map them to the Media implementation's configuration. [R2 credentials](https://developers.cloudflare.com/r2/get-started/s3/#2-generate-api-credentials)
-3. Under the bucket's **Settings → CORS Policy**, allow the exact tester-facing origin. For a presigned `PUT`, allow `PUT` and the headers the upload actually sends, such as `Content-Type`. Add `GET` or `HEAD` only if the browser needs those methods. Use the R2 S3 API endpoint for presigned URLs. [R2 CORS](https://developers.cloudflare.com/r2/buckets/cors/), [R2 presigned URLs](https://developers.cloudflare.com/r2/api/s3/presigned-urls/)
+3. Set the location to use the R2 S3 API endpoint with region `auto` and `forcePathStyle: true`. Verify an owner can upload from the app and a published image loads through a signed GET URL. [R2 presigned URLs](https://developers.cloudflare.com/r2/api/s3/presigned-urls/)
 
 For either provider, verify that an authorized owner can upload an allowed image and publish it, a second owner cannot access a private object, and an expired upload URL fails. Confirm that published assets still load after the original signed URL expires. Keep staging bucket credentials and object keys out of public client configuration.
 
@@ -249,8 +263,60 @@ The release lets an owner sign in with Google, an emailed code or a wallet. Plat
 ## Production Deployment
 1. **Frontend & API:** Deploy to Vercel or a K8s cluster for high availability.
 2. **Database:** Managed PostgreSQL instance (e.g., Supabase or AWS RDS).
-3. **Blockchain:** Switch from Testnet to **Stellar Mainnet**.
+3. **Blockchain:** Use Stellar Testnet for wallet authentication and acceptance checks. Mainnet requires its own compatibility review and release approval.
 4. **PWA Hosting:** Ensure HTTPS is configured for Service Worker activation.
+
+### First-time production schema setup on Vercel
+
+In **Vercel → Storage**, confirm which Prisma Postgres database is connected to SoroCart’s **Production** environment. Use a separate staging database for Preview. Review the live origin in `NEXTAUTH_URL` and keep the integration-generated `DATABASE_URL` scoped to its intended environment. Redeploy if either value changes. The Vercel build command, `node_modules/.bin/prisma generate && npm run build`, generates the client. Apply the schema separately as an approved database operation. [Prisma Postgres on Vercel](https://www.prisma.io/docs/guides/postgres/vercel), [Vercel environment variables](https://vercel.com/docs/environment-variables)
+
+If **Connect wallet** returns `Internal Server Error`, check `WalletChallenge` and `OwnerSession` in **Prisma Console → Studio** for that database. This read-only query returns a Boolean for each table. [Prisma Studio](https://www.prisma.io/studio)
+
+```sql
+SELECT
+  to_regclass('public."WalletChallenge"') IS NOT NULL AS wallet_challenge_exists,
+  to_regclass('public."OwnerSession"') IS NOT NULL AS owner_session_exists;
+```
+
+If either result is `false`, list the existing tables before deciding whether to initialize the database or review an incremental schema change.
+
+```sql
+SELECT tablename
+FROM pg_tables
+WHERE schemaname = 'public'
+ORDER BY tablename;
+```
+
+1. Open a **local Bash terminal** in the SoroCart checkout, with Docker Desktop running. Run `git rev-parse HEAD` and compare it with the commit shown on the Vercel deployment. Run the following commands from the matching checkout. They use the prebuilt local app image from the Docker stack. [Owner’s local Docker stack](testing.md#owners-local-docker-stack-sorocart-local)
+2. Paste this function into that terminal. It prompts for the direct production connection string each time and runs Prisma with the checked-out schema mounted read-only. The input stays hidden and scoped to the command. [Prisma direct connection](https://www.prisma.io/docs/postgres/database/connecting-to-your-database)
+
+   ```bash
+   sorocart_production_prisma() (
+     read -rsp 'Production DATABASE_URL: ' DATABASE_URL || exit 1
+     printf '\n'
+     [[ -n "$DATABASE_URL" ]] || exit 1
+     export DATABASE_URL
+     docker --context desktop-linux run --rm --pull=never -e DATABASE_URL \
+       --mount "type=bind,src=$PWD/prisma/schema.prisma,dst=/app/prisma/schema.prisma,readonly" \
+       sorocart-local-app:latest ./node_modules/.bin/prisma "$@"
+   )
+   ```
+
+3. Run the read-only diff and review the proposed SQL.
+
+   ```bash
+   sorocart_production_prisma migrate diff \
+     --from-schema-datasource prisma/schema.prisma \
+     --to-schema-datamodel prisma/schema.prisma --script
+   ```
+
+4. For a confirmed empty database dedicated to SoroCart production, run the following once after approval and after the diff has been reviewed as initial schema creation. For a populated database, follow the backup and schema review procedure first. [Wallet ownership rollout](wallet-ownership-rollout.md)
+
+   ```bash
+   sorocart_production_prisma db push --skip-generate
+   ```
+
+5. Repeat the table check and retry **Connect wallet** on the live host. If both tables exist and the error persists, use the browser Network tab to distinguish `/api/auth/challenge` from `/api/auth/verify`. A successful wallet session check and a successful Testnet wallet connection are release checks. [Vercel runtime logs](https://vercel.com/docs/logs/runtime)
 
 ## Maintenance & Scaling
 - **Monitoring:** Sentry for error tracking and Prometheus/Grafana for performance.

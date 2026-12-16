@@ -2,9 +2,16 @@
 
 The status summary agents read is in [git-strategy.md](git-strategy.md#roadmap-status). This file holds the full scope, notes and decisions for each phase; open only the phase you are working on.
 
+## Current delivery order
+
+1. **Finish partly built features.** Verify the PWA and offline storefront on the release target. Test picture uploads against the real Cloudflare R2 service. Finish order issue follow-ups and the Gaian sandbox checks. Track provider-dependent Gaian work against the [sandbox prerequisites](gaian-sandbox.md).
+2. **Tenant billing, subscriptions, and account management.** Reuse the merged merchant billing and platform admin features, then complete the tenant-facing workflows in the order set out in [Phase 17](#phase-17-platform-admin-and-merchant-billing-priority-in-progress).
+
+Storefront subdomains and custom domains are on hold until a production domain is available. Storefronts are served at `/s/{handle}`, and old `/store/{publicKey}` links redirect there. [Domain plan](#phase-15-store-handles-short-links-and-subdomains-partly-built)
+
 ## Phases
 
-To ensure stability, features will be developed and merged in the following sequence:
+Phase numbers identify the original roadmap. Use the current delivery order above for scheduling.
 
 ### Phase 1: Infrastructure & Foundation
 - `feature/docker-scaffold`: Base Docker Compose setup, Next.js init, and PostgreSQL connection.
@@ -22,8 +29,8 @@ To ensure stability, features will be developed and merged in the following sequ
 - `feature/checkout-flow`: Frontend integration with the Escrow contract.
 
 ### Phase 4: Networking & Routing
-- `feature/subdomain-routing`: Next.js middleware for `{store}.sorocart.com`.
-- `feature/custom-domain-api`: Integration for CNAME mapping and SSL termination.
+
+Subdomain routing and custom-domain work are on hold. The design and prerequisites are tracked in [Phase 15](#phase-15-store-handles-short-links-and-subdomains-partly-built).
 
 ### Phase 5: Optimization & PWA
 - `feature/offline-cache`: IndexedDB implementation for store snapshots.
@@ -104,38 +111,40 @@ Note: implemented and merged before Phase 13, so the marketplace components are 
 - `feature/builder-toolbar`: Removes the builder's right pane. Preview and Publish (with the publish status) move into the Editing row beside Start from template, with a Products link and a Store settings dialog (Pages, Navigation, Theme, Dashboard tabs). Page switching stays one click away in a row above the canvas, and block settings always open inline under their block. The left library keeps floating at xl, and inline settings start to its right so nothing is covered.
 - `feature/store-header` (done): A header navigation style with product search and a product results page with sorting; the Marketplace template now uses it. Deferred to later branches: the department strip and "All" menu (they need product categories), filters and the "newest" sort, and the notice banner.
 - `feature/promo-cards`: Promo cards (2×2 tile cards and link cards).
-- `feature/footer`: Store-level footer and optional hero slides. A Footer block already exists from `feature/display-blocks`; this branch is the footer shared by every page of a store.
+- Store-level footer, optional Hero slides, and catalog controls (done) are merged with `feature/storefront-completion` (PR #88). A per-page Footer block already exists from `feature/display-blocks`.
 - `feature/display-blocks` (done): Eight blocks that need no new data: Button, Divider, Feature strip, FAQ, Testimonials, Notice banner, Image gallery and Footer, with a shared list editor for their settings.
 - `feature/promo-rail-and-product-row` (done): A promo card rail and a product row, both scrolling sideways.
 - `feature/wide-builder-layout` (done): The builder fills the width with a searchable component library on the left and a settings panel on the right.
 - `feature/marketplace-template-v2`: Rebuild the default template from the new components. (Done: the Marketplace template was rebuilt on the new blocks by `feature/store-type-templates`.)
 - `feature/newsletter-signup` (done): A Newsletter block that stores visitor sign-ups per store, with the subscriber count on the builder Dashboard.
 
-Note: `feature/image-support`, `feature/store-header`, `feature/wide-builder-layout`, `feature/display-blocks`, `feature/promo-rail-and-product-row` and `feature/newsletter-signup` are implemented; `feature/product-merchandising` is implemented and awaiting verification and review; `feature/promo-cards` and `feature/footer` are still a proposal only, pending approval; `feature/marketplace-template-v2` is done (the Marketplace template was rebuilt on the new blocks by `feature/store-type-templates`). Depends on Phase 11. Review and plan: `docs/superpowers/plans/2026-11-05-marketplace-components-recommendation.md`.
+Note: `feature/image-support`, `feature/store-header`, `feature/wide-builder-layout`, `feature/display-blocks`, `feature/promo-rail-and-product-row` and `feature/newsletter-signup` are implemented; `feature/product-merchandising` is implemented and awaiting verification and review; `feature/promo-cards` is a proposal; `feature/marketplace-template-v2` is done (the Marketplace template was rebuilt on the new blocks by `feature/store-type-templates`). Depends on Phase 11. Review and plan: `docs/superpowers/plans/2026-11-05-marketplace-components-recommendation.md`.
 
 ### Phase 14: Richer UI, Templates and Store Identity (partly built)
 - `feature/media-library-image-picker` (implemented; required UI verification passed; ready for independent QA): The limited Image/Hero inline picker uses the existing 65 bundled hero, promo and product pictures. Plan: `docs/superpowers/plans/2026-11-12-starter-image-picker.md`. Uploads, product/gallery/promo/identity pickers and automatic images for new blocks remain pending.
 - `feature/landing-wallet-nav` (done): A visitor landing page with template previews and a shared site header for wallet connection, address copying and disconnecting. Stored sessions load before visitor controls appear; blocked or corrupt storage falls back to the landing page. Plan: `docs/superpowers/archive/plans/2026-11-12-landing-and-wallet-nav.md`.
 - `feature/rich-ui-polish`: A shared set of visual tokens for the storefront and the builder: an elevation scale (shadows), hover, focus and press effects on cards, buttons and links (lift, soft shadow, gentle scale), image zoom on product cards and a soft reveal as blocks scroll into view. An "Effects" choice in Store Theme (None, Subtle, Lively) lets the owner tone it down. Every effect respects `prefers-reduced-motion` and keeps text contrast.
 - `feature/store-identity`: Store name, logo, tagline, favicon and a share image per store, shown in the header navigation, the browser tab title, the published page's metadata and the web app manifest. The logo starts as an image address; uploads follow when file storage lands.
-- `feature/media-library`: Default media for new stores: a bundled set of original illustrations, and an image picker in the builder (choose from the starter set or paste an address), used by the templates and the image-based blocks.
+- `feature/media-library` (uploads done as `feature/r2-uploads`, PR #95): Owner-managed uploads beside every image address field, stored in Cloudflare R2. Starter images and image addresses still work. See [uploads](uploads.md). Switching between storage providers remains a [proposal](deployment.md#provider-selection-and-switching).
 - `feature/store-type-templates` (built): Templates for specific kinds of store (for example fashion, electronics, food and grocery, home and living, beauty, digital goods and art), each a ready-to-edit store with its own theme, pages, blocks, copy and sample products, plus a template picker with previews and categories.
 
-Note: `feature/store-type-templates` is built (see Progress below), including the bundled starter pictures it needed, so it did not wait for `feature/media-library`. The limited Image/Hero picker is implemented; additional media pickers, uploads, `feature/rich-ui-polish` and `feature/store-identity` remain proposals, pending approval. Depends on Phase 13 (the new blocks and the wide builder). Store identity adds fields to `Store` (a schema change). Scope, open decisions and constraints: `docs/superpowers/plans/2026-11-11-richer-ui-templates-and-identity-proposal.md`.
+Note: `feature/store-type-templates` and the limited Image/Hero picker are built. Picture uploads are merged (PR #95); `feature/rich-ui-polish` remains pending. Store Identity is merged (PR #88) and uses existing theme JSON. Depends on Phase 13 (the new blocks and the wide builder). Original scope and decisions: `docs/superpowers/plans/2026-11-11-richer-ui-templates-and-identity-proposal.md`.
 
-Progress: `feature/store-type-templates` delivers the template collection (Retail, Clothing, Cosmetics, Sports, the rebuilt Marketplace and Blank) in a picker with category chips, a first set of bundled starter pictures (original SVG art generated by `npm run media:generate`) and optional sample products that can be removed again. The Image/Hero starter picker uses that artwork; the other media pickers and uploads, `feature/rich-ui-polish` and `feature/store-identity` remain proposals. Design: `docs/superpowers/archive/specs/2026-11-11-store-type-templates-design.md`.
+Progress: `feature/store-type-templates` delivers the template collection (Retail, Clothing, Cosmetics, Sports, the rebuilt Marketplace and Blank) in a picker with category chips, a first set of bundled starter pictures (original SVG art generated by `npm run media:generate`) and optional sample products that can be removed again. The Image/Hero starter picker uses that artwork. The Store Identity editor is merged with the shared footer and Hero slides (PR #88). Design: `docs/superpowers/archive/specs/2026-11-11-store-type-templates-design.md`.
 
 ### Owner accounts (before project 2)
 
-Status: `feature/owner-accounts` is built and merges to `develop` by pull request. It is not released or deployed anywhere.
+Status: merged into `develop` (PR #92). Not released.
 
-An owner can sign in with Google or an emailed code and build stores without a wallet. The wallet is needed to publish: it is linked to the account on the first publish, one wallet per account. Existing wallet owners keep signing in with their wallet. Platform admins become accounts that sign in with an emailed code only. The release drops wallet sessions (every owner signs in once more) and needs the admins added again by email. Design: [owner accounts](superpowers/specs/2026-12-14-owner-accounts-design.md). Steps: [owner accounts rollout](deployment.md#owner-accounts-rollout). Required subscriptions (project 2) wait for this.
+An owner can sign in with Google or an emailed code and build stores without a wallet. The wallet is needed to publish: it is linked to the account on the first publish, one wallet per account. Existing wallet owners keep signing in with their wallet. Platform admins become accounts that sign in with an emailed code only. The release drops wallet sessions (every owner signs in once more) and needs the admins added again by email. Design: [owner accounts](superpowers/specs/2026-12-14-owner-accounts-design.md). Steps: [owner accounts rollout](deployment.md#owner-accounts-rollout). Required subscriptions (project 2) followed as [account plans](deployment.md#account-plans-rollout) (PR #93).
 
-### Phase 15: Store Handles, Short Links and Subdomains (proposed)
+### Phase 15: Store Handles, Short Links and Subdomains (partly built)
 
-Progress: `feature/multi-store-handles` (Release A) delivers the handle, handle redirects and `/s/{handle}` below, and lets one wallet own several stores: owner and platform-admin APIs name the store they act on, and `/store/{publicKey}` links redirect to the owner's first store. Store creation is capped by `MAX_STORES_PER_OWNER` (default 1). Store limits, the free first store or trial and subscription enforcement remain for the next project (project 2); the account page and cross-store billing view are project 3. Release B (handle required) follows after deploy. Rollout: [deployment](deployment.md#multi-store-rollout-store-handles). Design: [multi-store handles](superpowers/specs/2026-12-13-multi-store-handles-design.md).
+The subdomain and custom-domain steps are on hold until a production domain is available and normal release requirements are met.
 
-Today a store's address is `/store/{publicKey}`: a 56-character Stellar address that is long to share, publishes the owner's wallet address in every link and is not a name. A subdomain alone does not fix that (`GABC…` would not fit a 63-character DNS label either), so the unique store handle comes first and everything else is a way of showing it. Build in this order; each step is useful on its own and costs nothing extra to run until the last.
+Progress: `feature/multi-store-handles` (Release A, merged in PR #89) delivers the handle, handle redirects and `/s/{handle}` below, and lets one wallet own several stores: owner and platform-admin APIs name the store they act on, and `/store/{publicKey}` links redirect to the owner's first store. Store creation is capped by `MAX_STORES_PER_OWNER` (default 1). Store limits and plans followed in project 2 (PR #93); the account page and cross-store billing view are project 3. Release B (handle required) follows after deploy. Rollout: [deployment](deployment.md#multi-store-rollout-store-handles). Design: [multi-store handles](superpowers/specs/2026-12-13-multi-store-handles-design.md).
+
+Before Release A a store's address was `/store/{publicKey}`: a 56-character Stellar address that was long to share, published the owner's wallet address in every link and was not a name. A subdomain alone does not fix that (`GABC…` would not fit a 63-character DNS label either), so the unique store handle comes first and everything else is a way of showing it. Build in this order; each step is useful on its own and costs nothing extra to run until the last.
 
 - `feature/store-handle`: A unique, owner-chosen handle per store (additive `Store.handle`, nullable at first so existing stores keep working). Rules: lowercase `a-z`, `0-9` and `-` only (no Unicode, which avoids look-alike names), 3 to 63 characters, no leading or trailing hyphen, unique ignoring case. A reserved list (at least `www`, `api`, `admin`, `app`, `mail`, `static`, `store`, `s`, plus the brand name) is refused. Claiming and changing it is an owner-only, session-checked write like the other `/api/store/*` writes, with a clear "taken" or "reserved" message. Part of `feature/store-identity` (Phase 14), which can share the Store settings screen.
 - `feature/handle-redirects`: Renaming a handle must not break shared links. Keep the old handle reserved for its previous owner and redirect it to the current one (permanent redirect), and rate-limit renames. Until this lands, the first handle choice is final.
@@ -173,20 +182,21 @@ Today a shopper with a problem on an order has no way to raise it in SoroCart: t
 - **Evidence:** photos would help (a damaged item) but the app cannot store uploads yet; text only at first, or an upload store decided first.
 - **Abuse:** limit how many issues an account can open, and keep messages plain text with length limits.
 
-Progress: the first bullet is built (see `docs/shopper-cart-and-orders.md#order-issues` and `docs/owner-orders.md#order-issues`); the questions above were settled in its design (the store decides, a 15-day window after fulfilment or cancellation, text only, one open issue per order and 30 messages a day). `feature/issue-refund-record` and `feature/issue-notifications` remain proposals.
+Progress: the first bullet is built (see `docs/shopper-cart-and-orders.md#order-issues` and `docs/owner-orders.md#order-issues`); the questions above were settled in its design (the store decides, a 15-day window after fulfilment or cancellation, text only, one open issue per order and 30 messages a day). `feature/issue-refund-record` is merged. Issue notifications remain pending.
 
 Note: depends on Phase 8 (shopper sign-in, orders, My orders, owner Orders). Schema rollout needs the same authorized process as other schema changes.
 
-### Phase 17: Platform Admin and Merchant Billing (priority, proposed)
+### Phase 17: Platform Admin and Merchant Billing (priority, in progress)
 
-- **Platform admin dashboard.** Give platform admins a separate dashboard and server-verified platform role. List merchants and stores, billing plans, subscriptions, invoices, credits, and commission records. Store ownership alone grants no platform access. Record the admin, reason, and time of each billing or access change.
-- **Optional merchant subscriptions.** Business owners can view and opt into a plan from their own dashboard. Platform admins can create and archive plans, configure price and cadence, review enrollment and renewal dates, manage cancellations and pauses, and record credits and payment adjustments with an audit trail. Keep historical invoices and plan terms available after changes.
-- **Platform billing mode.** Start with three platform-wide modes: billing off, optional subscriptions, and commissions on qualifying paid orders. Admins preview a mode change and choose its effective date. Show affected merchants what will apply and when. Record the rate and billing mode used for each charge, and preserve existing records. Define how active subscriptions are settled before a commission switch so the same period or order cannot be billed twice.
-- **Commission collection.** Design reconciliation, reversals, and the collection method before implementing charges. The current checkout pays the store directly, so begin with an auditable fee ledger and choose merchant invoicing or a payment-provider integration before moving funds.
+Schedule the remaining work in this phase after the partly built features in the [current delivery order](#current-delivery-order).
 
-The admin dashboard foundation is available for review with platform authorization, billing policy scheduling, plans, subscription records and an audit log. Merchant opt-in screens and billing collection are follow-up work. See [platform admin](platform-admin.md).
+The platform admin dashboard, billing policy modes, plans, merchant opt-in, subscription invoices, manual payment reconciliation, commission ledger, and commission statements are merged into `develop`. They use the existing verified wallet and store relationships. See [current billing behavior](platform-admin.md).
 
-Build order: admin identity and dashboard, subscription management, then commission configuration and collection. Before launch, verify owner and admin access boundaries, repeat payment events, effective-date transitions, and refund and invoice adjustments.
+1. **Tenant billing.** Bring balances, invoices, recorded payments, credits, and commission statements into a coherent tenant-facing billing view. Reuse the existing records and audit trail. Decide whether billing stays per store or can cover multiple stores before changing how records are linked. Keep bills scoped to the verified tenant and test effective dates, partial payments, reversals, and duplicate events.
+2. **Subscriptions.** Complete the owner’s plan and subscription workflow from the existing opt-in. Show plan terms, renewal date, status, and the effective date of requested changes. Set the rules for plan changes, cancellation, and renewal before enabling those actions. Preserve historical terms and invoices. Automatic collection remains a separate decision about the payment method, retry behavior, and reconciliation.
+3. **Account management.** Give the merchant owner one place to view their account, associated store, billing contact, and account status. Keep platform admin authorization separate from tenant access. Define additional roles, invitations, wallet recovery, and ownership transfer before implementing any change to who can access a store or its billing records.
+
+Before rollout, verify that a second tenant cannot view or change the first tenant’s billing or account. Check each owner and platform admin workflow on desktop and mobile. Retain production schema review and release verification for any new rollout.
 
 ### Phase 18: Stellar Checkout Release Readiness (high priority, proposed)
 

@@ -37,7 +37,7 @@ The **Commissions** tab shows fees on newly verified Stellar payments when commi
 
 The **Statements** tab lets admins preview and issue a commission statement for one store, a closed UTC billing month, and an asset. Choose **Prepare statement** on the store's row under **Stores** first. Issuance freezes the selected fees and credits. Unallocated older entries are picked up at the next eligible cutoff, and a net credit carries into the next statement for the same merchant and asset. If entries change between preview and issuance, refresh the preview. Store owners can see their own statement history and source transactions under Merchant billing.
 
-Admins can record and reverse separately received payments against a positive statement balance. Payments stay in XLM or USDC as issued, support partial amounts, and require a reference and an audit reason. Automatic collection remains a follow-up because checkout pays the merchant directly. See [Phase 17](roadmap.md#phase-17-platform-admin-and-merchant-billing-priority-proposed).
+Admins can record and reverse separately received payments against a positive statement balance. Payments stay in XLM or USDC as issued, support partial amounts, and require a reference and an audit reason. Automatic collection remains a follow-up because checkout pays the merchant directly. See [Phase 17](roadmap.md#phase-17-platform-admin-and-merchant-billing-priority-in-progress).
 
 ## Commission statements implementation and rollout plan
 
