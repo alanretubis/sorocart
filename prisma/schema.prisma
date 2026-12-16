@@ -24,6 +24,38 @@ model User {
   platformAdmin PlatformAdmin?
   subscription  AccountSubscription?
   accountInvoices AccountInvoice[]
+  managedWallet   ManagedWallet?
+}
+
+// A Stellar wallet whose key is kept by the wallet service, made for an owner without one (src/lib/managedWallet).
+// Once it is ready its address is the account's `publicKey`, so payments go to it like to any linked wallet.
+model ManagedWallet {
+  userId     String   @id
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // The service's id of the wallet.
+  providerId String   @unique
+  publicKey  String?  @unique
+  createdAt  DateTime @default(now())
+  withdrawals ManagedWithdrawal[]
+}
+
+// One withdrawal from a managed wallet. `id` is also the service's idempotency key, so repeating a request whose
+// answer was lost never pays twice.
+model ManagedWithdrawal {
+  id          String   @id @default(uuid())
+  userId      String
+  wallet      ManagedWallet @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  assetCode   String
+  amount      Decimal  @db.Decimal(20, 7)
+  destination String
+  // REQUESTED until the service answers, then the service's own status.
+  status      String   @default("REQUESTED")
+  providerId  String?  @unique
+  txHash      String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId, createdAt])
 }
 
 model Store {

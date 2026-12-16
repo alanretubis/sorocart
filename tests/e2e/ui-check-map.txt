@@ -39,6 +39,7 @@ src/app/api/account/plan/*	account-plans.spec.ts
 src/lib/plans/*	account-plans.spec.ts store-availability.spec.ts multi-store.spec.ts products-page.spec.ts shopper-checkout.spec.ts
 src/components/builder/PlanPanel.tsx	account-plans.spec.ts
 src/app/api/account/export/*	account-data.spec.ts
+src/app/api/account/managed-wallet/*	managed-wallet.spec.ts
 src/app/api/account/route.ts	account-data.spec.ts
 src/app/api/shopper/account/*	account-data.spec.ts
 src/app/api/account/*	owner-accounts.spec.ts wallet-ownership.spec.ts
@@ -118,6 +119,9 @@ src/lib/uploads/*	uploads.spec.ts account-data.spec.ts
 src/components/builder/uploads/*	uploads.spec.ts
 src/app/api/store/uploads/*	uploads.spec.ts
 src/components/site/WalletLinkButtons.tsx	owner-accounts.spec.ts
+src/components/site/ManagedWalletButton.tsx	managed-wallet.spec.ts owner-accounts.spec.ts
+src/components/site/ManagedWallet.tsx	managed-wallet.spec.ts owner-accounts.spec.ts
+src/lib/managedWallet/*	managed-wallet.spec.ts
 src/components/site/PricingLink.tsx	account-plans.spec.ts landing.spec.ts
 src/components/site/LandingPage.tsx	landing.spec.ts owner-accounts.spec.ts wallet-ownership.spec.ts
 src/components/site/WalletChooser.tsx	landing.spec.ts wallet-ownership.spec.ts stellar-freighter-pay.spec.ts

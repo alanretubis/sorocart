@@ -10,6 +10,11 @@ const mockLink = jest.fn();
 let mockLinkState: { wallets: string[]; isLinking: boolean; error: string | null } = { wallets: ['Varial'], isLinking: false, error: null };
 jest.mock('@/hooks/useStellarWallet', () => ({ useWalletLink: () => ({ link: mockLink, clearError: jest.fn(), ...mockLinkState }) }));
 
+let mockManaged: string | null = null;
+jest.mock('@/components/site/ManagedWalletButton', () => ({
+  ManagedWalletButton: ({ onCreated }: { onCreated?: (wallet: string) => void }) => (mockManaged ? <button onClick={() => onCreated?.(mockManaged!)}>Create a wallet for me</button> : null),
+}));
+
 const mockHook = (over: Partial<ReturnType<typeof useStorePublish>> = {}) =>
   (useStorePublish as jest.Mock).mockReturnValue({
     publishedAt: null,
@@ -27,6 +32,7 @@ const renderPanel = (previewSlug?: string, handle: string | null = 'cedar-goods'
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockManaged = null;
   mockLinkState = { wallets: ['Varial'], isLinking: false, error: null };
   mockHook();
 });
@@ -140,6 +146,18 @@ test('a publish refused for want of a wallet opens the wallet step; connecting p
   await userEvent.click(within(step).getByRole('button', { name: 'Connect wallet' }));
   expect(mockLink).toHaveBeenCalledWith('Varial');
   expect(publish).toHaveBeenCalledTimes(2);
+  expect(toast.success).toHaveBeenCalledWith('Store published');
+});
+
+test('creating a wallet in the wallet step publishes again', async () => {
+  const publish = jest.fn().mockResolvedValue(true);
+  mockManaged = 'GNEW';
+  mockHook({ publish, walletRequired: true });
+  renderPanel();
+  const step = await screen.findByRole('dialog', { name: WALLET_STEP });
+  await userEvent.click(within(step).getByRole('button', { name: 'Create a wallet for me' }));
+  expect(publish).toHaveBeenCalledTimes(1);
+  expect(mockLink).not.toHaveBeenCalled();
   expect(toast.success).toHaveBeenCalledWith('Store published');
 });
 

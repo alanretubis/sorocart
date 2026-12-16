@@ -36,3 +36,17 @@ test('a refusal shows the reason, a server error a plain message, and neither co
   expect(await screen.findByText("Couldn't delete your account. Please try again.")).toBeInTheDocument();
   expect(onDeleted).not.toHaveBeenCalled();
 });
+
+test('money left in a SoroCart wallet stops the deletion until the owner gives it up', async () => {
+  const request = jest.fn().mockResolvedValueOnce(reply(409, { error: 'Your SoroCart wallet still holds money.', code: 'wallet_not_empty' })).mockResolvedValueOnce(reply(200, { success: true }));
+  const onDeleted = await setup(request);
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  await userEvent.type(screen.getByLabelText('Type DELETE to confirm'), 'DELETE');
+  await userEvent.click(confirmButton());
+  expect(await screen.findByRole('alert')).toHaveTextContent('still holds money');
+  expect(onDeleted).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('checkbox', { name: /I give up the money/ }));
+  await userEvent.click(confirmButton());
+  expect(request).toHaveBeenLastCalledWith({ confirm: 'DELETE', leaveMoney: true });
+  expect(onDeleted).toHaveBeenCalledTimes(1);
+});

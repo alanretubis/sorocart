@@ -54,6 +54,7 @@ Detailed blueprints are available in the `/docs` folder:
 - [Infrastructure](./docs/infrastructure.md) - Domain and PWA strategy.
 - [Git Strategy](./docs/git-strategy.md) - Branching, roadmap status and merge criteria.
 - [Roadmap](./docs/roadmap.md) - Full scope of each phase.
+- [Managed wallets](./docs/managed-wallets.md) - Wallets SoroCart creates for owners.
 - [Testing](./docs/testing.md) - Test rules and commands.
 
 ## ⚖️ License
