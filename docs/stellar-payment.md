@@ -62,6 +62,12 @@ The Stellar SDK and the Freighter API are loaded only when the button is pressed
 - A slow, failing or malformed Horizon leaves orders unpaid and never raises an error to a page. Next links in a Horizon response are rebuilt on our own Horizon host, never followed elsewhere.
 - Payments are Testnet-only: unless `NEXT_PUBLIC_STELLAR_NETWORK` is `testnet`, nothing is payable and no Horizon request is made.
 
+## Approximate prices
+
+Products, the cart, checkout and the payment panel show roughly what an XLM or USDC amount is worth, such as "About $4.20". The asset amount is always what the shopper pays; the approximate amount is never used for an order.
+
+`GET /api/rates` reads the [Reflector](https://reflector.network/docs) price contracts on Testnet by simulation, so it needs no account or key (`src/lib/stellar/reflector.ts`). Rates are kept for five minutes, and a price more than an hour old is ignored. A shopper whose browser language names a region with a Reflector rate (the euro area, the UK, Switzerland, Canada, Mexico, Argentina, Brazil, Thailand) sees that currency, and everyone else sees US dollars. Nothing is shown when rates cannot be read, or with `APPROXIMATE_PRICES=off`.
+
 ## Configuration
 
 | Variable | Purpose |

@@ -5,6 +5,9 @@ import userEvent from '@testing-library/user-event';
 import { ProductDTO } from '@/types/product';
 import { useCart } from '@/hooks/useCart';
 
+// Asks the server for exchange rates; ApproximatePrice.test.tsx covers it.
+jest.mock('@/components/storefront/ApproximatePrice', () => ({ ApproximatePrice: () => null }));
+
 jest.mock('@/hooks/useCart');
 const cartApi = (over: Record<string, unknown> = {}) => ({ cart: null, itemCount: 0, add: jest.fn(), setQuantity: jest.fn(), refresh: jest.fn(), error: null, busyId: null, ...over });
 beforeEach(() => { (useCart as jest.Mock).mockReturnValue(null); });

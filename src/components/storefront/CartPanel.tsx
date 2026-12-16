@@ -1,5 +1,6 @@
 'use client';
 
+import { ApproximatePrice } from '@/components/storefront/ApproximatePrice';
 import React, { useState } from 'react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -83,6 +84,7 @@ export function CartPanel({ handle }: { handle: string }) {
       </ul>
       {detached.map((i, n) => <p key={`${i.code}-${i.productId}-${n}`} role="alert" className="mt-3 text-sm font-medium text-red-700">{i.message}</p>)}
       {cart.total !== null && <p className="mt-4 text-lg font-semibold">{`Total: ${cart.total} ${cart.assetCode}`}</p>}
+      {cart.total !== null && cart.assetCode && <ApproximatePrice amount={cart.total} assetCode={cart.assetCode} className="text-sm text-slate-600" />}
       {canCheckOut ? (
         <a href={`${base}/checkout`} className={cn(buttonVariants(), 'mt-4 inline-flex')}>Proceed to checkout</a>
       ) : (

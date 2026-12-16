@@ -109,6 +109,10 @@ src/app/privacy/*	account-data.spec.ts
 src/app/terms/*	account-data.spec.ts
 src/app/pricing/*	account-plans.spec.ts
 src/app/api/pricing/*	account-plans.spec.ts
+src/app/api/rates/*	approximate-prices.spec.ts
+src/components/storefront/ApproximatePrice.tsx	approximate-prices.spec.ts
+src/lib/approximatePrice.ts	approximate-prices.spec.ts
+src/lib/stellar/reflector.ts	approximate-prices.spec.ts
 src/lib/account/*	account-data.spec.ts uploads.spec.ts
 src/lib/uploads/*	uploads.spec.ts account-data.spec.ts
 src/components/builder/uploads/*	uploads.spec.ts

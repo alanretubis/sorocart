@@ -1,5 +1,6 @@
 'use client';
 
+import { ApproximatePrice } from '@/components/storefront/ApproximatePrice';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { shopperCard } from '@/components/storefront/CartPanel';
@@ -236,6 +237,7 @@ export function PaymentPanel({ handle, number, orderStatus, onPayment, onDenied,
       <p className="mt-1 text-sm text-slate-600">Stellar Testnet. Pay from a wallet that holds {payment.assetCode}.</p>
       <p className="mt-3 text-sm font-medium text-slate-600">Amount to pay</p>
       <p className="text-3xl font-bold tracking-tight">{`${payment.amount} ${payment.assetCode}`}</p>
+      <ApproximatePrice amount={payment.amount} assetCode={payment.assetCode} className="text-sm text-slate-600" />
       {!sent && (
         <WalletChooser wallets={wallets.map((name) => ({ name, select: () => { void payNow(name); } }))} purpose="pay">
           <Button type="button" className="mt-3 w-full sm:w-auto" disabled={paying !== null} aria-busy={paying !== null} onClick={wallets.length > 1 ? undefined : () => { void payNow('Varial'); }}>

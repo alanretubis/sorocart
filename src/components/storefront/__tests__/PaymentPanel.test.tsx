@@ -3,6 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { PaymentPanel } from '@/components/storefront/PaymentPanel';
 import { FreighterPayError, payWithFreighter } from '@/lib/stellar/freighterPay';
 
+// Asks the server for exchange rates; ApproximatePrice.test.tsx covers it.
+jest.mock('@/components/storefront/ApproximatePrice', () => ({ ApproximatePrice: () => null }));
+
 jest.mock('@/lib/stellar/freighterPay', () => ({ ...jest.requireActual('@/lib/stellar/freighterPay'), payWithFreighter: jest.fn() }));
 jest.mock('qrcode', () => ({ __esModule: true, default: { toDataURL: jest.fn(async (text: string) => `data:image/png;base64,QR(${text.length})`) } }));
 
