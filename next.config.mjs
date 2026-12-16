@@ -22,6 +22,8 @@ const nextConfig = {
     }));
   },
   distDir: process.env.NEXT_DIST_DIR || '.next',
+  // Set by Dockerfile.production: only the files the server needs.
+  ...(process.env.NEXT_OUTPUT === 'standalone' ? { output: 'standalone' } : {}),
 }
 
 export default withSerwist(nextConfig);

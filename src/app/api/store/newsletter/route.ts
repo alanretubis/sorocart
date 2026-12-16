@@ -3,6 +3,8 @@ import { ownedStoreIfAny, queryStoreId, requireOrigin } from '@/lib/auth/session
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
 import { resolveStoreKey } from '@/lib/stores/queries';
+import { enforceLimit } from '@/lib/rateLimit';
+import { setLogError } from '@/lib/log';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_EMAIL_LENGTH = 254;
@@ -37,6 +39,7 @@ function normalizeEmail(value: unknown): string | null {
 
 async function post(request: Request) {
   requireOrigin(request);
+  await enforceLimit(request, 'newsletter');
   const body = await readJson(request, MAX_BODY_BYTES);
 
   const { store: rawStore, publicKey: rawKey, email: rawEmail } = body as Record<string, unknown>;
@@ -72,7 +75,7 @@ async function post(request: Request) {
 
     return NextResponse.json({ success: true }, { status: 201 });
   } catch (error) {
-    console.error('Newsletter persistence error:', error);
+    setLogError(error);
     return serverError();
   }
 }
@@ -84,7 +87,8 @@ async function get(request: Request) {
   try {
     const count = await prisma.newsletterSubscription.count({ where: { storeId } });
     return NextResponse.json({ count });
-  } catch {
+  } catch (error) {
+    setLogError(error);
     return serverError();
   }
 }

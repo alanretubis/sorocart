@@ -15,6 +15,7 @@ export default function PrivacyPage() {
           <li><strong>Shoppers:</strong> your email address and, if you use Google, your name and Google account ID. Each store has its own separate shopper account.</li>
           <li><strong>Orders:</strong> the name, email, phone number and address given at checkout, a map location if you add one, what was bought, the payment, and messages about a problem with the order.</li>
           <li><strong>Contact forms and newsletters:</strong> what you send to a store through them.</li>
+          <li><strong>Network address:</strong> a scrambled form of it is kept for about ten minutes when you sign in, check out or send a form, to stop abuse.</li>
         </ul>
         <p>Order details, contact messages and newsletter sign-ups go to the owner of that store, who is responsible for how they use them.</p>
       </LegalSection>

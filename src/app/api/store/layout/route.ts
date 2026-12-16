@@ -5,6 +5,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import { normalizeNavigation, normalizePages, validateContent, validateStorefrontSettings } from '@/lib/storeContent';
 import { storeBrand } from '@/lib/themePresets';
+import { setLogError } from '@/lib/log';
 
 const record = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
@@ -26,7 +27,8 @@ async function get(request: Request) {
       pages: normalizePages(store.pages),
       navigation: normalizeNavigation(store.navigation),
     });
-  } catch {
+  } catch (error) {
+    setLogError(error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }
@@ -64,7 +66,7 @@ async function post(request: Request) {
 
     return NextResponse.json({ success: true, storeId: store.id });
   } catch (error) {
-    console.error('Persistence error:', error);
+    setLogError(error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }

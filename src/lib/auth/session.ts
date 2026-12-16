@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/db/prisma';
+import { setLogStore } from '@/lib/log';
 import { ApiError } from './http';
 import { firstStoreOf } from '@/lib/stores/queries';
 import { ensureFirstStore } from '@/lib/stores/create';
@@ -24,9 +25,17 @@ export function appOrigin(): string {
   return url.origin;
 }
 
+// Whether the request was sent to the app's public address. Read from the Host header: behind a proxy or in a container,
+// request.url has the address the server listens on (such as 0.0.0.0:3000) instead.
+function sentToApp(request: Request, origin: string): boolean {
+  const { protocol, host } = new URL(origin);
+  const sent = request.headers.get('host') ?? new URL(request.url).host;
+  try { return new URL(`${protocol}//${sent}`).host === host; } catch { return false; }
+}
+
 export function requireOrigin(request: Request): void {
   const origin = appOrigin();
-  if (new URL(request.url).origin !== origin || request.headers.get('origin') !== origin) {
+  if (!sentToApp(request, origin) || request.headers.get('origin') !== origin) {
     throw new ApiError(403, 'Request origin is not allowed');
   }
   const site = request.headers.get('sec-fetch-site');
@@ -113,21 +122,24 @@ export function bodyStoreId(request: Request, body: Record<string, unknown>): un
   return body.storeId;
 }
 
+// The request's log line says which store it was about.
+const named = (owned: OwnedStore): OwnedStore => { setLogStore(owned.storeId); return owned; };
+
 // A store the account owns. Without a storeId (undefined): the account's first store, or 404 if it has none.
 export async function resolveOwnedStore(owner: Owner, storeId: unknown): Promise<OwnedStore> {
-  if (storeId !== undefined) return { owner, storeId: await ownedStoreId(owner, storeId) };
+  if (storeId !== undefined) return named({ owner, storeId: await ownedStoreId(owner, storeId) });
   const first = await firstStoreOf(owner.userId);
   if (!first) throw new ApiError(404, STORE_NOT_FOUND);
-  return { owner, storeId: first.id };
+  return named({ owner, storeId: first.id });
 }
 
 // For the first-save routes only (layout save, product create, payment settings): without a storeId the
 // account's first store, created if it has none (no wallet needed). `storeName` (the name in the save, if
 // it has one) suggests a created store's handle.
 export async function resolveStoreOrFirst(owner: Owner, storeId: unknown, storeName?: string): Promise<OwnedStore> {
-  if (storeId !== undefined) return { owner, storeId: await ownedStoreId(owner, storeId) };
+  if (storeId !== undefined) return named({ owner, storeId: await ownedStoreId(owner, storeId) });
   const first = storeName === undefined ? await ensureFirstStore(owner.userId) : await ensureFirstStore(owner.userId, storeName);
-  return { owner, storeId: first.id };
+  return named({ owner, storeId: first.id });
 }
 
 // Session plus store, for requests whose storeId is not in a body (GET/HEAD query).
@@ -145,6 +157,7 @@ export async function ownedStoreIfAny(request: Request, storeId: unknown): Promi
 // A store the account owns; without a storeId, its first store or null if it has none (an explicit storeId it
 // does not own is 404). For routes that answer an account with no store with their own message.
 export async function resolveStoreIfAny(owner: Owner, storeId: unknown): Promise<string | null> {
-  if (storeId !== undefined) return ownedStoreId(owner, storeId);
-  return (await firstStoreOf(owner.userId))?.id ?? null;
+  const found = storeId !== undefined ? await ownedStoreId(owner, storeId) : (await firstStoreOf(owner.userId))?.id ?? null;
+  setLogStore(found);
+  return found;
 }

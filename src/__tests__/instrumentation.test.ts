@@ -23,7 +23,7 @@ test('backfills store handles once on the Node.js runtime and logs the count', a
   backfill.mockResolvedValue({ assigned: 3 });
   await register();
   expect(backfill).toHaveBeenCalledTimes(1);
-  expect(console.log).toHaveBeenCalledWith('store handles assigned: 3');
+  expect(console.log).toHaveBeenCalledWith(expect.stringContaining('"message":"store handles assigned","assigned":3'));
 });
 
 test('skips the edge runtime', async () => {
@@ -56,7 +56,7 @@ test('retries a failed backfill in the background until it succeeds, then stops'
   expect(console.error).toHaveBeenCalledTimes(2);
   await jest.advanceTimersByTimeAsync(10_000);
   expect(backfill).toHaveBeenCalledTimes(3);
-  expect(console.log).toHaveBeenCalledWith('store handles assigned: 2');
+  expect(console.log).toHaveBeenCalledWith(expect.stringContaining('"message":"store handles assigned","assigned":2'));
   expect(jest.getTimerCount()).toBe(0);
   await jest.advanceTimersByTimeAsync(10 * 60_000);
   expect(backfill).toHaveBeenCalledTimes(3);

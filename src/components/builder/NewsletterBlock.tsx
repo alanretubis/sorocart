@@ -19,13 +19,14 @@ interface NewsletterBlockProps extends NewsletterProps {
   preview: boolean;
 }
 
-type Status = 'idle' | 'pending' | 'success' | 'invalid' | 'failed';
+type Status = 'idle' | 'pending' | 'success' | 'invalid' | 'failed' | 'limited';
 
 // The same shape check as the server; the server also trims and lower-cases.
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_EMAIL_LENGTH = 254;
 
 const INVALID_MESSAGE = 'Enter a valid email address.';
+const LIMITED_MESSAGE = 'Too many sign-ups from here. Please wait a few minutes and try again.';
 const FAILED_MESSAGE = "We couldn't sign you up right now. Please try again.";
 
 // The storefront is themed by its owner, so the field keeps its own light colours (readable on any
@@ -58,7 +59,7 @@ export const NewsletterBlock = ({ heading, intro, buttonLabel, successMessage, l
     if (status === 'success') statusRef.current?.focus();
   }, [status]);
 
-  const fail = (next: 'invalid' | 'failed') => {
+  const fail = (next: 'invalid' | 'failed' | 'limited') => {
     setStatus(next);
     setAttempt((n) => n + 1);
     fieldRef.current?.focus();
@@ -83,7 +84,7 @@ export const NewsletterBlock = ({ heading, intro, buttonLabel, successMessage, l
       if (response.ok) {
         setStatus('success');
       } else {
-        fail('failed');
+        fail(response.status === 429 ? 'limited' : 'failed');
       }
     } catch {
       fail('failed');
@@ -94,7 +95,7 @@ export const NewsletterBlock = ({ heading, intro, buttonLabel, successMessage, l
   // The button follows the theme's primary colour, or the text colour of a coloured block. Its hover
   // underlines rather than fading, so a hovered button keeps its contrast.
   const accent = background ? readableTextOn(background) : theme.primaryColor;
-  const error = status === 'invalid' ? INVALID_MESSAGE : status === 'failed' ? FAILED_MESSAGE : null;
+  const error = status === 'invalid' ? INVALID_MESSAGE : status === 'failed' ? FAILED_MESSAGE : status === 'limited' ? LIMITED_MESSAGE : null;
   const describedBy = [error ? alertId : null, preview ? noteId : null].filter(Boolean).join(' ') || undefined;
 
   return (

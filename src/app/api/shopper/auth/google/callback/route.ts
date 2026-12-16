@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { apiRoute } from '@/lib/auth/http';
+import { ApiError, apiRoute } from '@/lib/auth/http';
+import { setLogError } from '@/lib/log';
 import { appOrigin, readCookie, setAuthCookie } from '@/lib/auth/session';
 import { completeGoogleSignIn, SignInFailure } from '@/lib/shopper/googleSignIn';
 import { SHOPPER_SESSION_SECONDS } from '@/lib/shopper/shopperSession';
@@ -22,6 +23,7 @@ export const GET = apiRoute(async (request: Request) => {
     response = NextResponse.redirect(new URL(result.returnPath, origin));
     setAuthCookie(response, 'shopper', result.sessionToken, SHOPPER_SESSION_SECONDS, 'lax');
   } catch (error) {
+    if (!(error instanceof SignInFailure) && !(error instanceof ApiError)) setLogError(error);
     const handle = error instanceof SignInFailure ? error.handle : undefined;
     response = NextResponse.redirect(new URL(handle ? `${storefrontPath(handle)}?signin=failed` : '/', origin));
   }

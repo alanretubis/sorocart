@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { apiRoute } from '@/lib/auth/http';
+import { ApiError, apiRoute } from '@/lib/auth/http';
+import { setLogError } from '@/lib/log';
 import { completeOwnerGoogle, OwnerGoogleFailure } from '@/lib/auth/ownerGoogle';
 import { appOrigin, readCookie, SESSION_SECONDS, setAuthCookie } from '@/lib/auth/session';
 
@@ -20,6 +21,7 @@ export const GET = apiRoute(async (request: Request) => {
     response = NextResponse.redirect(new URL(result.returnPath, origin));
     if (result.sessionToken) setAuthCookie(response, 'session', result.sessionToken, SESSION_SECONDS, 'lax');
   } catch (error) {
+    if (!(error instanceof OwnerGoogleFailure) && !(error instanceof ApiError)) setLogError(error);
     response = NextResponse.redirect(new URL(error instanceof OwnerGoogleFailure ? error.returnPath : '/?signin=failed', origin));
   }
   setAuthCookie(response, 'oauth', '', 0, 'lax');

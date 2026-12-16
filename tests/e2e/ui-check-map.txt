@@ -58,6 +58,9 @@ src/app/api/shopper/logout/*	shopper-sign-in.spec.ts shopper-recovery.spec.ts
 src/app/api/shopper/*	shopper-checkout.spec.ts shopper-sign-in.spec.ts shopper-cart.spec.ts
 
 # --- API routes: store owner -------------------------------------------------------------
+src/app/api/health/*	operations.spec.ts
+src/lib/rateLimit.ts	operations.spec.ts newsletter.spec.ts shopper-checkout.spec.ts owner-accounts.spec.ts
+src/lib/log.ts	ALL
 src/app/api/store/contact/*	wallet-ownership.spec.ts builder-layout.spec.ts
 src/app/api/store/discounts/*	discount-codes.spec.ts
 src/app/api/store/google-sign-in/*	store-google-sign-in.spec.ts
