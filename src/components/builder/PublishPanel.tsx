@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { NOT_PUBLISHED, useStorePublish } from '@/hooks/useStorePublish';
 import { useWalletLink } from '@/hooks/useStellarWallet';
 import type { StellarWallet } from '@/lib/stellar/wallets';
+import { ManagedWalletButton } from '@/components/site/ManagedWalletButton';
 import { WalletLinkButtons } from '@/components/site/WalletLinkButtons';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Alert } from '@/components/ui/alert';
@@ -116,6 +117,7 @@ export const PublishPanel = ({ ownerKey, handle, flushDraft, canPublish, preview
           {walletLink.error && <Alert variant="destructive">{walletLink.error}</Alert>}
           <div className="grid gap-2">
             <WalletLinkButtons wallets={walletLink.wallets} isLinking={walletLink.isLinking} onChoose={(name) => { void connectAndPublish(name); }} />
+            <ManagedWalletButton accountId={ownerKey} onCreated={() => { setWalletStep(false); void publishNow(); }} />
             <DialogClose asChild>
               <Button type="button" variant="outline">Not now</Button>
             </DialogClose>

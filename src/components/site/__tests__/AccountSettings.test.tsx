@@ -3,6 +3,10 @@ import userEvent from '@testing-library/user-event';
 import { AccountSettings } from '@/components/site/AccountSettings';
 import type { OwnerAccount } from '@/store/authStore';
 
+// These ask the server; their own tests cover them.
+jest.mock('@/components/site/ManagedWallet', () => ({ ManagedWallet: () => null }));
+jest.mock('@/components/site/ManagedWalletButton', () => ({ ManagedWalletButton: () => null }));
+
 const mockLink = jest.fn();
 let mockLinkState: { wallets: string[]; isLinking: boolean; error: string | null } = { wallets: ['Varial'], isLinking: false, error: null };
 jest.mock('@/hooks/useStellarWallet', () => ({ useWalletLink: () => ({ link: mockLink, clearError: jest.fn(), ...mockLinkState }) }));

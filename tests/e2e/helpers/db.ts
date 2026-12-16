@@ -358,3 +358,8 @@ export async function uploadKeys(storeId: string): Promise<string[]> {
 export async function seedUpload(storeId: string, size: number): Promise<void> {
   await db().storeUpload.create({ data: { storeId, key: `stores/${storeId}/seed-${randomBytes(8).toString('hex')}.png`, name: 'Seed', contentType: 'image/png', size, storedAt: new Date() } });
 }
+
+/** Makes the account's sign-ins this many minutes old. Test database only. */
+export async function setSessionAge(email: string, minutes: number): Promise<void> {
+  await db().ownerSession.updateMany({ where: { user: { email } }, data: { createdAt: new Date(Date.now() - minutes * 60_000) } });
+}

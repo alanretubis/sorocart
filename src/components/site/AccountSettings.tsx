@@ -6,6 +6,8 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { EmailCodeForm } from '@/components/site/EmailCodeForm';
 import { emailSignInOffered } from '@/lib/emailSignIn';
 import { WalletLinkButtons } from '@/components/site/WalletLinkButtons';
+import { ManagedWallet } from '@/components/site/ManagedWallet';
+import { ManagedWalletButton } from '@/components/site/ManagedWalletButton';
 import { DeleteAccount } from '@/components/site/DeleteAccount';
 import { DownloadData } from '@/components/site/DownloadData';
 import { LegalLinks } from '@/components/site/LegalPage';
@@ -61,6 +63,7 @@ export function AccountSettings({ account, onChanged }: { account: OwnerAccount;
           <>
             <p className={`${value} font-mono`}>{account.wallet}</p>
             <p className="text-xs text-slate-600 dark:text-slate-400">Payments for your stores go to this wallet.</p>
+            <ManagedWallet accountId={account.id} google={account.google} />
           </>
         ) : (
           <>
@@ -69,6 +72,7 @@ export function AccountSettings({ account, onChanged }: { account: OwnerAccount;
               <WalletLinkButtons wallets={walletLink.wallets} isLinking={walletLink.isLinking} variant="outline" size="sm"
                 onChoose={(name) => { void walletLink.link(name); }} />
             </div>
+            <ManagedWalletButton accountId={account.id} size="sm" />
           </>
         )}
         {walletLink.error && <Alert variant="destructive">{walletLink.error}</Alert>}

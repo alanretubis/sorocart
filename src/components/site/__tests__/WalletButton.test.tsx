@@ -4,6 +4,10 @@ import userEvent from '@testing-library/user-event';
 import { SiteHeader } from '@/components/site/SiteHeader';
 import { WalletButton, WalletState } from '@/components/site/WalletButton';
 
+// Asks the server whether it is offered; ManagedWalletButton.test.tsx covers it.
+jest.mock('@/components/site/ManagedWallet', () => ({ ManagedWallet: () => null }));
+jest.mock('@/components/site/ManagedWalletButton', () => ({ ManagedWalletButton: () => null }));
+
 const KEY = 'GABCDE' + 'X'.repeat(44) + 'UVWXYZ';
 
 function makeWallet(overrides: Partial<WalletState> = {}): WalletState {

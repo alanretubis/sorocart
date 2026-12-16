@@ -125,6 +125,8 @@ createServer(async (req, res) => {
       if (on) failing.add(address); else failing.delete(address);
       return send(res, 200, { ok: true });
     }
+    // Testnet's faucet, which activates an account.
+    if (req.method === 'GET' && path === '/friendbot') { account(url.searchParams.get('addr')).exists = true; return send(res, 200, { successful: true }); }
     const m = path.match(/^\/accounts\/([^/]+)(\/payments)?$/);
     if (req.method === 'GET' && m) {
       const address = decodeURIComponent(m[1]);

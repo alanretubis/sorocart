@@ -13,6 +13,7 @@ jest.mock('@/lib/account/deleteShopper', () => ({ deleteShopperAccount: jest.fn(
 jest.mock('@/lib/auth/session', () => ({ ...jest.requireActual('@/lib/auth/session'), requireOwner: jest.fn() }));
 jest.mock('@/lib/shopper/shopperSession', () => ({ getShopperSession: jest.fn() }));
 jest.mock('@/lib/shopper/store', () => ({ publishedStoreId: jest.fn() }));
+jest.mock('@/lib/managedWallet/withdraw', () => ({ assertWalletEmptied: jest.fn() }));
 jest.mock('@/lib/db/prisma', () => ({ prisma: {} }));
 
 const ORIGIN = 'http://localhost:3000';
