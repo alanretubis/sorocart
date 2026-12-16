@@ -1,18 +1,19 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { InvoiceSummary } from '@/components/billing/InvoiceSummary';
 import { CommissionEntries } from '@/components/billing/CommissionEntries';
 import { CommissionStatements } from '@/components/billing/CommissionStatements';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SkipLink } from '@/components/ui/skip-link';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
-  ADMIN_PAGE_SIZE, billingModes, cadences, formatDate, formatMoney, paidInvoiceCents, subscriptionStatuses,
+  ADMIN_CODE_REQUIRED, ADMIN_PAGE_SIZE, billingModes, cadences, formatDate, formatMoney, paidInvoiceCents, subscriptionStatuses,
   type AdminDashboardView, type BillingStore, type MerchantPlan, type SubscriptionRecord,
 } from '@/lib/platformAdmin/view';
 import {
@@ -21,7 +22,7 @@ import {
 } from './BillingForms';
 import { PLAN_SEED } from '@/lib/plans/catalog';
 import { StoreIdentity } from './StoreIdentity';
-import { AdminEmailSignIn } from './AdminEmailSignIn';
+import { AdminCodeForm, AdminSignIn } from './AdminSignIn';
 
 type List = 'stores' | 'plans' | 'subscriptions' | 'invoices' | 'commissions' | 'audit';
 type CommissionFilters = 'commissionStore' | 'commissionAsset' | 'commissionFrom' | 'commissionTo';
@@ -112,16 +113,21 @@ export function PlatformAdminDashboard() {
   const [query, setQuery] = useState<Query>({});
   const [version, setVersion] = useState(0);
   const [loaded, setLoaded] = useState<{ owner: string; view: AdminDashboardView } | null>(null);
-  const [problem, setProblem] = useState<{ owner: string; message: string; status: number } | null>(null);
+  const [problem, setProblem] = useState<{ owner: string; message: string; status: number; code?: string } | null>(null);
   const [tab, setTab] = useState('overview');
   const [store, setStore] = useState<BillingStore | null>(null);
   const [statementStore, setStatementStore] = useState<BillingStore | null>(null);
   const [plan, setPlan] = useState<MerchantPlan | null>(null);
   const [subscription, setSubscription] = useState<SubscriptionRecord | null>(null);
+  // A change waiting for an emailed code: called with whether the code was accepted.
+  const waitingForCode = useRef<((confirmed: boolean) => void) | null>(null);
+  const [askingForCode, setAskingForCode] = useState(false);
   const accountId = account?.id ?? null;
   const data = loaded && loaded.owner === accountId ? loaded.view : null;
   const failure = problem && problem.owner === accountId ? problem : null;
-  // A signed-in account that is not an admin session (another account, or Google or wallet sign-in) can sign in again by email.
+  // An admin account in a browser not confirmed by an emailed code in the last 30 days.
+  const confirmBrowser = failure?.code === ADMIN_CODE_REQUIRED;
+  // A signed-in account without admin access (another account, or a wallet sign-in) can sign in again.
   const showSignIn = account === null || failure?.status === 401 || failure?.status === 403;
 
   useEffect(() => {
@@ -141,13 +147,13 @@ export function PlatformAdminDashboard() {
     void fetch(`/api/admin?${params}`, { cache: 'no-store', signal: controller.signal }).then(async (response) => {
       const payload = await response.json();
       if (controller.signal.aborted) return;
-      if (!response.ok) throw Object.assign(new Error(payload.error || 'Could not load the platform dashboard.'), { status: response.status });
+      if (!response.ok) throw Object.assign(new Error(payload.error || 'Could not load the platform dashboard.'), { status: response.status, code: payload.code });
       setProblem(null);
       setLoaded({ owner: accountId, view: payload });
-    }).catch((reason: Error & { status?: number }) => {
+    }).catch((reason: Error & { status?: number; code?: string }) => {
       if (controller.signal.aborted) return;
       setLoaded(null);
-      setProblem({ owner: accountId, message: reason.message, status: reason.status ?? 0 });
+      setProblem({ owner: accountId, message: reason.message, status: reason.status ?? 0, code: reason.code });
     });
     return () => controller.abort();
   }, [accountId, query, version]);
@@ -198,11 +204,25 @@ export function PlatformAdminDashboard() {
   const pickStore = (next: BillingStore) => { setStore(next); setTab('subscriptions'); };
   const pickStatementStore = (next: BillingStore) => { setStatementStore(next); setTab('statements'); };
 
-  const save = async (values: Record<string, string>) => {
+  const answerCode = (confirmed: boolean) => {
+    waitingForCode.current?.(confirmed);
+    waitingForCode.current = null;
+    setAskingForCode(false);
+  };
+  const send = async (values: Record<string, string>) => {
     const response = await fetch('/api/admin', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(values),
     });
-    const payload = await response.json();
+    return { response, payload: await response.json() };
+  };
+  const save = async (values: Record<string, string>) => {
+    let { response, payload } = await send(values);
+    if (payload.code === ADMIN_CODE_REQUIRED) {
+      // Nothing was changed: ask for a code, then send the same change again.
+      const confirmed = await new Promise<boolean>((resolve) => { waitingForCode.current = resolve; setAskingForCode(true); });
+      if (!confirmed) throw new Error('Not saved. This change needs an emailed code.');
+      ({ response, payload } = await send(values));
+    }
     if (!response.ok) {
       if (response.status === 401 || response.status === 403) setVersion((value) => value + 1);
       throw new Error(payload.error || 'Could not save billing changes.');
@@ -232,11 +252,16 @@ export function PlatformAdminDashboard() {
       </header>
       <main id="admin-main" tabIndex={-1} className="mx-auto grid max-w-7xl gap-6 px-4 py-6 sm:px-6 sm:py-8">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Platform admin</h1>
-        {showSignIn ? (
+        {confirmBrowser && account?.email ? (
+          <section aria-labelledby="confirm-browser-heading" className={`${panelClass} grid max-w-md gap-4`}>
+            <h2 id="confirm-browser-heading" className="text-lg font-semibold">Confirm this browser</h2>
+            <p className="text-sm text-muted-foreground">We ask for an emailed code the first time you use a browser, and every 30 days after that.</p>
+            <AdminCodeForm email={account.email} onVerified={refreshSession} />
+          </section>
+        ) : showSignIn ? (
           <>
             {failure && failure.status !== 401 && <Alert variant="destructive">{failure.message}</Alert>}
-            <p className="text-sm text-muted-foreground">Sign in with the email address of a platform admin account.</p>
-            <AdminEmailSignIn onSignedIn={refreshSession} />
+            <AdminSignIn onSignedIn={refreshSession} />
           </>
         ) : failure ? <Alert variant="destructive">{failure.message}</Alert> : !data ? (
           <p role="status">Loading platform dashboard…</p>
@@ -425,6 +450,15 @@ export function PlatformAdminDashboard() {
           </>
         )}
       </main>
+      <Dialog open={askingForCode} onOpenChange={(open) => { if (!open) answerCode(false); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Confirm it&apos;s you</DialogTitle>
+            <DialogDescription>This change needs an emailed code from the last 15 minutes. It is saved once you enter the code.</DialogDescription>
+          </DialogHeader>
+          {account?.email && <AdminCodeForm email={account.email} onVerified={() => answerCode(true)} />}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

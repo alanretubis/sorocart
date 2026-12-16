@@ -1,11 +1,11 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { adminCookies } from './helpers/admin';
+import { adminCookies, adminEmail } from './helpers/admin';
 import { formatViolations, unexpectedViolations } from './helpers/axe';
 import { KNOWN_EXCEPTIONS } from './helpers/a11yExceptions';
 import { hero, openBuilder, ordered } from './helpers/blocks';
 import { openStoreSettings } from './helpers/builder';
-import { addBillingPolicies, removeBillingPolicies, setAccountPlan } from './helpers/db';
+import { addBillingPolicies, removeBillingPolicies, setAccountPlan, setAdminCodeAge } from './helpers/db';
 import { fakeHorizon } from './helpers/fakeHorizon';
 import { noHorizontalOverflow } from './helpers/layout';
 import { TEST_BILLING_ADDRESS, TEST_USDC_ISSUER } from './helpers/test-stellar';
@@ -97,6 +97,7 @@ test('an admin suspends an account: its store closes to shoppers, and reopens wh
   const { stores } = await api.listStores();
   const context = await browser.newContext({ baseURL });
   try {
+    await setAdminCodeAge(adminEmail(), 0);
     await context.addCookies(adminCookies());
     const admin = await context.newPage();
     const row = admin.getByRole('listitem').filter({ hasText: publicKey });

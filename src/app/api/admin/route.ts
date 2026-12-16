@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { apiRoute, readJson } from '@/lib/auth/http';
 import { requirePlatformAdmin } from '@/lib/platformAdmin/access';
+import { requireRecentCode } from '@/lib/platformAdmin/recentCode';
 import { readDashboard } from '@/lib/platformAdmin/dashboard';
 import { changeBilling } from '@/lib/platformAdmin/billing';
 
@@ -12,6 +13,8 @@ export const GET = apiRoute(async (request: Request) => {
 });
 
 export const POST = apiRoute(async (request: Request) => {
-  const { email: actor } = await requirePlatformAdmin(request);
-  return NextResponse.json(await changeBilling(actor, await readJson(request, 4096)));
+  const admin = await requirePlatformAdmin(request);
+  const input = await readJson(request, 4096);
+  requireRecentCode(admin, input.action);
+  return NextResponse.json(await changeBilling(admin.email, input));
 });

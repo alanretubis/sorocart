@@ -9,8 +9,9 @@ import { ApiError } from './http';
 import { createOwnerSession } from './ownerSession';
 import { randomToken, tokenHash } from './session';
 
-export type OwnerGooglePurpose = 'sign-in' | 'link';
+export type OwnerGooglePurpose = 'sign-in' | 'link' | 'admin';
 const SIGNED_IN = '/';
+const ADMIN = '/admin';
 const LINKED = '/?account=linked';
 
 // A failed owner Google sign-in or link. The callback redirects to `returnPath`; nothing else about the
@@ -22,10 +23,10 @@ const failed = () => new OwnerGoogleFailure();
 const emailTaken = () => new OwnerGoogleFailure('/?account=email-taken', 409, 'This email is already used by another SoroCart account.');
 const emailMismatch = () => new OwnerGoogleFailure('/?account=email-mismatch', 409, 'Use the Google account for your SoroCart email.');
 
-// Starts an owner sign-in, or (with the signed-in account's `userId`) a link of Google to that account. Owners
-// use the platform Google client only. Returns the browser token for the `oauth` cookie.
+// Starts an owner sign-in, or (with the signed-in account's `userId`) a link of Google to that account. 'admin' is
+// the same sign-in, returning to /admin. Owners use the platform Google client only. Returns the browser token for the `oauth` cookie.
 export async function startOwnerGoogle(purpose: OwnerGooglePurpose, userId?: string): Promise<{ authorizeUrl: string; browserToken: string }> {
-  if (purpose !== 'sign-in' && purpose !== 'link') throw new ApiError(400, 'Unknown Google sign-in purpose.');
+  if (purpose !== 'sign-in' && purpose !== 'link' && purpose !== 'admin') throw new ApiError(400, 'Unknown Google sign-in purpose.');
   if (purpose === 'link' && !userId) throw new ApiError(401, 'Sign in to continue.');
   const config = googleConfig(undefined, 'owner');
 
@@ -41,7 +42,7 @@ export async function startOwnerGoogle(purpose: OwnerGooglePurpose, userId?: str
     data: {
       kind: link ? 'OWNER_LINK' : 'OWNER_SIGN_IN', storeId: null, userId: link ? userId : null,
       stateHash: tokenHash(state), nonce, codeVerifier, googleClientBinding: clientBinding(config, browserToken),
-      returnPath: link ? LINKED : SIGNED_IN, browserHash: tokenHash(browserToken),
+      returnPath: link ? LINKED : purpose === 'admin' ? ADMIN : SIGNED_IN, browserHash: tokenHash(browserToken),
       expiresAt: new Date(now.getTime() + OAUTH_STATE_SECONDS * 1000),
     },
   });
@@ -60,20 +61,22 @@ export async function completeOwnerGoogle(params: CallbackParams, browserToken: 
   const signIn = row?.kind === 'OWNER_SIGN_IN' && !row.userId;
   const link = row?.kind === 'OWNER_LINK' && Boolean(row.userId);
   if (!row || row.storeId || !(signIn || link) || row.expiresAt <= new Date()) throw failed();
+  const admin = signIn && row.returnPath === ADMIN;
+  const rowFailed = () => (admin ? new OwnerGoogleFailure(`${ADMIN}?signin=failed`) : failed());
   // Consume before any network call, so a replay finds nothing.
   const consumed = await prisma.oAuthState.deleteMany({
     where: { id: row.id, browserHash: tokenHash(browserToken), expiresAt: { gt: new Date() } },
   });
-  if (consumed.count !== 1) throw failed();
-  if (params.error || !params.code || params.code.length > 2048) throw failed();
+  if (consumed.count !== 1) throw rowFailed();
+  if (params.error || !params.code || params.code.length > 2048) throw rowFailed();
 
   try {
     const config = googleConfig(undefined, 'owner');
-    if (row.googleClientBinding !== clientBinding(config, browserToken)) throw failed();
+    if (row.googleClientBinding !== clientBinding(config, browserToken)) throw rowFailed();
     const { identity: google, hostedDomain } = await exchangeGoogleCode(config, params.code, row.codeVerifier, row.nonce);
     // Owner emails are stored and looked up only in their normalized form.
     const email = normalizeShopperEmail(google.email);
-    if (!email) throw failed();
+    if (!email) throw rowFailed();
     const identity: GoogleOwner = { sub: google.sub, email, googleOwnsAddress: googleOwnsAddress(email, hostedDomain) };
     if (link) {
       await linkGoogle(row.userId!, identity);
@@ -81,10 +84,10 @@ export async function completeOwnerGoogle(params: CallbackParams, browserToken: 
     }
     const userId = await accountForGoogle(identity);
     const session = await createOwnerSession(userId, 'GOOGLE');
-    return { sessionToken: session.token, returnPath: SIGNED_IN };
+    return { sessionToken: session.token, returnPath: admin ? ADMIN : SIGNED_IN };
   } catch (error) {
     // Network errors, timeouts, bad JSON and bad claims all look the same to the owner.
-    throw error instanceof OwnerGoogleFailure ? error : failed();
+    throw error instanceof OwnerGoogleFailure && !admin ? error : rowFailed();
   }
 }
 

@@ -22,7 +22,7 @@ A wallet-only owner can add an email (by code) or Google from **Account settings
 
 **A tab whose account changed.** Tabs share the session cookie. Every owner request from a page carries `X-SoroCart-Account` with the account id the page is working as (`src/lib/ownerFetch.ts`). If another tab has since signed in to a different account, the server answers 409 `account_changed` ("You are now signed in to a different account. Reload this page to continue.") before reading or writing anything. The tab keeps its work and the other account's data is not changed. The header only narrows access; it never chooses an account.
 
-**Platform admins** are accounts too, and use an emailed code only: [platform admin](platform-admin.md).
+**Platform admins** are accounts too, and sign in with Google or an emailed code, in a browser confirmed by a code: [platform admin](platform-admin.md).
 
 Owner sessions are stored by account (`OwnerSession`, which records how the session started: Google, email code or wallet). The earlier `WalletSession` table is gone, so every owner signs in once more after the release.
 

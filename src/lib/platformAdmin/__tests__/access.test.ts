@@ -1,17 +1,23 @@
 /** @jest-environment node */
 import { ApiError } from '@/lib/auth/http';
-import { getOwner, requireOrigin } from '@/lib/auth/session';
+import { getOwner, readCookie, requireOrigin, tokenHash } from '@/lib/auth/session';
 import { prisma } from '@/lib/db/prisma';
 import { isPlatformAdmin, requirePlatformAdmin } from '../access';
 
-jest.mock('@/lib/db/prisma', () => ({ prisma: { platformAdmin: { findUnique: jest.fn() } } }));
-jest.mock('@/lib/auth/session', () => ({ getOwner: jest.fn(), requireOrigin: jest.fn() }));
+jest.mock('@/lib/db/prisma', () => ({ prisma: { platformAdmin: { findUnique: jest.fn() }, adminBrowser: { findFirst: jest.fn() } } }));
+jest.mock('@/lib/auth/session', () => ({
+  ...jest.requireActual('@/lib/auth/session'), getOwner: jest.fn(), requireOrigin: jest.fn(), readCookie: jest.fn(),
+}));
 
 const ADMIN_ID = 'admin-account';
 const OTHER_ID = 'other-account';
 const ADMIN_EMAIL = 'admin@example.com';
 const session = getOwner as jest.Mock;
 const findAdmin = prisma.platformAdmin.findUnique as unknown as jest.Mock;
+const BROWSER = 'b'.repeat(64);
+const CONFIRMED_AT = new Date('2026-12-01T00:00:00Z');
+// The one confirmed browser: BROWSER, confirmed by the admin account, until `expiresAt`.
+let browserExpiresAt: Date;
 const get = () => new Request('http://localhost/api/admin');
 const post = () => new Request('http://localhost/api/admin', { method: 'POST' });
 const owner = (userId: string, method: string, extra: Record<string, unknown> = {}) => ({
@@ -29,30 +35,55 @@ beforeEach(() => {
   delete process.env.PLATFORM_ADMIN_WALLETS;
   findAdmin.mockImplementation(({ where }: { where: { userId: string } }) =>
     Promise.resolve(where.userId === ADMIN_ID ? { userId: ADMIN_ID } : null));
+  browserExpiresAt = new Date(Date.now() + 60_000);
+  (readCookie as jest.Mock).mockImplementation((_request: Request, kind: string) => (kind === 'admin-browser' ? BROWSER : null));
+  (prisma.adminBrowser.findFirst as unknown as jest.Mock).mockImplementation(({ where }: { where: { tokenHash: string; userId: string; expiresAt: { gt: Date } } }) =>
+    Promise.resolve(where.tokenHash === tokenHash(BROWSER) && where.userId === ADMIN_ID && browserExpiresAt > where.expiresAt.gt ? { confirmedAt: CONFIRMED_AT } : null));
 });
 
 afterEach(() => {
   delete process.env.PLATFORM_ADMIN_WALLETS;
 });
 
-test('admits an EMAIL session on an account in PlatformAdmin and returns the owner', async () => {
-  session.mockResolvedValue(owner(ADMIN_ID, 'EMAIL'));
-  await expect(requirePlatformAdmin(get())).resolves.toEqual({ userId: ADMIN_ID, wallet: 'GADMINWALLET', email: ADMIN_EMAIL, method: 'EMAIL' });
+test.each(['EMAIL', 'GOOGLE'])('admits a %s session on an admin account in a browser confirmed by code', async (method) => {
+  session.mockResolvedValue(owner(ADMIN_ID, method));
+  await expect(requirePlatformAdmin(get())).resolves.toEqual({ userId: ADMIN_ID, wallet: 'GADMINWALLET', email: ADMIN_EMAIL, method, codeAt: CONFIRMED_AT });
   expect(findAdmin).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: ADMIN_ID } }));
 });
 
-test.each(['GOOGLE', 'WALLET'])('refuses a %s session on an admin account with 403, without asking the table', async (method) => {
-  session.mockResolvedValue(owner(ADMIN_ID, method));
+test.each([
+  ['has no confirmed-browser cookie', () => { (readCookie as jest.Mock).mockReturnValue(null); }],
+  ['has an unknown confirmed-browser cookie', () => { (readCookie as jest.Mock).mockReturnValue('0'.repeat(64)); }],
+  ['was confirmed too long ago', () => { browserExpiresAt = new Date(Date.now() - 1); }],
+])('asks an admin for a code when the browser %s', async (_name, arrange) => {
+  arrange();
+  for (const method of ['EMAIL', 'GOOGLE']) {
+    session.mockResolvedValue(owner(ADMIN_ID, method));
+    const error = await refusal(requirePlatformAdmin(get()));
+    expect(error.status).toBe(403);
+    expect(error.code).toBe('admin_code_required');
+  }
+});
+
+test("a browser confirmed by one admin does not count for another admin's session", async () => {
+  findAdmin.mockResolvedValue({ userId: OTHER_ID });
+  session.mockResolvedValue(owner(OTHER_ID, 'GOOGLE'));
+  expect((await refusal(requirePlatformAdmin(get()))).code).toBe('admin_code_required');
+});
+
+test('refuses a WALLET session on an admin account, even in a confirmed browser, without asking the table', async () => {
+  session.mockResolvedValue(owner(ADMIN_ID, 'WALLET'));
   const error = await refusal(requirePlatformAdmin(get()));
   expect(error.status).toBe(403);
   expect(error.message).toBe('This account does not have platform admin access.');
   expect(findAdmin).not.toHaveBeenCalled();
 });
 
-test('refuses an EMAIL session on an account not in PlatformAdmin', async () => {
+test('refuses an account not in PlatformAdmin, and does not offer it a code', async () => {
   session.mockResolvedValue(owner(OTHER_ID, 'EMAIL', { email: 'someone@example.com' }));
   const error = await refusal(requirePlatformAdmin(get()));
   expect(error.status).toBe(403);
+  expect(error.code).toBeUndefined();
   expect(error.message).toBe('This account does not have platform admin access.');
 });
 

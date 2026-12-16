@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { Keypair } from '@stellar/stellar-sdk';
 import type { AdminDashboardView } from '@/lib/platformAdmin/view';
-import { request as playwrightRequest } from '@playwright/test';
+import { request as playwrightRequest, type Locator } from '@playwright/test';
 import { expect, requireBaseUrl, test } from './fixtures';
 import { authenticate } from './helpers/auth';
 import { adminCookies, adminEmail, emailedCode } from './helpers/admin';
-import { cleanupAdminBilling, deletePlatformAdminAccount, seedPlatformAdmin, seedStatementFee } from './helpers/db';
+import { cleanupAdminBilling, deletePlatformAdminAccount, seedPlatformAdmin, seedStatementFee, setAdminCodeAge } from './helpers/db';
 import { hero, openBuilder } from './helpers/blocks';
 import { openBuilderStoreMenu } from './helpers/builder';
 import { noHorizontalOverflow } from './helpers/layout';
+import { fakeGoogle } from './helpers/fakeGoogle';
 import { fakeHorizon } from './helpers/fakeHorizon';
 import { placeShopperOrderKeepingSession } from './helpers/shopper';
 import { storeHandle } from './helpers/store';
@@ -79,6 +80,70 @@ test('an admin signs in at /admin with an emailed code and opens the dashboard o
   }
 });
 
+test('after one emailed code an admin uses Google on that browser, and a high-impact change asks for a new code', async ({ context, page, browser, baseURL }) => {
+  const origin = requireBaseUrl(baseURL);
+  const address = `admin-${randomUUID()}@gmail.com`;
+  await seedPlatformAdmin(address);
+  const enterCode = async (scope: Locator) => {
+    await scope.getByRole('button', { name: 'Email me a code' }).click();
+    await expect(scope.getByLabel('Sign-in code')).toBeVisible();
+    await scope.getByLabel('Sign-in code').fill(await emailedCode(page.request, address));
+    await scope.getByRole('button', { name: 'Confirm' }).click();
+  };
+  try {
+    // Google alone does not open a browser that has not been confirmed.
+    await fakeGoogle.setIdentity(context.request, { sub: `g-${randomUUID()}`, email: address });
+    await page.goto('/admin');
+    await page.getByRole('link', { name: 'Continue with Google' }).click();
+    const confirm = page.getByRole('region', { name: 'Confirm this browser' });
+    await expect(confirm).toBeVisible();
+    await expect(page).toHaveURL(`${origin}/admin`);
+    const refused = await page.request.get(url);
+    expect(refused.status()).toBe(403);
+    expect((await refused.json()).code).toBe('admin_code_required');
+    expect(await noHorizontalOverflow(page)).toBe(true);
+    await enterCode(confirm);
+    await expect(page.getByRole('heading', { name: 'Merchant stores' })).toBeVisible();
+
+    // Signed out and back in with Google only.
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.getByRole('link', { name: 'Continue with Google' }).click();
+    await expect(page.getByRole('heading', { name: 'Merchant stores' })).toBeVisible();
+
+    // The session alone is no use in another browser.
+    const elsewhere = await browser.newContext({ baseURL: origin });
+    try {
+      await elsewhere.addCookies((await context.cookies()).filter((cookie) => !cookie.name.endsWith('admin-browser')));
+      expect((await elsewhere.request.get(url)).status()).toBe(403);
+    } finally {
+      await elsewhere.close();
+    }
+
+    // The code is now 20 minutes old. Closing the request changes nothing; entering a code lets the change through.
+    // A policy that is not scheduled keeps this test off the billing settings other tests share.
+    await setAdminCodeAge(address, 20);
+    const cancel = { headers: { Origin: origin }, data: { action: 'cancelPolicy', id: 'none', reason: 'e2e' } };
+    expect((await page.request.post(url, cancel)).status()).toBe(403);
+    await page.getByRole('tab', { name: 'Billing settings' }).click();
+    const form = page.getByRole('group', { name: 'Plan settings' });
+    // Refused by the server once the code is accepted, so the shared settings stay as they are.
+    await form.getByLabel('Stellar address that receives plan payments').fill('not-an-address');
+    await form.getByLabel('Reason for change').fill('e2e');
+    await form.getByRole('button', { name: 'Save plan settings' }).click();
+    const dialog = page.getByRole('dialog', { name: "Confirm it's you" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await expect(form.getByRole('alert')).toContainText('Not saved');
+    await form.getByRole('button', { name: 'Save plan settings' }).click();
+    await enterCode(dialog);
+    await expect(dialog).toHaveCount(0);
+    await expect(form.getByRole('alert')).toContainText('Enter a Stellar public address');
+    expect((await page.request.post(url, cancel)).status()).toBe(409);
+  } finally {
+    await deletePlatformAdminAccount(address);
+  }
+});
+
 test('an admin manages plans and subscription records and can then switch to commissions', async ({ owner, browser, playwright, baseURL }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'Billing policy is shared; the mobile project covers authorized access.');
   test.setTimeout(180_000);
@@ -94,6 +159,7 @@ test('an admin manages plans and subscription records and can then switch to com
     baseURL: origin, extraHTTPHeaders: { Origin: origin }, storageState: { cookies: adminCookies(), origins: [] },
   });
   try {
+    await setAdminCodeAge(adminEmail(), 0);
     await context.addCookies(adminCookies());
     const page = await context.newPage();
     await page.goto('/admin');
@@ -311,6 +377,7 @@ test('an owner with two stores is listed per store, and a statement for store 2 
   const ownerStatements = (storeId: string) => owner.api.request.get(`/api/store/billing/statements?storeId=${storeId}`)
     .then((response) => response.json() as Promise<{ statements: { netAmount: string }[] }>);
   try {
+    await setAdminCodeAge(adminEmail(), 0);
     await context.addCookies(adminCookies());
     const post = (data: Record<string, string>) => context.request.post(statementsUrl, { headers: { Origin: origin }, data });
     // A wallet alone never chooses a store for an admin write; an unknown store is not found.

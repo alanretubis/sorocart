@@ -725,13 +725,26 @@ model MerchantInvoicePayment {
   @@index([invoiceId, recordedAt])
 }
 
-// Platform admins are accounts, granted by email with `npm run admin:add -- <email>`. Admin routes accept
-// only a session started by an emailed code on one of these accounts.
+// Platform admins are accounts, granted by email with `npm run admin:add -- <email>`. Admin routes
+// accept a Google or emailed-code session on one of these accounts, in a browser it confirmed (AdminBrowser).
 model PlatformAdmin {
   userId    String   @id
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
   note      String?
+  browsers  AdminBrowser[]
+}
+
+// A browser a platform admin confirmed with an emailed code. Removing the admin removes them too.
+model AdminBrowser {
+  tokenHash   String        @id
+  userId      String
+  admin       PlatformAdmin @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  confirmedAt DateTime
+  expiresAt   DateTime
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 // How many requests one caller made to a limited route in the current ten minutes (src/lib/rateLimit.ts). The key is a

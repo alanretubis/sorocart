@@ -1,8 +1,20 @@
 # Platform admin and merchant billing
 
-The platform dashboard is at `/admin`. Platform admins are owner accounts listed by email in the `PlatformAdmin` table. They sign in with an **emailed code** only: the page asks for the admin's email address and then the 8-digit code. A Google or wallet session is refused on admin pages with 403 "This account does not have platform admin access.", even on an admin account. Store ownership alone grants no admin access, and an admin account can own stores like any other account. Admin actions sign nothing on Stellar, so an admin needs no wallet. Each admin request checks the session and the table.
+The platform dashboard is at `/admin`. Platform admins are owner accounts listed by email in the `PlatformAdmin` table. They sign in with Google or an emailed 8-digit code; see [signing in](#signing-in). A wallet session is refused on admin pages with 403 "This account does not have platform admin access.", even on an admin account. Store ownership alone grants no admin access, and an admin account can own stores like any other account. Admin actions sign nothing on Stellar, so an admin needs no wallet. Each admin request checks the session, the table and the browser.
 
 Emailed codes need `RESEND_API_KEY` and `SHOPPER_EMAIL_FROM`. Without them no admin can sign in. One code is sent per address a minute.
+
+## Signing in
+
+- **First time on a browser:** an emailed code is required. It confirms that browser for 30 days (the `AdminBrowser` table and a `sorocart-admin-browser` cookie). Starting with Google works too; the page then asks for the code.
+- **After that:** Google or a code, until the 30 days end. Signing out keeps the browser confirmed, but opening the admin area still needs a sign-in. Clearing cookies, or a new device, needs a code again.
+- **High-impact changes** need a code from the last 15 minutes: changing or canceling the billing mode, the plan settings (including the address that receives payments), and suspending or restoring an account. The page asks for it and then saves the change. The list is in `src/lib/platformAdmin/recentCode.ts`.
+- **Which Google account:** one connected to the admin account. A Gmail or Google Workspace address connects by itself the first time. For any other address, sign in on the home page and connect Google in the account settings.
+- **Lost device:** `admin:remove` and then `admin:add` for that email ends every confirmed browser (with a single admin, add a second one first), or delete its rows: `DELETE FROM "AdminBrowser" WHERE "userId" = (SELECT id FROM "User" WHERE email = '<admin email>');`.
+
+If the admin's email is also their Google account, whoever controls that account can read the codes too, so turn on 2-Step Verification for it.
+
+**Rollout.** The release adds the `AdminBrowser` table and changes nothing else. Update the database with `prisma db push` **before** the new version goes live: without the table, admin pages and every sign-in by an admin's code fail. Admins already signed in enter one code again.
 
 ## Managing admins
 

@@ -88,7 +88,7 @@ beforeEach(() => {
 
 // Starts a flow and returns what the callback would receive. The fake token endpoint answers with the
 // started state's nonce, so the claims check passes unless a test patches it.
-async function begin(purpose: 'sign-in' | 'link' = 'sign-in', userId?: string) {
+async function begin(purpose: 'sign-in' | 'link' | 'admin' = 'sign-in', userId?: string) {
   const { authorizeUrl, browserToken } = await startOwnerGoogle(purpose, userId);
   const url = new URL(authorizeUrl);
   return { url, browserToken, state: url.searchParams.get('state')! };
@@ -126,6 +126,23 @@ describe('startOwnerGoogle', () => {
   test('without platform Google credentials it is 503', async () => {
     delete process.env.GOOGLE_CLIENT_SECRET;
     await expect(startOwnerGoogle('sign-in')).rejects.toMatchObject({ status: 503 });
+  });
+});
+
+describe('a sign-in from the admin page', () => {
+  test('is an ordinary Google session that returns to /admin', async () => {
+    const s = await begin('admin');
+    expect(states[0]).toMatchObject({ kind: 'OWNER_SIGN_IN', userId: null, returnPath: '/admin' });
+    await expect(complete(s)).resolves.toMatchObject({ returnPath: '/admin', sessionToken: expect.any(String) });
+    expect(sessions[0].method).toBe('GOOGLE');
+  });
+  test('returns to /admin when it is cancelled or fails', async () => {
+    const cancelled = await begin('admin');
+    await expect(complete(cancelled, null, 'access_denied')).rejects.toMatchObject({ returnPath: '/admin?signin=failed' });
+    const refused = await begin('admin');
+    tokenFails = true;
+    await expect(complete(refused)).rejects.toMatchObject({ returnPath: '/admin?signin=failed' });
+    expect(sessions).toHaveLength(0);
   });
 });
 
