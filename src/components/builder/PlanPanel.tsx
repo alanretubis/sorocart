@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useAvailableWallets } from '@/hooks/useAvailableWallets';
 import { ACCOUNT_CHANGED_MESSAGE, isAccountChanged, ownerFetch } from '@/lib/ownerFetch';
-import { formatStorage, planRank, type Plan } from '@/lib/plans/catalog';
+import { formatStorage, planIncludes, planRank, type Plan } from '@/lib/plans/catalog';
 import type { AccountStatus } from '@/lib/plans/status';
 import type { PlanPayment, PlanView } from '@/lib/plans/view';
 import { formatDate, formatMoney } from '@/lib/platformAdmin/view';
@@ -180,7 +180,7 @@ export function PlanPanel({ accountId }: { accountId: string }) {
               <li key={plan.key} className="rounded-md border p-3 text-sm">
                 <p className="font-semibold">{plan.name} · {formatMoney(plan.priceCents)} a month{isCurrent ? ' · Current plan' : ''}</p>
                 <p className="mt-1 text-muted-foreground">
-                  {count(plan.limits.stores)} {plan.limits.stores === 1 ? 'store' : 'stores'}, {count(plan.limits.products)} products, {count(plan.limits.ordersPerMonth)} orders a month, {formatStorage(plan.limits.storageMb)} of files
+                  {planIncludes(plan.limits).join(', ')}
                 </p>
                 <div className="mt-2 flex flex-wrap gap-2 empty:hidden">
                   {payable && view.canPay && !sent && (

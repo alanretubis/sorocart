@@ -21,6 +21,7 @@ import {
   ReverseInvoicePaymentForm, SubscriptionForm, SuspensionForm, UpdateSubscriptionForm, VoidInvoiceForm, type SaveBilling,
 } from './BillingForms';
 import { PLAN_SEED } from '@/lib/plans/catalog';
+import { AccountPlans } from './AccountPlans';
 import { StoreIdentity } from './StoreIdentity';
 import { AdminCodeForm, AdminSignIn } from './AdminSignIn';
 
@@ -300,8 +301,10 @@ export function PlatformAdminDashboard() {
                 <BillingSettingsForm settings={data.settings} save={save} />
               </TabsContent>
               <TabsContent value="plans" className="grid gap-4 lg:grid-cols-2">
+                <div className="min-w-0 lg:col-span-2"><AccountPlans plans={data.accountPlans} inUse={data.policy?.mode === 'REQUIRED'} /></div>
                 <section className={panelClass}>
-                  <h2 className="text-lg font-semibold">Subscription plans</h2>
+                  <h2 className="text-lg font-semibold">Optional subscription plans</h2>
+                  <p className="mt-1 text-sm text-muted-foreground">Used only in the Optional subscriptions billing mode.</p>
                   <Search id="plan-search" label="Search plans by name" value={query.plan} onSearch={searchPlans} />
                   {data.plans.items.length ? (
                     <ul className="divide-y">

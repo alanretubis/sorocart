@@ -123,3 +123,43 @@ test('an admin suspends an account: its store closes to shoppers, and reopens wh
     await context.close();
   }
 });
+
+test('the pricing page is linked from the home page while plans are on, and does not exist while they are off', async ({ page }) => {
+  // At the real time plans are off.
+  await page.goto('/');
+  await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Terms' })).toBeVisible();
+  expect(await (await page.request.get('/api/pricing')).json()).toEqual({ visible: false });
+  await expect(page.getByRole('link', { name: 'Pricing' })).toHaveCount(0);
+  expect((await page.request.get('/pricing')).status()).toBe(404);
+
+  await useClock(page);
+  await page.route('**/pricing*', (route) => route.continue({ headers: { ...route.request().headers(), [CLOCK]: IN_WINDOW } }));
+  await page.reload();
+  await expect(page.getByRole('link', { name: 'See plans and pricing' })).toBeVisible();
+  await page.getByRole('contentinfo').getByRole('link', { name: 'Pricing' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Pricing' })).toBeVisible();
+  for (const [name, price] of [['Free', '$0'], ['Standard', '$9'], ['Premium', '$29']]) {
+    await expect(page.getByRole('listitem', { name, exact: true }).getByText(price, { exact: true })).toBeVisible();
+  }
+  expect(formatViolations(await unexpectedViolations(page, 'builder', []))).toEqual([]);
+  expect(await noHorizontalOverflow(page)).toBe(true);
+  await page.getByRole('link', { name: 'Get started' }).click();
+  await expect(page.locator('#sign-in')).toBeVisible();
+});
+
+test('the admin Plans tab lists the three account plans and says plans are off', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL });
+  try {
+    await context.addCookies(adminCookies());
+    const page = await context.newPage();
+    await page.goto('/admin');
+    await page.getByRole('tab', { name: 'Plans' }).click();
+    const plans = page.getByRole('region', { name: 'Plans with limits' });
+    await expect(plans.getByRole('listitem')).toHaveCount(3);
+    await expect(plans.getByRole('listitem').filter({ hasText: 'Standard' })).toContainText('3 stores, 100 products, 300 orders a month, 1 GB of files');
+    await expect(plans).toContainText('Plans are off');
+    expect(await noHorizontalOverflow(page)).toBe(true);
+  } finally {
+    await context.close();
+  }
+});
