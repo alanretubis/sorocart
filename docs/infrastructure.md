@@ -3,6 +3,8 @@
 ## Domain Architecture
 SoroCart will support a multi-tier domain strategy to provide professional branding for store owners.
 
+Subdomains and custom domains are on hold until a production domain is available. Storefronts use `/s/{handle}`; old `/store/{publicKey}` links redirect there. [Delivery order](roadmap.md#current-delivery-order)
+
 ### 1. Subdomain Routing
 - **Pattern:** `{store-name}.sorocart.com`
 - **Implementation:** 
