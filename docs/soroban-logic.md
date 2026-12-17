@@ -1,31 +1,38 @@
-# Soroban Smart Contract Logic: SoroCart
+# Soroban contracts
 
-## Overview
-SoroCart will utilize **Soroban**, the Stellar smart contract platform, to handle trustless commerce operations. By moving core business logic on-chain, we eliminate the need for a centralized intermediary for funds management.
+SoroCart uses contracts that others have built and run, instead of writing its own escrow. A new contract that holds money needs an audit before anyone should trust it, and these are public.
 
-## Core Contract Modules
+## In use
 
-### 1. Order Escrow Contract
-To protect both buyers and sellers, an escrow system will be implemented:
-- **Payment Locking:** When a customer purchases an item, funds are sent to the Escrow Contract rather than directly to the seller.
-- **Condition-Based Release:** 
-  - **Success:** Funds are released to the seller once the buyer confirms receipt or a shipping oracle (e.g., via API) triggers a "delivered" status.
-  - **Dispute:** If a dispute is raised, funds remain locked until a resolution is reached (either via mutual agreement or a designated arbitrator).
-  - **Refund:** If the order is cancelled or the seller fails to ship, funds are returned to the buyer.
+| Contract | Used for | How it is called |
+|---|---|---|
+| Reflector's price contracts | Showing what a price is worth | `lastprice`, by simulation. No account or fee |
+| Trustless Work's escrow, one per order | Holding a payment until delivery | Transactions signed by the shopper and by SoroCart; `get_escrow`, by simulation |
+| The USDC token contract | Funding an escrow and checking its balance | Called by the escrow; `balance`, by simulation |
 
-### 2. Loyalty & Reward Program
-Store owners can incentivize repeat customers through on-chain loyalty tokens:
-- **Token Issuance:** Store owners can issue a custom "Loyalty Asset" (e.g., ).
-- **Earning Logic:** The contract automatically mints/transfers loyalty tokens to the buyer's wallet after a successful escrow release.
-- **Redemption:** Buyers can spend these tokens for discounts. The contract validates the token balance and applies a discount to the final price of a new order.
+### The life of a held payment
 
-### 3. Store Ownership & Registry
-- **Registry:** A mapping of Stellar public keys to store configurations.
-- **Permissions:** Only the owner's wallet can trigger updates to the store's registered metadata or change the escrow destination.
+```mermaid
+sequenceDiagram
+    participant Shopper
+    participant SoroCart
+    participant Contract as Escrow contract
+    participant Store
+    SoroCart->>Contract: Make a contract for this order
+    Shopper->>Contract: fund_escrow (signs)
+    Store->>SoroCart: Mark fulfilled
+    Shopper->>Contract: approve_milestone (signs)
+    SoroCart->>Contract: release_funds
+    Contract->>Store: USDC, minus 0.3%
+```
 
-## Transaction Flow
-1. **Buyer** $\rightarrow$ **Escrow Contract** (Payment + Order ID).
-2. **Escrow Contract** $\rightarrow$ **Seller** (Notification of payment).
-3. **Seller** $\rightarrow$ **Escrow Contract** (Proof of shipment).
-4. **Buyer/Oracle** $\rightarrow$ **Escrow Contract** (Confirmation of receipt).
-5. **Escrow Contract** $\rightarrow$ **Seller** (Funds release) + **Buyer** (Loyalty Token mint).
+When an order is cancelled, or an admin decides for the shopper, SoroCart calls `dispute_escrow` and then, from a second account, `resolve_dispute`, which pays the shopper back. If the shopper never answers, the store is paid 14 days after marking the order fulfilled, unless a problem is open. Details: [held payments](held-payments.md).
+
+## Planned
+
+Nothing here is built.
+
+- **Loyalty:** points a store gives after a paid order and takes back as a discount.
+- **Store registry:** a public record that links a store to its owner's wallet.
+
+A contract of our own is merged only with a successful Testnet transaction.

@@ -1,33 +1,38 @@
-# Concept: SoroCart - PWA Drag-and-Drop Online Store Creator
+# Concept
 
-## Overview
-SoroCart is a Progressive Web App (PWA) that allows entrepreneurs and creators to build their own online stores using a visual drag-and-drop interface. Unlike traditional e-commerce platforms, SoroCart leverages the **Stellar Blockchain Network** to handle payments, asset issuance, and store ownership, reducing reliance on centralized payment processors and enabling global, low-cost transactions.
+**SoroCart lets anyone open an online shop, get paid on Stellar, and have the money reach their bank.**
 
-## Core Value Proposition
-- **No-Code Storefronts:** Users can design their store layout, add products, and customize branding without writing code.
-- **Decentralized Payments:** Integration with Stellar allows stores to accept USDC, XLM, or custom-issued tokens.
-- **PWA Experience:** Fast, installable, and offline-capable for both store owners (management) and customers (shopping).
-- **Self-Sovereign Ownership:** Store configurations and ownership are tied to Stellar wallets.
+## The problem
 
-## Key Features
-### 1. Store Builder (The Editor)
-- **Visual Canvas:** A drag-and-drop editor to place components (Product Grids, Hero Banners, Contact Forms, Newsletter sign-ups): drag one in from the palette (or click Add), then reorder and resize blocks on the grid. Pages and navigation links are reordered by dragging too.
-- **Starter Templates:** A new, empty store starts from a ready-made Marketplace (banner, product grids, highlights, Deals and Contact pages, navigation bar) or a blank page. An existing store can switch with "Start from template", which asks before replacing anything.
-- **Theme Customization:** Real-time styling updates (colors, typography).
-- **Product Management:** Simple interface to upload images, set prices in Stellar assets, and manage inventory.
+A person who sells from home often sells through chat messages. The buyer is asked to send money first and hope; the seller is asked to send the goods first and hope. Stablecoins can move the money in seconds, but they leave three gaps:
 
-### 2. Stellar Integration
-- **Wallet Connection:** Support for Freighter or Albedo wallets.
-- **Payment Gateway:** Automatic generation of payment destinations for each store.
-- **Asset Issuance:** Capability for store owners to issue their own loyalty tokens or branded assets.
-- **Smart Contract Logic:** Use of Soroban (Stellar's Smart Contract platform) for escrow, automated payouts, or discount logic.
+1. **Starting is hard.** A seller needs a website, a wallet, a trustline and some XLM before the first sale.
+2. **Trust is missing.** A payment on a blockchain is final, so a buyer has no protection if nothing arrives.
+3. **The money is stuck.** Rent and suppliers are paid from a bank account, not a wallet.
 
-### 3. Customer Experience
-- **Seamless Checkout:** One-click payment using Stellar wallets.
-- **Cross-Platform:** Works as a website and an installed app.
-- **Fast Loading:** Optimized for mobile devices with PWA caching.
+## What SoroCart does about it
 
-## User Personas
-- **The Micro-Entrepreneur:** Someone selling handmade goods who wants to avoid high platform fees.
-- **The Web3 Native:** A creator who wants to accept crypto payments natively without complex bridges.
-- **The Small Business Owner:** A local shop transitioning to online sales with a need for a simple, low-maintenance tool.
+| Gap | Answer |
+|---|---|
+| Starting is hard | A drag-and-drop builder with a ready-made shop, sign-in with Google or email, and a wallet made for owners who have none |
+| Trust is missing | The payment can wait in a contract until the shopper says the order arrived. Cancelled orders are refunded, and problems can be reported and decided |
+| The money is stuck | USDC can be cashed out to a bank QR code (simulated payout today) |
+
+Prices also show what they are worth in familiar money, so neither side has to think in XLM.
+
+## Who it is for
+
+- **A home seller** who takes orders by chat and wants a real shop without code or a card processor.
+- **A small shop going online** that needs products, stock, orders and refunds in one place.
+- **A maker with buyers abroad** who wants to be paid in USDC without waiting for an international transfer.
+
+## What makes it different
+
+- **The whole path in one place:** from a blank page to a bank payout, not only a checkout button.
+- **Nobody has to know Stellar to start.** The network is there for people who want to check it, and every payment links to it.
+- **Protection without taking custody away:** a held order has its own contract, and only the shopper or the store can receive the money.
+- **It works on a phone.** Shops install like an app, and pages already seen open offline.
+
+## Where it stands
+
+SoroCart runs on Stellar Testnet and has not handled real money. Going further needs a production domain, real identity checks for bank payouts, and a legal and security review. See [how it uses Stellar](stellar.md) and the [roadmap](roadmap.md).
