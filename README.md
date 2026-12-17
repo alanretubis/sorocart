@@ -23,7 +23,7 @@ Everything runs on Stellar **Testnet**: XLM and USDC here have no real value, an
 | **[Reflector](https://reflector.network/docs)** (Soroban price oracle) | Shows what an XLM or USDC price is worth in familiar money |
 | **[Fystack](https://docs.fystack.io)** | Makes a wallet for owners who have none, with balances and withdrawals |
 | **[Gaian](https://developer.gaian.network/v2/introduction)** | Pays a local bank QR code from the store's USDC |
-| **Varial, Hana, xBull** (SEP-53, SEP-7) | Sign-in by signature, and payment from any of them or by QR code |
+| **Varial, Hana, xBull** | Sign-in by approving a message in the wallet, and payment from any of them or by a link or QR code |
 
 **[How SoroCart uses Stellar](docs/stellar.md)** explains each step and links to real Testnet transactions.
 
