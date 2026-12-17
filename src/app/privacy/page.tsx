@@ -44,6 +44,7 @@ export default function PrivacyPage() {
           <li><strong>The Stellar network</strong> receives payments. Wallet addresses, amounts and payment references on it are public and permanent. Nobody, including us, can delete them.</li>
           <li><strong>Trustless Work</strong> runs the contracts that hold a payment until delivery. It receives the wallet addresses, the amount and our reference for the order, and no names or contact details.</li>
           <li><strong>Fystack</strong>, if you ask us to create a wallet. It keeps the wallet&apos;s key and receives our reference for your account, and the amount and address of each withdrawal.</li>
+          <li><strong>Gaian</strong>, if you cash out to a bank. It receives the text of the bank QR code, the amount and your wallet address, with a made-up identity instead of yours. We keep the bank&apos;s name and the last 4 digits of the account, not the code.</li>
           <li><strong>OpenStreetMap</strong> supplies the map at checkout and receives your IP address when the map loads.</li>
         </ul>
       </LegalSection>

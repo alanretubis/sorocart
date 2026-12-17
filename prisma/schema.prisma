@@ -25,10 +25,44 @@ model User {
   subscription  AccountSubscription?
   accountInvoices AccountInvoice[]
   managedWallet   ManagedWallet?
+  cashOutProfile  CashOutProfile?
+  cashOuts        CashOut[]
 }
 
 // A Stellar wallet whose key is kept by the wallet service, made for an owner without one (src/lib/managedWallet).
 // Once it is ready its address is the account's `publicKey`, so payments go to it like to any linked wallet.
+// The account's person at Gaian, which pays cash-outs to a bank. On Testnet its identity is made up.
+model CashOutProfile {
+  userId     String   @id
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  providerId String   @unique
+  createdAt  DateTime @default(now())
+}
+
+// One cash-out: USDC from the owner's own wallet, paid to a bank in local currency. The bank code itself is not kept.
+model CashOut {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // QUOTED, ORDERED, SENT, PAID, FAILED (paid in, but the bank was not paid) or NOT_SENT.
+  status       String   @default("QUOTED")
+  payer        String
+  amount       Decimal  @db.Decimal(20, 7)
+  fiatAmount   Decimal  @db.Decimal(20, 2)
+  fiatCurrency String
+  bankName     String?
+  accountEnd   String?
+  quoteId      String   @unique
+  orderId      String?  @unique
+  // Known before the owner signs, so a lost answer can always be looked up.
+  txHash       String?  @unique
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([userId, createdAt])
+}
+
 model ManagedWallet {
   userId     String   @id
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)

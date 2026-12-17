@@ -6,6 +6,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { EmailCodeForm } from '@/components/site/EmailCodeForm';
 import { emailSignInOffered } from '@/lib/emailSignIn';
 import { WalletLinkButtons } from '@/components/site/WalletLinkButtons';
+import { CashOut } from '@/components/site/CashOut';
 import { ManagedWallet } from '@/components/site/ManagedWallet';
 import { ManagedWalletButton } from '@/components/site/ManagedWalletButton';
 import { DeleteAccount } from '@/components/site/DeleteAccount';
@@ -77,6 +78,7 @@ export function AccountSettings({ account, onChanged }: { account: OwnerAccount;
         )}
         {walletLink.error && <Alert variant="destructive">{walletLink.error}</Alert>}
       </Row>
+      {account.wallet && <CashOut accountId={account.id}>{(content) => <Row label="Cash out">{content}</Row>}</CashOut>}
       <Row label="Your data">
         <p className="text-xs text-slate-600 dark:text-slate-400">One file with your account, stores, products, orders and invoices.</p>
         <DownloadData accountId={account.id} />

@@ -4,6 +4,7 @@ import { AccountSettings } from '@/components/site/AccountSettings';
 import type { OwnerAccount } from '@/store/authStore';
 
 // These ask the server; their own tests cover them.
+jest.mock('@/components/site/CashOut', () => ({ CashOut: () => null }));
 jest.mock('@/components/site/ManagedWallet', () => ({ ManagedWallet: () => null }));
 jest.mock('@/components/site/ManagedWalletButton', () => ({ ManagedWalletButton: () => null }));
 

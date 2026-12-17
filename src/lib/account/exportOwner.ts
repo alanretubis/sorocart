@@ -10,6 +10,7 @@ async function accountPart(userId: string) {
     where: { id: userId },
     select: {
       email: true, publicKey: true, googleSub: true, createdAt: true,
+      cashOuts: { where: { txHash: { not: null } }, orderBy: { createdAt: 'asc' }, select: { status: true, amount: true, fiatAmount: true, fiatCurrency: true, bankName: true, accountEnd: true, txHash: true, createdAt: true } },
       managedWallet: { select: { publicKey: true, createdAt: true, withdrawals: { orderBy: { createdAt: 'asc' }, select: { assetCode: true, amount: true, destination: true, status: true, txHash: true, createdAt: true } } } },
       subscription: { select: { trialEndsAt: true, paidPlan: true, paidThrough: true, nextPlan: true, suspendedAt: true, suspendedReason: true } },
       accountInvoices: {
@@ -20,7 +21,7 @@ async function accountPart(userId: string) {
   });
   return {
     account: { email: user.email, wallet: user.publicKey, googleConnected: user.googleSub !== null, createdAt: user.createdAt },
-    sorocartWallet: user.managedWallet, plan: user.subscription, planInvoices: user.accountInvoices,
+    sorocartWallet: user.managedWallet, cashOuts: user.cashOuts, plan: user.subscription, planInvoices: user.accountInvoices,
   };
 }
 

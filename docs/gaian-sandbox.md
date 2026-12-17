@@ -1,5 +1,7 @@
 # Gaian KYC and local QR sandbox pilot
 
+The app's own use of Gaian is described in [cashing out to a bank](cash-out.md). This page covers the earlier checks of markets and QR codes.
+
 Start with the Philippines and run the same checks across every market with a USDC rate returned by Gaian’s sandbox [Exchange Rates endpoint](https://developer.gaian.network/v2/api-reference/payments/exchange-rate). Confirm each QR format with an approved test fixture and each payer’s eligibility through Market Access. A USDC rate is indicative. A successful Stellar quote verifies that the payer, QR, and settlement route work together.
 
 ## Local market and fixture coverage
