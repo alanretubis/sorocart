@@ -56,6 +56,7 @@ Detailed blueprints are available in the `/docs` folder:
 - [Roadmap](./docs/roadmap.md) - Full scope of each phase.
 - [Held payments](./docs/held-payments.md) - Payments held until the shopper accepts delivery.
 - [Managed wallets](./docs/managed-wallets.md) - Wallets SoroCart creates for owners.
+- [Cashing out](./docs/cash-out.md) - Turning USDC into a bank payout, on a test service.
 - [Testing](./docs/testing.md) - Test rules and commands.
 
 ## ⚖️ License

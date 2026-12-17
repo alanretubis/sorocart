@@ -70,6 +70,10 @@ export default async function TermsPage() {
         <p>If you ask us to create a wallet for your account, our provider Fystack keeps its key and sends money from it when you ask in Account settings. You depend on SoroCart and Fystack to reach it, so withdraw to a wallet of your own whenever you like.</p>
       </LegalSection>
 
+      <LegalSection title="Cashing out to a bank">
+        <p>Cashing out is a test feature run with Gaian. You pay USDC on the Stellar Testnet and the bank payment is simulated, so no bank account receives money. A payment you approve cannot be undone.</p>
+      </LegalSection>
+
       <LegalSection title="Suspension and ending your account">
         <p>We can suspend an account that breaks these terms. Its stores are unavailable while it is suspended. You can delete your account at any time from Account settings, once open orders are finished.</p>
       </LegalSection>

@@ -76,6 +76,8 @@ export async function deleteOwnerAccount(userId: string, now: Date): Promise<voi
     await tx.oAuthState.deleteMany({ where: { OR: [{ userId }, { storeId }] } });
     if (user.publicKey) await tx.walletChallenge.deleteMany({ where: { publicKey: user.publicKey } });
     await tx.managedWallet.deleteMany({ where: { userId } });
+    await tx.cashOut.deleteMany({ where: { userId } });
+    await tx.cashOutProfile.deleteMany({ where: { userId } });
     await tx.accountSubscription.deleteMany({ where: { userId } });
     await tx.accountInvoice.deleteMany({ where: { userId, paidAt: null } });
     const gone = await tx.user.deleteMany({ where: { id: userId, stores: { none: {} }, accountInvoices: { none: {} } } });

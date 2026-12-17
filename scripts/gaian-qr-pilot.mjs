@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
@@ -41,11 +41,11 @@ function client(apiKey, secret) {
     const method = payload ? 'POST' : 'GET';
     const body = payload ? JSON.stringify(Object.fromEntries(Object.keys(payload).sort().map((key) => [key, payload[key]]))) : '';
     const timestamp = String(Math.floor(Date.now() / 1000));
-    const signature = createHmac('sha256', secret).update(apiKey + method + path + body + timestamp).digest('base64url');
+    const signature = createHmac('sha256', secret).update(apiKey + method + path + body + timestamp).digest('base64').replace(/\+/g, '-').replace(/\//g, '_'); // Gaian needs the padding
     const response = await fetch(sandbox + path, {
       method, body: payload ? body : undefined, redirect: 'error', signal: AbortSignal.timeout(15_000),
       headers: {
-        'X-Gaian-Key': apiKey, 'X-Gaian-Signature': signature, 'X-Gaian-Timestamp': timestamp,
+        'X-Gaian-Key': apiKey, 'X-Gaian-Signature': signature, 'X-Gaian-Timestamp': timestamp, 'X-Request-ID': randomUUID(),
         ...(payload && { 'Content-Type': 'application/json' }),
       },
     });

@@ -85,6 +85,15 @@ export default defineConfig({
       stdout: 'ignore',
     },
     {
+      // Stands in for Gaian (bank payouts); never started outside the browser tests.
+      command: 'node tests/e2e/helpers/fakeGaianServer.mjs',
+      env: { TEST_USDC_ISSUER },
+      url: 'http://localhost:3107/__health',
+      reuseExistingServer: false,
+      timeout: 30_000,
+      stdout: 'ignore',
+    },
+    {
       // Stands in for Trustless Work and the contracts it runs; never started outside the browser tests.
       command: 'node tests/e2e/helpers/fakeEscrowServer.mjs',
       env: { TEST_USDC_ISSUER },
@@ -108,6 +117,7 @@ export default defineConfig({
         R2_ACCOUNT_ID: 'test', R2_ACCESS_KEY_ID: 'test-r2-id', R2_SECRET_ACCESS_KEY: 'test-r2-secret', R2_BUCKET: 'pictures',
         R2_PUBLIC_URL: 'http://localhost:3104/pictures', R2_TEST_ENDPOINT: 'http://localhost:3104',
         FYSTACK_API_KEY: 'test-fystack-key', FYSTACK_API_SECRET: 'test-fystack-secret', FYSTACK_TEST_ENDPOINT: 'http://localhost:3105',
+        GAIAN_API_KEY: 'test-gaian-key', GAIAN_API_SECRET: 'test-gaian-secret', GAIAN_TEST_ENDPOINT: 'http://localhost:3107',
         // A throwaway key for the stand-in only.
         TRUSTLESS_WORK_API_KEY: 'test-escrow-key', ESCROW_SIGNER_SECRET: Keypair.random().secret(), ESCROW_TEST_ENDPOINT: 'http://localhost:3106',
         // Reflector is a real network service; approximate-prices.spec.ts answers /api/rates itself.

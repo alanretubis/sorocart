@@ -124,6 +124,8 @@ src/components/site/WalletLinkButtons.tsx	owner-accounts.spec.ts
 src/components/site/ManagedWalletButton.tsx	managed-wallet.spec.ts owner-accounts.spec.ts
 src/components/site/ManagedWallet.tsx	managed-wallet.spec.ts owner-accounts.spec.ts
 src/lib/managedWallet/*	managed-wallet.spec.ts
+src/components/site/CashOut.tsx	cash-out.spec.ts owner-accounts.spec.ts
+src/app/api/account/cash-out/*	cash-out.spec.ts
 src/lib/escrow/*	held-payments.spec.ts
 src/lib/later.ts	held-payments.spec.ts owner-orders.spec.ts
 src/components/site/PricingLink.tsx	account-plans.spec.ts landing.spec.ts
@@ -248,7 +250,7 @@ src/hooks/*	builder-layout.spec.ts shopper-cart.spec.ts wallet-ownership.spec.ts
 
 # --- Library code (src/lib/auth and src/lib/db are wide-reach, above) --------------------
 src/lib/discounts/*	discount-codes.spec.ts
-src/lib/gaian/*	gaian-qr-preview.spec.ts stellar-payment.spec.ts
+src/lib/gaian/*	cash-out.spec.ts gaian-qr-preview.spec.ts stellar-payment.spec.ts
 src/lib/issues/*	order-issues.spec.ts
 src/lib/map/*	map-tiles.spec.ts order-page.spec.ts
 src/lib/platformAdmin/*	platform-admin.spec.ts commission-statements.spec.ts
