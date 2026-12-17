@@ -10,14 +10,15 @@
 
 ## Blockchain Integration (Stellar)
 - **SDK:** stellar-sdk (JavaScript).
-- **Smart Contracts:** Soroban (Rust) for advanced logic (e.g., order tracking, escrow).
-- **Wallet Connection:** Varial (formerly Freighter; browser extension) and Albedo.
-- **Network:** Stellar Testnet (Development) -> Stellar Mainnet (Production).
+- **Smart contracts:** Reflector's price contracts and Trustless Work's escrow, called through Soroban RPC. SoroCart has none of its own yet. See [Soroban contracts](soroban-logic.md).
+- **Wallets:** Varial (formerly Freighter), Hana and xBull. Fystack keeps the key of wallets SoroCart makes for owners.
+- **Bank payouts:** Gaian's sandbox.
+- **Network:** Stellar Testnet only, read through Horizon and Soroban RPC.
 
 ## Backend & Infrastructure
 - **Database:** PostgreSQL (via Prisma ORM) to store user profiles, store configurations (JSON layouts), and product metadata.
-- **Authentication:** Server-managed wallet sessions backed by Prisma, using Freighter/SEP-53 proof of classic address key possession. `NEXTAUTH_URL` remains the configured canonical origin; NextAuth is not installed. See [wallet authentication](wallet-authentication.md).
-- **File Storage:** AWS S3 or Cloudinary (for product images and store assets).
+- **Authentication:** Server-managed sessions backed by Prisma. Owners sign in with Google, an emailed code or a wallet (SEP-53); shoppers with Google or an emailed code. `NEXTAUTH_URL` remains the configured canonical origin; NextAuth is not installed. See [wallet authentication](wallet-authentication.md).
+- **File storage:** Cloudflare R2 for uploaded pictures. See [picture uploads](uploads.md).
 - **API Layer:** Next.js API Routes (Serverless functions).
 
 ## Development Environment
