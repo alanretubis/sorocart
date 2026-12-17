@@ -14,6 +14,9 @@ export async function deleteShopperAccount(accountId: string, now: Date): Promis
     if (pending > 0) {
       throw new ApiError(409, `You have ${pending} open ${pending === 1 ? 'order' : 'orders'} in this store. You can delete your account once the store has completed or cancelled ${pending === 1 ? 'it' : 'them'}.`);
     }
+    if (await tx.heldPayment.count({ where: { status: 'HELD', order: { accountId } } }) > 0) {
+      throw new ApiError(409, 'A payment of yours is still held until you accept delivery. Finish that order first, then delete your account.');
+    }
     // Nobody is left to answer, so an open order problem ends as withdrawn.
     await tx.orderIssue.updateMany({
       where: { accountId, status: { in: ['OPEN', 'PROPOSED'] } },

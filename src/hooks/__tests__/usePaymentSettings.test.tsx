@@ -4,7 +4,7 @@ import { usePaymentSettings } from '@/hooks/usePaymentSettings';
 const json = (status: number, body: unknown) => Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) } as Response);
 let fetchMock: jest.Mock;
 beforeEach(() => { fetchMock = jest.fn(); global.fetch = fetchMock; });
-const settings = (over = {}) => ({ address: 'GOWNER', isDefault: true, warnings: [], ...over });
+const settings = (over = {}) => ({ address: 'GOWNER', isDefault: true, warnings: [], holdPayments: false, holdingAvailable: false, ...over });
 
 test('loads for the wallet and clears when there is none', async () => {
   fetchMock.mockImplementationOnce(() => json(200, settings()));

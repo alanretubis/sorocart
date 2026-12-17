@@ -63,6 +63,7 @@ const ordersAfter = (storeId: string, number: number) => prisma.order.findMany({
     name: true, email: true, phone: true, address: true, deliveryLat: true, deliveryLng: true,
     paymentStatus: true, paymentMemo: true, paidAt: true, paidAmount: true, paidTxHash: true, extraTxHashes: true,
     items: { orderBy: { id: 'asc' }, select: { name: true, quantity: true, unitPrice: true, assetCode: true } },
+    heldPayment: { select: { status: true, contractId: true, receiver: true, payoutTxHash: true, settledAt: true } },
     refunds: { orderBy: { refundedAt: 'asc' }, select: { originalPaymentTxHash: true, refundTxHash: true, amount: true, assetCode: true, refundedAt: true } },
     issues: { orderBy: { openedAt: 'asc' }, select: {
       reason: true, status: true, outcome: true, openedAt: true, closedAt: true,

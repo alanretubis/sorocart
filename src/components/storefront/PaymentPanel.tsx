@@ -11,6 +11,7 @@ import type { StellarWallet } from '@/lib/stellar/wallets';
 import type { OrderPaymentView } from '@/lib/shopper/orderPayment';
 import { explorerTxUrl } from '@/lib/stellar/explorer';
 import { VARIAL_INSTALL_URL } from '@/lib/stellar/varial';
+import { HeldPaymentPanel } from '@/components/storefront/HeldPaymentPanel';
 import { useStoreTheme } from '@/components/storefront/storeTheme';
 import { RefundRecords } from '@/components/storefront/RefundRecords';
 import { duplicateLabel, outstandingDuplicates, primaryRefund } from '@/lib/refunds/types';
@@ -134,7 +135,8 @@ export function PaymentPanel({ handle, number, orderStatus, onPayment, onDenied,
     }
   };
 
-  const waiting = payment !== null && payment.payable && payment.paymentStatus === 'UNPAID' && orderStatus !== 'CANCELLED';
+  const sending = payment?.held?.state === 'SENDING_TO_STORE' || payment?.held?.state === 'SENDING_BACK';
+  const waiting = payment !== null && payment.payable && (sending || (payment.paymentStatus === 'UNPAID' && orderStatus !== 'CANCELLED'));
   useEffect(() => {
     if (!waiting) return;
     setGaveUp(false);
@@ -171,6 +173,15 @@ export function PaymentPanel({ handle, number, orderStatus, onPayment, onDenied,
     );
   }
   if (!payment) return <div role="status" className={card} style={accent}>Loading payment details...</div>;
+
+  if (payment.held) {
+    return (
+      <section className={card} style={accent} aria-labelledby="pay-heading">
+        <h2 id="pay-heading" className="text-xl font-semibold">{payment.paymentStatus === 'PAID' ? 'Payment' : title}</h2>
+        <HeldPaymentPanel handle={handle} number={number} orderStatus={orderStatus} payment={payment} onPayment={setPayment} onReload={() => { void load(); }} />
+      </section>
+    );
+  }
 
   const extras = outstandingDuplicates(payment.extraTxHashes ?? [], payment.refunds);
   if (payment.paymentStatus === 'PAID') {

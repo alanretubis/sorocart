@@ -78,3 +78,16 @@ test('without a wallet a saved address offers no return to the account wallet', 
   render(<PaymentSettingsCard {...base} hasWallet={false} settings={{ address: 'GCUSTOM', isDefault: false, warnings: [] }} onSave={jest.fn()} />);
   expect(screen.queryByRole('button', { name: "Use my account's wallet" })).not.toBeInTheDocument();
 });
+
+test('holding payments is offered only where it is available, and stays switchable off when it is not', async () => {
+  const onHold = jest.fn().mockResolvedValue(undefined);
+  const card = (over: object) => <PaymentSettingsCard {...base} settings={{ ...base.settings, ...over }} onSave={jest.fn()} onHold={onHold} />;
+  const { rerender } = render(card({ holdPayments: false, holdingAvailable: false }));
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  rerender(card({ holdPayments: false, holdingAvailable: true }));
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Hold USDC payments until delivery' }));
+  expect(onHold).toHaveBeenCalledWith(true);
+  rerender(card({ holdPayments: true, holdingAvailable: false }));
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Hold USDC payments until delivery' }));
+  expect(onHold).toHaveBeenLastCalledWith(false);
+});

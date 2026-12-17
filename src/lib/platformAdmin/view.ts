@@ -1,4 +1,5 @@
 import type { Plan } from '@/lib/plans/catalog';
+import type { IssueAuthorName, IssueReasonName } from '@/lib/issues/rules';
 import type { AccountStatus } from '@/lib/plans/status';
 
 export const billingModes = {
@@ -126,7 +127,19 @@ export interface DashboardPage<T> {
   page: number;
 }
 
+// A held payment whose shopper reported a problem: an admin can decide where the money goes.
+export interface HeldProblem {
+  orderId: string;
+  number: number;
+  total: string;
+  openedAt: string;
+  reason: IssueReasonName;
+  store: BillingStore;
+  messages: { author: IssueAuthorName; body: string }[];
+}
+
 export interface AdminDashboardView {
+  heldProblems?: HeldProblem[];
   counts: { stores: number; published: number; activeSubscriptions: number };
   policy: BillingPolicy | null;
   scheduledPolicy: BillingPolicy | null;

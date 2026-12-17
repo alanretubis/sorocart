@@ -49,7 +49,7 @@ describe('listShopperOrders', () => {
       truncated: false,
       orders: [{
         number: 1, createdAt: '2026-11-18T01:00:00.000Z', status: 'PENDING', paymentStatus: 'UNPAID', payable: true, assetCode: 'XLM', total: '36.50', refunds: { payments: [], records: [] },
-        items: [{ name: 'Mango jam', quantity: 2 }, { name: 'Bread', quantity: 1 }], paidTwice: false, issueBadge: null,
+        items: [{ name: 'Mango jam', quantity: 2 }, { name: 'Bread', quantity: 1 }], paidTwice: false, issueBadge: null, held: null,
       }],
     });
   });

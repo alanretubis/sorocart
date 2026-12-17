@@ -37,6 +37,7 @@ async function deleteAccounts(user: Prisma.UserWhereInput): Promise<void> {
     prisma.orderItem.deleteMany({ where: { order: { store: { user } } } }),
     // Only these disposable test-owner records are removed, under the guarded sorocart_test URL.
     prisma.orderRefund.deleteMany({ where: { order: { store: { user } } } }),
+    prisma.heldPayment.deleteMany({ where: { order: { store: { user } } } }),
     prisma.order.deleteMany({ where: { store: { user } } }),
     prisma.cartItem.deleteMany({ where: { cart: { store: { user } } } }),
     prisma.cart.deleteMany({ where: { store: { user } } }),

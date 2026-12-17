@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: 'Privacy | SoroCart', description: 'W
 // Keep this in step with src/lib/account/ (what deletion and export do) and src/lib/auth/session.ts (cookies).
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy" updated="16 December 2026">
+    <LegalPage title="Privacy" updated="17 December 2026">
       <p>SoroCart lets people build online stores and take orders paid on the Stellar Testnet. This page says what we store, why, and how to remove it. We do not sell your data or show ads.</p>
 
       <LegalSection title="What we store">
@@ -42,6 +42,8 @@ export default function PrivacyPage() {
           <li><strong>Google</strong>, if you choose to sign in with it.</li>
           <li><strong>Resend</strong> delivers sign-in codes to your email address.</li>
           <li><strong>The Stellar network</strong> receives payments. Wallet addresses, amounts and payment references on it are public and permanent. Nobody, including us, can delete them.</li>
+          <li><strong>Trustless Work</strong> runs the contracts that hold a payment until delivery. It receives the wallet addresses, the amount and our reference for the order, and no names or contact details.</li>
+          <li><strong>Fystack</strong>, if you ask us to create a wallet. It keeps the wallet&apos;s key and receives our reference for your account, and the amount and address of each withdrawal.</li>
           <li><strong>OpenStreetMap</strong> supplies the map at checkout and receives your IP address when the map loads.</li>
         </ul>
       </LegalSection>

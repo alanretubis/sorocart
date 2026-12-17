@@ -40,6 +40,21 @@ export function scheduledBillingPolicy(db: Prisma.TransactionClient, now: Date) 
   });
 }
 
+// The longest-waiting first; the next ones show once these are decided.
+async function readHeldProblems() {
+  const open = { status: { not: 'CLOSED' } } satisfies Prisma.OrderIssueWhereInput;
+  const orders = await prisma.order.findMany({
+    where: { heldPayment: { status: 'HELD', intent: null }, issues: { some: open } }, orderBy: { createdAt: 'asc' }, take: ADMIN_PAGE_SIZE,
+    select: {
+      id: true, number: true, total: true, assetCode: true, store: { select: storeSelect },
+      issues: { where: open, orderBy: { openedAt: 'desc' }, take: 1, select: {
+        reason: true, openedAt: true, messages: { where: { body: { not: '' } }, orderBy: { createdAt: 'asc' }, select: { author: true, body: true } },
+      } },
+    },
+  });
+  return orders.map(({ id, number, total, assetCode, store, issues: [issue] }) => ({ orderId: id, number, total: `${total.toFixed()} ${assetCode}`, store, ...issue }));
+}
+
 export async function readDashboard(query: URLSearchParams) {
   const now = new Date();
   const search = query.get('q')?.trim().slice(0, 100);
@@ -84,11 +99,11 @@ export async function readDashboard(query: URLSearchParams) {
   // Plan and status of the accounts behind the stores on this page; one account can own several of them.
   const owners = Array.from(new Set(stores.items.map((item) => item.userId)));
   const billing = new Map(await Promise.all(owners.map(async (id) => [id, await loadAccountBilling(id, now)] as const)));
-  const [{ trialDays, graceDays, billingAddress }, accountPlans] = await Promise.all([readBillingSettings(), readPlans()]);
+  const [{ trialDays, graceDays, billingAddress }, accountPlans, heldProblems] = await Promise.all([readBillingSettings(), readPlans(), readHeldProblems()]);
   const storeRows = { ...stores, items: stores.items.map(({ userId, ...item }) => {
     const { plan, status, until } = billing.get(userId)!;
     return { ...item, account: { plan, status, until } };
   }) };
 
-  return { settings: { trialDays, graceDays, billingAddress }, counts: { stores: storeCount, published, activeSubscriptions }, policy, scheduledPolicy, stores: storeRows, accountPlans, plans, subscriptions, invoices, commissions, commissionTotals, audit };
+  return { settings: { trialDays, graceDays, billingAddress }, counts: { stores: storeCount, published, activeSubscriptions }, policy, scheduledPolicy, stores: storeRows, accountPlans, plans, subscriptions, invoices, commissions, commissionTotals, audit, heldProblems };
 }

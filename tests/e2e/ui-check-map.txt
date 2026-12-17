@@ -52,6 +52,7 @@ src/app/api/shopper/checkout/*	shopper-checkout.spec.ts discount-codes.spec.ts s
 src/app/api/shopper/discount/*	discount-codes.spec.ts shopper-caching.spec.ts
 src/app/api/shopper/issues/*	order-issues.spec.ts shopper-caching.spec.ts
 src/app/api/shopper/orders/*/issue/*	order-issues.spec.ts shopper-caching.spec.ts
+src/app/api/shopper/orders/*/held/*	held-payments.spec.ts
 src/app/api/shopper/orders/*/payment/*	stellar-payment.spec.ts stellar-freighter-pay.spec.ts
 src/app/api/shopper/orders/*	shopper-order-history.spec.ts order-page.spec.ts shopper-checkout.spec.ts refund-records.spec.ts shopper-caching.spec.ts
 src/app/api/shopper/session/*	shopper-sign-in.spec.ts shopper-caching.spec.ts
@@ -95,6 +96,7 @@ src/instrumentation.ts	smoke.spec.ts
 
 # --- Components: platform admin, billing, map, site --------------------------------------
 src/components/admin/AccountPlans.tsx	account-plans.spec.ts platform-admin.spec.ts
+src/components/admin/HeldProblems.tsx	held-payments.spec.ts
 src/components/admin/*	platform-admin.spec.ts commission-statements.spec.ts owner-accounts.spec.ts
 src/components/billing/*	commission-statements.spec.ts platform-admin.spec.ts
 src/components/map/*	map-tiles.spec.ts order-page.spec.ts shopper-checkout.spec.ts
@@ -122,6 +124,8 @@ src/components/site/WalletLinkButtons.tsx	owner-accounts.spec.ts
 src/components/site/ManagedWalletButton.tsx	managed-wallet.spec.ts owner-accounts.spec.ts
 src/components/site/ManagedWallet.tsx	managed-wallet.spec.ts owner-accounts.spec.ts
 src/lib/managedWallet/*	managed-wallet.spec.ts
+src/lib/escrow/*	held-payments.spec.ts
+src/lib/later.ts	held-payments.spec.ts owner-orders.spec.ts
 src/components/site/PricingLink.tsx	account-plans.spec.ts landing.spec.ts
 src/components/site/LandingPage.tsx	landing.spec.ts owner-accounts.spec.ts wallet-ownership.spec.ts
 src/components/site/WalletChooser.tsx	landing.spec.ts wallet-ownership.spec.ts stellar-freighter-pay.spec.ts
@@ -142,7 +146,8 @@ src/components/storefront/IssueConversation.tsx	order-issues.spec.ts
 src/components/storefront/OrderIssuePanel.tsx	order-issues.spec.ts
 src/components/storefront/OrderConfirmation.tsx	order-page.spec.ts shopper-checkout.spec.ts stellar-payment.spec.ts
 src/components/storefront/OrderProgress.tsx	order-page.spec.ts shopper-recovery.spec.ts
-src/components/storefront/PaymentPanel.tsx	stellar-payment.spec.ts stellar-freighter-pay.spec.ts order-page.spec.ts
+src/components/storefront/HeldPaymentPanel.tsx	held-payments.spec.ts
+src/components/storefront/PaymentPanel.tsx	held-payments.spec.ts stellar-payment.spec.ts stellar-freighter-pay.spec.ts order-page.spec.ts
 src/components/storefront/OrderHistory.tsx	shopper-order-history.spec.ts account-data.spec.ts
 src/components/storefront/RefundRecords.tsx	refund-records.spec.ts
 src/components/storefront/PreviewStorefront.tsx	publish.spec.ts store-header.spec.ts newsletter.spec.ts owner-accounts.spec.ts

@@ -94,6 +94,8 @@ model Store {
   orderCounter    Int      @default(0)
   // Where payments go; null means the owner's sign-in wallet.
   paymentAddress     String?
+  // New USDC orders are paid into a holding contract and reach the store when the shopper accepts delivery.
+  holdPayments       Boolean  @default(false)
   // Throttles payment checks against Horizon to one per few seconds per store.
   lastPaymentCheckAt DateTime?
   handleRedirects    StoreHandleRedirect[]
@@ -378,6 +380,7 @@ model Order {
   issues        OrderIssue[]
   refunds       OrderRefund[]
   commission    MerchantCommission?
+  heldPayment   HeldPayment?
 
   @@unique([storeId, number])
   @@index([accountId])
@@ -385,6 +388,45 @@ model Order {
 }
 
 // Immutable evidence of a transfer the merchant sent independently. No cascade deletion of audit data.
+enum HeldPaymentStatus {
+  WAITING
+  HELD
+  RELEASED
+  REFUNDED
+}
+
+enum HeldPaymentIntent {
+  RELEASE
+  REFUND
+}
+
+// An order paid into a Trustless Work contract instead of straight to the store. The order has no payment memo.
+model HeldPayment {
+  orderId        String             @id
+  order          Order              @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  status         HeldPaymentStatus  @default(WAITING)
+  contractId     String?            @unique
+  // Contracts made for this order so far; each costs SoroCart a little XLM.
+  contractsMade  Int                @default(0)
+  shopperAddress String?
+  // The store's receiving address when the contract was made; the contract can pay no other store address.
+  receiver       String?
+  // Saved before the payment is sent, so a lost answer can be matched later.
+  fundTxHash     String?            @unique
+  // Where the money must go, set once; the steps on the network follow it and can be repeated.
+  intent         HeldPaymentIntent?
+  // Released without an answer from the shopper after this, unless a problem is open.
+  releaseAfter   DateTime?
+  payoutTxHash   String?            @unique
+  settledAt      DateTime?
+  // One server works on the contract at a time.
+  workingUntil   DateTime?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@index([status])
+}
+
 model OrderRefund {
   id                         String   @id @default(cuid())
   orderId                    String

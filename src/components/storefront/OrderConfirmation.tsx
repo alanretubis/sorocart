@@ -78,13 +78,15 @@ export function OrderConfirmation({ handle, number }: { handle: string; number: 
       </section>
     );
   }
+  // Accepting a delivery also finishes the order, before this page has read it again.
+  const status: Status = payment?.held?.state === 'RELEASED' || payment?.held?.state === 'SENDING_TO_STORE' ? 'FULFILLED' : order.status as Status;
   return (
     <section className={shopperCard} aria-labelledby="order-heading">
       <h1 id="order-heading" className="text-2xl font-semibold">{order.status === 'CANCELLED' ? `Order #${order.number}` : `Order #${order.number} placed`}</h1>
-      <OrderProgress status={order.status as Status} paymentStatus={payment?.paymentStatus ?? 'UNPAID'} payable={payment ? payment.payable : true} />
+      <OrderProgress status={status} paymentStatus={payment?.paymentStatus ?? 'UNPAID'} payable={payment ? payment.payable : true} />
       <div className="mt-4 grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
         <div className="min-w-0">
-          <PaymentPanel handle={handle} number={String(order.number)} orderStatus={order.status} onPayment={setPayment} refresh={refresh} onDenied={() => { void recheck(); }} />
+          <PaymentPanel handle={handle} number={String(order.number)} orderStatus={status} onPayment={setPayment} refresh={refresh} onDenied={() => { void recheck(); }} />
         </div>
         <div className="flex min-w-0 flex-col gap-4">
           <section aria-labelledby="order-items-heading" className={subCard}>
