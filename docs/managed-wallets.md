@@ -27,4 +27,4 @@ Keep both keys server-side: they can move money from every wallet created here. 
 
 ## Tests
 
-Unit tests are in `src/lib/managedWallet/__tests__`. `tests/e2e/managed-wallet.spec.ts` uses a stand-in for Fystack. On the real sandbox, creating a wallet, adding USDC and withdrawing 5 XLM worked on 2026-12-16 ([transaction](https://stellar.expert/explorer/testnet/tx/49be7af6958aed786c015b336c8251f342a241f604b48c4a795517711820bdcf)). A USDC withdrawal has not been tried there yet.
+Unit tests are in `src/lib/managedWallet/__tests__`. `tests/e2e/managed-wallet.spec.ts` uses a stand-in for Fystack. On the real sandbox, creating a wallet, adding USDC and withdrawing 5 XLM worked on 2026-12-16 ([transaction](https://stellar.expert/explorer/testnet/tx/49be7af6958aed786c015b336c8251f342a241f604b48c4a795517711820bdcf)). Sending USDC to an address that cannot hold it is refused there, as the app expects; a completed USDC withdrawal has not been confirmed yet.

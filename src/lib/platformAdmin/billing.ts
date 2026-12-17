@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { StrKey } from '@stellar/stellar-sdk';
 import { ApiError } from '@/lib/auth/http';
 import { prisma } from '@/lib/db/prisma';
+import { decide } from '@/lib/escrow/held';
 import { readBillingSettings } from '@/lib/billing/settings';
 import { currentBillingPolicy, openSubscription, scheduledBillingPolicy } from './dashboard';
 import { nextRenewal } from './calendar';
@@ -151,6 +152,13 @@ export async function changeBilling(actor: string, input: Input) {
         await tx.accountSubscription.upsert({ where: { userId }, update: data, create: { userId, ...data } });
         await audit(suspend ? 'Account suspended' : 'Account restored', userId, {});
         return { id: userId };
+      }
+      case 'decideHeldPayment': {
+        const id = text(input.id, 100, 'An order');
+        const intent = choice(input.decision, ['RELEASE', 'REFUND'] as const, 'decision');
+        if (!(await decide(tx, id, intent))) throw new ApiError(409, 'This payment is no longer waiting for a decision.');
+        await audit(intent === 'RELEASE' ? 'Held payment sent to the store' : 'Held payment refunded', id, {});
+        return { id };
       }
       case 'cancelPolicy': {
         const id = text(input.id, 100, 'A policy');

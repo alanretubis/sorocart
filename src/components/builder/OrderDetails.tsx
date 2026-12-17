@@ -13,6 +13,7 @@ import { osmLink } from '@/lib/map/mapConfig';
 import { explorerTxUrl } from '@/lib/stellar/explorer';
 import { OwnerIssueSection } from '@/components/builder/OwnerIssueSection';
 import { RefundRecordForm, type RefundDraft } from '@/components/builder/RefundRecordForm';
+import { HOLDING_FEE, type HeldView } from '@/lib/escrow/view';
 import { primaryRefund, type RefundSummary } from '@/lib/refunds/types';
 
 // The delivery pin: a link for directions, and the map itself only when asked for (a list of up to 200
@@ -34,10 +35,31 @@ function OrderPin({ number, point }: { number: number; point: GeoPoint }) {
 // What cancelling does. It never returns money, so a paid order says what is still owed.
 function cancelWarning(order: OwnerOrderView): string {
   const stock = 'The items go back into stock.';
+  if (order.held) return order.paymentStatus === 'PAID' ? `${stock} The held payment goes back to the shopper, minus a ${HOLDING_FEE} service fee.` : stock;
   const refund = primaryRefund(order.refunds);
   if (order.paymentStatus !== 'PAID' || refund?.state === 'FULL') return stock;
   const owed = refund?.state === 'PARTIAL' && refund.remaining ? refund.remaining : order.total;
   return `${stock} The shopper has paid, and cancelling does not refund them. You will still owe ${owed} ${order.assetCode}: send it from your wallet, then record it under Refund records on this order.`;
+}
+
+// Where a held payment stands, in the owner's words.
+function HeldStatus({ held, total }: { held: HeldView; total: string }) {
+  const date = held.releaseAfter && new Date(held.releaseAfter).toLocaleDateString(undefined, { dateStyle: 'long' });
+  const text = {
+    WAITING: 'The shopper has not paid yet. The payment will be held until they accept delivery.',
+    HELD: date ? `${total} is held. You are paid when the shopper accepts delivery, or on ${date} if they don't answer and no problem is open.`
+      : `${total} is held. Send the order, then mark it fulfilled. You are paid when the shopper accepts delivery.`,
+    SENDING_TO_STORE: 'You are being paid now.',
+    SENDING_BACK: 'The payment is going back to the shopper.',
+    RELEASED: `You were paid ${total}, minus a ${HOLDING_FEE} service fee.`,
+    REFUNDED: 'The payment went back to the shopper.',
+  }[held.state];
+  return (
+    <p className="mt-2 rounded-md bg-slate-50 p-3 text-sm">
+      {text}
+      {held.payoutTxHash && <> <a className="underline" href={explorerTxUrl('testnet', held.payoutTxHash)} rel="noopener noreferrer" target="_blank">View the transaction</a></>}
+    </p>
+  );
 }
 
 export function OrderDetails({ order, publicKey, storeId = null, busy, error, drafts, onFulfill, onCancel, onIssueRead, onVerifyWallet, onRecorded }: {
@@ -62,6 +84,7 @@ export function OrderDetails({ order, publicKey, storeId = null, busy, error, dr
           {order.paidAt && ` · ${new Date(order.paidAt).toLocaleString()}`}
         </p>
       )}
+      {order.held && <HeldStatus held={order.held} total={`${order.total} ${order.assetCode}`} />}
       <ul className="mt-2 text-sm">
         {order.items.map((i, n) => <li key={n} className="break-words">{`${i.quantity} × ${i.name} — ${i.lineTotal} ${order.assetCode}`}</li>)}
       </ul>
@@ -108,8 +131,8 @@ export function OrderDetails({ order, publicKey, storeId = null, busy, error, dr
         </div>
       )}
       {error && <p role="alert" className="mt-2 text-sm font-medium text-red-700">{error}</p>}
-      {order.paymentStatus === 'PAID' && <RefundRecordForm key={`refunds-${publicKey}-${storeId ?? ''}-${order.number}`} publicKey={publicKey} storeId={storeId} number={order.number} initial={order.refunds} drafts={drafts} onVerifyWallet={onVerifyWallet} onRecorded={onRecorded} />}
-      {order.issue && order.paymentStatus === 'PAID' && <a href={`#refunds-${order.number}`} className="mt-3 inline-block text-sm font-medium underline">View refund records for this issue</a>}
+      {order.paymentStatus === 'PAID' && !order.held && <RefundRecordForm key={`refunds-${publicKey}-${storeId ?? ''}-${order.number}`} publicKey={publicKey} storeId={storeId} number={order.number} initial={order.refunds} drafts={drafts} onVerifyWallet={onVerifyWallet} onRecorded={onRecorded} />}
+      {order.issue && order.paymentStatus === 'PAID' && !order.held && <a href={`#refunds-${order.number}`} className="mt-3 inline-block text-sm font-medium underline">View refund records for this issue</a>}
       {order.issue && <OwnerIssueSection key={`issue-${publicKey}-${storeId ?? ''}-${order.number}`} publicKey={publicKey} storeId={storeId} number={order.number} summary={order.issue} hasVerifiedRefunds={!!order.refunds?.records.length} onRead={onIssueRead} />}
     </div>
   );

@@ -14,15 +14,16 @@ export function refundDue(order: OrderFacts): boolean {
   return cancelledPaid || outstandingDuplicates(order.extraTxHashes, summary).length > 0;
 }
 
-export interface OpenWork { pending: number; refunds: number; issues: number }
+export interface OpenWork { pending: number; refunds: number; issues: number; held?: number }
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 // What stops an owner from deleting the account, in words, or null when nothing does.
-export function openWorkMessage({ pending, refunds, issues }: OpenWork): string | null {
+export function openWorkMessage({ pending, refunds, issues, held = 0 }: OpenWork): string | null {
   const parts = [
     ...(pending ? [count(pending, 'pending order', 'pending orders')] : []),
     ...(refunds ? [count(refunds, 'refund still owed', 'refunds still owed')] : []),
+    ...(held ? [count(held, 'payment still held', 'payments still held')] : []),
     ...(issues ? [count(issues, 'open order problem', 'open order problems')] : []),
   ];
   if (parts.length === 0) return null;

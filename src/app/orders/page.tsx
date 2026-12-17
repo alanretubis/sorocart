@@ -126,7 +126,7 @@ function OrdersPageContent() {
           </div>
           {selected.notFound ? <StoreNotFound href="/orders" /> : selected.loadFailed ? <LoadFailed what="stores" message={selected.loadMessage} onRetry={selected.refresh} /> : <>
           <div id="orders-payment-settings" hidden={!showPaymentSettings}>
-            <PaymentSettingsCard settings={paymentSettings.settings} isLoading={paymentSettings.isLoading} error={paymentSettings.error} hasWallet={publicKey !== null} onSave={paymentSettings.save} />
+            <PaymentSettingsCard settings={paymentSettings.settings} isLoading={paymentSettings.isLoading} error={paymentSettings.error} hasWallet={publicKey !== null} onSave={paymentSettings.save} onHold={paymentSettings.saveHold} />
           </div>
           {orders.error && <p role="alert" className="mb-4 text-sm font-medium text-red-700 dark:text-red-400">{orders.error}</p>}
           <Suspense fallback={<div role="status" className="text-sm text-slate-600 dark:text-slate-400">Loading orders...</div>}>

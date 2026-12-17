@@ -14,6 +14,8 @@ export function incomingHashUsed(tx: Prisma.TransactionClient, hash: string) {
 // Shared by settle-on-read and the wallet shortcut. No ledger fetch while a database lock is held.
 export async function recordIncomingPayment(input: {
   orderId: string; storeId: string; hash: string; amount: string; at: Date; allowExtra: boolean;
+  // Held money may still go back, so its commission is recorded when the store is paid.
+  held?: boolean;
 }): Promise<'settled' | 'extra' | false> {
   return prisma.$transaction(async (tx) => {
     await lockPaymentHash(tx, input.hash);
@@ -30,7 +32,7 @@ export async function recordIncomingPayment(input: {
         paymentStatus: 'PAID', paidAt: input.at, paidTxHash: input.hash, paidAmount: new Prisma.Decimal(input.amount),
       } });
       if (changed.count !== 1) return false;
-      await recordCommission(tx, row, input);
+      if (!input.held) await recordCommission(tx, row, input);
       return 'settled';
     }
     if (!input.allowExtra || row.extraTxHashes.length >= MAX_EXTRA_PAYMENTS) return false;

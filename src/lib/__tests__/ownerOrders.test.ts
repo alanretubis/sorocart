@@ -2,15 +2,18 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db/prisma';
 import { changeOrderStatus, listOwnerOrders } from '@/lib/ownerOrders';
+import { decide, refreshHeldPayment } from '@/lib/escrow/held';
 import { settleStoreOrders } from '@/lib/stellar/settle';
 import { closeLapsedIssues, ownerIssueCounts } from '@/lib/issues/store';
 
 jest.mock('@/lib/stellar/settle', () => ({ settleStoreOrders: jest.fn() }));
 jest.mock('@/lib/issues/store', () => ({ closeLapsedIssues: jest.fn(), ownerIssueCounts: jest.fn() }));
+jest.mock('@/lib/escrow/held', () => ({ decide: jest.fn(), refreshHeldPayment: jest.fn(async () => undefined), refreshHeldPayments: jest.fn(async () => undefined) }));
 jest.mock('@/lib/db/prisma', () => ({ prisma: {
   order: { findMany: jest.fn(), count: jest.fn(), findFirst: jest.fn(), updateMany: jest.fn() },
   product: { updateMany: jest.fn() },
   discountCode: { updateMany: jest.fn() },
+  heldPayment: { updateMany: jest.fn(), findUnique: jest.fn() },
   $transaction: jest.fn(),
 } }));
 
@@ -278,5 +281,26 @@ describe('issues in the owner list', () => {
     (ownerIssueCounts as jest.Mock).mockResolvedValue({ unread: 2, open: 4 });
     const r = await listOwnerOrders('st');
     expect(r).toMatchObject({ pendingCount: 9, issueCount: 4, unreadIssueCount: 2 });
+  });
+});
+
+describe('an order whose payment is held', () => {
+  const heldPayment = { status: 'HELD', intent: null, contractId: 'C1', releaseAfter: null, payoutTxHash: null };
+  beforeEach(() => {
+    (prisma.order.findFirst as jest.Mock).mockResolvedValue(orderRow({ heldPayment, paymentMemo: null, paymentStatus: 'PAID' }));
+    (prisma.order.updateMany as jest.Mock).mockResolvedValue({ count: 1 });
+    (prisma.heldPayment.findUnique as jest.Mock).mockResolvedValue(heldPayment);
+  });
+  test('cancelling sends the money back', async () => {
+    (prisma.heldPayment.findUnique as jest.Mock).mockResolvedValue({ ...heldPayment, intent: 'REFUND' });
+    expect((await changeOrderStatus('st', 1, 'cancel')).held).toMatchObject({ state: 'SENDING_BACK' });
+    expect(decide).toHaveBeenCalledWith(prisma, 'o1', 'REFUND');
+    expect(refreshHeldPayment).toHaveBeenCalledWith('o1');
+  });
+  test('fulfilling starts the 14 days and decides nothing', async () => {
+    await changeOrderStatus('st', 1, 'fulfill');
+    const { data } = (prisma.heldPayment.updateMany as jest.Mock).mock.calls[0][0];
+    expect(Math.round((data.releaseAfter.getTime() - Date.now()) / 86_400_000)).toBe(14);
+    expect(decide).not.toHaveBeenCalled();
   });
 });

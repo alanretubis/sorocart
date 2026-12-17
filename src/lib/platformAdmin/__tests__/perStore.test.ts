@@ -11,6 +11,8 @@ jest.mock('@/lib/db/prisma', () => {
   const model = (...names: string[]) => Object.fromEntries(names.map((name) => [name, jest.fn()]));
   const client: Record<string, unknown> = {
     store: model('findUnique', 'findFirst', 'findMany', 'count'),
+    order: model('findMany'),
+    heldPayment: model('updateMany', 'findUnique'),
     commissionStatement: model('findFirst', 'findUnique', 'findMany', 'create'),
     commissionStatementPayment: model('findFirst', 'create', 'updateMany', 'findUniqueOrThrow'),
     merchantCommission: model('findMany', 'count', 'groupBy'),
@@ -59,6 +61,7 @@ beforeEach(() => {
   }
   db.merchantCommission.count.mockResolvedValue(0);
   db.merchantCommission.findMany.mockResolvedValue([]);
+  db.order.findMany.mockResolvedValue([]);
   db.merchantCommission.groupBy.mockResolvedValue([]);
   db.commissionRefundCredit.findMany.mockResolvedValue([]);
   db.platformBillingPolicy.findFirst.mockResolvedValue(null);
@@ -272,5 +275,22 @@ describe('subscription and invoice actions target the storeId sent', () => {
     db.platformBillingPolicy.findFirst.mockResolvedValue(null);
     (db.platformBillingPolicy as Record<string, jest.Mock>).create = jest.fn().mockResolvedValue({ id: 'pol' });
     await expect(changeBilling(ACTOR, { action: 'savePolicy', mode: 'OFF', effectiveDate: '', reason: 'r' })).resolves.toEqual({ id: 'pol' });
+  });
+});
+
+describe('deciding a held payment', () => {
+  const input = { action: 'decideHeldPayment', id: 'o1', decision: 'REFUND', reason: 'The parcel was lost' };
+
+  it('records the decision with its reason', async () => {
+    db.heldPayment.updateMany.mockResolvedValue({ count: 1 });
+    await expect(changeBilling(ACTOR, input)).resolves.toEqual({ id: 'o1' });
+    expect(db.platformAdminAudit.create).toHaveBeenCalledWith({ data: expect.objectContaining({ action: 'Held payment refunded', targetId: 'o1' }) });
+  });
+
+  it('refuses a payment that is already decided, and an unknown decision, and records neither', async () => {
+    db.heldPayment.updateMany.mockResolvedValue({ count: 0 });
+    await expect(changeBilling(ACTOR, input)).rejects.toMatchObject({ status: 409 });
+    await expect(changeBilling(ACTOR, { ...input, decision: 'KEEP' })).rejects.toMatchObject({ status: 400 });
+    expect(db.platformAdminAudit.create).not.toHaveBeenCalled();
   });
 });

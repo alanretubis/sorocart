@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { ContactSection, LegalPage, LegalSection } from '@/components/site/LegalPage';
 import { formatStorage } from '@/lib/plans/catalog';
+import { HOLDING_FEE, RELEASE_AFTER_DAYS } from '@/lib/escrow/view';
 import { readPlans } from '@/lib/plans/limits';
 import { readBillingSettings } from '@/lib/billing/settings';
 
@@ -13,7 +14,7 @@ const count = (n: number) => n.toLocaleString('en-US');
 export default async function TermsPage() {
   const [plans, { trialDays, graceDays }] = await Promise.all([readPlans(), readBillingSettings()]);
   return (
-    <LegalPage title="Terms" updated="16 December 2026">
+    <LegalPage title="Terms" updated="17 December 2026">
       <p>By using SoroCart you agree to these terms.</p>
 
       <LegalSection title="Testnet only">
@@ -50,10 +51,23 @@ export default async function TermsPage() {
 
       <LegalSection title="Your stores">
         <ul>
-          <li>You are responsible for what you publish and sell, for fulfilling orders, and for refunds. Payments go straight from the shopper&apos;s wallet to yours; SoroCart never holds them and cannot reverse them.</li>
+          <li>You are responsible for what you publish and sell, for fulfilling orders, and for refunds. Unless you choose to hold payments, they go straight from the shopper&apos;s wallet to yours, and SoroCart cannot reverse them.</li>
           <li>Use shoppers&apos; details only to handle their orders and the messages they asked for.</li>
           <li>Do not publish anything illegal, deceptive or harmful, or try to disrupt the service.</li>
         </ul>
+      </LegalSection>
+
+      <LegalSection title="Payments held until delivery">
+        <p>A store can choose to have USDC payments held until the shopper accepts delivery. The order page says so before you pay.</p>
+        <ul>
+          <li>The money waits in a contract on the Stellar Testnet, run with Trustless Work. The store is paid when the shopper accepts delivery, or {RELEASE_AFTER_DAYS} days after it marks the order fulfilled if the shopper does not answer and has no open problem.</li>
+          <li>The shopper is refunded if the store cancels the order. If the two cannot agree on a problem, SoroCart decides who receives the money. It can only go to the shopper or the store.</li>
+          <li>Trustless Work keeps {HOLDING_FEE} of each payment or refund.</li>
+        </ul>
+      </LegalSection>
+
+      <LegalSection title="Wallets created for you">
+        <p>If you ask us to create a wallet for your account, our provider Fystack keeps its key and sends money from it when you ask in Account settings. You depend on SoroCart and Fystack to reach it, so withdraw to a wallet of your own whenever you like.</p>
       </LegalSection>
 
       <LegalSection title="Suspension and ending your account">

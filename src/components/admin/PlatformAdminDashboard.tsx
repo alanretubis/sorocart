@@ -21,6 +21,7 @@ import {
   ReverseInvoicePaymentForm, SubscriptionForm, SuspensionForm, UpdateSubscriptionForm, VoidInvoiceForm, type SaveBilling,
 } from './BillingForms';
 import { PLAN_SEED } from '@/lib/plans/catalog';
+import { HeldProblems } from './HeldProblems';
 import { AccountPlans } from './AccountPlans';
 import { StoreIdentity } from './StoreIdentity';
 import { AdminCodeForm, AdminSignIn } from './AdminSignIn';
@@ -282,7 +283,7 @@ export function PlatformAdminDashboard() {
               ))}
             </dl>
             <Tabs value={tab} onValueChange={setTab} className="min-w-0">
-              <TabsList className="h-auto max-w-full flex-wrap justify-start">
+              <TabsList className="h-auto max-w-full flex-wrap justify-start text-foreground">
                 <TabsTrigger value="overview">Stores</TabsTrigger>
                 <TabsTrigger value="billing">Billing settings</TabsTrigger>
                 <TabsTrigger value="plans">Plans</TabsTrigger>
@@ -292,7 +293,8 @@ export function PlatformAdminDashboard() {
                 <TabsTrigger value="statements">Statements</TabsTrigger>
                 <TabsTrigger value="audit">Audit log</TabsTrigger>
               </TabsList>
-              <TabsContent value="overview">
+              <TabsContent value="overview" className="grid gap-4">
+                {data.heldProblems && data.heldProblems.length > 0 && <HeldProblems items={data.heldProblems} save={save} />}
                 <StoreList stores={data.stores} select={pickStore} prepareStatement={pickStatementStore} paginate={(page) => goToPage('stores', page)} search={searchStores} filter={query.q}
                   enrolledMode={data.policy?.mode === 'SUBSCRIPTIONS' && data.scheduledPolicy?.mode !== 'COMMISSION'} save={save} />
               </TabsContent>

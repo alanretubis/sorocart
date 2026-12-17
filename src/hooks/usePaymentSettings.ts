@@ -4,13 +4,15 @@ import { ACCOUNT_CHANGED_MESSAGE, isAccountChanged, ownerFetch } from '@/lib/own
 const LOAD_FAILED = "Couldn't load your payment settings.";
 
 // `address` is null while the account has no wallet and no address was saved.
-export interface PaymentSettings { address: string | null; isDefault: boolean; warnings: string[] }
+export interface PaymentSettings { address: string | null; isDefault: boolean; warnings: string[]; holdPayments?: boolean; holdingAvailable?: boolean }
 export interface UsePaymentSettingsResult {
   settings: PaymentSettings | null;
   isLoading: boolean;
   error: string | null;
   // `null` goes back to the account's wallet. Rejects with the server's message when the address is refused.
   save: (address: string | null) => Promise<void>;
+  // Holds new USDC payments until delivery is accepted, or stops holding them.
+  saveHold: (on: boolean) => Promise<void>;
 }
 
 // The receiving address of one of the owner's stores (storeId; null means the first store). Call this once per
@@ -29,7 +31,7 @@ export function usePaymentSettings(publicKey: string | null, storeId: string | n
     const data = await res.json().catch(() => ({}));
     if (isAccountChanged(data)) throw new Error(ACCOUNT_CHANGED_MESSAGE);
     if (!res.ok || (data.address !== null && typeof data.address !== 'string')) throw new Error(LOAD_FAILED);
-    return { address: data.address, isDefault: data.isDefault === true, warnings: Array.isArray(data.warnings) ? data.warnings.filter((w: unknown) => typeof w === 'string') : [] } as PaymentSettings;
+    return { address: data.address, isDefault: data.isDefault === true, warnings: Array.isArray(data.warnings) ? data.warnings.filter((w: unknown) => typeof w === 'string') : [], holdPayments: data.holdPayments === true, holdingAvailable: data.holdingAvailable === true } as PaymentSettings;
   }, [storeId]);
 
   useEffect(() => {
@@ -44,18 +46,18 @@ export function usePaymentSettings(publicKey: string | null, storeId: string | n
     return () => { cancelled = true; };
   }, [publicKey, scope, load]);
 
-  const save = async (address: string | null) => {
+  const change = async (body: { address: string | null } | { holdPayments: boolean }) => {
     if (!scope || publicKey === null || activeKey.current !== scope) return;
     const owner = scope;
     const res = await ownerFetch(publicKey, '/api/store/payment-settings', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(storeId ? { address, storeId } : { address }),
+      body: JSON.stringify(storeId ? { ...body, storeId } : body),
     });
     if (!res.ok) {
       if (res.status === 401 && activeKey.current === owner) window.dispatchEvent(new Event('sorocart-session-expired'));
       const data = await res.json().catch(() => ({}));
-      throw new Error(data.error || 'Failed to save the address');
+      throw new Error(data.error || ('address' in body ? 'Failed to save the address' : 'Failed to save this setting'));
     }
     // The warnings depend on the network, so read the settings again rather than guess them.
     try {
@@ -67,5 +69,5 @@ export function usePaymentSettings(publicKey: string | null, storeId: string | n
     }
   };
 
-  return { settings, isLoading, error, save };
+  return { settings, isLoading, error, save: (address) => change({ address }), saveHold: (on) => change({ holdPayments: on }) };
 }

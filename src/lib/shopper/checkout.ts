@@ -6,6 +6,7 @@ import { formatMoney } from '@/lib/money';
 import { CartIssue, priceCart } from './cartPricing';
 import { newPaymentMemo, payableAsset } from '@/lib/stellar/payment';
 import { paymentsEnabled } from '@/lib/stellar/paymentConfig';
+import { holdingAvailable } from '@/lib/escrow/held';
 import { type GeoPoint, storedLocation } from './location';
 import { applyDiscount, normalizeCode } from '@/lib/discounts/rules';
 import { orderDiscountView } from '@/lib/discounts/orderDiscount';
@@ -122,7 +123,8 @@ async function placeOrderOnce(
     const discount = discountCode
       ? await redeemInTransaction(tx, { storeId, accountId, code: discountCode, subtotal: priced.subtotal, assetCode: priced.assetCode, now: new Date() })
       : null;
-    const { orderCounter } = await tx.store.update({ where: { id: storeId }, data: { orderCounter: { increment: 1 } }, select: { orderCounter: true } });
+    const { orderCounter, holdPayments } = await tx.store.update({ where: { id: storeId }, data: { orderCounter: { increment: 1 } }, select: { orderCounter: true, holdPayments: true } });
+    const held = holdPayments && priced.assetCode === 'USDC' && paymentsEnabled() && holdingAvailable();
     await tx.order.create({
       data: {
         storeId, accountId, number: orderCounter, assetCode: priced.assetCode, ...contact,
@@ -131,7 +133,8 @@ async function placeOrderOnce(
           : { total: priced.subtotal }),
         ...(location ? { deliveryLat: new Prisma.Decimal(location.lat), deliveryLng: new Prisma.Decimal(location.lng) } : {}),
         // Only assets that can be paid on the network get a memo; others are arranged with the store.
-        ...(paymentsEnabled() && payableAsset(priced.assetCode) ? { paymentMemo: newPaymentMemo() } : {}),
+        // A held order has none: it is paid into its own contract, never straight to the store.
+        ...(held ? { heldPayment: { create: {} } } : paymentsEnabled() && payableAsset(priced.assetCode) ? { paymentMemo: newPaymentMemo() } : {}),
         items: { create: priced.lines.map((l) => ({ productId: l.productId, name: l.name, unitPrice: l.unitPrice, assetCode: l.assetCode, quantity: l.quantity })) },
       },
     });

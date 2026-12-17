@@ -33,15 +33,17 @@ export async function deleteOwnerAccount(userId: string, now: Date): Promise<voi
     await tx.$queryRaw`SELECT "id" FROM "Store" WHERE "userId" = ${userId} ORDER BY "id" FOR UPDATE`;
     const ids = (await tx.store.findMany({ where: { userId }, select: { id: true } })).map((s) => s.id);
     const storeId = { in: ids };
-    const [pending, issues, paid] = await Promise.all([
+    const [pending, issues, held, paid] = await Promise.all([
       tx.order.count({ where: { storeId, status: 'PENDING' } }),
       tx.orderIssue.count({ where: { storeId, status: { in: ['OPEN', 'PROPOSED'] } } }),
+      tx.heldPayment.count({ where: { status: 'HELD', order: { storeId } } }),
       tx.order.findMany({
-        where: { storeId, paymentStatus: 'PAID', OR: [{ status: 'CANCELLED' }, { extraTxHashes: { isEmpty: false } }] },
+        // Held money goes back by itself.
+        where: { storeId, heldPayment: null, paymentStatus: 'PAID', OR: [{ status: 'CANCELLED' }, { extraTxHashes: { isEmpty: false } }] },
         select: { status: true, paymentStatus: true, paidTxHash: true, paidAmount: true, extraTxHashes: true, refunds: true },
       }),
     ]);
-    const message = openWorkMessage({ pending, issues, refunds: paid.filter(refundDue).length });
+    const message = openWorkMessage({ pending, issues, held, refunds: paid.filter(refundDue).length });
     if (message) throw new ApiError(409, message, OPEN_WORK);
 
     // Shoppers of these stores.
