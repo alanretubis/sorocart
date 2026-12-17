@@ -2,7 +2,16 @@
 
 **Open an online shop without code, get paid on Stellar, and have the money reach a bank.**
 
-People who sell through chat messages ask buyers to pay first and hope. SoroCart gives them a real shop, and can hold a buyer's payment in a smart contract until the order arrives. The seller is then paid in USDC, which they can cash out to a bank QR code.
+### The problem
+
+Many small sellers take orders through chat apps. A proper online shop costs money to build and run, and card and payment services take a cut of every sale. Without one, the buyer has to pay first and hope the goods arrive, and the seller ends up with stablecoins they can't easily spend at home.
+
+### How SoroCart solves it
+
+- **A shop without code, free to start:** pick a template, add products and publish. The Free plan costs nothing.
+- **Low fees:** shoppers pay in USDC or XLM on Stellar, where a payment costs a fraction of a cent in network fees.
+- **Buyer protection:** a payment can wait in a smart contract until the shopper confirms delivery, and is refunded if the order is cancelled. The contract service keeps 0.3%.
+- **Money that reaches a bank:** the seller can cash out USDC to a local bank QR code.
 
 ```
 Build a shop  →  Shopper pays in USDC  →  Money is held  →  Shopper accepts delivery  →  Store is paid  →  Cash out to a bank
