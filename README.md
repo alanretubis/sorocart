@@ -8,7 +8,9 @@ People who sell through chat messages ask buyers to pay first and hope. SoroCart
 Build a shop  →  Shopper pays in USDC  →  Money is held  →  Shopper accepts delivery  →  Store is paid  →  Cash out to a bank
 ```
 
-**Live site:** [sorocart.vercel.app](https://sorocart.vercel.app) · [Plans and pricing](https://sorocart.vercel.app/pricing) · [Health check](https://sorocart.vercel.app/api/health)
+**Try it:** [staging-sorocart.vercel.app](https://staging-sorocart.vercel.app) has the newest features, including held payments and cashing out · [Plans and pricing](https://staging-sorocart.vercel.app/pricing)
+
+**Live site:** [sorocart.vercel.app](https://sorocart.vercel.app), updated after features are tried on staging · [Health check](https://sorocart.vercel.app/api/health)
 
 Everything runs on Stellar **Testnet**: XLM and USDC here have no real value, and bank payouts are simulated. New features reach `develop` before the live site.
 
