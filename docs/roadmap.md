@@ -205,5 +205,94 @@ Before rollout, verify that a second tenant cannot view or change the first tena
 - **End-to-end Testnet demo.** Prepare a sample store and test wallets. Demonstrate publishing the store, placing an order, paying the merchant in Testnet USDC, and confirming that the shopper and merchant both see the order as paid. Record the transaction hash and explorer link. Capture a short walkthrough and evaluate a hosted Testnet demo under the Phase 6 deployment gate.
 - **Additional payment providers.** Evaluate Fystack for managed Stellar wallets and Gaian for local QR and bank payments. Confirm sandbox access, regional coverage, custody responsibilities, and payment reconciliation before choosing an integration. The existing Stellar checkout can be demonstrated independently.
 - **Identity verification via Gaian.** Add a KYC onboarding flow for users whose Gaian payment method requires identity verification. Confirm which users and markets require verification, validate the flow in Gaian's sandbox, and show verification status and next steps before enabling the applicable payment method. Keep identity documents with Gaian where supported and retain only the provider reference and status SoroCart needs. See the [Gaian sandbox pilot](gaian-sandbox.md).
+- **Repository basics.** Add `CONTRIBUTING.md` and `SECURITY.md`. *Problem:* outside developers do not know how to help or where to report a vulnerability.
 
 Start with public source preparation and the Testnet checkout walkthrough. Use the walkthrough to verify the setup instructions before release.
+
+### Phase 19: Post-Quantum Security (proposed, not scheduled)
+
+Ideas recorded 2026-12-24. Nothing here is designed or approved; each item needs its own design first.
+
+Background: a `G…` address is an Ed25519 public key, so a large enough quantum computer could work out its private key. None exists yet. Protocol 30, live on Testnet and mainnet, lets Soroban contracts verify ML-DSA signatures ([CAP-0087](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0087.md)). Stellar plans quantum-safe signers for ordinary accounts in 2027 ([Quantum Preparedness Plan](https://stellar.org/blog/foundation-news/introducing-the-quantum-preparedness-plan)).
+
+Suggested order:
+
+1. **Store Seal (main feature).** The merchant holds an ML-DSA key that SoroCart never sees. A Soroban contract records the store ID, handle, payout address and public key, and accepts only changes signed by that key. Checkout blocks payment when the address differs from the record. Payout changes wait (for example 24 hours) and can be cancelled. *Problem:* the payout address is known only from SoroCart's own records, so nobody outside can check that the merchant approved it. Held payments must use the same check, because their contract pays the same address. Extends the store registry planned in [soroban-logic.md](soroban-logic.md). The contract holds no money. Version 1 is Testnet only, with a public proof page and without prices, because product edits go live immediately.
+2. **Signed receipts and statements.** SoroCart signs paid orders, refunds and commission statements with ML-DSA, and a public page verifies them. *Problem:* exports cannot be proven genuine or unedited.
+3. **Merchant vault.** A contract holds earnings and needs an offline ML-DSA key for withdrawals. Shoppers keep paying the current address; only funds moved into the vault are protected. *Problem:* one stolen or broken wallet key can empty a merchant's earnings. Separate from [held payments](held-payments.md), which protect an order until delivery, not the earnings afterwards.
+4. **Private delivery details.** Encrypt name, phone and address with ML-KEM so only the store owner can read them. *Problem:* they are readable in the database, so a leak exposes shoppers. Affects search, support and lost-key recovery.
+
+Developer tools (standalone open-source packages, usable by any Stellar developer):
+
+- **Signature debugger and test vectors (build first, before Store Seal).** A command-line tool and web page that takes an ML-DSA public key, message, signature and context string and says why they do not verify, plus known good and bad signatures and helpers for contract tests. *Problem:* projects sign different data with different settings, and a mismatch only shows as an on-chain failure that is hard to debug ([js-stellar-sdk issue 1959](https://github.com/stellar/js-stellar-sdk/issues/1959)). Needs no SoroCart changes. It never asks for a private key and runs only on the developer's machine or in their browser.
+- **Store Seal verifier (after Store Seal).** A small package that takes a store and payment address and answers "sealed", "mismatch" or "not sealed". *Problem:* wallets and other apps cannot tell whether an address belongs to a merchant. It lets them check without trusting SoroCart's website.
+- **Not planned:** a general ML-DSA signing SDK (requested for Stellar's official SDK in the issue above) or a quantum readiness scanner (at least one project already describes one).
+
+Account protections that do not need post-quantum keys, to do first:
+
+- **Payout change approval.** Ask for a fresh confirmation before the payout address changes: a wallet signature, or a recent sign-in for owners with a managed wallet. Store Seal would later cover sealed stores.
+- **Wallet key rotation.** Follow an account's current signers at sign-in, and let owners replace a linked wallet. Do this before Stellar's signer migration.
+
+To settle first:
+
+- **Lost keys:** a backup key or a slow recovery process, decided before Store Seal or the vault is built.
+- **Compromised site:** an attacker who controls the web code could hide the seal check. Paying through a contract that looks up the address could follow later.
+- **Runtime:** the Docker images use Node 22, whose built-in crypto lacks ML-DSA. Use a recent Node 24 or a vetted library.
+- **Audit:** contracts need a security audit before mainnet.
+- **Crypto library:** `@noble/post-quantum`, which Stellar's docs recommend, says it has not been independently audited. State this in anything published.
+- **Wording:** do not claim "quantum-proof"; Stellar transactions still use Ed25519.
+
+### Phase 20: Merchant Developer Platform (proposed, not scheduled)
+
+Ideas recorded 2026-12-24. Each needs its own design first, and a check for existing alternatives before any package is started.
+
+Platform, in suggested order:
+
+1. **Signed webhooks.** Send order paid, refunded and fulfilled events, signed with ML-DSA so receivers verify them with a public key and hold no shared secret. *Problem:* outside systems cannot react to orders. Shares signing work with the Phase 19 receipts.
+2. **Merchant API and TypeScript SDK.** Limited-access keys for products, orders and stock. *Problem:* the current API relies on browser sign-in, so merchants cannot connect inventory or accounting software. Adds access keys to manage and support.
+3. **Storefront API.** Published catalog, cart, discounts, checkout, payment status and shopper sign-in for a developer's own website or app, with one small open-source example store. *Problem:* the merchant API manages a store but cannot power a custom storefront. Start with catalog reading only, then add checkout.
+4. **Create stores from code.** Create and publish stores through the merchant API. *Problem:* agencies and tools cannot set up stores automatically. Build only if developers ask for it.
+
+To settle for the Storefront API:
+
+- **Access from other sites:** writes are accepted only from SoroCart's own origin and sign-in uses its cookies (`src/lib/auth/session.ts`), so outside sites need limited tokens.
+- **Shopper accounts:** every order needs one, so support sign-in on outside sites or add guest checkout.
+- **Payment address:** an outside site can show a false one. Store Seal and its verifier (Phase 19) let a supporting wallet warn the shopper.
+- **Limits:** plan limits and abuse protection must cover API use.
+
+Tools that do not need the merchant API:
+
+- **Stellar payment and refund checker (build first).** One package. The payment check takes an order's amount, asset, memo and address and says whether a transaction paid it, and if not, why. The refund check confirms a refund matches the original payment. *Problem:* fake USDC issuers, wrong memos, underpayments and payments counted twice are easy to miss, and a transaction hash alone does not prove a correct refund. Starts from `src/lib/stellar/payment.ts`, `verifyTransaction.ts` and `refundEvidence.ts`.
+- **Pay button.** A small script that adds a product and a link to SoroCart's checkout to any website. *Problem:* sellers with an existing site do not want to rebuild it.
+- **Local payment simulator.** Fake paid, underpaid, wrong-memo and duplicate payments for local testing. *Problem:* testing payment edge cases against Testnet is slow and unreliable. Can supply test cases for the payment checker.
+- **Wallet sign-in kit.** One-time challenges tied to a site, browser and purpose. *Problem:* home-made wallet logins can allow replayed or misused signatures. Starts from `src/lib/auth/walletChallenge.ts`, after wallet key rotation (Phase 19).
+
+Tools to build after the merchant API:
+
+- **Command-line tool.** Export, import and compare store layouts, themes and products. *Problem:* stores cannot be versioned, copied or moved between test and live.
+- **AI assistant connector (MCP server).** Lets AI tools read orders and update products, with strict permissions. *Problem:* merchants cannot use AI assistants to manage a store.
+
+Developer usage page and documentation, each released with the feature it describes:
+
+- **Developer usage page (with webhooks and the API).** API calls, errors and webhook deliveries, with a resend button. *Problem:* developers cannot debug an integration they cannot see.
+- **Integration quickstart (with the payment checker).** Take a Testnet payment and verify it. *Problem:* new developers need one working result quickly.
+- **API reference (with the merchant API).** Generated from an OpenAPI file. *Problem:* handwritten references drift away from the code.
+- **Example projects (with each feature).** Custom storefront (the Storefront API example above), webhook receiver and accounting sync. *Problem:* developers learn faster from working code.
+- **Security guide (with Store Seal).** Verifying signatures, what Store Seal covers and what is not protected. *Problem:* developers could misuse the signing tools or overstate the protection.
+
+### Phase 21: Merchant Analytics and Help (proposed, not scheduled)
+
+Ideas recorded 2026-12-24. Each needs its own design first. Start with the sales dashboard and CSV export, which use existing order data and need no visitor tracking.
+
+1. **Sales dashboard.** Revenue, paid orders, average order, top products, refunds and discount results. *Problem:* merchants see a list of orders, but not how the business is doing.
+2. **CSV export.** Orders, refunds and fees for a chosen period. *Problem:* the account export covers everything at once, which does not suit monthly bookkeeping.
+3. **Payment health.** Unpaid orders, wrong memos, duplicate payments and time to confirm. *Problem:* payment problems only surface when a shopper complains.
+4. **Checkout funnel.** Store views, carts, orders and payments. *Problem:* merchants cannot see where shoppers give up. Needs new event counting.
+
+- **Merchant help pages (any time).** Wallet setup, payouts, refunds and lost access. *Problem:* merchants are likely to be new to Stellar.
+
+Rules for all analytics:
+
+- **Assets:** keep XLM and USDC totals separate. A combined figure can only be approximate, using the Reflector prices already shown to shoppers.
+- **Held payments:** count them as revenue only once the store is paid.
+- **Privacy:** count daily totals per store, with no advertising cookies or shopper profiles, and update the privacy page before counting starts.
